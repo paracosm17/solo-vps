@@ -44,24 +44,35 @@ class HostOperationGuard:
         ):
             raise GuardError("operation guard directory ownership or mode is unsafe")
 
-    def _locked(self):
+    def _locked(self, *, nonblocking: bool = False):
         self._validate_directory()
-        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        flags = os.O_CREAT | os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW
+        fd = None
         try:
+            if not os.path.lexists(self.lock_path) and os.path.lexists(self.path):
+                raise GuardError("operation reservation exists without a lock")
             fd = os.open(self.lock_path, flags, 0o600)
+            info = os.fstat(fd)
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != self.owner_uid
+                or stat.S_IMODE(info.st_mode) != 0o600
+                or info.st_nlink != 1
+            ):
+                raise GuardError("operation guard lock ownership or mode is unsafe")
+            fcntl.flock(fd, fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0))
+            if not os.path.samestat(info, self.lock_path.lstat()):
+                raise GuardError("operation guard lock changed while acquiring")
+        except BlockingIOError as exc:
+            raise GuardError("another or unfinished operation holds the target reservation") from exc
         except OSError as exc:
             raise GuardError("operation guard lock is unsafe or unavailable") from exc
-        info = os.fstat(fd)
-        if (
-            not stat.S_ISREG(info.st_mode)
-            or info.st_uid != self.owner_uid
-            or stat.S_IMODE(info.st_mode) != 0o600
-            or info.st_nlink != 1
-        ):
-            os.close(fd)
-            raise GuardError("operation guard lock ownership or mode is unsafe")
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        return fd
+        else:
+            locked_fd, fd = fd, None
+            return locked_fd
+        finally:
+            if fd is not None:
+                os.close(fd)
 
     @staticmethod
     def _identifier(value: str, label: str) -> str:
@@ -100,7 +111,7 @@ class HostOperationGuard:
             os.close(fd)
         try:
             record = json.loads(data)
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        except (ValueError, RecursionError) as exc:
             raise GuardError("operation reservation is malformed") from exc
         required = {"schema_version", "state", "installation_id", "operation_id", "scope_id", "generation"}
         if (
@@ -168,7 +179,7 @@ class HostOperationGuard:
         installation_id = self._identifier(installation_id, "installation ID")
         operation_id = self._identifier(operation_id, "operation ID")
         scope_id = self._identifier(scope_id, "operation scope ID")
-        fd = self._locked()
+        fd = self._locked(nonblocking=True)
         try:
             existing = self._read_unlocked()
             if existing and existing["installation_id"] != installation_id:

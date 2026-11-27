@@ -227,11 +227,14 @@ class OperatorObservationTests(unittest.TestCase):
             ).read_text()
             module_text = module_text.replace(
                 'DEFAULT_PATH = "/var/lib/solo-vps/operation-guard/reservation.json"',
-                f'DEFAULT_PATH = "{root / "reservation.json"}"',
+                f'DEFAULT_PATH = "{root / "operation-guard/reservation.json"}"',
             )
-            module_text = module_text.replace("owner_uid=0", "owner_uid=os.geteuid()")
+            module_text = module_text.replace("owner_uid: int = 0", f"owner_uid: int = {os.geteuid()}")
             (library / "solo_vps_operation_guard.py").write_text(module_text)
-            (source / "ansible/ansible.cfg").write_text("[defaults]\nlibrary = library\n")
+            module_utils = source / "ansible/module_utils"
+            module_utils.mkdir(mode=0o700)
+            shutil.copy(source_root / "ansible/module_utils/solo_vps_guard.py", module_utils)
+            (source / "ansible/ansible.cfg").write_text("[defaults]\nlibrary = library\nmodule_utils = module_utils\n")
             shutil.copy(
                 source_root / "ansible/callback_plugins/solo_vps_result.py",
                 source / "ansible/callback_plugins/solo_vps_result.py",

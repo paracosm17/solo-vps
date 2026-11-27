@@ -1,6 +1,7 @@
 ---
 - name: Run target preflight before explicit native proxy lifecycle
   ansible.builtin.import_playbook: preflight.yml
+  when: not ansible_check_mode or solo_vps_proxy_mode | default('preflight') != 'preflight'
 
 - name: Perform only the explicitly requested proxy lifecycle
   hosts: all
@@ -11,6 +12,7 @@
       ansible.builtin.import_role:
         name: operation_guard
         tasks_from: inspect
+      when: solo_vps_proxy_mode | default('preflight') != 'preflight'
   tasks:
     - name: Run the checkpointed native Traefik lifecycle
       ansible.builtin.import_role:

@@ -24,6 +24,7 @@ BUNDLE = (
     "scripts/operator_update.py",
     "ansible/ansible.cfg",
     "ansible/library/solo_vps_operation_guard.py",
+    "ansible/module_utils/solo_vps_guard.py",
     "ansible/playbooks/operator-status.yml",
     "ansible/callback_plugins/solo_vps_result.py",
 )

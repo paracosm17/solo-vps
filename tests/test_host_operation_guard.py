@@ -2,27 +2,44 @@
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-import tempfile
-import unittest
-from unittest.mock import patch
+import fcntl
 import importlib.util
 import json
 import multiprocessing
+import os
+from pathlib import Path
 import sys
+import tempfile
 import types
-import yaml
+import unittest
 from unittest.mock import patch
+
+import yaml
 
 from scripts.host_operation_guard import GuardError, HostOperationGuard
 
+ROOT = Path(__file__).resolve().parents[1]
+_GUARD_UTIL_NAME = "ansible.module_utils.solo_vps_guard"
+_GUARD_UTIL_SPEC = importlib.util.spec_from_file_location(
+    _GUARD_UTIL_NAME, ROOT / "ansible/module_utils/solo_vps_guard.py"
+)
+_GUARD_UTIL = importlib.util.module_from_spec(_GUARD_UTIL_SPEC)
+_GUARD_UTIL_SPEC.loader.exec_module(_GUARD_UTIL)
 _SPEC = importlib.util.spec_from_file_location(
     "solo_vps_operation_guard",
-    Path(__file__).resolve().parents[1] / "ansible/library/solo_vps_operation_guard.py",
+    ROOT / "ansible/library/solo_vps_operation_guard.py",
 )
 _MODULE = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(_MODULE)
+with patch.dict(sys.modules, {_GUARD_UTIL_NAME: _GUARD_UTIL}):
+    _SPEC.loader.exec_module(_MODULE)
+_PREFLIGHT_SPEC = importlib.util.spec_from_file_location(
+    "solo_vps_proxy_preflight", ROOT / "ansible/library/solo_vps_proxy_preflight.py",
+)
+_PREFLIGHT = importlib.util.module_from_spec(_PREFLIGHT_SPEC)
+_ANSIBLE_BASIC = types.ModuleType("ansible.module_utils.basic")
+_ANSIBLE_BASIC.AnsibleModule = object
+with patch.dict(sys.modules, {_GUARD_UTIL_NAME: _GUARD_UTIL, _ANSIBLE_BASIC.__name__: _ANSIBLE_BASIC}):
+    _PREFLIGHT_SPEC.loader.exec_module(_PREFLIGHT)
 _CALLBACK_SPEC = importlib.util.spec_from_file_location(
     "solo_vps_result_callback",
     Path(__file__).resolve().parents[1] / "ansible/callback_plugins/solo_vps_result.py",
@@ -40,7 +57,6 @@ with patch.dict(
 ):
     _CALLBACK = importlib.util.module_from_spec(_CALLBACK_SPEC)
     _CALLBACK_SPEC.loader.exec_module(_CALLBACK)
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def acquire_once(path, operation, barrier, results):
@@ -137,10 +153,10 @@ class HostOperationGuardTests(unittest.TestCase):
         os.mkfifo(self.path, 0o600)
         original = os.open
 
-        def bounded_open(path, flags, *args):
-            if Path(path) == self.path:
+        def bounded_open(path, flags, *args, **kwargs):
+            if Path(path) == self.path or path == self.path.name:
                 self.assertTrue(flags & os.O_NONBLOCK, "unsafe reservation open could hang on a FIFO")
-            return original(path, flags, *args)
+            return original(path, flags, *args, **kwargs)
 
         with patch.object(os, "open", side_effect=bounded_open):
             self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "unknown"})
@@ -161,7 +177,7 @@ class HostOperationGuardTests(unittest.TestCase):
 
     def test_ansible_interlock_allows_empty_state_but_blocks_self_asserted_reentry(self):
         self.assertEqual(_MODULE.inspect(str(self.path), owner_uid=os.getuid())["state"], "empty")
-        token = self.guard.acquire("install-1", "operation-1", "scope-1")
+        self.guard.acquire("install-1", "operation-1", "scope-1")
         with self.assertRaises(ValueError):
             _MODULE.inspect(str(self.path), owner_uid=os.getuid())
 
@@ -197,6 +213,146 @@ class HostOperationGuardTests(unittest.TestCase):
     def test_read_observation_marks_unsafe_directory_unknown(self):
         self.directory.chmod(0o777)
         self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "unknown"})
+
+    def test_live_lock_is_visible_without_a_durable_record_and_observation_is_read_only(self):
+        self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "empty"})
+        self.assertEqual(list(self.directory.iterdir()), [])
+        fd = os.open(self.guard.lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "active"})
+            with self.assertRaisesRegex(ValueError, "active or cannot be verified"):
+                _MODULE.inspect(str(self.path), owner_uid=os.getuid())
+            self.assertFalse(self.path.exists())
+        finally:
+            os.close(fd)
+        self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "empty"})
+
+    def test_live_lock_prevents_durable_acquisition_without_waiting(self):
+        fd = os.open(self.guard.lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            context = multiprocessing.get_context("spawn")
+            barrier, results = context.Barrier(1), context.Queue()
+            process = context.Process(target=acquire_once, args=(self.path, "blocked", barrier, results))
+            process.start()
+            try:
+                process.join(5)
+                self.assertEqual(process.exitcode, 0, "durable acquire waited for the live lease")
+                self.assertIsNone(results.get(timeout=1))
+                self.assertFalse(self.path.exists())
+            finally:
+                if process.is_alive():
+                    process.kill()
+                    process.join(5)
+        finally:
+            os.close(fd)
+        self.assertEqual(self.guard.acquire("install-1", "retry", "scope-retry")["generation"], 1)
+
+    def test_read_observation_rejects_unsafe_locks_even_with_no_record(self):
+        lock = self.guard.lock_path
+        lock.symlink_to(self.directory / "missing")
+        with self.subTest(lock="symlink"):
+            self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "unknown"})
+        lock.unlink()
+        os.mkfifo(lock, 0o600)
+        with self.subTest(lock="fifo"):
+            self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "unknown"})
+        lock.unlink()
+        lock.touch(mode=0o600)
+        os.link(lock, self.directory / "second-link")
+        with self.subTest(lock="hard link"):
+            self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "unknown"})
+
+    def test_temporary_reservation_refuses_active_and_malformed_durable_state(self):
+        path = Path(self.temp.name) / "root" / "operation-guard" / "reservation.json"
+        with _GUARD_UTIL.preflight_reservation(path, os.getuid()):
+            self.assertFalse(path.exists())
+            self.assertEqual(_MODULE.read_state(str(path), owner_uid=os.getuid()), {"state": "active"})
+        guard = HostOperationGuard(path)
+        record = guard.acquire("existing", "operation", "scope")
+        with self.assertRaises(_GUARD_UTIL.GuardBusy):
+            with _GUARD_UTIL.preflight_reservation(path, os.getuid()):
+                self.fail("preflight entered an active durable reservation")
+        guard.release("existing", "operation", record["generation"], lambda _: True)
+        before = (path.read_bytes(), path.stat().st_ino)
+        with _GUARD_UTIL.preflight_reservation(path, os.getuid()):
+            self.assertEqual(_MODULE.read_state(str(path), owner_uid=os.getuid()), {"state": "active"})
+        self.assertEqual((path.read_bytes(), path.stat().st_ino), before)
+        self.assertEqual(_MODULE.read_state(str(path), owner_uid=os.getuid()), {"state": "released"})
+        path.write_text("[" * 2000 + "]" * 2000, encoding="utf-8")
+        with self.assertRaises(_GUARD_UTIL.GuardError):
+            with _GUARD_UTIL.preflight_reservation(path, os.getuid()):
+                self.fail("preflight entered an invalid durable reservation")
+        with self.assertRaisesRegex(GuardError, "operation reservation"):
+            guard.read()
+        self.assertEqual(_MODULE.read_state(str(path), owner_uid=os.getuid()), {"state": "unknown"})
+
+    def test_missing_lock_for_released_record_stays_unknown_without_regenerating_lock(self):
+        path = Path(self.temp.name) / "root" / "operation-guard" / "reservation.json"
+        path.parent.parent.mkdir(mode=0o700)
+        path.parent.mkdir(mode=0o700)
+        guard = HostOperationGuard(path)
+        record = guard.acquire("existing", "operation", "scope")
+        guard.release("existing", "operation", record["generation"], lambda _: True)
+        guard.lock_path.unlink()
+
+        with self.assertRaisesRegex(_GUARD_UTIL.GuardError, "exists without a lock"):
+            with _GUARD_UTIL.preflight_reservation(path, os.getuid()):
+                self.fail("preflight entered an inconsistent reservation")
+        with self.assertRaisesRegex(GuardError, "exists without a lock"):
+            guard.acquire("existing", "next", "next-scope")
+        self.assertEqual(_MODULE.read_state(str(path), owner_uid=os.getuid()), {"state": "unknown"})
+        self.assertFalse(guard.lock_path.exists())
+
+    def test_live_native_proxy_lock_blocks_preflight_before_helper_staging(self):
+        root = Path(self.temp.name) / "root"
+        root.mkdir(mode=0o700)
+        state = root / "proxy-upgrade"
+        state.mkdir(mode=0o700)
+        fd = os.open(state / "lock", os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with (
+                patch.object(_PREFLIGHT, "STATE_ROOT", root),
+                patch.object(_PREFLIGHT, "OWNER_UID", os.getuid()),
+                patch.object(_PREFLIGHT, "OWNER_GID", os.getgid()),
+                patch.object(_PREFLIGHT, "_read_preflight") as probe,
+            ):
+                with self.assertRaises(_GUARD_UTIL.GuardBusy):
+                    _PREFLIGHT.run_preflight({"release.yml": b"fixture"}, "operator")
+                self.assertFalse((state / "helpers").exists())
+                self.assertFalse((root / "operation-guard/reservation.json").exists())
+                probe.assert_not_called()
+        finally:
+            os.close(fd)
+
+    def test_helper_staging_failure_reports_any_completed_changes(self):
+        root = Path(self.temp.name) / "root"
+        root.mkdir(mode=0o700)
+        state = root / "proxy-upgrade"
+        state.mkdir(mode=0o700)
+        helpers = state / "helpers"
+        helpers.mkdir(mode=0o700)
+        (state / "lock").touch(mode=0o600)
+        (helpers / "policy.py").symlink_to("missing")
+        with (
+            patch.object(_PREFLIGHT, "STATE_ROOT", root),
+            patch.object(_PREFLIGHT, "OWNER_UID", os.getuid()),
+            patch.object(_PREFLIGHT, "OWNER_GID", os.getgid()),
+            patch.object(_PREFLIGHT, "_read_preflight") as probe,
+        ):
+            for content, changed in (
+                ({"policy.py": b"fixture"}, False),
+                ({"release.yml": b"fixture", "policy.py": b"fixture"}, True),
+            ):
+                with self.subTest(changed=changed):
+                    with self.assertRaises(ValueError) as failure:
+                        _PREFLIGHT.run_preflight(content, "operator")
+                    self.assertEqual(failure.exception.changed, changed)
+            self.assertEqual((helpers / "release.yml").read_bytes(), b"fixture")
+            self.assertTrue((helpers / "policy.py").is_symlink())
+            probe.assert_not_called()
 
     def test_callback_accepts_sanitized_active_state_as_failed_check(self):
         payload = {
