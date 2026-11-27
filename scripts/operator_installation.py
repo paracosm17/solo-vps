@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import fcntl
 import hashlib
+from ipaddress import IPv6Address
 import json
 import os
 from pathlib import Path
@@ -24,6 +26,13 @@ from scripts.operator_observation import ObservationError, validate_controller_p
 
 class InstallationError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class TargetSettings:
+    binding: str
+    sentinel_url: str | None
+    inventory: str
 
 
 def owned_path(value: Path, *, missing: bool = False, directory: bool = False) -> Path:
@@ -76,24 +85,50 @@ def settings(args) -> tuple[Path, dict[str, str]]:
     return state, {key: str(path) for key, path in paths.items()}
 
 
-def target_settings(paths: dict) -> tuple[str, str | None]:
+def target_settings(paths: dict) -> TargetSettings:
     try:
         config = yaml.safe_load(owned_path(Path(paths["config"])).read_text())
         inventory = yaml.safe_load(owned_path(Path(paths["inventory"])).read_text())
         validate_config(config)
         # The maintained Make installation has one static YAML inventory and one target.
         hosts = inventory["all"]["hosts"]
-        if set(inventory) != {"all"} or set(inventory["all"]) != {"hosts"} or len(hosts) != 1:
+        if (
+            set(inventory) != {"all"} or set(inventory["all"]) != {"hosts"}
+            or not isinstance(hosts, dict) or len(hosts) != 1
+        ):
             raise InstallationError("select a single-target static inventory")
         ((name, target),) = hosts.items()
-        if (
-            target["ansible_host"] != config["server"]["host"]
-            or target["ansible_user"] != config["admin"]["user"]
-        ):
+        if not isinstance(name, str) or not name or not isinstance(target, dict):
+            raise InstallationError("select a named static inventory host with SSH settings")
+        allowed = {
+            "ansible_host", "ansible_user", "ansible_connection", "ansible_port",
+            "ansible_ssh_private_key_file",
+        }
+        if target.keys() - allowed or target.get("ansible_connection", "ssh") != "ssh":
+            raise InstallationError("inventory must use only the supported SSH connection settings")
+        host, user = target.get("ansible_host"), target.get("ansible_user")
+        if host != config["server"]["host"] or user != config["admin"]["user"]:
             raise InstallationError("select the matching managed-admin inventory and config")
-        material = [name, target, config["server"]["host"], config["admin"]["user"]]
+        if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", host):
+            address, scoped, scope = host.partition("%")
+            if scoped and not re.fullmatch(r"[a-zA-Z0-9_.-]+", scope):
+                raise InstallationError("inventory requires a literal SSH host or alias")
+            IPv6Address(address)
+        port = target.get("ansible_port", 22)
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise InstallationError("inventory SSH port must be an integer from 1 to 65535")
+        if "ansible_ssh_private_key_file" in target:
+            identity = target["ansible_ssh_private_key_file"]
+            if (
+                not isinstance(identity, str) or not identity or identity != identity.strip()
+                or re.search(r'[\x00-\x1f\x7f%$"\\]', identity)
+                or any(token in identity for token in ("{{", "{#"))
+            ):
+                raise InstallationError("inventory SSH identity must be a literal file path")
+        material = [name, target, host, user]
         binding = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
-        return binding, config.get("coolify", {}).get("sentinel_url")
+        isolated = {"all": {"hosts": {"solo_vps": {**target, "ansible_connection": "ssh"}}}}
+        return TargetSettings(binding, config.get("coolify", {}).get("sentinel_url"), yaml.safe_dump(isolated))
     except (ConfigError, AttributeError, KeyError, TypeError, ValueError, yaml.YAMLError, UnicodeError) as exc:
         if isinstance(exc, InstallationError):
             raise
@@ -182,9 +217,9 @@ def save(directory: Path, record: dict) -> None:
 def register(args, verifier=verify_release) -> str:
     directory, paths = settings(args)
     source = owned_path(Path(args.source), directory=True)
-    if any(Path(value).is_relative_to(source) for value in [directory, *paths.values()]):
+    if directory.is_relative_to(source) or any(Path(value).is_relative_to(source) for value in paths.values()):
         raise InstallationError("keep installation state and controller inputs outside the source checkout")
-    binding, _ = target_settings(paths)
+    target = target_settings(paths)
     try:
         validate_controller_paths(
             Path(paths["playbook"]), Path(paths["collections"]), allow_missing=True
@@ -198,7 +233,7 @@ def register(args, verifier=verify_release) -> str:
     if args.commit and args.commit != pin:
         raise InstallationError("this installation already has another registered revision")
     release = verifier(source, args.tag, pin)
-    identity = dict(**paths, source=str(source), release=release, target_binding=binding)
+    identity = dict(**paths, source=str(source), release=release, target_binding=target.binding)
     with installation_lock(directory):
         if os.path.lexists(directory / "installation.json"):
             record = load(directory)

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 from scripts.operator_installation import (
     InstallationError,
@@ -25,19 +26,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def observe_registered(record):
-    settings_before = target_settings(record)
-    if settings_before[0] != record["target_binding"]:
+    target = target_settings(record)
+    if target.binding != record["target_binding"]:
         raise InstallationError("target identity changed; review the registered inventory and config")
-    observation = observe(
-        ROOT,
-        Path(record["config"]),
-        Path(record["inventory"]),
-        Path(record["playbook"]),
-        Path(record["collections"]),
-    )
-    if target_settings(record) != settings_before:
+    # A separate directory keeps the original inventory's host_vars and group_vars out of Ansible.
+    with tempfile.TemporaryDirectory(prefix="solo-vps-inventory-", dir="/tmp") as directory:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".yml", dir=directory) as inventory:
+            inventory.write(target.inventory)
+            inventory.flush()
+            observation = observe(
+                ROOT,
+                Path(record["config"]),
+                Path(inventory.name),
+                Path(record["playbook"]),
+                Path(record["collections"]),
+            )
+    if target_settings(record) != target:
         raise InstallationError("target configuration changed during observation; repeat the check")
-    return observation, settings_before[1]
+    return observation, target.sentinel_url
 
 
 def status(record):

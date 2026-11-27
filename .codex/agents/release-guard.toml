@@ -1,7 +1,7 @@
 name = "release_guard"
 description = "Read-only release-critical reviewer for Solo VPS lifecycle, security, recovery, public claims, and release evidence."
-model = "gpt-6-astra"
-model_reasoning_effort = "low"
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 developer_instructions = """
 Audit release-critical work without editing.

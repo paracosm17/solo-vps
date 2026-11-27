@@ -561,6 +561,7 @@ uptime-evidence: ## Record one sanitized external outage/recovery exercise summa
 
 validate-ai-coding: ## Validate repository-local Codex agents, skills, and orchestration defaults
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(AI_CODING_VALIDATOR) .
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_ai_coding_config
 
 validate-documentation-governance: ## Validate CRIT-008/009/018/019 documentation truth/size/optionality boundaries
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(DOCUMENTATION_GOVERNANCE_VALIDATOR) .
@@ -572,8 +573,8 @@ validate-operator-surface: ## Validate the CRIT-006/CRIT-007 primary lifecycle/h
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(OPERATOR_SURFACE_VALIDATOR) .
 
 .PHONY: test-operator-cli
-test-operator-cli: ## Run offline registration, reports, observation and update planning tests
-	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_runtime_environment tests.test_prepare_source_update
+test-operator-cli: ## Run offline registration, reports, observation, executor and update planning tests
+	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(ANSIBLE_PLAYBOOK)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_operator_executor tests.test_runtime_environment tests.test_prepare_source_update
 
 test-operator-surface: ## Run positive/negative tests for the primary operator command surface
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_surface
@@ -1076,6 +1077,7 @@ validate-config: check-local-config ## Validate local non-secret configuration b
 
 ansible-syntax: check-ansible-deps ## Run Ansible syntax checks against safe example inputs
 	@command -v "$(ANSIBLE_PLAYBOOK)" >/dev/null 2>&1 || { printf '%s\n' 'ERROR: ansible-playbook is required.' >&2; exit 127; }
+	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/operation-probe.yml --syntax-check
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/preflight.yml --syntax-check -e @$(EXAMPLE_CONFIG)
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/base.yml --syntax-check -e @$(EXAMPLE_CONFIG)
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/users.yml --syntax-check -e @$(EXAMPLE_CONFIG)

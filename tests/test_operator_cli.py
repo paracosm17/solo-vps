@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import yaml
+
 from scripts import solo_vps_cli as cli
 from tests.test_operator_update import matching_release_fixture
 
@@ -91,6 +93,43 @@ class OperatorCliTests(unittest.TestCase):
             self.assertEqual(self.call(["status"])[0], 2)
         observation.assert_not_called()
 
+    def test_observation_uses_only_its_private_validated_inventory_snapshot(self):
+        host_vars = self.tmp / "host_vars"
+        host_vars.mkdir()
+        (host_vars / "target.yml").write_text("ansible_port: 2223\n")
+        self.inv.write_text(self.inv.read_text() + "      ansible_port: 2222\n")
+        self.inv.write_text(self.inv.read_text() + "      ansible_ssh_private_key_file: ~/.ssh/operator key\n")
+        self.registered()
+        _, _, _, observation = matching_release_fixture()
+        original = self.inv.read_bytes()
+        staged_inventory = None
+
+        def inspect_snapshot(source, config, inventory, playbook, collections):
+            nonlocal staged_inventory
+            staged_inventory = inventory
+            self.inv.write_bytes(original.replace(b"203.0.113.10", b"203.0.113.11"))
+            try:
+                self.assertNotEqual(inventory, self.inv)
+                self.assertNotEqual(inventory.parent, self.inv.parent)
+                self.assertEqual(inventory.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(inventory.parent.stat().st_mode & 0o777, 0o700)
+                self.assertEqual(yaml.safe_load(inventory.read_text()), {
+                    "all": {"hosts": {"solo_vps": {
+                        "ansible_host": "203.0.113.10",
+                        "ansible_user": "ops",
+                        "ansible_connection": "ssh",
+                        "ansible_port": 2222,
+                        "ansible_ssh_private_key_file": "~/.ssh/operator key",
+                    }}},
+                })
+            finally:
+                self.inv.write_bytes(original)
+            return observation
+
+        with patch.object(cli, "observe", side_effect=inspect_snapshot):
+            self.assertEqual(cli.observe_registered(json.loads(self.file.read_bytes()))[0], observation)
+        self.assertFalse(staged_inventory.parent.exists())
+
     def test_read_only_commands_from_unrelated_directory_create_no_state(self):
         for command in ("status", "logs"):
             result = subprocess.run(
@@ -111,8 +150,8 @@ class OperatorCliTests(unittest.TestCase):
             patch.object(operator_bootstrap, "verify_release", return_value=RELEASE),
             patch.object(
                 operator_bootstrap,
-                "read_blob",
-                side_effect=lambda source, rev, file: (ROOT / file).read_bytes(),
+                "read_blobs",
+                side_effect=lambda source, rev, files: {file: (ROOT / file).read_bytes() for file in files},
             ),
         ):
             for _ in range(2):

@@ -1,16 +1,16 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2026-11-27
-> **Current phase:** v0.2.8 published; the Ubuntu 26.04-first working tree has controlled core V3
+> **Current phase:** v0.2.8 published. The Ubuntu 26.04 core route and CLI status and planning have bounded V3 evidence.
 > **Current supported user contract:** [`README.md`](README.md)  
 > **Architecture north star:** [`PROJECT_PASSPORT.md`](PROJECT_PASSPORT.md)  
-> **Next action:** review the dual-LTS integration diff before committing it for release qualification
+> **Next action:** extend the executor proof to cover work submitted to Docker before connecting the platform update commands
 
 This file is intentionally short. It records what is true now, what blocks release, and what happens next. Historical implementation detail belongs in Git history, [`CHANGELOG.md`](CHANGELOG.md), or bounded review/evidence files.
 
-**Development target (2026-11-27).** Ubuntu 26.04 LTS is primary and 24.04 LTS remains supported in the working tree. A clean 26.04 VPS passed the admin handoff, SSH hardening, Docker/Coolify installation, HTTPS/Sentinel onboarding, verification, audit and an idempotent platform rerun. The 24.04 regression ran setup and preflight in Noble userspace. [Source revision, results and limits](reviews/2026-11-27-ubuntu-lts-runtime.ru.md).
+**Development target (2026-11-27).** Commit `dd9ab3f` adds Ubuntu 26.04 LTS as the recommended target and retains 24.04 LTS. A clean 26.04 VPS passed the admin handoff, SSH hardening, Docker/Coolify installation, HTTPS/Sentinel onboarding, verification, audit and an idempotent platform rerun. The 24.04 regression ran setup and preflight in Noble userspace. [Source revision, results and limits](reviews/2026-11-27-ubuntu-lts-runtime.ru.md).
 
-**Operator CLI (2026-11-27).** ADR-0007–0009 are accepted. The working tree registers v0.2.8, reads live state, shows the last operation report and calculates a plan bound to the observed state. On the 26.04 test VPS both status and planning identified Traefik 3.7.20 against the release's 3.7.16 pin. Platform changes and interrupted-update recovery still depend on target-side executor fencing. [CLI evidence](reviews/2026-11-27-cli-read-runtime.ru.md) · [Approved tasks and progress](reviews/2026-11-27-cli-task-plan.ru.md).
+**Operator CLI (2026-11-27).** Commit `bbc57cb` adds registration of v0.2.8, live status, the last operation report and update planning. On the 26.04 test VPS, status and planning identified Traefik 3.7.20 against the release's 3.7.16 pin. The working tree adds stricter source and inventory verification. The isolated systemd executor probe passed controlled V3 on the same VPS. CLI-11/12 remain open for platform operations, including proof that work submitted to the Docker daemon has stopped. [CLI evidence](reviews/2026-11-27-cli-read-runtime.ru.md) · [Approved tasks and progress](reviews/2026-11-27-cli-task-plan.ru.md).
 
 **Publication boundary (2026-11-26):** [v0.2.8](https://github.com/paracosm17/solo-vps/releases/tag/v0.2.8) is published at `777da8cbba93644cac5d541cddf1fde53db50e35` and installed on the maintained VPS. Coolify **4.7.3 → 4.7.8** completed with bounded V5 at the tested candidate, then the immutable release tag passed `verify-coolify` (`ok=57`), `verify` (`ok=164`) and `audit` (`ok=96`), all with `changed=0 failed=0`; 17/17 containers running, no audit warnings. Exact-main CI/Pages, release dry-run and independent Gitleaks checks passed before publication. See [publication and installed-tag evidence](reviews/2026-11-26-release-028-publication.md), [production evidence](reviews/2026-11-26-coolify-478-production.md) and [source review](reviews/2026-11-26-coolify-478-source.md). Prior [4.7.3 bounded V5](reviews/2026-11-10-coolify-473-production.md) and [4.6.0 bounded V5](reviews/2026-11-04-coolify-460-production.md) remain historical. No new disposable V3, application/API deployment smoke or independent restore is claimed; optional off-site repository remains unconfigured, and the automatic local checkpoint was retained.
 

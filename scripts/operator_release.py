@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from hashlib import sha1, sha256
 import base64
 import json
@@ -11,16 +12,16 @@ from pathlib import Path
 import stat
 import re
 import subprocess
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
-from urllib.request import HTTPHandler, HTTPSHandler, HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPSHandler, HTTPRedirectHandler, Request, build_opener
 
 import yaml
 
-try:
+if TYPE_CHECKING or __package__:
     from scripts.coolify_release import release_fingerprint, validate_manifest
-except ModuleNotFoundError:
+else:
     from coolify_release import release_fingerprint, validate_manifest
 
 
@@ -28,6 +29,7 @@ REPOSITORY = "paracosm17/solo-vps"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 TAG_PATTERN = re.compile(r"v?(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
 COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}\Z")
+MANIFEST_PATH = "config/coolify-release.yml"
 MAX_RESPONSE_BYTES = 1_000_000
 MAX_ANNOTATED_TAG_DEPTH = 8
 
@@ -81,8 +83,8 @@ def _canonical_origin(value: str) -> bool:
     )
 
 
-def _git(source: Path, *arguments: str) -> str:
-    environment = {
+def _git_environment(source: Path) -> dict[str, str]:
+    return {
         "PATH": os.defpath,
         "HOME": str(source),
         "GIT_CONFIG_NOSYSTEM": "1",
@@ -90,7 +92,12 @@ def _git(source: Path, *arguments: str) -> str:
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_OPTIONAL_LOCKS": "0",
         "GIT_NO_REPLACE_OBJECTS": "1",
+        "GIT_NO_LAZY_FETCH": "1",
+        "GIT_ALLOW_PROTOCOL": "",
     }
+
+
+def _git(source: Path, *arguments: str) -> str:
     try:
         result = subprocess.run(
             [
@@ -104,7 +111,7 @@ def _git(source: Path, *arguments: str) -> str:
                 *arguments,
             ],
             cwd=source,
-            env=environment,
+            env=_git_environment(source),
             capture_output=True,
             text=True,
             timeout=15,
@@ -157,21 +164,13 @@ def _resolve_remote_tag(tag: str, opener: Callable | None) -> str:
     raise ReleaseError("GitHub annotated tag nesting exceeds the supported depth")
 
 
-def _git_bytes(source: Path, *arguments: str) -> bytes:
-    environment = {
-        "PATH": os.defpath,
-        "HOME": str(source),
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": "/dev/null",
-        "GIT_TERMINAL_PROMPT": "0",
-        "GIT_OPTIONAL_LOCKS": "0",
-        "GIT_NO_REPLACE_OBJECTS": "1",
-    }
+def _git_bytes(source: Path, *arguments: str, input_data: bytes | None = None) -> bytes:
     try:
         result = subprocess.run(
             ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *arguments],
             cwd=source,
-            env=environment,
+            env=_git_environment(source),
+            input=input_data,
             capture_output=True,
             timeout=30,
             check=False,
@@ -181,6 +180,77 @@ def _git_bytes(source: Path, *arguments: str) -> bytes:
     if result.returncode:
         raise ReleaseError("local Git tree could not be inspected")
     return result.stdout
+
+
+def _read_git_objects(source: Path, object_ids: set[str], kind: str) -> dict[str, bytes]:
+    if not object_ids:
+        return {}
+    requested = sorted(object_ids)
+    query = ("\n".join(requested) + "\n").encode("ascii")
+    output = _git_bytes(source, "cat-file", "--batch", input_data=query)
+    objects = {}
+    offset = 0
+    for object_id in requested:
+        header_end = output.find(b"\n", offset)
+        header = output[offset:header_end].split(b" ")
+        if (
+            header_end < 0 or len(header) != 3
+            or header[:2] != [object_id.encode("ascii"), kind.encode("ascii")]
+            or not header[2].isdigit() or len(header[2]) > len(str(len(output)))
+        ):
+            raise ReleaseError(f"registered source Git {kind} is unavailable or malformed")
+        size = int(header[2])
+        end = header_end + 1 + size
+        if output[end:end + 1] != b"\n":
+            raise ReleaseError(f"registered source Git {kind} is unavailable or malformed")
+        content = output[header_end + 1:end]
+        digest = sha1(f"{kind} {size}\0".encode("ascii"))
+        digest.update(content)
+        if digest.hexdigest() != object_id:
+            raise ReleaseError(f"registered source Git {kind} failed content verification")
+        objects[object_id] = content
+        offset = end + 1
+    if offset != len(output):
+        raise ReleaseError("registered source Git returned unexpected object data")
+    return objects
+
+
+def _committed_paths(source: Path, commit: str) -> dict[str, tuple[str, str]]:
+    commit_bytes = _read_git_objects(source, {commit}, "commit")[commit]
+    root_header = commit_bytes.partition(b"\n")[0]
+    if not re.fullmatch(rb"tree [a-f0-9]{40}", root_header):
+        raise ReleaseError("registered source Git commit has an invalid root tree")
+    trees: dict[str, bytes] = {}
+    pending = [("", root_header[5:].decode("ascii"))]
+    committed = {}
+    while pending:
+        # Batch a level at a time and reuse verified trees shared by multiple directories.
+        unread = {object_id for _, object_id in pending if object_id not in trees}
+        if unread:
+            trees.update(_read_git_objects(source, unread, "tree"))
+        current, pending = pending, []
+        for prefix, tree_id in current:
+            tree = trees[tree_id]
+            offset = 0
+            names: set[bytes] = set()
+            while offset < len(tree):
+                name_end = tree.find(b"\0", offset)
+                if name_end < 0 or name_end + 21 > len(tree):
+                    raise ReleaseError("registered source commit contains an invalid tree entry")
+                mode, separator, name = tree[offset:name_end].partition(b" ")
+                if not separator or name in (b"", b".", b"..", b".git") or b"/" in name or name in names:
+                    raise ReleaseError("registered source commit contains an invalid tree entry")
+                names.add(name)
+                relative = prefix + name.decode("utf-8", "surrogateescape")
+                object_id = tree[name_end + 1:name_end + 21].hex()
+                offset = name_end + 21
+                if mode == b"40000":
+                    pending.append((relative + "/", object_id))
+                elif mode in (b"100644", b"100755"):
+                    committed[relative] = (mode.decode("ascii"), object_id)
+                else:
+                    raise ReleaseError("registered source must contain only regular committed files")
+    return committed
 
 
 def _require_owned_directory(path: Path, label: str) -> None:
@@ -194,7 +264,7 @@ def _require_owned_directory(path: Path, label: str) -> None:
         raise ReleaseError(f"{label} directory must not be writable by group or others")
 
 
-def _verify_checkout_tree(source: Path, commit: str) -> None:
+def _verify_checkout_tree(source: Path, commit: str) -> dict[str, tuple[str, str]]:
     root_metadata = source.lstat()
     if stat.S_ISLNK(root_metadata.st_mode):
         raise ReleaseError("registered source directory cannot be a symlink")
@@ -215,28 +285,14 @@ def _verify_checkout_tree(source: Path, commit: str) -> None:
         raise ReleaseError("registered source Git metadata is unavailable") from exc
     _require_owned_directory(git_directory, "registered source Git metadata")
 
-    listing = _git_bytes(source, "ls-tree", "-r", "--full-tree", "-z", commit)
-    committed: dict[str, tuple[str, str]] = {}
-    for entry in listing.split(b"\0"):
-        if not entry:
-            continue
-        try:
-            header, encoded_path = entry.split(b"\t", 1)
-            mode, object_type, object_id = header.decode("ascii").split()
-            relative = encoded_path.decode("utf-8", "surrogateescape")
-        except (ValueError, UnicodeDecodeError) as exc:
-            raise ReleaseError("registered source commit contains an invalid tree entry") from exc
-        if object_type != "blob" or mode not in ("100644", "100755"):
-            raise ReleaseError("registered source must contain only regular committed files")
-        committed[relative] = (mode, object_id)
-
+    committed = _committed_paths(source, commit)
     index_listing = _git_bytes(source, "ls-files", "--stage", "-z")
     indexed: dict[str, tuple[str, str]] = {}
-    for entry in index_listing.split(b"\0"):
-        if not entry:
+    for index_entry in index_listing.split(b"\0"):
+        if not index_entry:
             continue
         try:
-            header, encoded_path = entry.split(b"\t", 1)
+            header, encoded_path = index_entry.split(b"\t", 1)
             mode, object_id, stage = header.decode("ascii").split()
             relative = encoded_path.decode("utf-8", "surrogateescape")
         except (ValueError, UnicodeDecodeError) as exc:
@@ -303,10 +359,10 @@ def _verify_checkout_tree(source: Path, commit: str) -> None:
                 raise ReleaseError("registered source file differs from the immutable commit")
     if working != set(committed):
         raise ReleaseError("registered source worktree does not contain the complete immutable commit")
+    return committed
 
 
-def verify_checkout(source: Path, commit: str) -> dict:
-    """Verify a clean local checkout at a full immutable commit, without network."""
+def _verified_checkout(source: Path, commit: str) -> tuple[Path, dict[str, tuple[str, str]]]:
     if not isinstance(commit, str) or not COMMIT_PATTERN.fullmatch(commit):
         raise ReleaseError("registered source commit must be a full lowercase Git object ID")
     unnormalized_source = source.expanduser().absolute()
@@ -322,26 +378,42 @@ def verify_checkout(source: Path, commit: str) -> dict:
     resolved_commit = _git(resolved_source, "rev-parse", "--verify", f"{commit}^{{commit}}")
     if head != commit or resolved_commit != commit:
         raise ReleaseError("registered checkout does not match the full expected commit")
-    _verify_checkout_tree(resolved_source, commit)
+    return resolved_source, _verify_checkout_tree(resolved_source, commit)
+
+
+def verify_checkout(source: Path, commit: str) -> dict:
+    """Verify a clean local checkout at a full immutable commit, without network."""
+    _verified_checkout(source, commit)
     return {"repository": REPOSITORY, "commit": commit}
+
+
+def _verified_blob_id(committed: dict[str, tuple[str, str]], name: str) -> str:
+    relative = Path(name)
+    if relative.is_absolute() or not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
+        raise ReleaseError("registered source path must be a safe repository-relative path")
+    try:
+        return committed[relative.as_posix()][1]
+    except KeyError as exc:
+        raise ReleaseError("registered source file does not resolve to a Git blob") from exc
+
+
+def _read_committed_blobs(
+    source: Path, committed: dict[str, tuple[str, str]], names: Iterable[str]
+) -> dict[str, bytes]:
+    requested = {name: _verified_blob_id(committed, name) for name in names}
+    contents = _read_git_objects(source, set(requested.values()), "blob")
+    return {name: contents[object_id] for name, object_id in requested.items()}
+
+
+def read_blobs(source: Path, commit: str, names: Iterable[str]) -> dict[str, bytes]:
+    """Read repository blobs from one verified checkout at an immutable commit."""
+    resolved_source, committed = _verified_checkout(source, commit)
+    return _read_committed_blobs(resolved_source, committed, names)
 
 
 def read_blob(source: Path, commit: str, name: str) -> bytes:
     """Read a repository blob by immutable commit and safe relative path."""
-    checkout = verify_checkout(source, commit)
-    del checkout
-    relative = Path(name)
-    if relative.is_absolute() or not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
-        raise ReleaseError("registered source path must be a safe repository-relative path")
-    resolved_source = source.expanduser().resolve()
-    object_id = _git(resolved_source, "rev-parse", "--verify", f"{commit}:{relative.as_posix()}")
-    if not re.fullmatch(r"[0-9a-f]{40}", object_id):
-        raise ReleaseError("registered source file does not resolve to a Git blob")
-    content = _git_bytes(resolved_source, "cat-file", "blob", object_id)
-    actual_id = sha1(b"blob " + str(len(content)).encode("ascii") + b"\0" + content).hexdigest()
-    if actual_id != object_id:
-        raise ReleaseError("registered source Git blob failed content verification")
-    return content
+    return read_blobs(source, commit, (name,))[name]
 
 
 def resolve_release(tag: str, *, opener: Callable | None = None) -> dict:
@@ -379,8 +451,7 @@ def verify_release(
     if expected_commit is not None and remote_commit != expected_commit:
         raise ReleaseError("published release resolves to a different expected commit")
 
-    checkout = verify_checkout(source, remote_commit)
-    resolved_source = source.expanduser().resolve()
+    resolved_source, committed = _verified_checkout(source, remote_commit)
     local_tag_commit = _git(
         resolved_source,
         "rev-parse",
@@ -390,7 +461,7 @@ def verify_release(
     if local_tag_commit != remote_commit:
         raise ReleaseError("local tag does not match the published release commit")
 
-    manifest = resolved_source / "config/coolify-release.yml"
+    manifest = resolved_source / MANIFEST_PATH
     if manifest.is_symlink() or not manifest.is_file():
         raise ReleaseError("registered source release manifest is unavailable or unsafe")
     resolved_manifest = manifest.resolve()
@@ -398,7 +469,7 @@ def verify_release(
         raise ReleaseError("registered source release manifest escapes its checkout")
     try:
         manifest_bytes = manifest.read_bytes()
-        committed_manifest = read_blob(resolved_source, remote_commit, "config/coolify-release.yml")
+        committed_manifest = _read_committed_blobs(resolved_source, committed, (MANIFEST_PATH,))[MANIFEST_PATH]
         if manifest_bytes != committed_manifest:
             raise ReleaseError("registered source release manifest differs from the verified commit")
         parsed_manifest = yaml.safe_load(committed_manifest)
@@ -412,7 +483,8 @@ def verify_release(
     verify_checkout(resolved_source, remote_commit)
 
     return {
-        **checkout,
+        "repository": REPOSITORY,
+        "commit": remote_commit,
         "tag": tag,
         "manifest_sha256": sha256(manifest_bytes).hexdigest(),
         "fingerprint": release_fingerprint(validated),
@@ -429,7 +501,7 @@ def registered_manifest(source: Path, release: dict) -> dict:
             or not COMMIT_PATTERN.fullmatch(commit)):
         raise ReleaseError("registered release identity is invalid")
     try:
-        raw_manifest = read_blob(source, commit, "config/coolify-release.yml")
+        raw_manifest = read_blob(source, commit, MANIFEST_PATH)
         parsed = yaml.safe_load(raw_manifest)
         manifest = validate_manifest(parsed)
     except (OSError, UnicodeDecodeError, yaml.YAMLError, ValueError) as exc:
@@ -465,12 +537,12 @@ def target_release(tag: str | None = None, *, opener: Callable | None = None) ->
             raise ReleaseError("latest release is not from the canonical repository")
         tag = latest_tag
     resolved = resolve_release(tag, opener=opener)
-    contents_url = f"{API_ROOT}/contents/config/coolify-release.yml?{urlencode({'ref': resolved['commit']})}"
+    contents_url = f"{API_ROOT}/contents/{MANIFEST_PATH}?{urlencode({'ref': resolved['commit']})}"
     content_record = _request_json(contents_url, opener)
     if not isinstance(content_record, dict):
         raise ReleaseError("GitHub did not return the release manifest")
     if (
-        content_record.get("path") != "config/coolify-release.yml"
+        content_record.get("path") != MANIFEST_PATH
         or content_record.get("encoding") != "base64"
         or not isinstance(content_record.get("content"), str)
         or not isinstance(content_record.get("sha"), str)

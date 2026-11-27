@@ -47,7 +47,9 @@ Preferred roles:
 - `reviewer` — independent correctness/security/regression review of a diff.
 - `architect` — cross-boundary or ambiguous architecture decisions; use sparingly.
 - `release_guard` — release-critical, recovery, security, or lifecycle review.
-- `runtime_planner` — plan and audit live/disposable-VPS operations before external mutation.
+- `runtime_planner` — plan live or disposable VPS operations before external mutation.
+
+Use GPT-6.2 Sol with high reasoning for subagents that explore, implement, review, or run validation. Reserve GPT-6.2 Astra with xhigh reasoning for design, architecture, and planning with `architect` and `runtime_planner`.
 
 Default implementation stays with the primary GPT-6 Sol agent. Delegate exploration or independent review, then return compact findings rather than full conversation transcripts.
 

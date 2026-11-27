@@ -6,10 +6,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 import json
+import shutil
 import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from scripts import operator_environment
 
@@ -164,8 +166,44 @@ class RuntimeEnvironmentTests(unittest.TestCase):
         first = self.prepare(runner)
         marker = Path(first["path"]) / operator_environment.COMPLETE_MARKER
         marker.unlink()
+        foreign_file = Path(first["path"]) / "foreign"
+        foreign_file.write_text("preserve this file")
         with self.assertRaises(operator_environment.RuntimeEnvironmentError):
             self.prepare(runner)
+        self.assertEqual(foreign_file.read_text(), "preserve this file")
+
+    def test_interruption_before_preparation_marker_does_not_claim_fingerprint_path(self) -> None:
+        runner = FakeRunner()
+        fingerprint = operator_environment.fingerprint_for(
+            self.source, COMMIT_A, python_executable="python3", runner=runner
+        )
+        candidate = self.toolchains / "releases" / COMMIT_A / fingerprint
+
+        def interrupted_marker(path, _marker):
+            self.assertFalse(candidate.exists())
+            self.assertEqual(path.parent.parent, candidate.parent)
+            raise KeyboardInterrupt
+
+        with patch.object(operator_environment, "_atomic_json", side_effect=interrupted_marker):
+            with self.assertRaises(KeyboardInterrupt):
+                self.prepare(runner)
+
+        self.assertFalse(candidate.exists())
+        self.assertEqual(list(candidate.parent.iterdir()), [])
+        prepared = self.prepare(runner)
+        self.assertEqual(prepared["path"], str(candidate))
+        venv_creations = [argv[-1] for argv, _ in runner.calls if argv[1:3] == ["-m", "venv"]]
+        self.assertEqual(venv_creations, [str(candidate / "venv")])
+
+    def test_failure_writing_preparation_marker_cleans_owned_staging_directory(self) -> None:
+        error = operator_environment.RuntimeEnvironmentError("fixture marker write failed")
+        with patch.object(operator_environment, "_atomic_json", side_effect=error):
+            with self.assertRaisesRegex(operator_environment.RuntimeEnvironmentError, str(error)):
+                self.prepare(FakeRunner())
+
+        release_dir = self.toolchains / "releases" / COMMIT_A
+        self.assertEqual(list(release_dir.iterdir()), [])
+        self.assertTrue(self.prepare(FakeRunner())["ready"])
 
     def test_interrupted_owned_candidate_is_removed_and_rebuilt(self) -> None:
         runner = FakeRunner()
@@ -173,17 +211,86 @@ class RuntimeEnvironmentTests(unittest.TestCase):
             self.source, COMMIT_A, python_executable="python3", runner=runner
         )
         candidate = self.toolchains / "releases" / COMMIT_A / fingerprint
-        candidate.mkdir(parents=True)
-        (candidate / operator_environment.PREPARING_MARKER).write_text(json.dumps({
-            "schema_version": 1,
-            "release_id": COMMIT_A,
-            "fingerprint": fingerprint,
-            "preparation_token": "f" * 32,
-        }))
-        (candidate / operator_environment.PREPARING_MARKER).chmod(0o600)
+
+        def interrupted_runner(argv, **kwargs):
+            if argv[1:3] == ["-m", "venv"]:
+                self.assertEqual(argv[-1], str(candidate / "venv"))
+                raise KeyboardInterrupt
+            return runner(argv, **kwargs)
+
+        with self.assertRaises(KeyboardInterrupt):
+            self.prepare(interrupted_runner)
+        marker = candidate / operator_environment.PREPARING_MARKER
+        self.assertEqual(json.loads(marker.read_text())["fingerprint"], fingerprint)
+        self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
         prepared = self.prepare(runner)
         self.assertEqual(prepared["path"], str(candidate))
         self.assertTrue((candidate / operator_environment.COMPLETE_MARKER).is_file())
+
+    def test_interruption_while_removing_owned_candidate_leaves_fingerprint_reusable(self) -> None:
+        remove_directory = shutil.rmtree
+
+        def interrupted_removal(path, **kwargs):
+            marker = next(Path(path).rglob(operator_environment.PREPARING_MARKER), None)
+            if marker is not None:
+                marker.unlink()
+                raise KeyboardInterrupt
+            return remove_directory(path, **kwargs)
+
+        with patch.object(shutil, "rmtree", side_effect=interrupted_removal):
+            with self.assertRaises(KeyboardInterrupt):
+                self.prepare(FakeRunner(fail_pip=True))
+
+        fingerprint = operator_environment.fingerprint_for(
+            self.source, COMMIT_A, python_executable="python3", runner=FakeRunner()
+        )
+        candidate = self.toolchains / "releases" / COMMIT_A / fingerprint
+        self.assertFalse(candidate.exists())
+        self.assertEqual(self.prepare(FakeRunner())["path"], str(candidate))
+
+    def test_failed_cleanup_sync_preserves_retired_ownership_marker(self) -> None:
+        sync_directory = operator_environment._sync_directory
+        runner = FakeRunner()
+
+        def interrupted_runner(argv, **kwargs):
+            if argv[1:3] == ["-m", "venv"]:
+                raise KeyboardInterrupt
+            return runner(argv, **kwargs)
+
+        for release, failing_directory in ((COMMIT_A, "retired"), (COMMIT_B, "release")):
+            with self.subTest(failing_directory=failing_directory):
+                release_dir = self.toolchains / "releases" / release
+                fingerprint = operator_environment.fingerprint_for(
+                    self.source, release, python_executable="python3", runner=runner
+                )
+                candidate = release_dir / fingerprint
+                with self.assertRaises(KeyboardInterrupt):
+                    self.prepare(interrupted_runner, release)
+
+                def fail_cleanup_sync(path):
+                    if (
+                        failing_directory == "retired" and path.name.startswith(".discard-")
+                        or failing_directory == "release" and path == release_dir
+                    ):
+                        raise OSError("fixture directory sync failed")
+                    sync_directory(path)
+
+                with patch.object(operator_environment, "_sync_directory", side_effect=fail_cleanup_sync):
+                    with self.assertRaisesRegex(
+                        operator_environment.RuntimeEnvironmentError,
+                        "cannot remove the owned incomplete per-release runtime",
+                    ) as error:
+                        self.prepare(runner, release)
+                self.assertIsInstance(error.exception.__cause__, OSError)
+                self.assertEqual(str(error.exception.__cause__), "fixture directory sync failed")
+
+                possible_candidates = [candidate, *release_dir.glob(f".discard-*/{fingerprint}")]
+                markers = [path / operator_environment.PREPARING_MARKER for path in possible_candidates if path.is_dir()]
+                self.assertEqual(len(markers), 1)
+                self.assertEqual(json.loads(markers[0].read_text())["fingerprint"], fingerprint)
+                self.assertEqual(markers[0].stat().st_mode & 0o777, 0o600)
+                self.assertEqual(self.prepare(runner, release)["path"], str(candidate))
+                self.assertTrue((candidate / operator_environment.COMPLETE_MARKER).is_file())
 
     def test_wrong_ansible_or_collection_pin_fails_and_cleans_candidate(self) -> None:
         runner = WrongVersionRunner()

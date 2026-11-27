@@ -198,7 +198,7 @@ solo_vps : ok=90 changed=12 unreachable=0 failed=0 skipped=2 rescued=0 ignored=0
             config = base / "solo-vps/config/config.yml"
             config.parent.mkdir(parents=True)
             config.write_text("server:\n  host: prod.example\n", encoding="utf-8")
-            with mock.patch.dict("os.environ", {"XDG_DATA_HOME": str(base)}, clear=False):
+            with mock.patch.dict("os.environ", {"XDG_DATA_HOME": str(base)}, clear=True):
                 self.assertEqual(configured_production_host(), "prod.example")
 
 

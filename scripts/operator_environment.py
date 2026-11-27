@@ -228,6 +228,14 @@ def _private_directory(path: Path, *, create: bool) -> None:
         raise RuntimeEnvironmentError("cannot secure runtime state directory") from exc
 
 
+def _sync_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def _atomic_json(path: Path, data: Mapping[str, Any]) -> None:
     encoded = (json.dumps(data, sort_keys=True, indent=2) + "\n").encode("utf-8")
     descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
@@ -239,11 +247,7 @@ def _atomic_json(path: Path, data: Mapping[str, Any]) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
-        parent_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-        try:
-            os.fsync(parent_fd)
-        finally:
-            os.close(parent_fd)
+        _sync_directory(path.parent)
     except OSError as exc:
         raise RuntimeEnvironmentError("cannot write runtime completion marker") from exc
     finally:
@@ -379,7 +383,15 @@ def _remove_owned_incomplete(
         or not re.fullmatch(r"[0-9a-f]{32}", marker["preparation_token"])
     ):
         raise RuntimeEnvironmentError("refusing to remove a runtime directory not created by Solo VPS")
-    shutil.rmtree(directory)
+    # Keep the ownership marker until both sides of the rename are durable.
+    try:
+        retired_path = Path(tempfile.mkdtemp(prefix=".discard-", dir=directory.parent))
+        directory.rename(retired_path / directory.name)
+        _sync_directory(retired_path)
+        _sync_directory(directory.parent)
+        shutil.rmtree(retired_path)
+    except OSError as exc:
+        raise RuntimeEnvironmentError("cannot remove the owned incomplete per-release runtime") from exc
 
 
 
@@ -436,17 +448,20 @@ def prepare_environment(
             _remove_owned_incomplete(final_path, release_id=release_id, fingerprint=fingerprint)
 
         candidate_created = False
-        preparation_token = uuid.uuid4().hex
         try:
-            final_path.mkdir(mode=0o700)
-            candidate_created = True
             preparing = {
                 "schema_version": 1,
                 "release_id": release_id,
                 "fingerprint": fingerprint,
-                "preparation_token": preparation_token,
+                "preparation_token": uuid.uuid4().hex,
             }
-            _atomic_json(final_path / PREPARING_MARKER, preparing)
+            with tempfile.TemporaryDirectory(prefix=".candidate-", dir=release_directory) as staging:
+                staging_path = Path(staging)
+                _atomic_json(staging_path / PREPARING_MARKER, preparing)
+                # Venv entry points embed their installation path. Build after the marked directory is published.
+                staging_path.rename(final_path)
+                candidate_created = True
+                _sync_directory(release_directory)
             inputs = final_path / "inputs"
             inputs.mkdir(mode=0o700)
             runtime_input = inputs / RUNTIME_REQUIREMENTS.name
@@ -458,7 +473,6 @@ def prepare_environment(
             _run(runner, [python_path, "-m", "venv", venv], cwd=root, step="virtual environment creation")
             pip = venv / "bin/python"
             galaxy = venv / "bin/ansible-galaxy"
-            doc = venv / "bin/ansible-doc"
             _run(
                 runner,
                 [pip, "-m", "pip", "install", "--disable-pip-version-check", "--no-cache-dir", "-r", runtime_input],
@@ -494,11 +508,6 @@ def prepare_environment(
             }
             _atomic_json(final_path / COMPLETE_MARKER, marker)
             (final_path / PREPARING_MARKER).unlink()
-            parent_fd = os.open(release_directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-            try:
-                os.fsync(parent_fd)
-            finally:
-                os.close(parent_fd)
         except RuntimeEnvironmentError:
             if candidate_created:
                 _remove_owned_incomplete(final_path, release_id=release_id, fingerprint=fingerprint)

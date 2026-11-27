@@ -256,6 +256,14 @@ class OperationJournal:
         if not HEX32_RE.fullmatch(checkpoint_id) or not all(VERSION_RE.fullmatch(v) for v in (expected_from, expected_to)):
             raise JournalError("operation checkpoint or expected transition is invalid")
         timestamp = created_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        candidate_source = {
+            "previous_commit": source_commit,
+            "previous_environment": source_environment,
+            "target_commit": target_commit,
+            "target_environment": target_environment,
+            "active_commit": source_commit,
+            "switch_state": "NOT_STARTED",
+        }
         candidate = {
             "schema_version": SCHEMA_VERSION,
             "installation_id": self.installation_id,
@@ -265,14 +273,7 @@ class OperationJournal:
             "release_fingerprint": release_fingerprint,
             "expected_transition": {"from": expected_from, "to": expected_to},
             "consent": {"plan_id": plan_id, "accepted": True},
-            "source": {
-                "previous_commit": source_commit,
-                "previous_environment": source_environment,
-                "target_commit": target_commit,
-                "target_environment": target_environment,
-                "active_commit": source_commit,
-                "switch_state": "NOT_STARTED",
-            },
+            "source": candidate_source,
             "checkpoint": checkpoint_id,
             "phase": {"active": None, "last_completed": None, "stopped_at": None},
             "report_id": operation_id,
@@ -293,7 +294,7 @@ class OperationJournal:
                     )
                     same_intent = all(current[key] == candidate[key] for key in immutable_keys)
                     same_intent = same_intent and all(
-                        current["source"][key] == candidate["source"][key]
+                        current["source"][key] == candidate_source[key]
                         for key in ("previous_commit", "previous_environment", "target_commit", "target_environment")
                     )
                     if not same_intent:

@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 
 from scripts.operator_installation import InstallationError, installation_lock, owned_path
-from scripts.operator_release import read_blob, verify_release
+from scripts.operator_release import read_blobs, verify_release
 
 
 BUNDLE = (
@@ -49,7 +49,7 @@ def install(source: Path, tag: str, commit: str) -> Path:
             raise InstallationError("unrecognized installed CLI pointer")
         target = root / release["commit"]
         owned_path(target, missing=True, directory=True)
-        files = {name: read_blob(source, release["commit"], name) for name in BUNDLE}
+        files = read_blobs(source, release["commit"], BUNDLE)
         with tempfile.TemporaryDirectory(prefix=".install-", dir=root) as temporary:
             stage = Path(temporary)
             if target.exists():

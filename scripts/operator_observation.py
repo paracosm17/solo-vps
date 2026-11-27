@@ -320,6 +320,8 @@ def observe(
         "ANSIBLE_NOCOLOR": "1",
         "ANSIBLE_RETRY_FILES_ENABLED": "0",
         "ANSIBLE_PIPELINING": "true",
+        "ANSIBLE_HOST_KEY_CHECKING": "true",
+        "ANSIBLE_SSH_ARGS": "-C -o StrictHostKeyChecking=yes -o ControlMaster=no -o ControlPath=none",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
     for key in ("USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE"):

@@ -12,11 +12,11 @@ import secrets
 import stat
 import subprocess
 import sys
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
-try:
+if TYPE_CHECKING or __package__:
     from scripts.operator_release import ReleaseError, resolve_release, verify_checkout, verify_release
-except ModuleNotFoundError:
+else:
     from operator_release import ReleaseError, resolve_release, verify_checkout, verify_release
 
 
@@ -151,7 +151,7 @@ def _verify_candidate(
     marker: Path,
     release: dict,
     release_verifier: Callable,
-) -> dict:
+) -> Path:
     if target.is_symlink() or not target.is_dir():
         raise SourceUpdateError("owned candidate checkout is missing or unsafe")
     record = _read_marker(marker)

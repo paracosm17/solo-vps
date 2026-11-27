@@ -14,7 +14,9 @@ from unittest.mock import Mock
 
 import yaml
 
-from scripts.operator_release import ReleaseError, read_blob, registered_manifest, target_release, verify_checkout, verify_release
+from scripts.operator_release import (
+    ReleaseError, read_blob, read_blobs, registered_manifest, target_release, verify_checkout, verify_release,
+)
 
 
 REPOSITORY = "paracosm17/solo-vps"
@@ -103,6 +105,75 @@ class OperatorReleaseTests(unittest.TestCase):
         git_calls = [call for call in calls if call and call[0] == "git"]
         self.assertTrue(any("ls-files" in call and "--stage" in call for call in git_calls))
         self.assertFalse(any("status" in call for call in git_calls))
+
+    def corrupt_object_read(self, object_id):
+        original = subprocess.run
+        object_id = object_id.encode("ascii")
+
+        def corrupt(arguments, *args, **kwargs):
+            result = original(arguments, *args, **kwargs)
+            if "cat-file" not in arguments or "--batch" not in arguments:
+                return result
+            contents = bytearray(result.stdout)
+            cursor = 0
+            while cursor < len(contents):
+                end = contents.index(b"\n", cursor)
+                identity, _, size = contents[cursor:end].split()
+                cursor = end + 1 + int(size)
+                if identity == object_id:
+                    contents[cursor - 1] ^= 1
+                cursor += 1
+            result.stdout = bytes(contents)
+            return result
+
+        return patch("scripts.operator_release.subprocess.run", side_effect=corrupt)
+
+    def test_verification_rejects_corrupt_commit_and_each_tree_in_the_blob_path(self):
+        for kind, identity in (
+            ("commit", self.commit),
+            ("tree", self.git("rev-parse", "HEAD^{tree}")),
+            ("tree", self.git("rev-parse", "HEAD:config")),
+        ):
+            with self.subTest(kind=kind, identity=identity), self.corrupt_object_read(identity):
+                with self.assertRaisesRegex(ReleaseError, f"Git {kind} failed content verification"):
+                    verify_checkout(self.root, self.commit)
+                with self.assertRaisesRegex(ReleaseError, f"Git {kind} failed content verification"):
+                    verify_release(self.root, TAG, opener=self.opener)
+                with self.assertRaisesRegex(ReleaseError, f"Git {kind} failed content verification"):
+                    read_blob(self.root, self.commit, "config/coolify-release.yml")
+
+    def test_read_blob_authenticates_git_bytes_before_returning_them(self):
+        path = "config/coolify-release.yml"
+        identity = self.git("rev-parse", f"HEAD:{path}")
+        self.assertEqual(read_blob(self.root, self.commit, path), (self.root / path).read_bytes())
+        with self.corrupt_object_read(identity):
+            with self.assertRaisesRegex(ReleaseError, "Git blob failed content verification"):
+                read_blob(self.root, self.commit, path)
+            with self.assertRaisesRegex(ReleaseError, "Git blob failed content verification"):
+                verify_release(self.root, TAG, opener=self.opener)
+
+    def test_read_blobs_reuses_one_verified_tree_and_never_reresolves_paths(self):
+        names = ("README.md", "config/coolify-release.yml")
+        original = subprocess.run
+        calls = []
+
+        def record(arguments, *args, **kwargs):
+            calls.append(arguments)
+            return original(arguments, *args, **kwargs)
+
+        with patch("scripts.operator_release.subprocess.run", side_effect=record):
+            blobs = read_blobs(self.root, self.commit, names)
+        self.assertEqual(blobs, {name: (self.root / name).read_bytes() for name in names})
+        self.assertEqual(sum("ls-files" in call for call in calls), 1)
+        self.assertFalse(any(arg.startswith(f"{self.commit}:") for call in calls for arg in call))
+
+    def test_shallow_checkout_does_not_need_unavailable_commit_parents(self):
+        shallow = self.parent_path / "shallow"
+        self.git("clone", "-q", "--depth=1", "--branch", TAG, self.root.as_uri(), str(shallow))
+        self.git("-C", str(shallow), "remote", "set-url", "origin", f"https://github.com/{REPOSITORY}.git")
+        self.secure_tree(shallow)
+        self.assertTrue((shallow / ".git/shallow").is_file())
+        self.assertEqual(verify_release(shallow, TAG, opener=self.opener)["commit"], self.commit)
 
     def test_rejects_staged_only_change_without_running_status(self):
         readme = self.root / "README.md"

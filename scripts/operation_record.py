@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import stat
 import tempfile
-from typing import Any, Mapping
+from typing import Any, Literal, Mapping, overload
 import uuid
 
 
@@ -364,6 +364,12 @@ class OperationRecordStore:
         self.metadata = self.reports / ".metadata"
         self.marker = self.root / ".solo-vps-report-store.json"
         self.lock_path = self.root / ".solo-vps-report-store.lock"
+
+    @overload
+    def _private_file(self, path: Path, *, required: Literal[True] = True) -> bytes: ...
+
+    @overload
+    def _private_file(self, path: Path, *, required: bool) -> bytes | None: ...
 
     def _private_file(self, path: Path, *, required: bool = True) -> bytes | None:
         if path.is_symlink():
