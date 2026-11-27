@@ -432,7 +432,7 @@ backup: doctor-admin-local ## EXTERNAL WRITE: run one configured off-site backup
 recover: ## Show the safety-gated lost-VPS recovery entry point without mutating anything
 	@printf '%s\n' \
 		'Solo VPS lost-VPS recovery is intentionally not one destructive command.' \
-		'1. Start from a fresh replacement Ubuntu 24.04 VPS and a verified off-VPS recovery kit.' \
+		'1. Use a fresh replacement VPS running the same Ubuntu LTS release as the lost host and a verified off-VPS recovery kit.' \
 		'2. Follow docs/disaster-recovery.md; restore operations require explicit target markers/confirmations.' \
 		'3. Use make recovery-kit-verify before any destructive restore step.'
 
@@ -719,7 +719,7 @@ qa-check: ## Verify exact persistent QA tool and Ansible collection versions wit
 
 qa-static: qa-check ## Run yamllint, real Ansible syntax checks, and ansible-lint using only the pinned local QA environment
 	@$(QA_YAMLLINT) -c .yamllint $(QA_YAML_PATHS)
-	@$(QA_PYTHON) -m unittest tests.test_docker_version_templates tests.test_firewall_listener_templates tests.test_coolify_release_templates
+	@$(QA_PYTHON) -m unittest tests.test_ubuntu_targets tests.test_docker_version_templates tests.test_firewall_listener_templates tests.test_coolify_release_templates
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(MAKE) --no-print-directory ansible-syntax ANSIBLE_PLAYBOOK="$(abspath $(QA_ANSIBLE_PLAYBOOK))" ANSIBLE_DOC="$(abspath $(QA_ANSIBLE_DOC))"
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_ANSIBLE_LINT) --offline ansible/
 

@@ -39,17 +39,19 @@
   ansible.builtin.assert:
     that:
       - ansible_facts.get('distribution', '') == solo_vps_supported_distribution
-      - ansible_facts.get('distribution_version', '') == solo_vps_supported_distribution_version
+      - >-
+        solo_vps_ubuntu_releases.get(ansible_facts.get('distribution_version', '')) ==
+        ansible_facts.get('distribution_release', '')
     fail_msg: >-
       Unsupported target: detected
       {{ ansible_facts.get('distribution', 'unknown') }}
       {{ ansible_facts.get('distribution_version', 'unknown') }}.
       Solo VPS currently supports only
       {{ solo_vps_supported_distribution }}
-      {{ solo_vps_supported_distribution_version }} LTS.
+      {{ solo_vps_ubuntu_releases.keys() | join(' or ') }} LTS.
     success_msg: >-
-      Supported target detected: {{ solo_vps_supported_distribution }}
-      {{ solo_vps_supported_distribution_version }} LTS.
+      Supported target detected: {{ ansible_facts.distribution }}
+      {{ ansible_facts.distribution_version }} ({{ ansible_facts.distribution_release }}).
 
 - name: Assert the supported core-platform architecture
   ansible.builtin.assert:

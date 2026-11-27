@@ -14,7 +14,7 @@ Solo VPS uses these components:
 
 | Choice | Purpose |
 | --- | --- |
-| **Ubuntu 24.04 LTS + Ansible** | A stable server base and repeatable configuration |
+| **Ubuntu 26.04 LTS + Ansible** | Recommended server base, with Ubuntu 24.04 LTS also supported |
 | **SSH hardening + UFW + security updates** | A practical host-security baseline |
 | **Docker + Coolify** | Containers plus a UI for deployments, domains, HTTPS, variables, databases and live logs |
 | **GitHub Actions + GHCR** | Test, build and deploy applications from Git pushes |

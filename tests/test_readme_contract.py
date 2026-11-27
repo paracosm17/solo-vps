@@ -60,9 +60,34 @@ class ReadmeContractTests(unittest.TestCase):
     def test_current_contract_passes(self) -> None:
         validate_readme(ROOT)
 
+    def test_supported_ubuntu_releases_prioritize_2604(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        quick_start = (ROOT / "docs/quick-start.md").read_text(encoding="utf-8")
+        self.assertIn("Ubuntu 26.04 LTS", readme)
+        self.assertIn("Ubuntu 24.04 LTS", readme)
+        self.assertIn("Ubuntu 26.04 LTS", quick_start)
+        self.assertIn("Ubuntu 24.04 LTS", quick_start)
+
     def test_missing_minimum_resources_is_rejected(self) -> None:
         root = self.make_fixture()
         self.mutate(root, "README.md", "2 vCPU, 2 GiB RAM and 30 GiB free disk", "any resources")
+        with self.assertRaises(ContractError):
+            validate_readme(root)
+
+    def test_quick_start_rejects_missing_ubuntu_26_recommendation(self) -> None:
+        root = self.make_fixture()
+        self.mutate(root, "docs/quick-start.md", "Ubuntu 26.04 LTS", "Ubuntu 22.04 LTS")
+        with self.assertRaises(ContractError):
+            validate_readme(root)
+
+    def test_readme_rejects_missing_published_release_limit(self) -> None:
+        root = self.make_fixture()
+        self.mutate(
+            root,
+            "README.md",
+            "Published Solo VPS **v0.2.8 supports Ubuntu 24.04 only**",
+            "Published Solo VPS supports Ubuntu 26.04",
+        )
         with self.assertRaises(ContractError):
             validate_readme(root)
 

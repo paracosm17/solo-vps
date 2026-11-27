@@ -16,6 +16,7 @@ from scripts.prove_disposable_clean_target import (
     sanitize_failure,
     validate_inputs,
     write_evidence,
+    remote_clean_preflight,
 )
 
 
@@ -36,6 +37,61 @@ class DisposableCleanTargetUnitTests(unittest.TestCase):
     def test_inputs_accept_explicit_safety_contract(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             validate_inputs(self.args(Path(tmp)))
+
+    def test_clean_preflight_accepts_supported_ubuntu_lts_releases(self) -> None:
+        known_hosts = Path("known_hosts")
+        for version, codename in (("24.04", "noble"), ("26.04", "resolute")):
+            output = (
+                f"OS_ID=ubuntu\nOS_VERSION={version}\nOS_CODENAME={codename}\n"
+                "ARCH=x86_64\nMARKER_VALUE=clean-target-123456\n"
+                "MARKER_MODE=root:root:600\nCLEAN=YES\n"
+            )
+            args = argparse.Namespace(
+                admin_user="ops",
+                bootstrap_identity=Path("bootstrap"),
+                bootstrap_user="root",
+                target="example.invalid",
+                target_id="clean-target-123456",
+            )
+            with self.subTest(version=version), mock.patch(
+                "scripts.prove_disposable_clean_target.run_capture", return_value=output
+            ):
+                facts = remote_clean_preflight(args, known_hosts)
+                self.assertEqual(facts["OS_VERSION"], version)
+
+    def test_clean_preflight_rejects_ubuntu_release_outside_supported_lts_pair(self) -> None:
+        args = argparse.Namespace(
+            admin_user="ops",
+            bootstrap_identity=Path("bootstrap"),
+            bootstrap_user="root",
+            target="example.invalid",
+            target_id="clean-target-123456",
+        )
+        output = (
+            "OS_ID=ubuntu\nOS_VERSION=25.04\nOS_CODENAME=plucky\n"
+            "ARCH=x86_64\nMARKER_VALUE=clean-target-123456\n"
+            "MARKER_MODE=root:root:600\nCLEAN=YES\n"
+        )
+        with mock.patch("scripts.prove_disposable_clean_target.run_capture", return_value=output):
+            with self.assertRaises(ProofError):
+                remote_clean_preflight(args, Path("known_hosts"))
+
+    def test_clean_preflight_rejects_codename_that_does_not_match_release(self) -> None:
+        args = argparse.Namespace(
+            admin_user="ops",
+            bootstrap_identity=Path("bootstrap"),
+            bootstrap_user="root",
+            target="example.invalid",
+            target_id="clean-target-123456",
+        )
+        output = (
+            "OS_ID=ubuntu\nOS_VERSION=26.04\nOS_CODENAME=noble\n"
+            "ARCH=x86_64\nMARKER_VALUE=clean-target-123456\n"
+            "MARKER_MODE=root:root:600\nCLEAN=YES\n"
+        )
+        with mock.patch("scripts.prove_disposable_clean_target.run_capture", return_value=output):
+            with self.assertRaises(ProofError):
+                remote_clean_preflight(args, Path("known_hosts"))
 
     def test_inputs_reject_missing_disposable_confirmation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

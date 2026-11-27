@@ -1,6 +1,8 @@
 # Recover from a lost VPS
 
-This is the supported recovery model when the **old VPS is lost** and you must rebuild on a **fresh Ubuntu 24.04** replacement.
+This is the supported recovery model when the **old VPS is lost** and you must rebuild on a fresh Ubuntu LTS replacement. Ubuntu 26.04 is recommended, and Ubuntu 24.04 remains supported.
+
+Use the same Ubuntu LTS release as the lost host for recovery. Cross-release restoration has not been qualified. The recorded replacement-host exercise used Ubuntu 24.04. A restore on 26.04 still needs its own exercise.
 
 > Use the source release and Coolify version associated with the recovery backup. A patch upgrade test does not prove a complete replacement-host recovery on the current release. Verify recovery on a separate target before relying on it for important data.
 
@@ -9,7 +11,7 @@ This is the supported recovery model when the **old VPS is lost** and you must r
 ```text
 old VPS lost
 ↓
-fresh Ubuntu 24.04 replacement
+fresh replacement with the same Ubuntu LTS release
 ↓
 restore Solo VPS operator inputs
 ↓
@@ -64,7 +66,7 @@ The kit may contain config, SOPS public policy/ciphertext, and small controller 
 
 ## 2. Prepare the replacement VPS
 
-Provision a clean Ubuntu 24.04 target and obtain the reviewed Solo VPS source revision.
+Provision a clean replacement using the same Ubuntu LTS release as the lost host, Ubuntu 26.04 or 24.04, and obtain the reviewed Solo VPS source revision.
 
 Extract the verified recovery inputs into the external Solo VPS data root without overwriting existing files:
 

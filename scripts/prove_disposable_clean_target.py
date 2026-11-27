@@ -2,7 +2,7 @@
 """Run the provider-neutral CRIT-004 clean Ubuntu target proof.
 
 This maintainer-only harness never creates or destroys provider resources. It
-requires an explicitly marked fresh Ubuntu 24.04 target, keeps all generated
+requires an explicitly marked fresh Ubuntu 24.04 or 26.04 target, keeps all generated
 keys/config in a temporary controller directory, runs the critical host flow,
 and writes only a sanitized machine-readable evidence summary outside the
 source checkout.
@@ -31,6 +31,10 @@ import yaml
 CONFIRMATION = "I_HAVE_REVIEWED_THE_DISPOSABLE_CLEAN_TARGET"
 PROVIDER_RECOVERY_CONFIRMATION = "I_HAVE_VERIFIED_DISPOSABLE_PROVIDER_RECOVERY"
 MARKER_PATH = "/root/.solo-vps-disposable-clean-target"
+SUPPORTED_UBUNTU_RELEASES = {
+    "24.04": ("noble", "Ubuntu 24.04 LTS"),
+    "26.04": ("resolute", "Ubuntu 26.04 LTS"),
+}
 ID_RE = re.compile(r"^[A-Za-z0-9._-]{12,128}$")
 FINGERPRINT_RE = re.compile(r"^SHA256:[A-Za-z0-9+/]{20,}={0,2}$")
 RECAP_RE = re.compile(
@@ -287,8 +291,9 @@ printf 'CLEAN=YES\\n'
         if "=" in line:
             key, value = line.split("=", 1)
             facts[key] = value
-    if facts.get("OS_ID") != "ubuntu" or facts.get("OS_VERSION") != "24.04" or facts.get("OS_CODENAME") != "noble":
-        raise ProofError("disposable target must be a clean Ubuntu 24.04 LTS (noble) host")
+    os_release = SUPPORTED_UBUNTU_RELEASES.get(facts.get("OS_VERSION", ""))
+    if facts.get("OS_ID") != "ubuntu" or os_release is None or facts.get("OS_CODENAME") != os_release[0]:
+        raise ProofError("disposable target must be a clean Ubuntu 24.04 LTS (noble) or 26.04 LTS (resolute) host")
     if facts.get("MARKER_VALUE") != args.target_id:
         raise ProofError("disposable target marker value does not match the requested target id")
     if facts.get("MARKER_MODE") != "root:root:600":
@@ -498,8 +503,8 @@ def run_proof(args: argparse.Namespace) -> Path:
                 "address_retained": False,
                 "marker_value_retained": False,
                 "host_key_fingerprint_retained": False,
-                "os": "Ubuntu 24.04 LTS",
-                "codename": "noble",
+                "os": SUPPORTED_UBUNTU_RELEASES[facts["OS_VERSION"]][1],
+                "codename": facts["OS_CODENAME"],
                 "architecture": facts.get("ARCH", "unknown"),
                 "clean_preflight": "PASS",
             },

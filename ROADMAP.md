@@ -1,12 +1,14 @@
 # Solo VPS — ROADMAP
 
-> **Last updated:** 2026-11-26
-> **Current phase:** v0.2.8 published and installed; Coolify 4.7.8 bounded production V5
+> **Last updated:** 2026-11-27
+> **Current phase:** v0.2.8 published; the Ubuntu 26.04-first working tree has controlled core V3
 > **Current supported user contract:** [`README.md`](README.md)  
 > **Architecture north star:** [`PROJECT_PASSPORT.md`](PROJECT_PASSPORT.md)  
-> **Next action:** routine maintenance; plan the pending OS reboot separately and retain distinct application/recovery evidence gates
+> **Next action:** review the dual-LTS integration diff before committing it for release qualification
 
 This file is intentionally short. It records what is true now, what blocks release, and what happens next. Historical implementation detail belongs in Git history, [`CHANGELOG.md`](CHANGELOG.md), or bounded review/evidence files.
+
+**Development target (2026-11-27).** Ubuntu 26.04 LTS is primary and 24.04 LTS remains supported in the working tree. A clean 26.04 VPS passed the admin handoff, SSH hardening, Docker/Coolify installation, HTTPS/Sentinel onboarding, verification, audit and an idempotent platform rerun. The 24.04 regression ran setup and preflight in Noble userspace. [Source revision, results and limits](reviews/2026-11-27-ubuntu-lts-runtime.ru.md).
 
 **Publication boundary (2026-11-26):** [v0.2.8](https://github.com/paracosm17/solo-vps/releases/tag/v0.2.8) is published at `777da8cbba93644cac5d541cddf1fde53db50e35` and installed on the maintained VPS. Coolify **4.7.3 → 4.7.8** completed with bounded V5 at the tested candidate, then the immutable release tag passed `verify-coolify` (`ok=57`), `verify` (`ok=164`) and `audit` (`ok=96`), all with `changed=0 failed=0`; 17/17 containers running, no audit warnings. Exact-main CI/Pages, release dry-run and independent Gitleaks checks passed before publication. See [publication and installed-tag evidence](reviews/2026-11-26-release-028-publication.md), [production evidence](reviews/2026-11-26-coolify-478-production.md) and [source review](reviews/2026-11-26-coolify-478-source.md). Prior [4.7.3 bounded V5](reviews/2026-11-10-coolify-473-production.md) and [4.6.0 bounded V5](reviews/2026-11-04-coolify-460-production.md) remain historical. No new disposable V3, application/API deployment smoke or independent restore is claimed; optional off-site repository remains unconfigured, and the automatic local checkpoint was retained.
 
@@ -187,7 +189,7 @@ The Coolify-native Custom FluentBit experiment is **rejected as the maintained d
 
 ## 6. Batched external-validation window
 
-Use one temporary Ubuntu 24.04 VPS and reimage it between scenarios:
+Use a temporary Ubuntu 26.04 VPS for the primary path and retain separate Ubuntu 24.04 compatibility evidence. The following results were obtained on 24.04:
 
 The disposable lifecycle, whole-target outage and lost-VPS reconstruction scenarios have V3 evidence; the independent public core route and platform idempotency have V4 evidence. The changed 4.4.0 route has a separate V3 controlled fresh-host replay with corrected-source resume. An uninterrupted exact-revision browser walkthrough remains unproven; it is not inherited from the old V4 result.
 

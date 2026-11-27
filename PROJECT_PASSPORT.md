@@ -362,7 +362,7 @@ Evidence levels are defined in [`ROADMAP.md`](ROADMAP.md) and range from static/
 Before a public alpha is treated as a credible single-VPS platform, the project should have at minimum:
 
 - bounded source CI and real hosted repository evidence;
-- one complete fresh Ubuntu 24.04 user replay;
+- complete fresh-user replay on Ubuntu 26.04 and regression replay on Ubuntu 24.04;
 - second-run idempotency for host automation;
 - external off-site backup plus restore evidence;
 - PostgreSQL logical restore evidence for a stateful example/fixture;

@@ -144,7 +144,10 @@ def validate(root: Path) -> None:
 
     for needle in (
         "old VPS lost",
-        "fresh Ubuntu 24.04",
+        "fresh Ubuntu LTS replacement",
+        "Ubuntu 26.04",
+        "Ubuntu 24.04",
+        "same Ubuntu LTS release",
         "Coolify instance database backup",
         "APP_PREVIOUS_KEYS",
         "application PostgreSQL",

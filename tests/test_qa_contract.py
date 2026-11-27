@@ -130,16 +130,11 @@ class QaContractTests(unittest.TestCase):
 
     def test_rejects_lint_order_drift(self):
         path = self.root / "Makefile"
-        text = path.read_text()
-        text = text.replace(
-            "\t@$(QA_YAMLLINT) -c .yamllint $(QA_YAML_PATHS)\n"
-            "\t@$(QA_PYTHON) -m unittest tests.test_docker_version_templates tests.test_firewall_listener_templates tests.test_coolify_release_templates\n"
-            "\t@ANSIBLE_COLLECTIONS_PATH=\"$(abspath $(QA_COLLECTIONS_DIR))\" $(MAKE) --no-print-directory ansible-syntax",
-            "\t@$(QA_PYTHON) -m unittest tests.test_docker_version_templates tests.test_firewall_listener_templates tests.test_coolify_release_templates\n"
-            "\t@ANSIBLE_COLLECTIONS_PATH=\"$(abspath $(QA_COLLECTIONS_DIR))\" $(MAKE) --no-print-directory ansible-syntax\n"
-            "\t@$(QA_YAMLLINT) -c .yamllint $(QA_YAML_PATHS)",
-        )
-        path.write_text(text)
+        lines = path.read_text().splitlines(keepends=True)
+        lint = next(i for i, line in enumerate(lines) if line.startswith("\t@$(QA_YAMLLINT)"))
+        syntax = next(i for i, line in enumerate(lines) if "--no-print-directory ansible-syntax" in line)
+        lines[lint], lines[syntax] = lines[syntax], lines[lint]
+        path.write_text("".join(lines))
         with self.assertRaises(ContractError):
             validate_root(self.root)
 

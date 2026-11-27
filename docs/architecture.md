@@ -49,7 +49,7 @@ operator workstation
   +-- git push -> GitHub Actions -> GHCR     |
                                             v
                                   +----------------------+
-                                  | Ubuntu 24.04 VPS     |
+                                  | Ubuntu 26.04 / 24.04 VPS |
                                   |                      |
                                   | Ansible-owned host   |
                                   | - users / SSH / sudo |
