@@ -571,6 +571,10 @@ test-documentation-governance: ## Run documentation-governance regression tests
 validate-operator-surface: ## Validate the CRIT-006/CRIT-007 primary lifecycle/help contract
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(OPERATOR_SURFACE_VALIDATOR) .
 
+.PHONY: test-operator-cli
+test-operator-cli: ## Run offline registration, reports, observation and update planning tests
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_runtime_environment tests.test_prepare_source_update
+
 test-operator-surface: ## Run positive/negative tests for the primary operator command surface
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_surface
 
@@ -639,6 +643,7 @@ validate-architecture-docs: ## Validate M27 architecture boundaries, ADR statuse
 
 test-architecture-docs: ## Run local M27 architecture-documentation drift tests
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_architecture_docs
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_operation_contract
 
 validate-community-policy: ## Validate M28 security/contribution policy and selected Apache-2.0 license
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(COMMUNITY_POLICY_VALIDATOR) .
@@ -681,7 +686,7 @@ prove-disposable-clean-target: validate-disposable-clean-target test-disposable-
 		--provider-recovery-confirm "$(DISPOSABLE_TARGET_PROVIDER_RECOVERY_CONFIRM)" \
 		--evidence-dir "$(DISPOSABLE_TARGET_EVIDENCE_DIR)"
 
-ci-fast-source: validate-ai-coding validate-platform-lifecycle test-platform-lifecycle validate-documentation-governance test-documentation-governance validate-operator-surface test-operator-surface validate-application-migration-contract test-application-migration-contract validate-hosted-ci-contract test-hosted-ci-contract validate-disposable-clean-target test-disposable-clean-target validate-disaster-recovery test-disaster-recovery validate-backup-runtime test-backup-runtime validate-metrics-credentials test-metrics-credentials validate-metrics-runtime test-metrics-runtime validate-backup-policy test-backup-policy validate-database-backup-contract test-database-backup-contract validate-database-backup-runtime test-database-backup-runtime validate-state-layout test-state-layout validate-yaml validate-onboarding-contract test-onboarding-contract validate-coolify-contract test-coolify-install-backend validate-ci-template test-ci-template test-coolify-deploy-api validate-public-product-hygiene test-public-product-hygiene validate-qa-contract test-qa-contract validate-readme-contract test-readme-contract validate-architecture-docs test-architecture-docs validate-release-process test-release-process validate-external-uptime test-external-uptime ## Run the bounded source-only part of the public hosted CI gate
+ci-fast-source: test-operator-cli validate-ai-coding validate-platform-lifecycle test-platform-lifecycle validate-documentation-governance test-documentation-governance validate-operator-surface test-operator-surface validate-application-migration-contract test-application-migration-contract validate-hosted-ci-contract test-hosted-ci-contract validate-disposable-clean-target test-disposable-clean-target validate-disaster-recovery test-disaster-recovery validate-backup-runtime test-backup-runtime validate-metrics-credentials test-metrics-credentials validate-metrics-runtime test-metrics-runtime validate-backup-policy test-backup-policy validate-database-backup-contract test-database-backup-contract validate-database-backup-runtime test-database-backup-runtime validate-state-layout test-state-layout validate-yaml validate-onboarding-contract test-onboarding-contract validate-coolify-contract test-coolify-install-backend validate-ci-template test-ci-template test-coolify-deploy-api validate-public-product-hygiene test-public-product-hygiene validate-qa-contract test-qa-contract validate-readme-contract test-readme-contract validate-architecture-docs test-architecture-docs validate-release-process test-release-process validate-external-uptime test-external-uptime ## Run the bounded source-only part of the public hosted CI gate
 
 ci-fast-source: test-source-update-prepare test-updates-check test-doc-command-values test-coolify-backup-export
 
@@ -719,7 +724,7 @@ qa-check: ## Verify exact persistent QA tool and Ansible collection versions wit
 
 qa-static: qa-check ## Run yamllint, real Ansible syntax checks, and ansible-lint using only the pinned local QA environment
 	@$(QA_YAMLLINT) -c .yamllint $(QA_YAML_PATHS)
-	@$(QA_PYTHON) -m unittest tests.test_ubuntu_targets tests.test_docker_version_templates tests.test_firewall_listener_templates tests.test_coolify_release_templates
+	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_PYTHON) -m unittest tests.test_operator_observation tests.test_ubuntu_targets tests.test_docker_version_templates tests.test_firewall_listener_templates tests.test_coolify_release_templates
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(MAKE) --no-print-directory ansible-syntax ANSIBLE_PLAYBOOK="$(abspath $(QA_ANSIBLE_PLAYBOOK))" ANSIBLE_DOC="$(abspath $(QA_ANSIBLE_DOC))"
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_ANSIBLE_LINT) --offline ansible/
 

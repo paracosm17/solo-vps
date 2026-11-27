@@ -72,6 +72,8 @@ Run each command at its place in the first guide: it includes the configuration 
 
 Basic setup ends after part two. Continue with your own application or add the operational features it needs.
 
+The working tree includes the operator CLI for registration, live host status, operation reports and update planning. [Command reference](docs/command-reference.md)
+
 ## Documentation
 
 | Task | Guide |

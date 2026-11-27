@@ -15,6 +15,10 @@ admin:
   # Public keys are not secrets; private keys must never be copied to the VPS.
   human_ssh_public_key: ""
 
+# Optional for the operator CLI when planning a Coolify version change.
+# coolify:
+#   sentinel_url: https://dashboard.example.com
+
 firewall:
   # Current M5 core scope supports only public HTTP/HTTPS edge ingress.
   public_ports:

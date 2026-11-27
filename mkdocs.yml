@@ -15,6 +15,7 @@ exclude_docs: |
   release-process.md
   testing.md
   adr/*.md
+  contracts/operator-operation-v1.md
   dependency-hygiene*.md
   documentation-site*.md
   license-choice*.md

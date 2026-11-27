@@ -6,6 +6,11 @@
   hosts: all
   become: true
   gather_facts: false
+  pre_tasks:
+    - name: Check target operation reservation before proxy mutation
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: inspect
   tasks:
     - name: Run the checkpointed native Traefik lifecycle
       ansible.builtin.import_role:

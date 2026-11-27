@@ -4,6 +4,40 @@ Solo VPS deliberately exposes a small normal lifecycle. Start there; use subsyst
 
 > Run `make help` for the supported operator surface, `make help-ops` for operational commands, and `make help-all` only when you need the complete implementation catalog.
 
+## Operator CLI
+
+The working tree provides `status`, `logs`, and `update --plan`. The published v0.2.8 can be registered as the active source. The installer requires a published release containing `bin/solo-vps`. To exercise development code on Linux, invoke `bin/solo-vps` by absolute path in a reviewed working copy.
+
+Once a stable tag **containing the CLI** is published, bootstrap it on the controller using Git and GitHub CLI. Verify the full commit against the official repository before invoking its installer. Set `ACTIVE_SOURCE` to the clean v0.2.8 checkout used by the existing controller. Run as the owner of that installation.
+
+```bash
+(
+  set -eu
+  umask 077
+  read -r -p 'Published release tag containing the CLI: ' CLI_TAG
+  read -r -p 'Absolute path to existing v0.2.8 checkout: ' ACTIVE_SOURCE
+  repo=paracosm17/solo-vps
+  test "$(gh api "repos/$repo/releases/tags/$CLI_TAG" --jq '.draft == false and .prerelease == false')" = true
+  commit=$(gh api "repos/$repo/commits/$CLI_TAG" --jq .sha)
+  tmp=$(mktemp -d)
+  git clone --quiet --no-checkout --branch "$CLI_TAG" --depth 1 "https://github.com/$repo.git" "$tmp/source"
+  test "$(git -C "$tmp/source" rev-parse "refs/tags/$CLI_TAG^{commit}")" = "$commit"
+  git -C "$tmp/source" checkout --quiet --detach "$commit"
+  "$tmp/source/bin/solo-vps" install --tag "$CLI_TAG" --commit "$commit"
+  "$HOME/.local/bin/solo-vps" register --source "$ACTIVE_SOURCE" --tag v0.2.8
+)
+export PATH="$HOME/.local/bin:$PATH"
+solo-vps status
+solo-vps logs
+solo-vps update --plan
+```
+
+For a custom installation, pass `--config`, `--inventory`, `--playbook` (the ansible-playbook executable) and `--collections` during registration or export the corresponding Make overrides. Select a different installation with `SOLO_VPS_STATE_DIR` and use the same setting on subsequent calls. Registration verifies the configured host and administrator against the inventory. Resolve a conflict by selecting the intended source and state directory. See the [persistent layout](state-layout.md).
+
+`status` and `logs` work offline from GitHub. Status separates the registered revision, managed installation marker and running container version. `UNKNOWN` indicates missing live evidence, `STALE` marks an observation older than five minutes, and `DRIFT` indicates conflicting versions. `logs` shows the latest completed Solo VPS report and its date. Planning requires access to GitHub. `update --plan --tag vX.Y.Z` selects an exact published release. An unreviewed transition, pending operation or proxy mismatch blocks the plan. Set `coolify.sentinel_url` in the private configuration before planning a Coolify version change. The existing Make planning command keeps its behavior.
+
+`status` returns 2 when the observed proxy version or digest differs from the registered release, a required observation is unavailable, or an operation is pending. If the plan shows `NO_OP`, run `solo-vps update --approve-plan <PLAN_ID>` with the same tag selection to confirm it. The CLI checks the current state again and writes the outcome to `logs`. In a terminal, `solo-vps update` prompts for the displayed ID. Plans requiring source activation or a platform change are blocked in this development build until the target executor can safely resume after a lost connection.
+
 ## Update discovery
 
 `make updates-check` queries public GitHub releases without installing anything. Use `UPDATE_COMPONENT=coolify` or `UPDATE_COMPONENT=solo-vps` to limit discovery. `make updates-plan` reports the source identity and reviewed Coolify target offline. Follow [upgrades](upgrades.md) to prepare an exact-tag source checkout or perform a separate platform upgrade.

@@ -1,0 +1,267 @@
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+from unittest.mock import Mock
+
+import yaml
+
+from scripts.operator_release import ReleaseError, read_blob, registered_manifest, target_release, verify_checkout, verify_release
+
+
+REPOSITORY = "paracosm17/solo-vps"
+TAG = "v0.2.8"
+COMMIT = "a" * 40
+
+
+class OperatorReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.parent_path = Path(self.temporary.name)
+        self.parent_path.chmod(0o700)
+        self.root = self.parent_path / "source"
+        self.root.mkdir(mode=0o700)
+        self.git("init", "-q")
+        self.git("config", "user.name", "Release test")
+        self.git("config", "user.email", "release@example.invalid")
+        self.git("remote", "add", "origin", f"https://github.com/{REPOSITORY}.git")
+        manifest = Path(__file__).resolve().parents[1] / "config/coolify-release.yml"
+        (self.root / "config").mkdir()
+        (self.root / "config/coolify-release.yml").write_bytes(manifest.read_bytes())
+        self.git("add", "config/coolify-release.yml")
+        self.git("commit", "-qm", "fixture")
+        (self.root / "README.md").write_text("second commit\n")
+        self.git("add", "README.md")
+        self.git("commit", "-qm", "later source commit")
+        self.git("tag", TAG)
+        self.commit = self.git("rev-parse", "HEAD")
+        self.secure_tree(self.root)
+        self.responses = {
+            f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{TAG}": {
+                "tag_name": TAG,
+                "draft": False,
+                "prerelease": False,
+                "html_url": f"https://github.com/{REPOSITORY}/releases/tag/{TAG}",
+            },
+            f"https://api.github.com/repos/{REPOSITORY}/git/ref/tags/{TAG}": {
+                "ref": f"refs/tags/{TAG}",
+                "object": {"type": "commit", "sha": self.commit},
+            },
+        }
+
+    def secure_tree(self, root: Path) -> None:
+        for current, directories, files in os.walk(root):
+            Path(current).chmod(0o700)
+            for name in directories:
+                (Path(current) / name).chmod(0o700)
+            for name in files:
+                path = Path(current) / name
+                path.chmod(0o600 if path.name in ("config", "index") else 0o644)
+
+    def git(self, *arguments: str) -> str:
+        return subprocess.run(
+            ["git", *arguments],
+            cwd=self.root,
+            check=True,
+            text=True,
+            capture_output=True,
+        ).stdout.strip()
+
+    def opener(self, request, *, timeout):
+        body = self.responses[request.full_url]
+        return io.BytesIO(json.dumps(body).encode("utf-8"))
+
+    def test_unpublished_stable_release_is_verified_against_local_commit_and_manifest(self):
+        result = verify_release(self.root, TAG, opener=self.opener)
+        manifest = self.root / "config/coolify-release.yml"
+        self.assertEqual(result["repository"], REPOSITORY)
+        self.assertEqual(result["tag"], TAG)
+        self.assertEqual(result["commit"], self.commit)
+        self.assertEqual(result["manifest_sha256"], hashlib.sha256(manifest.read_bytes()).hexdigest())
+        self.assertEqual(result["coolify_version"], yaml.safe_load(manifest.read_text())["version"])
+        self.assertRegex(result["fingerprint"], r"^sha256:[0-9a-f]{64}$")
+
+    def test_release_verification_uses_git_plumbing_without_status(self):
+        original = subprocess.run
+        calls = []
+
+        def observe(arguments, *args, **kwargs):
+            calls.append(arguments)
+            return original(arguments, *args, **kwargs)
+
+        with patch("scripts.operator_release.subprocess.run", side_effect=observe):
+            verify_release(self.root, TAG, opener=self.opener)
+        git_calls = [call for call in calls if call and call[0] == "git"]
+        self.assertTrue(any("ls-files" in call and "--stage" in call for call in git_calls))
+        self.assertFalse(any("status" in call for call in git_calls))
+
+    def test_rejects_staged_only_change_without_running_status(self):
+        readme = self.root / "README.md"
+        readme.write_text("staged content, worktree restored\n")
+        readme.chmod(0o644)
+        self.git("add", "README.md")
+        readme.write_text("second commit\n")
+        readme.chmod(0o644)
+        with self.assertRaisesRegex(ReleaseError, "index|staged|immutable"):
+            verify_release(self.root, TAG, opener=self.opener)
+
+    def test_registered_manifest_reads_blob_and_checks_all_registered_digests(self):
+        release = verify_release(self.root, TAG, opener=self.opener)
+        raw = (self.root / "config/coolify-release.yml").read_bytes()
+        with patch("scripts.operator_release.read_blob", return_value=raw) as blob_reader:
+            manifest = registered_manifest(self.root, release)
+        blob_reader.assert_called_once_with(self.root, self.commit, "config/coolify-release.yml")
+        self.assertEqual(manifest["version"], release["coolify_version"])
+        for field, mismatch in (
+            ("manifest_sha256", "0" * 64),
+            ("fingerprint", "sha256:" + "0" * 64),
+            ("coolify_version", "9.9.9"),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ReleaseError, "manifest identity"):
+                registered_manifest(self.root, {**release, field: mismatch})
+
+    def test_annotated_tag_is_recursively_resolved_to_its_commit(self):
+        self.git("tag", "-d", TAG)
+        self.git("tag", "-a", TAG, "-m", "fixture release")
+        annotated = self.git("rev-parse", f"refs/tags/{TAG}")
+        self.responses[f"https://api.github.com/repos/{REPOSITORY}/git/ref/tags/{TAG}"] = {
+            "ref": f"refs/tags/{TAG}",
+            "object": {"type": "tag", "sha": annotated},
+        }
+        self.responses[f"https://api.github.com/repos/{REPOSITORY}/git/tags/{annotated}"] = {
+            "object": {"type": "commit", "sha": self.commit},
+        }
+        result = verify_release(self.root, TAG, opener=self.opener)
+        self.assertEqual(result["commit"], self.commit)
+
+    def test_rejects_short_or_mismatched_expected_commit(self):
+        with self.assertRaises(ReleaseError):
+            verify_release(self.root, TAG, expected_commit=self.commit[:8], opener=self.opener)
+        with self.assertRaises(ReleaseError):
+            verify_release(self.root, TAG, expected_commit="c" * 40, opener=self.opener)
+
+    def test_rejects_prerelease_draft_and_non_version_tags(self):
+        for changes in (
+            {"prerelease": True},
+            {"draft": True},
+            {"tag_name": "v0.2.9-rc.1"},
+        ):
+            response = dict(self.responses[
+                f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{TAG}"
+            ])
+            response.update(changes)
+            self.responses[
+                f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{TAG}"
+            ] = response
+            with self.subTest(changes=changes), self.assertRaises(ReleaseError):
+                verify_release(self.root, TAG, opener=self.opener)
+
+    def test_git_fsmonitor_configuration_cannot_execute_during_checkout_check(self):
+        marker = self.parent_path / "fsmonitor-was-run"
+        self.git("config", "core.fsmonitor", f"!touch {marker}")
+        verify_checkout(self.root, self.commit)
+        self.assertFalse(marker.exists())
+
+    def test_rejects_dirty_checkout_and_wrong_origin(self):
+        untracked = self.root / "untracked.txt"
+        untracked.write_text("local change")
+        untracked.chmod(0o600)
+        with self.assertRaisesRegex(ReleaseError, "uncommitted"):
+            verify_release(self.root, TAG, opener=self.opener)
+        (self.root / "untracked.txt").unlink()
+        self.git("remote", "set-url", "origin", "https://github.com/attacker/repo.git")
+        with self.assertRaisesRegex(ReleaseError, "origin"):
+            verify_release(self.root, TAG, opener=self.opener)
+
+    def test_rejects_tracked_change_even_when_git_index_flags_hide_it(self):
+        path = self.root / "README.md"
+        path.write_text("modified outside the immutable commit")
+        path.chmod(0o644)
+        self.git("update-index", "--assume-unchanged", "README.md")
+        with self.assertRaisesRegex(ReleaseError, "differs from the immutable commit"):
+            verify_release(self.root, TAG, opener=self.opener)
+
+    def test_rejects_local_tag_that_does_not_match_published_commit(self):
+        self.git("tag", "-f", TAG, "HEAD^")
+        with self.assertRaisesRegex(ReleaseError, "local tag"):
+            verify_release(self.root, TAG, opener=self.opener)
+
+    def test_rejects_non_commit_reference_and_invalid_github_response(self):
+        self.responses[f"https://api.github.com/repos/{REPOSITORY}/git/ref/tags/{TAG}"] = {
+            "ref": "refs/tags/v0.2.7",
+            "object": {"type": "blob", "sha": "d" * 40},
+        }
+        with self.assertRaises(ReleaseError):
+            verify_release(self.root, TAG, opener=self.opener)
+
+    def test_target_release_fetches_manifest_at_immutable_commit(self):
+        manifest_bytes = (Path(__file__).resolve().parents[1] / "config/coolify-release.yml").read_bytes()
+        blob_id = hashlib.sha1(b"blob " + str(len(manifest_bytes)).encode() + b"\0" + manifest_bytes).hexdigest()
+        latest = {
+            "tag_name": TAG,
+            "draft": False,
+            "prerelease": False,
+            "html_url": f"https://github.com/{REPOSITORY}/releases/tag/{TAG}",
+        }
+        contents = {
+            "path": "config/coolify-release.yml",
+            "encoding": "base64",
+            "size": len(manifest_bytes),
+            "sha": blob_id,
+            "content": __import__("base64").b64encode(manifest_bytes).decode(),
+        }
+        self.responses[f"https://api.github.com/repos/{REPOSITORY}/releases/latest"] = latest
+        self.responses[
+            f"https://api.github.com/repos/{REPOSITORY}/contents/config/coolify-release.yml?ref={self.commit}"
+        ] = contents
+        identity, manifest = target_release(opener=self.opener)
+        self.assertEqual(identity["tag"], TAG)
+        self.assertEqual(identity["commit"], self.commit)
+        self.assertEqual(identity["manifest_sha256"], hashlib.sha256(manifest_bytes).hexdigest())
+        self.assertEqual(identity["coolify_version"], manifest["version"])
+
+    def test_target_release_rejects_manifest_blob_mismatch(self):
+        manifest_bytes = (Path(__file__).resolve().parents[1] / "config/coolify-release.yml").read_bytes()
+        self.responses[f"https://api.github.com/repos/{REPOSITORY}/releases/latest"] = {
+            "tag_name": TAG,
+            "draft": False,
+            "prerelease": False,
+            "html_url": f"https://github.com/{REPOSITORY}/releases/tag/{TAG}",
+        }
+        self.responses[
+            f"https://api.github.com/repos/{REPOSITORY}/contents/config/coolify-release.yml?ref={self.commit}"
+        ] = {
+            "path": "config/coolify-release.yml",
+            "encoding": "base64",
+            "size": len(manifest_bytes),
+            "sha": "e" * 40,
+            "content": __import__("base64").b64encode(manifest_bytes).decode(),
+        }
+        with self.assertRaisesRegex(ReleaseError, "blob check"):
+            target_release(opener=self.opener)
+
+    def test_api_errors_do_not_disclose_response_body(self):
+        private = "private-github-response"
+        error = HTTPError(
+            f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{TAG}",
+            403,
+            "Forbidden",
+            {},
+            io.BytesIO(private.encode()),
+        )
+        with self.assertRaises(ReleaseError) as caught:
+            verify_release(self.root, TAG, opener=Mock(side_effect=error))
+        self.assertNotIn(private, str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,5 +1,39 @@
 # Справочник команд
 
+## CLI оператора
+
+В рабочей копии доступны `status`, `logs` и `update --plan`. Выпущенный v0.2.8 можно зарегистрировать как действующие исходники. Установщик появится в опубликованном релизе, который будет содержать `bin/solo-vps`. Для проверки текущей разработки на Linux запускайте `bin/solo-vps` по абсолютному пути из проверенной рабочей копии.
+
+После публикации выберите стабильный тег **с CLI**. Для первого запуска на контроллере понадобятся Git и GitHub CLI. Проверьте полный commit по официальному репозиторию до запуска установщика. Значение `ACTIVE_SOURCE` ниже — путь к чистой копии v0.2.8, с которой работает существующий контроллер. Запускайте команды от её владельца.
+
+```bash
+(
+  set -eu
+  umask 077
+  read -r -p 'Published release tag containing the CLI: ' CLI_TAG
+  read -r -p 'Absolute path to existing v0.2.8 checkout: ' ACTIVE_SOURCE
+  repo=paracosm17/solo-vps
+  test "$(gh api "repos/$repo/releases/tags/$CLI_TAG" --jq '.draft == false and .prerelease == false')" = true
+  commit=$(gh api "repos/$repo/commits/$CLI_TAG" --jq .sha)
+  tmp=$(mktemp -d)
+  git clone --quiet --no-checkout --branch "$CLI_TAG" --depth 1 "https://github.com/$repo.git" "$tmp/source"
+  test "$(git -C "$tmp/source" rev-parse "refs/tags/$CLI_TAG^{commit}")" = "$commit"
+  git -C "$tmp/source" checkout --quiet --detach "$commit"
+  "$tmp/source/bin/solo-vps" install --tag "$CLI_TAG" --commit "$commit"
+  "$HOME/.local/bin/solo-vps" register --source "$ACTIVE_SOURCE" --tag v0.2.8
+)
+export PATH="$HOME/.local/bin:$PATH"
+solo-vps status
+solo-vps logs
+solo-vps update --plan
+```
+
+При нестандартной установке передайте `--config`, `--inventory`, `--playbook` (программа ansible-playbook) и `--collections` при регистрации либо экспортируйте соответствующие переменные Make. Для отдельной установки задайте `SOLO_VPS_STATE_DIR` и используйте его при последующих вызовах. CLI сверяет целевой хост и пользователя с конфигурацией. При конфликте выберите нужные исходники и каталог состояния. Подробности приведены в [схеме состояния](state-layout.md).
+
+`status` и `logs` работают без GitHub. Статус разделяет зарегистрированную ревизию, метку установки и версию запущенного контейнера. `UNKNOWN` означает, что свежих данных нет, `STALE` — наблюдению более пяти минут, `DRIFT` — версии расходятся. `logs` показывает последний завершённый отчёт Solo VPS с датой. Для планирования нужен доступ к GitHub. `update --plan --tag vX.Y.Z` выбирает конкретный опубликованный релиз. Непроверенный переход, ожидающая операция или расхождение версии прокси блокируют план. Перед планированием изменения версии Coolify укажите `coolify.sentinel_url` в приватной конфигурации. Публичная команда Make для просмотра плана сохраняет прежнее поведение.
+
+`status` возвращает код 2, если версия или digest прокси расходятся с зарегистрированным релизом, обязательная проверка недоступна или есть незавершённая операция. Если в плане указан `NO_OP`, подтвердите его командой `solo-vps update --approve-plan <PLAN_ID>` с тем же выбором тега. CLI повторно проверит состояние и сохранит результат для `logs`. В терминале `solo-vps update` предложит ввести показанный ID. Смена активных исходников и применение обновления платформы в этой рабочей версии заблокированы до реализации безопасного продолжения после потери связи.
+
 ## Проверка обновлений
 
 `make updates-check` читает публичные GitHub Releases без установки. `UPDATE_COMPONENT=coolify` или `UPDATE_COMPONENT=solo-vps` ограничивает проверку одним компонентом. `make updates-plan` показывает исходную ревизию и целевой pin Coolify без сети. Подготовка checkout точного тега и обновление платформы выполняются отдельно по [инструкции обновления](upgrades.md).
