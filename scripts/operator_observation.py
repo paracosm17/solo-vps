@@ -7,8 +7,10 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import stat
+import tempfile
 from typing import Any
 
 
@@ -39,6 +41,36 @@ HEALTH = {"healthy", "unhealthy", "starting", "none", "unknown"}
 
 class ObservationError(ValueError):
     """Raised when a target observation does not match the private callback contract."""
+
+
+def pinned_ssh_args(pin: dict, directory: Path) -> str:
+    """Build OpenSSH options shared by Ansible's SSH, SCP and SFTP transports."""
+    alias = "solo-vps-pinned-target"
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="ascii", prefix="known_hosts-", dir=directory, delete=False
+    ) as known_hosts:
+        known_hosts.write(f"{alias} ssh-ed25519 {pin['key']}\n")
+    options = (
+        f"HostKeyAlias={alias}",
+        f'UserKnownHostsFile="{known_hosts.name}"',
+        "GlobalKnownHostsFile=none",
+        "KnownHostsCommand=none",
+        "StrictHostKeyChecking=yes",
+        "HostKeyAlgorithms=ssh-ed25519",
+        "VerifyHostKeyDNS=no",
+        "CheckHostIP=no",
+        "UpdateHostKeys=no",
+        "ControlMaster=no",
+        "ControlPath=none",
+        "ControlPersist=no",
+        "ProxyCommand=none",
+        "ProxyJump=none",
+        "BatchMode=yes",
+    )
+    arguments = ["-C", "-F", "/dev/null"]
+    for option in options:
+        arguments.extend(("-o", option))
+    return shlex.join(arguments)
 
 
 def validate_controller_paths(
@@ -286,6 +318,8 @@ def observe(
     playbook: Path,
     collections: Path,
     timeout: int = 30,
+    *,
+    ssh_args: str | None = None,
 ) -> dict[str, Any]:
     """Return current host state without printing or retaining raw Ansible output."""
 
@@ -321,7 +355,10 @@ def observe(
         "ANSIBLE_RETRY_FILES_ENABLED": "0",
         "ANSIBLE_PIPELINING": "true",
         "ANSIBLE_HOST_KEY_CHECKING": "true",
-        "ANSIBLE_SSH_ARGS": "-C -o StrictHostKeyChecking=yes -o ControlMaster=no -o ControlPath=none",
+        "ANSIBLE_SSH_ARGS": (
+            ssh_args if ssh_args is not None
+            else "-C -o StrictHostKeyChecking=yes -o ControlMaster=no -o ControlPath=none"
+        ),
         "PYTHONDONTWRITEBYTECODE": "1",
     }
     for key in ("USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE"):

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 from copy import deepcopy
 from datetime import datetime, timezone
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -18,6 +21,7 @@ from unittest.mock import patch
 import yaml
 
 from scripts import solo_vps_cli as cli
+from scripts.operator_journal import OperationJournal
 from tests.test_operator_update import matching_release_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +33,17 @@ RELEASE = dict(
     fingerprint="sha256:" + "c" * 64,
     coolify_version="4.7.8",
 )
+ED25519_WIRE_HEADER = b"\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20"
+
+
+def host_key(byte):
+    raw = ED25519_WIRE_HEADER + byte * 32
+    key = base64.b64encode(raw).decode("ascii")
+    return key, raw_fingerprint(raw)
+
+
+def raw_fingerprint(raw):
+    return "SHA256:" + base64.b64encode(hashlib.sha256(raw).digest()).decode("ascii").rstrip("=")
 
 
 class OperatorCliTests(unittest.TestCase):
@@ -66,6 +81,188 @@ class OperatorCliTests(unittest.TestCase):
             rc, msg = self.call(self.registration)
         self.assertEqual(0, rc, msg)
         return json.loads(self.file.read_text())
+
+    def pin_options(self, byte=b"k", *, host=None, port=None):
+        key, fingerprint = host_key(byte)
+        key_path = self.tmp / "host key.pub"
+        key_path.write_text(f"ssh-ed25519 {key} provider console export\n")
+        args = ["--host-public-key", str(key_path), "--confirm-host-key", fingerprint]
+        if host is not None:
+            args.extend(["--connect-host", host])
+        if port is not None:
+            args.extend(["--connect-port", str(port)])
+        return args
+
+    def test_enrolling_a_host_pin_preserves_registration_and_history(self):
+        original = self.registered()
+        prior_report = self.call(["logs"])
+        args = self.pin_options(host="2001:0DB8:0::10", port=2222)
+        with patch.object(cli, "verify_release", return_value=RELEASE), patch.object(cli, "observe") as observe:
+            rc, msg = self.call(self.registration + args)
+            self.assertEqual(rc, 0, msg)
+            key, fingerprint = host_key(b"k")
+            result = json.loads(self.file.read_bytes())
+            self.assertEqual(result, {
+                **original,
+                "ssh_host_pin": {"host": "2001:db8::10", "port": 2222, "key": key, "fingerprint": fingerprint},
+            })
+            saved = self.file.read_bytes()
+            self.assertEqual(self.call(self.registration + self.pin_options(host="2001:db8::10", port=2222))[0], 0)
+            self.assertEqual(self.call(self.registration)[0], 0)
+            for byte, host, port in (
+                (b"z", "2001:db8::10", 2222),
+                (b"k", "2001:db8::11", 2222),
+                (b"k", "2001:db8::10", 2223),
+            ):
+                changed = self.pin_options(byte, host=host, port=port)
+                rc, msg = self.call(self.registration + changed)
+                self.assertEqual(rc, 2, msg)
+                self.assertIn("pin", msg)
+            observe.assert_not_called()
+        self.assertEqual(self.file.read_bytes(), saved)
+        self.assertEqual(self.call(["logs"]), prior_report)
+
+    def test_host_pin_requires_confirmed_ed25519_key_and_literal_endpoint_before_registration(self):
+        args = self.pin_options()
+        path = Path(args[1])
+        key, fingerprint = host_key(b"k")
+        valid_line = f"ssh-ed25519 {key}\n"
+        malformed_keys = (
+            "-----BEGIN " + "OPENSSH PRIVATE KEY-----\n",
+            f"server.example ssh-ed25519 {key}\n",
+            f"ssh-ed25519-cert-v01@openssh.com {key}\n",
+            f"ssh-ed25519 {key}\n{valid_line}",
+            f"ssh-ed25519 {key} hidden\x00content\n",
+        )
+        invalid = [(valid_line, item) for item in (
+            args[:2], args[2:], ["--connect-host", "example.com"], ["--connect-port", "22"],
+            [*args[:-1], fingerprint + "="], [*args[:-1], host_key(b"z")[1]],
+            *(args + [f"--connect-host={host}"] for host in (
+                "user@example.com", "ssh://example.com", "[::1]", "::1%eth0", "host/path",
+                "-host", "bad..example", "bad_host", "127.1", "999.999.999.999",
+                "host\nlocalhost", "{{remote}}",
+            )),
+            *(args + ["--connect-port", port] for port in ("0", "65536")),
+        )] + [(line, args) for line in malformed_keys]
+        for raw in (
+            ED25519_WIRE_HEADER + b"x" * 31,
+            ED25519_WIRE_HEADER + b"x" * 33,
+            ED25519_WIRE_HEADER[:-1] + b"\x1f" + b"x" * 32,
+            ED25519_WIRE_HEADER.replace(b"ed25519", b"zzzzzzz") + b"x" * 32,
+        ):
+            line = f"ssh-ed25519 {base64.b64encode(raw).decode()}\n"
+            invalid.append((line, [*args[:-1], raw_fingerprint(raw)]))
+        with patch.object(cli, "verify_release", return_value=RELEASE) as verify:
+            for content, pin_args in invalid:
+                with self.subTest(content=content, args=pin_args):
+                    path.write_text(content)
+                    rc, msg = self.call(self.registration + pin_args)
+                    self.assertEqual(rc, 2, msg)
+                    self.assertFalse(self.data.exists())
+            verify.assert_not_called()
+
+    def test_pending_operation_blocks_enrolling_a_host_pin(self):
+        self.registered()
+        record = json.loads(self.file.read_bytes())
+        record["pending_operation_id"] = "d" * 32
+        self.file.write_text(json.dumps(record))
+        before = self.file.read_bytes()
+        with patch.object(cli, "verify_release", return_value=RELEASE):
+            rc, msg = self.call(self.registration + self.pin_options())
+        self.assertEqual(rc, 2, msg)
+        self.assertIn("pending", msg)
+        self.assertEqual(self.file.read_bytes(), before)
+
+    def test_journal_created_before_pending_pointer_blocks_enrollment(self):
+        record = self.registered()
+        journal = OperationJournal(self.file.parent, record["installation_id"])
+        started = journal.begin(
+            operation_id="a" * 32, pending_operation_id=None,
+            source_commit=SHA, source_environment="b" * 64,
+            target_commit="c" * 40, target_environment="d" * 64,
+            release_fingerprint="e" * 64, expected_from="4.7.8", expected_to="4.7.9",
+            checkpoint_id="f" * 32, plan_id="0" * 64,
+        )
+        with patch.object(cli, "verify_release", return_value=RELEASE):
+            rc, msg = self.call(self.registration + self.pin_options())
+        self.assertEqual(rc, 2, msg)
+        self.assertIn("pending", msg)
+        self.assertEqual(json.loads(self.file.read_bytes()), record)
+        self.assertEqual(journal.read(), started)
+
+    def test_pinned_observation_enforces_pin_with_private_transport_inputs(self):
+        self.inv.write_text(self.inv.read_text() + "      ansible_ssh_private_key_file: ~/.ssh/operator key\n")
+        args = self.pin_options(host="LOCALHOST", port=2222)
+        with patch.object(cli, "verify_release", return_value=RELEASE):
+            rc, msg = self.call(self.registration + args)
+        self.assertEqual(rc, 0, msg)
+        record = json.loads(self.file.read_bytes())
+        self.assertEqual(record["ssh_host_pin"]["host"], "localhost")
+        executable = Path(record["playbook"])
+        for directory in (*reversed(executable.parents[:3]), Path(record["collections"])):
+            directory.mkdir(mode=0o700, exist_ok=True)
+        executable.touch(mode=0o700)
+        observation_dir = None
+
+        def check_transport(command, *, env, **kwargs):
+            nonlocal observation_dir
+            inventory = Path(command[command.index("--inventory") + 1])
+            observation_dir = inventory.parent
+            host = yaml.safe_load(inventory.read_bytes())["all"]["hosts"]["solo_vps"]
+            self.assertEqual(host["ansible_host"], "localhost")
+            self.assertEqual(host["ansible_port"], 2222)
+            self.assertEqual(host["ansible_user"], "ops")
+            self.assertEqual(host["ansible_ssh_private_key_file"], "~/.ssh/operator key")
+            self.assertEqual(env["ANSIBLE_HOST_KEY_CHECKING"], "true")
+            self.assertNotIn("ANSIBLE_SSH_COMMON_ARGS", env)
+            args = shlex.split(env["ANSIBLE_SSH_ARGS"])
+            self.assertIn("-F", args)
+            self.assertEqual(args[args.index("-F") + 1], "/dev/null")
+            options = dict(arg.split("=", 1) for arg in args if "=" in arg)
+            self.assertNotIn("IdentityFile", options)
+            for opt, value in {
+                "StrictHostKeyChecking": "yes", "HostKeyAlgorithms": "ssh-ed25519",
+                "GlobalKnownHostsFile": "none", "VerifyHostKeyDNS": "no",
+                "CheckHostIP": "no", "UpdateHostKeys": "no", "KnownHostsCommand": "none",
+                "ControlMaster": "no", "ControlPath": "none", "ProxyCommand": "none",
+                "ProxyJump": "none",
+            }.items():
+                self.assertEqual(options[opt], value)
+            known_hosts = Path(shlex.split(options["UserKnownHostsFile"])[0])
+            self.assertEqual(known_hosts.parent, observation_dir)
+            self.assertEqual(known_hosts.parent.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(known_hosts.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(known_hosts.read_text(), f"{options['HostKeyAlias']} ssh-ed25519 {host_key(b'k')[0]}\n")
+            return subprocess.CompletedProcess(command, 2, "", "private output")
+
+        with (
+            patch.dict(os.environ, {
+                "ANSIBLE_HOST_KEY_CHECKING": "false",
+                "ANSIBLE_SSH_ARGS": "-o StrictHostKeyChecking=no",
+                "ANSIBLE_SSH_COMMON_ARGS": "-o UserKnownHostsFile=/tmp/foreign-trust",
+            }),
+            patch("scripts.operator_observation.subprocess.run", side_effect=check_transport),
+        ):
+            cli.observe_registered(record)
+        self.assertFalse(observation_dir.exists())
+
+    def test_malformed_saved_pin_fails_closed_without_ssh(self):
+        with patch.object(cli, "verify_release", return_value=RELEASE):
+            rc, msg = self.call(self.registration + self.pin_options())
+        self.assertEqual(rc, 0, msg)
+        record = json.loads(self.file.read_bytes())
+        for value in (None, *(
+            {**record["ssh_host_pin"], key: value} for key, value in (
+                ("key", "injected"), ("port", True), ("host", "host\x00.example"),
+                ("fingerprint", host_key(b"z")[1]),
+            )
+        )):
+            self.file.write_text(json.dumps({**record, "ssh_host_pin": value}))
+            with patch.object(cli, "observe") as observe:
+                rc, msg = self.call(["status"])
+            self.assertEqual(rc, 2, msg)
+            self.assertIn("pin", msg)
+            observe.assert_not_called()
 
     def test_registration_retry_preserves_identity_config_and_first_report(self):
         before = self.cfg.read_bytes(), self.inv.read_bytes()
@@ -273,6 +470,40 @@ class OperatorCliTests(unittest.TestCase):
             observer.assert_called_once()
             self.assertIn("NO_OP", self.call(["logs"])[1])
         self.assertEqual(before, self.file.read_bytes())
+
+    def test_enrolling_pin_between_preview_and_confirmation_invalidates_approval(self):
+        manifest, target, _, observed = matching_release_fixture()
+        observed["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        with (
+            patch.object(cli, "verify_release", return_value=target),
+            patch.object(cli, "registered_manifest", return_value=manifest),
+            patch("scripts.operator_release.target_release", return_value=(target, manifest)),
+            patch.object(cli, "observe", return_value=observed) as observer,
+        ):
+            rc, preview = self.call(self.registration)
+            self.assertEqual(rc, 0, preview)
+            rc, preview = self.call(["update", "--plan"])
+            self.assertEqual(rc, 0, preview)
+            legacy_id = preview.split("Plan ID: ")[1].splitlines()[0]
+            original_report = self.call(["logs"])
+
+            def enroll_then_confirm():
+                rc, output = self.call(self.registration + self.pin_options())
+                self.assertEqual(rc, 0, output)
+                return legacy_id + "\n"
+
+            observer.reset_mock()
+            with patch.object(cli.sys, "stdin") as stdin:
+                stdin.isatty.return_value = True
+                stdin.readline.side_effect = enroll_then_confirm
+                rc, output = self.call(["update"])
+            self.assertEqual(rc, 2, output)
+            self.assertIn("approval does not match the current plan", output)
+            self.assertEqual(observer.call_count, 2)
+            self.assertNotIn("ssh_args", observer.call_args_list[0].kwargs)
+            self.assertIn("ssh_args", observer.call_args_list[1].kwargs)
+            self.assertEqual(self.call(["logs"]), original_report)
 
     def test_newer_schema_preserved(self):
         self.registered()

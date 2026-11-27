@@ -1,12 +1,15 @@
-"""Private state and standalone worker for the single built-in executor probe."""
+"""Private state and standalone worker for the fixed executor probes."""
 
 import fcntl
 import hashlib
+import http.client
 import json
 import os
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 import re
+import socket
 import stat
 import subprocess
 import sys
@@ -15,12 +18,24 @@ import time
 
 
 ROOT = Path("/var/lib/solo-vps/operation-probe")
+DOCKER_ROOT = Path("/var/lib/solo-vps/operation-probe-docker")
+DOCKER_SOCKET = Path("/run/docker.sock")
+DOCKER_API = "/v1.44"
 CGROUP_ROOT = Path("/sys/fs/cgroup")
 SYSTEM_SLICE = "system.slice"
 TASK = "probe-v1"
+DOCKER_TASK = "docker-v1"
+# The operator supplies a trusted local BusyBox fixture. The label marks that contract.
+DOCKER_FIXTURE_LABEL = "io.solo-vps.probe.fixture"
+DOCKER_COMMAND = ["-c", "/bin/sleep 60 && exit 7"]
+DOCKER_ENTRYPOINT = ["/bin/sh"]
+DOCKER_USER = "65534:65534"
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 BOOT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 INVOCATION_ID = re.compile(r"[0-9a-f]{32}")
+IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
+CONTAINER_ID = re.compile(r"[0-9a-f]{64}")
+DOCKER_TIMESTAMP = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z", re.ASCII)
 RECEIPT_NAME = re.compile(r"([0-9]{19})\.json")
 MAX_GENERATION = 2**63 - 1
 DETACHED_SECONDS = 25
@@ -46,8 +61,8 @@ def group_for(unit):
     return f"/{SYSTEM_SLICE}/{unit}"
 
 
-def _unit_for(installation_id, operation_id, generation):
-    scope = json.dumps([TASK, installation_id, operation_id, generation], separators=(",", ":"))
+def _unit_for(installation_id, operation_id, generation, task=TASK):
+    scope = json.dumps([task, installation_id, operation_id, generation], separators=(",", ":"))
     return f"solo-vps-probe-{hashlib.sha256(scope.encode('ascii')).hexdigest()}.service"
 
 
@@ -63,8 +78,19 @@ def _invocation(value):
     return isinstance(value, str) and INVOCATION_ID.fullmatch(value) is not None and value != "0" * 32
 
 
-def _result(state, execution_state="unknown", *, changed=False):
-    return {"state": state, "execution_state": execution_state, "changed": changed}
+def _matches(pattern, value):
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def _exit_code(value):
+    return type(value) is int and 0 <= value <= 255
+
+
+def _result(state, execution_state="unknown", *, changed=False, docker_state=None, docker_exit_code=None):
+    result = {"state": state, "execution_state": execution_state, "changed": changed}
+    if docker_state is not None:
+        result.update(docker_state=docker_state, docker_exit_code=docker_exit_code)
+    return result
 
 
 def _sync_directory(path):
@@ -73,6 +99,154 @@ def _sync_directory(path):
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+class DockerConnection(http.client.HTTPConnection):
+    """One local Engine connection with no implicit reconnect for follow-up requests."""
+
+    auto_open = False
+
+    def connect(self):
+        details = DOCKER_SOCKET.lstat()
+        if not stat.S_ISSOCK(details.st_mode) or details.st_uid != 0 or details.st_mode & stat.S_IWOTH:
+            raise ProbeError()
+        connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock = connection
+        connection.settimeout(self.timeout)
+        connection.connect(str(DOCKER_SOCKET))
+
+
+class DockerEngine:
+    def __init__(self):
+        self.connection = DockerConnection("localhost", timeout=10)
+
+    def __enter__(self):
+        try:
+            self.connection.connect()
+        except OSError as error:
+            self.connection.close()
+            raise ProbeError() from error
+        return self
+
+    def __exit__(self, *_):
+        self.connection.close()
+
+    def _request(self, method, resource, status, body=None):
+        try:
+            self.connection.request(
+                method, DOCKER_API + resource,
+                body=None if body is None else json.dumps(body),
+                headers={"Content-Type": "application/json"},
+            )
+            response = self.connection.getresponse()
+            raw = response.read(1024 * 1024 + 1)
+        except (OSError, http.client.HTTPException) as error:
+            raise ProbeError() from error
+        if response.status != status or len(raw) > 1024 * 1024:
+            raise ProbeError()
+        return None if status == 204 else _object(json.loads(raw))
+
+    def identify(self):
+        identifier = self._request("GET", "/info", 200).get("ID")
+        if not _identifier(identifier):
+            raise ProbeError()
+        return identifier
+
+    def validate_image(self, image_id):
+        image = self._request("GET", f"/images/{image_id}/json", 200)
+        config = _object(image.get("Config"))
+        labels = _object(config.get("Labels"))
+        if (
+            image.get("Id") != image_id or image.get("Os") != "linux"
+            or labels.get(DOCKER_FIXTURE_LABEL) != DOCKER_TASK
+            or config.get("Volumes") not in (None, {}) or config.get("ExposedPorts") not in (None, {})
+        ):
+            raise ProbeError()
+
+    def create(self, record):
+        name = record["unit"].removesuffix(".service")
+        response = self._request("POST", f"/containers/create?name={name}", 201, docker_container_config(record))
+        container_id = response.get("Id")
+        if not _matches(CONTAINER_ID, container_id):
+            raise ProbeError()
+        return container_id
+
+    def inspect(self, container_id):
+        return self._request("GET", f"/containers/{container_id}/json", 200)
+
+    def start(self, container_id):
+        self._request("POST", f"/containers/{container_id}/start", 204)
+
+
+def _object(value):
+    if not isinstance(value, dict):
+        raise ProbeError()
+    return value
+
+
+def docker_container_config(record):
+    return {
+        "Image": record["docker"]["image_id"], "User": DOCKER_USER,
+        "Entrypoint": DOCKER_ENTRYPOINT, "Cmd": DOCKER_COMMAND,
+        "WorkingDir": "/", "Healthcheck": {"Test": ["NONE"]},
+        "Labels": {
+            DOCKER_FIXTURE_LABEL: DOCKER_TASK,
+            "io.solo-vps.probe.scope": record["unit"],
+            "io.solo-vps.probe.generation": str(record["generation"]),
+        },
+        "HostConfig": {
+            "NetworkMode": "none", "ReadonlyRootfs": True, "Privileged": False,
+            "CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges=true"],
+            "AutoRemove": False, "RestartPolicy": {"Name": "no", "MaximumRetryCount": 0},
+            "PidsLimit": 8, "Memory": 32 * 1024 * 1024,
+        },
+    }
+
+
+def _matching_container_state(engine, record):
+    docker = record["docker"]
+    inspected = engine.inspect(docker["container_id"])
+    config = _object(inspected.get("Config"))
+    host = _object(inspected.get("HostConfig"))
+    labels = _object(config.get("Labels"))
+    expected = docker_container_config(record)
+    if (
+        inspected.get("Id") != docker["container_id"] or inspected.get("Image") != docker["image_id"]
+        or type(inspected.get("RestartCount")) is not int or inspected["RestartCount"] != 0
+        or inspected.get("Mounts") != []
+        or any(config.get(key) != expected[key] for key in ("User", "Entrypoint", "Cmd", "Healthcheck"))
+        or any(labels.get(key) != value for key, value in expected["Labels"].items())
+        or any(host.get(key) != value for key, value in expected["HostConfig"].items())
+        or any(host.get(key) for key in ("Binds", "PortBindings", "PublishAllPorts", "CapAdd", "Devices",
+                                         "DeviceRequests", "VolumesFrom"))
+    ):
+        raise ProbeError()
+    return _object(inspected.get("State"))
+
+
+def _docker_timestamp(value):
+    match = DOCKER_TIMESTAMP.fullmatch(value) if isinstance(value, str) else None
+    if match is None or match[1].startswith("0001-"):
+        return None
+    return datetime.fromisoformat(match[1]), (match[2] or "").ljust(9, "0")
+
+
+def _docker_state(state):
+    if state.get("Error") != "" or any(state.get(flag) is not False for flag in ("Paused", "Restarting", "Dead")):
+        return "unknown", None
+    started = _docker_timestamp(state.get("StartedAt"))
+    if started is None or type(state.get("Pid")) is not int:
+        return "unknown", None
+    if state.get("Status") == "running" and state.get("Running") is True and state["Pid"] > 0:
+        return "running", None
+    finished = _docker_timestamp(state.get("FinishedAt"))
+    code = state.get("ExitCode")
+    if (
+        state.get("Status") == "exited" and state.get("Running") is False and state["Pid"] == 0
+        and finished is not None and finished >= started and _exit_code(code)
+    ):
+        return "exited", code
+    return "unknown", None
 
 
 class Systemd:
@@ -85,7 +259,9 @@ class Systemd:
         except (OSError, UnicodeError, subprocess.SubprocessError):
             return None
 
-    def start(self, unit, worker_path, generation):
+    def start(self, unit, worker_path, generation, *, docker=False):
+        docker_options = ["--property=RestrictAddressFamilies=AF_UNIX"] if docker else []
+        mode = [DOCKER_TASK] if docker else []
         return self._command([
             SYSTEMD_RUN, "--quiet", "--no-block", "--no-ask-password",
             f"--unit={unit}", f"--slice={SYSTEM_SLICE}",
@@ -96,7 +272,7 @@ class Systemd:
             "--property=ProtectSystem=strict", "--property=ProtectControlGroups=yes",
             f"--property=ReadWritePaths={worker_path.parent}",
             "--property=StandardOutput=null", "--property=StandardError=null",
-            "--", "/usr/bin/python3", "-I", "-B", str(worker_path), str(generation),
+            *docker_options, "--", "/usr/bin/python3", "-I", "-B", str(worker_path), str(generation), *mode,
         ]) is not None
 
     def stop(self, unit):
@@ -165,10 +341,13 @@ class Systemd:
 
 
 class Probe:
-    def __init__(self, root=ROOT, system=None, *, owner_uid=0):
-        self.root = root
+    def __init__(self, root=None, system=None, *, owner_uid=0, docker=False, engine=DockerEngine):
+        self.root = root if root is not None else (DOCKER_ROOT if docker else ROOT)
         self.system = system if system is not None else Systemd()
         self.owner_uid = owner_uid
+        self.docker = docker
+        self.task = DOCKER_TASK if docker else TASK
+        self.engine = engine
 
     def _directory(self, path, *, create, private):
         try:
@@ -238,26 +417,46 @@ class Probe:
         if len(raw) > 4096:
             raise ProbeError()
         record = json.loads(raw)
-        if not isinstance(record, dict) or record.keys() != {
+        fields = {
             "schema_version", "task", "installation_id", "operation_id", "generation", "unit",
             "boot_id", "phase", "invocation_id", "released",
-        }:
+        }
+        if self.docker:
+            fields.add("docker")
+        if not isinstance(record, dict) or record.keys() != fields:
             raise ProbeError()
         if not (
-            type(record["schema_version"]) is int and record["schema_version"] == 1 and record["task"] == TASK
+            type(record["schema_version"]) is int and record["schema_version"] == 1 and record["task"] == self.task
             and _identifier(record["installation_id"]) and _identifier(record["operation_id"])
             and _generation(record["generation"]) and record["generation"] == generation
-            and record["unit"] == _unit_for(record["installation_id"], record["operation_id"], generation)
+            and record["unit"] == _unit_for(record["installation_id"], record["operation_id"], generation, self.task)
             and isinstance(record["boot_id"], str) and BOOT_ID.fullmatch(record["boot_id"])
             and record["phase"] in ("pending", "running", "terminal")
             and type(record["released"]) is bool and (not record["released"] or record["phase"] == "terminal")
         ):
             raise ProbeError()
+        if self.docker:
+            self._check_docker_receipt(record)
         if record["phase"] == "pending" and record["invocation_id"] is None:
             return record
         if record["phase"] != "pending" and _invocation(record["invocation_id"]):
             return record
         raise ProbeError()
+
+    def _check_docker_receipt(self, record):
+        docker = _object(record["docker"])
+        if docker.keys() != {"image_id", "engine_id", "container_id", "start_attempted", "exit_code"}:
+            raise ProbeError()
+        if not (
+            _matches(IMAGE_ID, docker["image_id"])
+            and (docker["engine_id"] is None or _identifier(docker["engine_id"]))
+            and (docker["container_id"] is None or docker["engine_id"] and _matches(CONTAINER_ID, docker["container_id"]))
+            and type(docker["start_attempted"]) is bool
+            and (not docker["start_attempted"] or docker["container_id"] is not None)
+            and (record["phase"] != "terminal" or docker["start_attempted"])
+            and (_exit_code(docker["exit_code"]) if record["released"] else docker["exit_code"] is None)
+        ):
+            raise ProbeError()
 
     def _atomic_write(self, name, content, mode):
         fd, temporary = tempfile.mkstemp(dir=self.root, prefix=".tmp-")
@@ -323,40 +522,74 @@ class Probe:
         return "unknown"
 
     def _existing(self, action, record):
+        docker = record.get("docker")
         if record["released"]:
-            return _result("released", "stopped")
+            return _result(
+                "released", "stopped", docker_state="exited" if docker else None,
+                docker_exit_code=docker["exit_code"] if docker else None,
+            )
         if action == "submit" and record["phase"] == "pending":
             # The receipt is written before dispatch. Only systemd can confirm it received the request.
             return _result("pending" if self._dispatch_confirmed(record) else "unknown")
         execution = self._execution(record)
+        docker_state, exit_code = self._docker_execution(record) if docker else (None, None)
+        phase = record["phase"]
+        if action == "submit" and docker:
+            if execution == "unknown" or (phase == "running" and execution != "running") or (
+                phase == "terminal" and docker_state not in ("running", "exited")
+            ):
+                phase = "unknown"
         if action != "release":
-            return _result(record["phase"], execution)
-        if record["phase"] != "terminal" or execution != "stopped":
-            return _result("blocked", execution)
+            return _result(phase, execution, docker_state=docker_state, docker_exit_code=exit_code)
+        if phase != "terminal" or execution != "stopped" or (docker and docker_state != "exited"):
+            return _result("blocked", execution, docker_state=docker_state, docker_exit_code=exit_code)
         record["released"] = True
+        if docker:
+            docker["exit_code"] = exit_code
         self._write(record)
         # Release is durable before cleanup. Losing the stop reply cannot undo the proof or re-run the probe.
         self.system.stop(record["unit"])
-        return _result("released", "stopped", changed=True)
+        return _result("released", "stopped", changed=True, docker_state=docker_state, docker_exit_code=exit_code)
 
-    def _submit(self, installation_id, operation_id, generation, worker_source):
+    def _docker_execution(self, record):
+        if record["phase"] == "terminal":
+            try:
+                with self.engine() as engine:
+                    if engine.identify() == record["docker"]["engine_id"]:
+                        return _docker_state(_matching_container_state(engine, record))
+            except (OSError, ValueError, ProbeError):
+                pass
+        return "unknown", None
+
+    def _submit(self, installation_id, operation_id, generation, worker_source, image_id):
         record = {
-            "schema_version": 1, "task": TASK,
+            "schema_version": 1, "task": self.task,
             "installation_id": installation_id, "operation_id": operation_id, "generation": generation,
-            "unit": _unit_for(installation_id, operation_id, generation), "boot_id": self.system.boot_id(),
+            "unit": _unit_for(installation_id, operation_id, generation, self.task), "boot_id": self.system.boot_id(),
             "invocation_id": None, "phase": "pending", "released": False,
         }
+        if self.docker:
+            # Check prerequisites before publishing a receipt or installing the worker.
+            with self.engine() as engine:
+                engine_id = engine.identify()
+                engine.validate_image(image_id)
+            record["docker"] = {
+                "image_id": image_id, "engine_id": engine_id, "container_id": None,
+                "start_attempted": False, "exit_code": None,
+            }
         worker_path = self.root / "worker.py"
         self._atomic_write(worker_path.name, worker_source(), 0o700)
         self._write(record)
         # Once pending is durable, there is only one dispatch attempt. A lost reply never authorizes a retry.
-        accepted = self.system.start(record["unit"], worker_path, generation)
+        options = {"docker": True} if self.docker else {}
+        accepted = self.system.start(record["unit"], worker_path, generation, **options)
         return _result("pending" if accepted else "unknown", changed=True)
 
-    def handle(self, action, installation_id, operation_id, generation, worker_source=packaged_worker):
+    def handle(self, action, installation_id, operation_id, generation, worker_source=packaged_worker, *, image_id=None):
+        image_valid = _matches(IMAGE_ID, image_id) if self.docker and action == "submit" else image_id is None
         if (
             action not in ("submit", "observe", "release") or not _identifier(installation_id)
-            or not _identifier(operation_id) or not _generation(generation)
+            or not _identifier(operation_id) or not _generation(generation) or not image_valid
         ):
             return _result("blocked")
         try:
@@ -367,6 +600,8 @@ class Probe:
                 if generation <= len(generations):
                     record = self._read(generation)
                     if (installation_id, operation_id) != (record["installation_id"], record["operation_id"]):
+                        return _result("blocked")
+                    if self.docker and action == "submit" and image_id != record["docker"]["image_id"]:
                         return _result("blocked")
                     if generation != len(generations) and not record["released"]:
                         raise ProbeError()
@@ -379,7 +614,7 @@ class Probe:
                     record = self._read(previous)
                     if not record["released"] or record["installation_id"] != installation_id or record["operation_id"] == operation_id:
                         return _result("blocked")
-                return self._submit(installation_id, operation_id, generation, worker_source)
+                return self._submit(installation_id, operation_id, generation, worker_source, image_id)
         except (OSError, ValueError, ProbeError):
             return _result("unknown")
 
@@ -398,14 +633,42 @@ class Probe:
                 return False
             record.update(phase="running", invocation_id=invocation)
             self._write(record)
-        # Fork after releasing flock so the detached child cannot keep the state lock alive.
-        start_detached_child()
+        if self.docker:
+            self._run_docker(record)
+        else:
+            # Fork after releasing flock so the detached child cannot keep the state lock alive.
+            start_detached_child()
         with self._lock():
             if self._read(generation) != record:
                 raise ProbeError()
             record["phase"] = "terminal"
             self._write(record)
         return True
+
+    def _write_docker_stage(self, record, **values):
+        with self._lock():
+            if self._read(record["generation"]) != record:
+                raise ProbeError()
+            record["docker"].update(values)
+            self._check_docker_receipt(record)
+            self._write(record)
+
+    def _run_docker(self, record):
+        with self.engine() as engine:
+            if engine.identify() != record["docker"]["engine_id"]:
+                raise ProbeError()
+            engine.validate_image(record["docker"]["image_id"])
+            # The running receipt already binds the Engine and image before create.
+            container_id = engine.create(record)
+            self._write_docker_stage(record, container_id=container_id)
+            state = _matching_container_state(engine, record)
+            if (
+                state.get("Status") != "created" or state.get("Running") is not False
+                or state.get("Error") != "" or state.get("StartedAt") != "0001-01-01T00:00:00Z"
+            ):
+                raise ProbeError()
+            self._write_docker_stage(record, start_attempted=True)
+            engine.start(container_id)
 
 
 def start_detached_child():
@@ -437,7 +700,8 @@ def start_detached_child():
 
 if __name__ == "__main__":
     try:
-        success = len(sys.argv) == 2 and Probe().run_worker(int(sys.argv[1]))
+        docker = len(sys.argv) == 3 and sys.argv[2] == DOCKER_TASK
+        success = (len(sys.argv) == 2 or docker) and Probe(docker=docker).run_worker(int(sys.argv[1]))
     except (OSError, ValueError, ProbeError):
         success = False
     sys.exit(0 if success else 1)

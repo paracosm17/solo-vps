@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import base64
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import fcntl
 import hashlib
-from ipaddress import IPv6Address
+from ipaddress import IPv6Address, ip_address
 import json
 import os
 from pathlib import Path
 import re
+import socket
 import stat
 import tempfile
 import uuid
@@ -20,6 +22,7 @@ import yaml
 
 from scripts.validate_config import ConfigError, validate_config
 from scripts.operation_record import OperationRecordStore, registration_result
+from scripts.operator_journal import OperationJournal
 from scripts.operator_release import verify_release
 from scripts.operator_observation import ObservationError, validate_controller_paths
 
@@ -28,11 +31,18 @@ class InstallationError(ValueError):
     pass
 
 
+# SSH encodes the algorithm and 32-byte key as length-prefixed byte strings.
+ED25519_WIRE_HEADER = b"\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20"
+DNS_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
+
+
 @dataclass(frozen=True)
 class TargetSettings:
     binding: str
     sentinel_url: str | None
     inventory: str
+    host: str
+    port: int
 
 
 def owned_path(value: Path, *, missing: bool = False, directory: bool = False) -> Path:
@@ -85,7 +95,7 @@ def settings(args) -> tuple[Path, dict[str, str]]:
     return state, {key: str(path) for key, path in paths.items()}
 
 
-def target_settings(paths: dict) -> TargetSettings:
+def target_settings(paths: dict, *, ssh_host_pin: dict | None = None) -> TargetSettings:
     try:
         config = yaml.safe_load(owned_path(Path(paths["config"])).read_text())
         inventory = yaml.safe_load(owned_path(Path(paths["inventory"])).read_text())
@@ -127,12 +137,94 @@ def target_settings(paths: dict) -> TargetSettings:
                 raise InstallationError("inventory SSH identity must be a literal file path")
         material = [name, target, host, user]
         binding = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
-        isolated = {"all": {"hosts": {"solo_vps": {**target, "ansible_connection": "ssh"}}}}
-        return TargetSettings(binding, config.get("coolify", {}).get("sentinel_url"), yaml.safe_dump(isolated))
+        connection = {**target, "ansible_connection": "ssh"}
+        if ssh_host_pin is not None:
+            connection.update(ansible_host=ssh_host_pin["host"], ansible_port=ssh_host_pin["port"])
+        isolated = {"all": {"hosts": {"solo_vps": connection}}}
+        return TargetSettings(
+            binding, config.get("coolify", {}).get("sentinel_url"), yaml.safe_dump(isolated), host, port
+        )
     except (ConfigError, AttributeError, KeyError, TypeError, ValueError, yaml.YAMLError, UnicodeError) as exc:
         if isinstance(exc, InstallationError):
             raise
         raise InstallationError("invalid installation config or inventory") from exc
+
+
+def _literal_connect_host(host: str) -> str:
+    if "%" not in host:
+        try:
+            return str(ip_address(host))
+        except ValueError:
+            pass
+    try:
+        # Exclude obsolete IPv4 spellings that the system resolver treats as IP literals.
+        socket.inet_aton(host)
+    except (OSError, ValueError):
+        dns = host.removesuffix(".")
+        if (
+            0 < len(dns) <= 253
+            and not re.fullmatch(r"[0-9.]+", dns)
+            and all(DNS_LABEL.fullmatch(label) for label in dns.split("."))
+        ):
+            return host.lower()
+    raise InstallationError("use a literal IP address or DNS name for the SSH pin endpoint")
+
+
+def _ed25519_fingerprint(key: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9+/]{68}", key):
+        raise InstallationError("SSH pin requires one raw OpenSSH Ed25519 public key")
+    raw = base64.b64decode(key, validate=True)
+    if not raw.startswith(ED25519_WIRE_HEADER):
+        raise InstallationError("SSH pin requires one raw OpenSSH Ed25519 public key")
+    digest = base64.b64encode(hashlib.sha256(raw).digest()).decode("ascii").rstrip("=")
+    return f"SHA256:{digest}"
+
+
+def _read_host_pin(args, target: TargetSettings) -> dict | None:
+    key_path = getattr(args, "host_public_key", None)
+    confirmed = getattr(args, "confirm_host_key", None)
+    host = getattr(args, "connect_host", None)
+    port = getattr(args, "connect_port", None)
+    if all(option is None for option in (key_path, confirmed, host, port)):
+        return None
+    if key_path is None or confirmed is None:
+        raise InstallationError("SSH pin requires both --host-public-key and --confirm-host-key")
+    host = _literal_connect_host(target.host if host is None else host)
+    if port is None:
+        port = target.port
+    elif re.fullmatch(r"[0-9]{1,5}", port) and 1 <= int(port) <= 65535:
+        port = int(port)
+    else:
+        raise InstallationError("SSH pin port must be an integer from 1 to 65535")
+    try:
+        descriptor = os.open(key_path.expanduser(), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise InstallationError("SSH pin requires a regular public key file")
+            line = stream.read(4097)
+    except OSError as exc:
+        raise InstallationError("cannot open SSH pin public key file") from exc
+    match = re.fullmatch(
+        rb"ssh-ed25519[ \t]+([A-Za-z0-9+/]+)(?:[ \t]+[^\x00-\x08\x0a-\x1f\x7f]*)?(?:\r?\n)?",
+        line,
+    )
+    if len(line) > 4096 or match is None:
+        raise InstallationError("SSH pin requires one raw OpenSSH Ed25519 public key")
+    key = match[1].decode("ascii")
+    fingerprint = _ed25519_fingerprint(key)
+    if confirmed != fingerprint:
+        raise InstallationError("SSH pin fingerprint does not match the confirmed host key")
+    return {"host": host, "port": port, "key": key, "fingerprint": fingerprint}
+
+
+def _validate_saved_pin(pin: dict) -> None:
+    if (
+        not isinstance(pin, dict) or set(pin) != {"host", "port", "key", "fingerprint"}
+        or not isinstance(pin["host"], str) or _literal_connect_host(pin["host"]) != pin["host"]
+        or type(pin["port"]) is not int or not 1 <= pin["port"] <= 65535
+        or not isinstance(pin["key"], str) or _ed25519_fingerprint(pin["key"]) != pin["fingerprint"]
+    ):
+        raise InstallationError("invalid registered SSH host pin")
 
 
 @contextmanager
@@ -187,6 +279,8 @@ def load(directory: Path) -> dict:
             raise InstallationError("invalid installation identity")
         if not re.fullmatch("[0-9a-f]{40}", result["release"]["commit"]):
             raise InstallationError("invalid registered source identity")
+        if "ssh_host_pin" in result:
+            _validate_saved_pin(result["ssh_host_pin"])
         for key in ("source", "config", "inventory", "playbook", "collections"):
             if not Path(result[key]).is_absolute():
                 raise InstallationError("invalid registered controller path")
@@ -220,6 +314,7 @@ def register(args, verifier=verify_release) -> str:
     if directory.is_relative_to(source) or any(Path(value).is_relative_to(source) for value in paths.values()):
         raise InstallationError("keep installation state and controller inputs outside the source checkout")
     target = target_settings(paths)
+    ssh_host_pin = _read_host_pin(args, target)
     try:
         validate_controller_paths(
             Path(paths["playbook"]), Path(paths["collections"]), allow_missing=True
@@ -229,10 +324,10 @@ def register(args, verifier=verify_release) -> str:
     owned_path(directory, missing=True, directory=True)
     exists = os.path.lexists(directory / "installation.json")
     previous = load(directory) if exists else None
-    pin = previous["release"]["commit"] if previous else args.commit
-    if args.commit and args.commit != pin:
+    commit = previous["release"]["commit"] if previous else args.commit
+    if args.commit and args.commit != commit:
         raise InstallationError("this installation already has another registered revision")
-    release = verifier(source, args.tag, pin)
+    release = verifier(source, args.tag, commit)
     identity = dict(**paths, source=str(source), release=release, target_binding=target.binding)
     with installation_lock(directory):
         if os.path.lexists(directory / "installation.json"):
@@ -241,6 +336,15 @@ def register(args, verifier=verify_release) -> str:
                 raise InstallationError(
                     "conflicting registration; select the original inputs or a separate state directory"
                 )
+            if ssh_host_pin is not None:
+                enrolled = record.get("ssh_host_pin")
+                if enrolled is None:
+                    if _has_pending_operation(directory, record):
+                        raise InstallationError("reconcile the pending controller operation before enrolling the SSH pin")
+                    record["ssh_host_pin"] = ssh_host_pin
+                    save(directory, record)
+                elif enrolled != ssh_host_pin:
+                    raise InstallationError("this installation already has another SSH host pin or endpoint")
         else:
             record = dict(
                 schema_version=1,
@@ -251,6 +355,8 @@ def register(args, verifier=verify_release) -> str:
                 registration_reported=False,
                 pending_operation_id=None,
             )
+            if ssh_host_pin is not None:
+                record["ssh_host_pin"] = ssh_host_pin
             save(directory, record)
         if not record["registration_reported"]:
             result = registration_result(
@@ -263,3 +369,12 @@ def register(args, verifier=verify_release) -> str:
             record["registration_reported"] = True
             save(directory, record)
     return record["installation_id"]
+
+
+def _has_pending_operation(directory: Path, record: dict) -> bool:
+    if record["pending_operation_id"] is not None:
+        return True
+    journal = OperationJournal(directory, record["installation_id"]).read()
+    return journal is not None and (
+        journal["phase"]["last_completed"] != "complete" or not journal["report_published"]
+    )

@@ -100,6 +100,8 @@ def make_plan(installation, observation, target, manifest, sentinel_url, *, now=
         "action": action,
         "sentinel_url": sentinel_url,
     }
+    if "ssh_host_pin" in installation:
+        inputs["ssh_host_pin"] = installation["ssh_host_pin"]
     canonical = json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode()
     return {
         "action": action,

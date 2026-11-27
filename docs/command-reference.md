@@ -34,11 +34,24 @@ solo-vps update --plan
 
 For a custom installation, pass `--config`, `--inventory`, `--playbook` (the ansible-playbook executable) and `--collections` during registration or export the corresponding Make overrides. Select a different installation with `SOLO_VPS_STATE_DIR` and use the same setting on subsequent calls. Resolve a conflict by selecting the intended source and state directory. See the [persistent layout](state-layout.md).
 
-The CLI accepts a static YAML inventory with one host under `all.hosts`. `ansible_host` and `ansible_user` must match the configured host and managed administrator. The optional settings are `ansible_connection: ssh`, `ansible_port`, and a literal `ansible_ssh_private_key_file` path. The CLI uses an isolated copy of these settings and requires a trusted SSH host key on the controller. The operator’s SSH configuration resolves aliases. If it redirects the same alias to another trusted host, the registered target binding for read-only operations stays the same.
+The CLI accepts a static YAML inventory with one host under `all.hosts`. `ansible_host` and `ansible_user` must match the configured host and managed administrator. The optional settings are `ansible_connection: ssh`, `ansible_port`, and a literal `ansible_ssh_private_key_file` path. The CLI passes an isolated copy of these settings to Ansible. With ordinary SSH host verification, the operator’s SSH configuration resolves aliases. The read-only target binding uses the alias from inventory even if SSH resolves it to another trusted host.
 
 `status` and `logs` work offline from GitHub. Status separates the registered revision, managed installation marker and running container version. `UNKNOWN` indicates missing live evidence, `STALE` marks an observation older than five minutes, and `DRIFT` indicates conflicting versions. `logs` shows the latest completed Solo VPS report and its date. Planning requires access to GitHub. `update --plan --tag vX.Y.Z` selects an exact published release. An unreviewed transition, pending operation or proxy mismatch blocks the plan. Set `coolify.sentinel_url` in the private configuration before planning a Coolify version change. The existing Make planning command keeps its behavior.
 
 `status` returns 2 when the observed proxy version or digest differs from the registered release, a required observation is unavailable, or an operation is pending. If the plan shows `NO_OP`, run `solo-vps update --approve-plan <PLAN_ID>` with the same tag selection to confirm it. The CLI checks the current state again and writes the outcome to `logs`. In a terminal, `solo-vps update` prompts for the displayed ID. Source activation, platform changes and `solo-vps update --resume` are planned for a later build.
+
+### Pin the SSH host key
+
+To bind live observations and plan approval to a specific host key, obtain the server’s OpenSSH Ed25519 public host key and verify its `SHA256:` fingerprint through a trusted independent channel, such as the provider console. On the controller, set `ACTIVE_SOURCE` to the active v0.2.8 checkout, `HOST_KEY_FILE` to the public key file and `HOST_KEY_FINGERPRINT` to the independently verified fingerprint. For an existing registration, use the original source and controller inputs.
+
+```bash
+solo-vps register --source "$ACTIVE_SOURCE" --tag v0.2.8 \
+  --host-public-key "$HOST_KEY_FILE" --confirm-host-key "$HOST_KEY_FINGERPRINT"
+```
+
+The pin uses the inventory address and port by default. Use `--connect-host ADDRESS` with a real IP address or DNS name when the inventory uses an SSH alias. Use `--connect-port N` to specify a different port. Pinned SSH connects directly and bypasses the controller’s user and system SSH configuration. OpenSSH can still use its default client keys, the operator’s SSH agent and the key path specified in inventory.
+
+Run `solo-vps status` to verify the connection. Compute a fresh plan after enrolling the pin because approval now includes the key and endpoint. Registration accepts the same pin again, rejects a conflicting key or endpoint, and blocks new enrollment while a controller operation is pending. Changing an enrolled pin is planned.
 
 ## Update discovery
 

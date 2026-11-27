@@ -18,7 +18,7 @@ from scripts.operator_installation import (
 )
 from scripts.operation_record import OperationRecordError, OperationRecordStore
 from scripts.operator_journal import JournalError, OperationJournal
-from scripts.operator_observation import ObservationError, observe
+from scripts.operator_observation import ObservationError, observe, pinned_ssh_args
 from scripts.operator_update import PlanError, confirmed_plan_result, make_plan
 from scripts.operator_release import ReleaseError, registered_manifest, verify_release
 
@@ -26,11 +26,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def observe_registered(record):
-    target = target_settings(record)
+    pin = record.get("ssh_host_pin")
+    target = target_settings(record, ssh_host_pin=pin)
     if target.binding != record["target_binding"]:
         raise InstallationError("target identity changed; review the registered inventory and config")
     # A separate directory keeps the original inventory's host_vars and group_vars out of Ansible.
     with tempfile.TemporaryDirectory(prefix="solo-vps-inventory-", dir="/tmp") as directory:
+        transport = {"ssh_args": pinned_ssh_args(pin, Path(directory))} if pin is not None else {}
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".yml", dir=directory) as inventory:
             inventory.write(target.inventory)
             inventory.flush()
@@ -40,8 +42,9 @@ def observe_registered(record):
                 Path(inventory.name),
                 Path(record["playbook"]),
                 Path(record["collections"]),
+                **transport,
             )
-    if target_settings(record) != target:
+    if target_settings(record, ssh_host_pin=pin) != target:
         raise InstallationError("target configuration changed during observation; repeat the check")
     return observation, target.sentinel_url
 
@@ -201,6 +204,10 @@ def main(argv=None):
     registration.add_argument("--source", required=True, type=Path)
     registration.add_argument("--tag", required=True)
     registration.add_argument("--commit", help="expected full official commit")
+    registration.add_argument("--host-public-key", type=Path, help="OpenSSH Ed25519 host public key file")
+    registration.add_argument("--confirm-host-key", help="independently verified SHA256 host key fingerprint")
+    registration.add_argument("--connect-host", help="literal IP address or DNS name for a pinned connection")
+    registration.add_argument("--connect-port", help="SSH port for a pinned connection")
     for key in ("config", "inventory", "playbook", "collections"):
         registration.add_argument("--" + key, type=Path)
     commands.add_parser("status", help="observe the registered target")

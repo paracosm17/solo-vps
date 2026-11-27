@@ -137,3 +137,20 @@ class PlanTests(unittest.TestCase):
         self.assertNotEqual(first, self.plan()["plan_id"])
         self.obs["runtime"]["image_id"] = "sha256:" + "d" * 64
         self.assertNotEqual(first, self.plan()["plan_id"])
+
+    def test_plan_approval_binds_pin_without_changing_legacy_plan_id(self):
+        legacy = self.plan()["plan_id"]
+        self.assertEqual(legacy, "62fdb63449bb0980046477b6e5d118c5be32e39b62bc7c6c37db69a06d848a79")
+        pin = {
+            "host": "server.example", "port": 2222,
+            "key": "AAAAC3NzaC1lZDI1NTE5AAAAIGtra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tr",
+            "fingerprint": "SHA256:QFnm9oD9b1riLQvyTzRz7gUk1OmwYcEevG2H47Yt7lE",
+        }
+        self.record["ssh_host_pin"] = pin
+        pinned = self.plan()["plan_id"]
+        self.assertNotEqual(legacy, pinned)
+        self.record["ssh_host_pin"] = dict(reversed(list(pin.items())))
+        self.assertEqual(pinned, self.plan()["plan_id"])
+        for key, value in (("host", "another.example"), ("port", 22), ("key", "another key")):
+            self.record["ssh_host_pin"] = {**pin, key: value}
+            self.assertNotEqual(pinned, self.plan()["plan_id"])

@@ -16,6 +16,8 @@
         installation_id: "{{ solo_vps_probe_installation_id }}"
         operation_id: "{{ solo_vps_probe_operation_id }}"
         generation: "{{ solo_vps_probe_generation }}"
+        task: "{{ solo_vps_probe_task | default('probe-v1') }}"
+        image_id: "{{ solo_vps_probe_image_id | default(omit) }}"
       register: solo_vps_probe_result
       no_log: true
 
@@ -28,6 +30,19 @@
           execution_state: >-
             {{ solo_vps_probe_result.execution_state if solo_vps_probe_result.execution_state in
                ['running', 'stopped', 'unknown'] else 'unknown' }}
+
+    - name: Report the Docker fixture state
+      ansible.builtin.debug:
+        msg:
+          docker_state: >-
+            {{ docker_state if docker_state in ['running', 'exited'] else 'unknown' }}
+          docker_exit_code: >-
+            {{ docker_exit_code if docker_state == 'exited' and
+               docker_exit_code is integer and 0 <= docker_exit_code <= 255 else none }}
+      vars:
+        docker_state: "{{ solo_vps_probe_result.docker_state | default('unknown') }}"
+        docker_exit_code: "{{ solo_vps_probe_result.docker_exit_code | default(none) }}"
+      when: solo_vps_probe_task | default('probe-v1') == 'docker-v1'
 
     - name: Fail an unsuccessful mutating probe request
       ansible.builtin.fail:
