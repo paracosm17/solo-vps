@@ -340,6 +340,56 @@ class Systemd:
         return None
 
 
+def _matching_unit(system, record):
+    if record["boot_id"] != system.boot_id():
+        return None
+    unit = record["unit"]
+    snapshot = system.inspect(unit)
+    required = {
+        "Id": unit, "LoadState": "loaded",
+        "Transient": "yes", "Type": "exec", "ExitType": "cgroup", "RemainAfterExit": "yes",
+        "Restart": "no", "Slice": SYSTEM_SLICE,
+    }
+    if not snapshot or any(snapshot.get(key) != value for key, value in required.items()):
+        return None
+    return snapshot
+
+
+def dispatch_confirmed(system, record):
+    snapshot = _matching_unit(system, record)
+    if not snapshot or snapshot.get("Result") != "success":
+        return False
+    status = (snapshot.get("ActiveState"), snapshot.get("SubState"))
+    if status == ("inactive", "dead"):
+        # A transient unit with a queued job can still be inactive before its worker starts.
+        return re.fullmatch(r"[1-9][0-9]*", snapshot.get("Job", "")) is not None
+    return status in (("activating", "start"), ("active", "running"))
+
+
+def execution_state(system, record):
+    if record["invocation_id"] is None:
+        return "unknown"
+    unit = record["unit"]
+    snapshot = _matching_unit(system, record)
+    if not snapshot or snapshot.get("InvocationID") != record["invocation_id"]:
+        return "unknown"
+    group = snapshot.get("ControlGroup")
+    exited = snapshot.get("ActiveState") == "active" and snapshot.get("SubState") == "exited"
+    # systemd may prune an empty cgroup and clear ControlGroup while retaining the exited service.
+    if group != group_for(unit) and not (exited and group == ""):
+        return "unknown"
+    populated = system.cgroup_populated(unit)
+    if populated is True:
+        return "running"
+    if (
+        populated is False and exited and snapshot.get("MainPID") == "0" and snapshot.get("ControlPID") == "0"
+        and snapshot.get("Job") == "" and snapshot.get("Result") == "success"
+        and system.inspect(unit) == snapshot
+    ):
+        return "stopped"
+    return "unknown"
+
+
 class Probe:
     def __init__(self, root=None, system=None, *, owner_uid=0, docker=False, engine=DockerEngine):
         self.root = root if root is not None else (DOCKER_ROOT if docker else ROOT)
@@ -474,53 +524,6 @@ class Probe:
     def _write(self, record):
         self._atomic_write(f"{record['generation']:019d}.json", json.dumps(record).encode("ascii"), 0o600)
 
-    def _matching_unit(self, record):
-        if record["boot_id"] != self.system.boot_id():
-            return None
-        unit = record["unit"]
-        snapshot = self.system.inspect(unit)
-        required = {
-            "Id": unit, "LoadState": "loaded",
-            "Transient": "yes", "Type": "exec", "ExitType": "cgroup", "RemainAfterExit": "yes",
-            "Restart": "no", "Slice": SYSTEM_SLICE,
-        }
-        if not snapshot or any(snapshot.get(key) != value for key, value in required.items()):
-            return None
-        return snapshot
-
-    def _dispatch_confirmed(self, record):
-        snapshot = self._matching_unit(record)
-        if not snapshot or snapshot.get("Result") != "success":
-            return False
-        status = (snapshot.get("ActiveState"), snapshot.get("SubState"))
-        if status == ("inactive", "dead"):
-            # A transient unit with a queued job can still be inactive before its worker starts.
-            return re.fullmatch(r"[1-9][0-9]*", snapshot.get("Job", "")) is not None
-        return status in (("activating", "start"), ("active", "running"))
-
-    def _execution(self, record):
-        if record["invocation_id"] is None:
-            return "unknown"
-        unit = record["unit"]
-        snapshot = self._matching_unit(record)
-        if not snapshot or snapshot.get("InvocationID") != record["invocation_id"]:
-            return "unknown"
-        group = snapshot.get("ControlGroup")
-        exited = snapshot.get("ActiveState") == "active" and snapshot.get("SubState") == "exited"
-        # systemd may prune an empty cgroup and clear ControlGroup while retaining the exited service.
-        if group != group_for(unit) and not (exited and group == ""):
-            return "unknown"
-        populated = self.system.cgroup_populated(unit)
-        if populated is True:
-            return "running"
-        if (
-            populated is False and exited and snapshot.get("MainPID") == "0" and snapshot.get("ControlPID") == "0"
-            and snapshot.get("Job") == "" and snapshot.get("Result") == "success"
-            and self.system.inspect(unit) == snapshot
-        ):
-            return "stopped"
-        return "unknown"
-
     def _existing(self, action, record):
         docker = record.get("docker")
         if record["released"]:
@@ -530,8 +533,8 @@ class Probe:
             )
         if action == "submit" and record["phase"] == "pending":
             # The receipt is written before dispatch. Only systemd can confirm it received the request.
-            return _result("pending" if self._dispatch_confirmed(record) else "unknown")
-        execution = self._execution(record)
+            return _result("pending" if dispatch_confirmed(self.system, record) else "unknown")
+        execution = execution_state(self.system, record)
         docker_state, exit_code = self._docker_execution(record) if docker else (None, None)
         phase = record["phase"]
         if action == "submit" and docker:

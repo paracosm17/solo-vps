@@ -24,6 +24,15 @@ class GuardError(ValueError):
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
 
+def _unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise GuardError("operation reservation has duplicate fields")
+        result[key] = value
+    return result
+
+
 class HostOperationGuard:
     """Atomic generation fence stored in a root-owned 0700 directory."""
 
@@ -110,7 +119,7 @@ class HostOperationGuard:
         finally:
             os.close(fd)
         try:
-            record = json.loads(data)
+            record = json.loads(data, object_pairs_hook=_unique_fields)
         except (ValueError, RecursionError) as exc:
             raise GuardError("operation reservation is malformed") from exc
         required = {"schema_version", "state", "installation_id", "operation_id", "scope_id", "generation"}

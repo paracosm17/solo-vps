@@ -175,6 +175,17 @@ class HostOperationGuardTests(unittest.TestCase):
                 with self.assertRaises(GuardError):
                     self.guard.read()
 
+    def test_duplicate_reservation_state_is_rejected_by_readers_and_writers(self):
+        token = self.guard.acquire("install-1", "operation-1", "scope-1")
+        data = json.dumps(token).replace('"state": "active"', '"state": "active", "state": "released"')
+        self.path.write_text(data, encoding="ascii")
+        self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "unknown"})
+        with self.assertRaises(GuardError):
+            self.guard.acquire("install-1", "other", "scope-2")
+        with self.assertRaises(GuardError):
+            self.guard.release("install-1", "operation-1", token["generation"], lambda _: True)
+        self.assertEqual(self.path.read_text(encoding="ascii"), data)
+
     def test_ansible_interlock_allows_empty_state_but_blocks_self_asserted_reentry(self):
         self.assertEqual(_MODULE.inspect(str(self.path), owner_uid=os.getuid())["state"], "empty")
         self.guard.acquire("install-1", "operation-1", "scope-1")

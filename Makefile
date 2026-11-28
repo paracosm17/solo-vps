@@ -574,7 +574,7 @@ validate-operator-surface: ## Validate the CRIT-006/CRIT-007 primary lifecycle/h
 
 .PHONY: test-operator-cli
 test-operator-cli: ## Run offline registration, reports, observation, executor and update planning tests
-	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(ANSIBLE_PLAYBOOK)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_operator_executor tests.test_runtime_environment tests.test_prepare_source_update
+	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(ANSIBLE_PLAYBOOK)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_operator_executor tests.test_proxy_operation tests.test_proxy_operation_entry tests.test_runtime_environment tests.test_prepare_source_update
 
 test-operator-surface: ## Run positive/negative tests for the primary operator command surface
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_surface
@@ -1094,6 +1094,7 @@ ansible-syntax: check-ansible-deps ## Run Ansible syntax checks against safe exa
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/coolify-upgrade.yml --syntax-check -e @$(EXAMPLE_CONFIG)
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/coolify-upgrade-resume.yml --syntax-check -e @$(EXAMPLE_CONFIG)
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/proxy-upgrade.yml --syntax-check -e @$(EXAMPLE_CONFIG)
+	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/proxy-operation.yml --syntax-check
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/coolify-evaluate-preflight.yml --syntax-check -e @$(EXAMPLE_CONFIG) -e solo_vps_coolify_evaluation_target_id=syntax-check -e solo_vps_coolify_evaluation_sentinel_url=https://coolify.example.com
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/coolify-evaluate-upgrade.yml --syntax-check -e @$(EXAMPLE_CONFIG) -e solo_vps_coolify_evaluation_target_id=syntax-check -e solo_vps_coolify_evaluation_sentinel_url=https://coolify.example.com
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/coolify-evaluate-resume.yml --syntax-check -e @$(EXAMPLE_CONFIG) -e solo_vps_coolify_evaluation_target_id=syntax-check -e solo_vps_coolify_evaluation_sentinel_url=https://coolify.example.com

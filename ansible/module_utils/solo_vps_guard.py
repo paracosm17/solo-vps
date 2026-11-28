@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
 
 
@@ -112,42 +113,91 @@ def _reservation_directory(path, owner_uid, *, create=False):
             path.parent.name, owner_uid, parent_fd=root_fd,
             create_mode=0o700 if create else None, require_mode=0o700,
         ) as guard_fd:
+            if create:
+                os.fsync(root_fd)
+                os.fsync(parent_fd)
             yield root_fd, guard_fd
 
 
 @contextmanager
-def private_lock(dir_fd, name, owner_uid, *, exclusive=False, create=False, unless_exists=None):
-    """Take a nonblocking flock on a safe, stable inode until the caller exits."""
+def private_lock(dir_fd, name, owner_uid, *, exclusive=False, create=False, unless_exists=None, wait=False):
+    """Flock a safe, stable inode until the caller exits."""
     with _private_file(dir_fd, name, owner_uid, create=create, unless_exists=unless_exists) as fd:
         try:
             mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
-            fcntl.flock(fd, mode | fcntl.LOCK_NB)
+            fcntl.flock(fd, mode if wait else mode | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise GuardBusy("target operation reservation is active or cannot be verified") from exc
         _check_private_file(dir_fd, name, fd, owner_uid)
         yield
 
 
-def _reservation_lock(dir_fd, record_name, owner_uid, *, exclusive=False):
+def _reservation_lock(dir_fd, record_name, owner_uid, *, exclusive=False, create=None, wait=False):
     return private_lock(
         dir_fd, f".{record_name}.lock", owner_uid, exclusive=exclusive,
-        create=exclusive, unless_exists=record_name,
+        create=exclusive if create is None else create, unless_exists=record_name, wait=wait,
     )
 
 
-def _durable_state(dir_fd, name, owner_uid):
+def read_private(dir_fd, name, owner_uid, *, max_bytes=65536):
     try:
         with _private_file(dir_fd, name, owner_uid) as fd:
             with os.fdopen(fd, "rb", closefd=False) as stream:
-                data = stream.read(65537)
+                data = stream.read(max_bytes + 1)
     except FileNotFoundError:
-        return "empty"
-    if len(data) > 65536:
-        raise GuardError("operation reservation is too large")
+        return None
+    if len(data) > max_bytes:
+        raise GuardError("private operation file is too large")
+    return data
+
+
+def write_private(dir_fd, name, owner_uid, content):
+    temporary = f".{name}.{secrets.token_hex(8)}.tmp"
+    fd = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY | OPEN_SAFE, 0o600, dir_fd=dir_fd)
     try:
-        record = json.loads(data)
+        with os.fdopen(fd, "wb") as stream:
+            if os.fstat(fd).st_uid != owner_uid:
+                raise GuardError("private operation file has an unexpected owner")
+            os.fchmod(fd, 0o600)
+            stream.write(content)
+            stream.flush()
+            os.fsync(fd)
+        os.replace(temporary, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        os.fsync(dir_fd)
+    finally:
+        try:
+            os.unlink(temporary, dir_fd=dir_fd)
+        except FileNotFoundError:
+            pass
+
+
+def _unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise GuardError("private operation record has duplicate fields")
+        result[key] = value
+    return result
+
+
+def read_private_json(dir_fd, name, owner_uid):
+    data = read_private(dir_fd, name, owner_uid)
+    if data is None:
+        return None
+    try:
+        return json.loads(data, object_pairs_hook=_unique_fields)
     except (ValueError, RecursionError) as exc:
-        raise GuardError("operation reservation is malformed") from exc
+        raise GuardError("private operation record is malformed") from exc
+
+
+def encode_json(record):
+    return (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+
+
+def read_reservation(dir_fd, name, owner_uid):
+    record = read_private_json(dir_fd, name, owner_uid)
+    if record is None and not _exists(dir_fd, name):
+        return None
     keys = {"schema_version", "state", "installation_id", "operation_id", "scope_id", "generation"}
     if (
         not isinstance(record, dict)
@@ -163,7 +213,12 @@ def _durable_state(dir_fd, name, owner_uid):
         value = record[key]
         if not isinstance(value, str) or not IDENTIFIER.fullmatch(value):
             raise GuardError("operation reservation identity is invalid")
-    return record["state"]
+    return record
+
+
+def _durable_state(dir_fd, name, owner_uid):
+    record = read_reservation(dir_fd, name, owner_uid)
+    return "empty" if record is None else record["state"]
 
 
 def read_state(path: Path, owner_uid: int) -> str:
