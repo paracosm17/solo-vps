@@ -1,16 +1,16 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2026-11-26
-> **Current phase:** v0.2.8 published; v0.2.9 candidate prepares Coolify 4.7.8 → 4.7.10 (source V1)
+> **Current phase:** v0.2.9 candidate: Coolify 4.7.8 → 4.7.10 bounded production V5; release gates pending
 > **Current supported user contract:** [`README.md`](README.md)  
 > **Architecture north star:** [`PROJECT_PASSPORT.md`](PROJECT_PASSPORT.md)  
-> **Next action:** run the reviewed 4.7.8 → 4.7.10 preflight and guarded upgrade on the maintained VPS; record exact-tag verification before release
+> **Next action:** complete exact-candidate release dry-run and secret scans, then merge and publish v0.2.9
 
 This file is intentionally short. It records what is true now, what blocks release, and what happens next. Historical implementation detail belongs in Git history, [`CHANGELOG.md`](CHANGELOG.md), or bounded review/evidence files.
 
 **Publication boundary (2026-11-26):** [v0.2.8](https://github.com/paracosm17/solo-vps/releases/tag/v0.2.8) is published at `777da8cbba93644cac5d541cddf1fde53db50e35` and installed on the maintained VPS. Coolify **4.7.3 → 4.7.8** completed with bounded V5 at the tested candidate, then the immutable release tag passed `verify-coolify` (`ok=57`), `verify` (`ok=164`) and `audit` (`ok=96`), all with `changed=0 failed=0`; 17/17 containers running, no audit warnings. Exact-main CI/Pages, release dry-run and independent Gitleaks checks passed before publication. See [publication and installed-tag evidence](reviews/2026-11-26-release-028-publication.md), [production evidence](reviews/2026-11-26-coolify-478-production.md) and [source review](reviews/2026-11-26-coolify-478-source.md). Prior [4.7.3 bounded V5](reviews/2026-11-10-coolify-473-production.md) and [4.6.0 bounded V5](reviews/2026-11-04-coolify-460-production.md) remain historical. No new disposable V3, application/API deployment smoke or independent restore is claimed; optional off-site repository remains unconfigured, and the automatic local checkpoint was retained.
 
-**Candidate boundary (2026-11-29):** Coolify **4.7.8 → 4.7.10** source candidate, target published 2026-11-28. Upstream tag comparison found no database migration files and all three managed Compose/environment artifacts are byte-identical to 4.7.8 (same verified SHA-256); Sentinel 1.1.5 and Traefik 3.7.16 remain unchanged. 4.7.9 changes the default Traefik for new proxy configurations to 3.8.0, but existing proxies retain their saved image; this candidate does not upgrade the proxy. See [source review](reviews/2026-11-29-coolify-4710-source.md). The manifest is V1 only; maintained-VPS preflight/upgrade and production verification are pending.
+**Candidate boundary (2026-11-29):** Coolify **4.7.8 → 4.7.10** completed on the maintained production VPS using candidate source `8c82ebf5dafc48a2c92958eca80bbd60a0fce5f7`. Guarded upgrade `ok=141 changed=9 failed=0`; `verify-coolify` `ok=57`, `verify` `ok=164`, `audit` `ok=96`, all with `changed=0 failed=0`. Dashboard HTTPS and loopback health returned 200; 17/17 containers remained running; Coolify/PostgreSQL/Redis/Sentinel/Traefik healthy and transaction cleared. This is bounded V5 for the managed platform transition, not fresh-install V4, application API/deployment smoke or independent restore. No separate off-site backup was made; the automatic local checkpoint was retained. Audit warnings were empty, but staged SSH hardening and backup/restore/external reachability evidence remain pending/unavailable. OS reboot is separately required. See [production evidence](reviews/2026-11-29-coolify-4710-production.md) and [source review](reviews/2026-11-29-coolify-4710-source.md).
 
 ---
 

@@ -28,8 +28,8 @@ sentinel:
   # Official v1.1.5 linux/amd64 image config digest (classic Docker store).
   image_config_id_x86_64: sha256:e677a5637ab4276589839b7f16b7c0eecd16f36c7e5aff915f45da62f2f7b211
 qualification:
-  level: V1
-  evidence: reviews/2026-11-29-coolify-4710-source.md
+  level: V5
+  evidence: reviews/2026-11-29-coolify-4710-production.md
   release_sha256: sha256:9202d7c48cb1a994fd76837c40311d014f98b26caedb6a4024554238ea093ae1
 proxy:
   version: "3.7.16"

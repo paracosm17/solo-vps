@@ -111,7 +111,7 @@ make verify-coolify
 
 Для этого обновления Coolify не требуется менять Sentinel, proxy, порты, Compose-артефакты или выполнять миграции БД. Сохраняйте существующий механизм транзакции/checkpoint/forward-resume; до возобновления деплоев проверьте Coolify, PostgreSQL, Redis, Sentinel и proxy.
 
-См. [разбор 4.7.10](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-11-29-coolify-4710-source.md), [upstream 4.7.9](https://github.com/coollabsio/coolify/releases/tag/v4.7.9) и [upstream 4.7.10](https://github.com/coollabsio/coolify/releases/tag/v4.7.10). Кандидат не имеет production-квалификации до фиксации перехода и проверок на рабочем VPS.
+См. [разбор 4.7.10](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-11-29-coolify-4710-source.md), [upstream 4.7.9](https://github.com/coollabsio/coolify/releases/tag/v4.7.9) и [upstream 4.7.10](https://github.com/coollabsio/coolify/releases/tag/v4.7.10). [Отчёт о проверке на рабочем VPS](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-11-29-coolify-4710-production.md) фиксирует ограниченную квалификацию V5 для перехода 4.7.8 → 4.7.10. Это не подтверждает чистую установку V4, отдельный тест API/деплоя приложения или независимое восстановление.
 
 При переходе **4.7.3 → 4.7.8** обновляйтесь сразу до 4.7.8, не устанавливая 4.7.7 отдельно. В 4.7.6/4.7.7 исправлены уязвимости зависимостей PHP/nginx/Node.js, PHP-FPM ограничен loopback внутри контейнера. Обновлённый production Compose проверяет Redis с аутентификацией и PostgreSQL с явным указанием базы; Solo VPS проверяет оба служебных контейнера до завершения обновления. Sentinel остаётся **1.1.5** (оба проверенных x86_64 digest), Traefik — **3.7.16**; отдельно обновлять прокси не требуется.
 

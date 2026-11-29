@@ -7,7 +7,7 @@ Date: 2026-11-29. Latest official stable upstream release observed: [v4.7.10](ht
 - Current published Solo VPS: v0.2.8 at `777da8cbba93644cac5d541cddf1fde53db50e35`.
 - Maintained host read-only observation before candidate: managed Coolify `4.7.8`, Sentinel `1.1.5`, Traefik `3.7.16`, control-plane transaction marker absent, core containers healthy. No mutation during this initial inspection.
 - The candidate changes the Coolify release manifest and user-facing compatibility notes only. No Ansible runtime code or host policy change is needed for this upstream transition.
-- This is source review V1 only. It does not claim that 4.7.10 has been installed or tested on the maintained VPS.
+- The upstream artifact/compatibility review was initially V1. The subsequent [maintained-host production record](2026-11-29-coolify-4710-production.md) records the completed 4.7.8 → 4.7.10 transition at bounded V5; it does not claim a new clean-install V4 or application/restore qualification.
 
 ## Upstream artifact comparison
 
@@ -57,16 +57,17 @@ The tag comparison covers 50 commits / 125 changed files and reports **no added,
 - Integration fingerprint (qualification annotation excluded): `sha256:9202d7c48cb1a994fd76837c40311d014f98b26caedb6a4024554238ea093ae1`.
 - Candidate qualification is V1, bound to this source review. The previous 4.7.8 V5 evidence is historical and cannot qualify the new Coolify image.
 
-## Maintained-host test plan
+## Maintained-host production result (2026-11-29)
 
-Use the existing `~/solo-vps` checkout and preserve external config/inventory. Fetch the exact candidate ref; do not create a second working directory or modify the published v0.2.8 tag.
+The guarded upgrade was executed on the existing `~/solo-vps` checkout, preserving external config/inventory/toolchain. No second source directory or published-tag mutation was used. Exact candidate source: `8c82ebf5dafc48a2c92958eca80bbd60a0fce5f7`.
 
-1. Run source validation and doctor/update-plan/firewall verification against the candidate.
-2. Run read-only Coolify preflight; require origin 4.7.8, target 4.7.10, no pending transaction and no mutation.
-3. Confirm the configured Sentinel HTTPS URL and current Sentinel In Sync. Pause deployments/settings changes for the transition.
-4. Run the confirmation-gated `make coolify-upgrade`; retain the mandatory local control-plane checkpoint and transaction/forward-resume safety.
-5. Verify exact Coolify 4.7.10, PostgreSQL/Redis health, Sentinel 1.1.5, existing Traefik 3.7.16, loopback-only management ports, HTTP health/Reverb/terminal readiness, no pending transaction, `make verify-coolify`, `make verify`, and `make audit`.
-6. Check the Coolify dashboard and currently running applications without force-redeploying all applications. Where possible, exercise one controlled application/API deployment and a Compose service with explicit network declarations; inspect preview access if the host uses cross-repository private dependencies.
-7. Record only sanitized observed evidence. Do not promote this V1 candidate to production V5 until the guarded maintained-host transition and post-checks actually pass.
+- `make setup`, `make validate`, `make doctor`, `make updates-plan`, `make verify-firewall`: PASS. The pinned Ansible lint step printed a PATH-environment warning but exited successfully without lint failures.
+- Read-only preflight: observed 4.7.8, target 4.7.10, mutation=false; `ok=41 changed=0 failed=0 skipped=2`.
+- Guarded upgrade: `ok=141 changed=9 failed=0 skipped=5`. Managed marker changed to `coolify_version=4.7.10`; transaction marker cleared after success.
+- `make verify-coolify`: `ok=57 changed=0 failed=0`; `make verify`: `ok=164 changed=0 failed=0`; `make audit`: `ok=96 changed=0 failed=0`.
+- Coolify 4.7.10 healthy; PostgreSQL, Redis, Sentinel 1.1.5 and Traefik 3.7.16 healthy. All 17 containers remained running; existing application containers retained their prior uptime. No mass redeploy occurred.
+- Public dashboard HTTPS and loopback `/api/health` returned 200. Management ports remained loopback-only and the saved proxy policy passed verification.
+- Audit warnings were empty. Audit still reports staged SSH hardening as pending and backup repository, independent database restore and external reachability as unavailable. `/var/run/reboot-required` remains present; no reboot was performed.
+- Mandatory local control-plane checkpoint retained. No additional off-site or application backup was created; this is not an independent restore test.
 
-No new external backup is requested in this task; the mandatory local control-plane checkpoint remains part of the guarded upgrade. A local checkpoint is not independent VPS-loss/application restore evidence.
+See [bounded production evidence](2026-11-29-coolify-4710-production.md). No application-specific API deployment, Compose redeploy, cross-repository PR preview, clean-install V4 or independent restore is claimed.
