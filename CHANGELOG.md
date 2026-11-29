@@ -16,12 +16,7 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ### Validation and limitations
 
-- Candidate source passed hosted fast-source/docs build and maintained-host source validation, doctor, update-plan and firewall checks. No new disposable V3, clean-install V4, application-specific API deployment or independent restore is claimed. The mandatory local checkpoint was retained; no separate off-site/application backup was created. Audit warnings were empty but staged SSH hardening and backup/restore/external reachability evidence remain pending/unavailable. The OS requires a separate reboot.
-
-### Changed
-
-- Prepare the direct Coolify **4.7.8 → 4.7.10** integration update. Upstream release artifacts remain byte-identical to 4.7.8; Sentinel 1.1.5 and the existing Traefik 3.7.16 proxy policy remain unchanged. Review security, Compose-network, PR-preview credential and API deployment behavior in [the 4.7.10 source review](reviews/2026-11-29-coolify-4710-source.md).
-- Update the release manifest, EN/RU update guides and README version badges. Production qualification is pending the maintained-host upgrade and post-upgrade verification.
+- Candidate source passed hosted fast-source/docs build and maintained-host source validation, doctor, update-plan and firewall checks. No new disposable V3, clean-install V4, application-specific API deployment or independent restore is claimed. The mandatory local checkpoint was retained; no separate off-site/application backup was created. Audit warnings were empty; backup/restore and independent external reachability evidence remain unavailable to the host-local audit. The OS requires a separate reboot.
 
 ## [0.2.8] - 2026-11-26
 

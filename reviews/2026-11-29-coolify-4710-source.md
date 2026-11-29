@@ -31,7 +31,7 @@ The tag comparison covers 50 commits / 125 changed files and reports **no added,
 - Default Traefik image for **new** proxy configurations changed from `traefik:v3.7` to `traefik:v3.8`. Existing proxy configurations retain their saved image; the UI offers an explicit update to older proxies.
 - Compose service-network behavior changed: a service now joins only networks it declares, plus its stack network, rather than every top-level network. An application that accidentally relied on broad implicit attachment may need explicit per-service network declarations on its next redeploy.
 - GitLab dependency-proxy tag lookup was fixed.
-- Empty Compose service `ports` and `volumes` lists could be serialized as `{}`, which Compose rejects; this is fixed in v4.7.10.
+- Empty Compose service `ports` and `volumes` lists are no longer serialized as invalid `{}`; fixed in v4.7.9.
 
 ### v4.7.10
 
@@ -39,7 +39,7 @@ The tag comparison covers 50 commits / 125 changed files and reports **no added,
 - **Security:** PR preview Git credentials are limited to the repository of the application. Review cross-repository private dependencies used by previews and explicitly provide an appropriate access path.
 - **Dependency security:** Laravel 12.74.0, serversideup/php v5.2.2, nginx 1.31.10, cloudflared 2026.11.2.
 - **API deployment:** `POST /api/v1/deploy` returns the UUID of an already queued/in-progress deployment rather than a non-existent new UUID. Start/restart answer HTTP 429 when the deployment queue is full. Custom clients should handle existing deployment identity and queue backpressure. The reference Solo VPS deployment flow should be checked on the installed target before claiming new application-delivery qualification.
-- **Compose and service fixes:** image scan resolves multiple variable/default expressions; cloned file storages preserve file content/type/owner/mode; service network recreation after proxy restart is corrected; Caddy dynamic configuration creation is fixed; empty `ports`/`volumes` list serialization is fixed.
+- **Compose and service fixes:** image scan resolves multiple variable/default expressions; cloned file storages preserve file content/type/owner/mode; service network recreation after proxy restart is corrected; Caddy dynamic configuration creation is fixed.
 - **CDN metadata:** `upstream.json` changes helper/Sentinel keys to major-version channels. Helper remains 1.0.19; Sentinel remains 1.1.5 and the Sentinel-host digest remains `sha256:05530359731cc5e9aaa05cd85749945e2e6d414c0e36b95f8a17c4adb6ab13b4`. Upstream stops syncing helper/Sentinel versions to CDN; their own releases set them. Solo VPS does not consume `upstream.json` as one of its three managed release artifacts and keeps its explicit Sentinel image identity pins.
 
 ## Component decision
@@ -55,7 +55,7 @@ The tag comparison covers 50 commits / 125 changed files and reports **no added,
 - Target `docker.io/coollabsio/coolify:4.7.10`; reviewed origin `4.7.8`.
 - All three official artifact checksums remain unchanged from the prior manifest.
 - Integration fingerprint (qualification annotation excluded): `sha256:9202d7c48cb1a994fd76837c40311d014f98b26caedb6a4024554238ea093ae1`.
-- Candidate qualification is V1, bound to this source review. The previous 4.7.8 V5 evidence is historical and cannot qualify the new Coolify image.
+- Source review initially established V1; the exact integration subsequently received bounded V5 in the [production record](2026-11-29-coolify-4710-production.md). The previous 4.7.8 V5 evidence is historical.
 
 ## Maintained-host production result (2026-11-29)
 
@@ -67,7 +67,7 @@ The guarded upgrade was executed on the existing `~/solo-vps` checkout, preservi
 - `make verify-coolify`: `ok=57 changed=0 failed=0`; `make verify`: `ok=164 changed=0 failed=0`; `make audit`: `ok=96 changed=0 failed=0`.
 - Coolify 4.7.10 healthy; PostgreSQL, Redis, Sentinel 1.1.5 and Traefik 3.7.16 healthy. All 17 containers remained running; existing application containers retained their prior uptime. No mass redeploy occurred.
 - Public dashboard HTTPS and loopback `/api/health` returned 200. Management ports remained loopback-only and the saved proxy policy passed verification.
-- Audit warnings were empty. Audit still reports staged SSH hardening as pending and backup repository, independent database restore and external reachability as unavailable. `/var/run/reboot-required` remains present; no reboot was performed.
+- Audit warnings were empty. The host-local audit marks backup repository, independent database restore and independent external reachability as unavailable. `/var/run/reboot-required` remains present; no reboot was performed.
 - Mandatory local control-plane checkpoint retained. No additional off-site or application backup was created; this is not an independent restore test.
 
 See [bounded production evidence](2026-11-29-coolify-4710-production.md). No application-specific API deployment, Compose redeploy, cross-repository PR preview, clean-install V4 or independent restore is claimed.

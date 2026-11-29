@@ -39,12 +39,11 @@ Ansible lint emitted an environment PATH-altered warning from the pinned QA virt
 
 The host audit reports no clear violations and an empty warnings list, but it explicitly leaves several areas unverified:
 
-- staged SSH hardening is reported as pending;
 - off-site backup repository status is unavailable to this host-local audit;
 - an independent database restore was not performed;
 - external monitoring/independent reachability is not performed by the host-local audit.
 
-No additional off-site or application backups were created for this update at operator request. The mandatory local control-plane checkpoint succeeded and was retained; it is not an independent VPS-loss or application-data restore test.
+No additional off-site or application backups were created for this update. The mandatory local control-plane checkpoint succeeded and was retained; it is not an independent VPS-loss or application-data restore test.
 
 No application-specific business transaction, controlled API deployment, Compose application redeploy, cross-repository PR preview, clean-install V4, new disposable V3 or independent recovery exercise is claimed. Existing app containers remaining running/healthy is evidence of no observed collateral restart, not proof of every application function. Coolify API deployment queue behavior and changed Compose network semantics were not separately exercised by this maintenance update.
 
