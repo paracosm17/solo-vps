@@ -6,6 +6,11 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ## [Unreleased]
 
+### Changed
+
+- Prepare the direct Coolify **4.7.8 → 4.7.10** integration update. Upstream release artifacts remain byte-identical to 4.7.8; Sentinel 1.1.5 and the existing Traefik 3.7.16 proxy policy remain unchanged. Review security, Compose-network, PR-preview credential and API deployment behavior in [the 4.7.10 source review](reviews/2026-11-29-coolify-4710-source.md).
+- Update the release manifest, EN/RU update guides and README version badges. Production qualification is pending the maintained-host upgrade and post-upgrade verification.
+
 ## [0.2.8] - 2026-11-26
 
 ### Changed
