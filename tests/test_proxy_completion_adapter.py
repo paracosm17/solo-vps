@@ -1,6 +1,7 @@
-from contextlib import chdir
+from contextlib import chdir, nullcontext
 import json
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -55,6 +56,43 @@ class ProxyCompletionAdapterTests(TestCase):
                 bridge.invoke('/usr/bin/docker', payload)
             bridge.ledger.clean.return_value = True
             self.assertEqual(bridge.invoke('/usr/bin/docker', payload), receipt)
+
+    def test_native_restart_timeout_is_unknown_even_with_clean_docker_ledger(self):
+        nonce = 'a' * 64
+        qualify = dict(configuration=None, nonce=nonce, mode='qualify', ssh_calls=1,
+                       batch_calls=0, listener_completed=False)
+        bridge, docker = self.native(stdout='')
+        docker.side_effect = [
+            SimpleNamespace(returncode=0, stdout=completion.MARKER + json.dumps(qualify)),
+            subprocess.TimeoutExpired(['docker', 'exec'], 300),
+        ]
+        bridge.ledger.pristine.return_value = True
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            context = {'worker_path': root / 'worker.pyz', 'request': {
+                'mode': 'upgrade', 'admin_user': 'ops', 'checkpoint': None, 'interrupt': False,
+            }}
+            class CheckpointInterrupted(Exception):
+                pass
+
+            upgrade = Mock(STATE=root / 'state', CHECKPOINTS=root / 'checkpoints',
+                           CheckpointInterrupted=CheckpointInterrupted)
+            upgrade.execute.side_effect = lambda *_: bridge.invoke(
+                '/usr/bin/docker', {'mode': 'get', 'admin_user': 'ops', 'restart': True},
+            )
+            with patch.object(completion, '_build_bridge', return_value=bridge), \
+                    patch.object(completion, '_runtime', return_value=upgrade), \
+                    patch.object(completion, '_stage'), \
+                    patch.object(completion.guard, 'directory', side_effect=lambda *a, **kw: nullcontext(0)), \
+                    patch.object(completion.guard, 'private_lock', return_value=nullcontext()), \
+                    patch.object(completion, 'worker_resource', return_value=b'manifest'), \
+                    patch.object(completion.secrets, 'token_hex', return_value=nonce), \
+                    patch.object(completion, 'completion_receipt') as receipt:
+                self.assertIsNone(completion.run(context))
+                receipt.assert_not_called()
+        self.assertTrue(bridge.writer_sent)
+        self.assertEqual(docker.call_count, 2)
+        bridge.ledger.pristine.assert_not_called()
 
     def test_wrong_nonce_and_missing_listener_fail(self):
         base = dict(configuration='saved', nonce='a' * 64, mode='get', ssh_calls=1, batch_calls=1, listener_completed=True)
