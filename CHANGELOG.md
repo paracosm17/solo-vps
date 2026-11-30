@@ -6,6 +6,18 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-11-29
+
+### Changed
+
+- Update the reviewed Coolify integration from **4.7.8 to 4.7.10**. All three managed upstream Compose/environment artifacts are byte-identical to 4.7.8 and retain their verified SHA-256 values; no database migration files were changed. Sentinel 1.1.5 and the existing Traefik 3.7.16 proxy remain unchanged.
+- Document 4.7.9 Compose network/Traefik changes and 4.7.10 Pi-hole DNS binding, PR-preview Git credential scope, dependency security, Compose serialization and deployment queue behavior.
+- Bounded production V5 on the maintained VPS: guarded upgrade `ok=141 changed=9 failed=0`; `verify-coolify` `ok=57`, `verify` `ok=164`, `audit` `ok=96`, all with `changed=0 failed=0`. Dashboard HTTPS and loopback health returned 200; 17/17 containers remained running. See [production evidence](reviews/2026-11-29-coolify-4710-production.md).
+
+### Validation and limitations
+
+- Candidate source passed hosted fast-source/docs build and maintained-host source validation, doctor, update-plan and firewall checks. No new disposable V3, clean-install V4, application-specific API deployment or independent restore is claimed. The mandatory local checkpoint was retained; no separate off-site/application backup was created. Audit warnings were empty; backup/restore and independent external reachability evidence remain unavailable to the host-local audit. The OS requires a separate reboot.
+
 ## [0.2.8] - 2026-11-26
 
 ### Changed

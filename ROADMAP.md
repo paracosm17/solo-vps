@@ -1,10 +1,10 @@
 # Solo VPS — ROADMAP
 
-> **Last updated:** 2026-11-28
-> **Current phase:** v0.2.8 published. The Ubuntu 26.04 core route and CLI status and planning have bounded V3 evidence.
+> **Last updated:** 2026-11-30
+> **Current phase:** v0.2.9 published. Ubuntu 26.04 and operator CLI development have bounded V3 evidence.
 > **Current supported user contract:** [`README.md`](README.md)  
 > **Architecture north star:** [`PROJECT_PASSPORT.md`](PROJECT_PASSPORT.md)  
-> **Next action:** obtain a durable completion receipt for the guarded Coolify 4.7.8 proxy operation after controller SSH loss on a disposable Ubuntu 26.04 VM
+> **Next action:** reproduce the missing Coolify proxy completion receipt on a disposable Ubuntu 26.04 VM, then qualify the adapter against the current Coolify 4.7.10 pin
 
 This file is intentionally short. It records what is true now, what blocks release, and what happens next. Historical implementation detail belongs in Git history, [`CHANGELOG.md`](CHANGELOG.md), or bounded review/evidence files.
 
@@ -12,7 +12,11 @@ This file is intentionally short. It records what is true now, what blocks relea
 
 **Operator CLI (2026-11-28).** Commit `bbc57cb` adds v0.2.8 registration, live status, the last operation report and update planning. Commit `af20220` adds an optional SSH host-key pin. V3 on the disposable Coolify 4.7.8 VM confirms the Traefik 3.7.14 → 3.7.16 image replacement, working HTTPS and the same worker cgroup after controller SSH loss. The durable outcome was `unknown`. Release was blocked and the checkpoint remains pending. Private native submission stays disabled in the repository. Resume and rollback still need runtime qualification. CLI-11/12 remain open for platform mutation. [Read and planning evidence](reviews/2026-11-27-cli-read-runtime.ru.md) · [Proxy completion evidence](reviews/2026-11-28-cli-proxy-completion-runtime.ru.md) · [Approved tasks and progress](reviews/2026-11-27-cli-task-plan.ru.md).
 
+**Version boundary (2026-11-30).** The published [v0.2.9 release](https://github.com/paracosm17/solo-vps/releases/tag/v0.2.9) pins Coolify 4.7.10. The disabled native CLI adapter still checks the Coolify 4.7.8 image and code. The prior proxy evidence applies to the earlier pin. [v0.2.9 publication evidence in PR #45](https://github.com/paracosm17/solo-vps/pull/45).
+
 **Publication boundary (2026-11-26):** [v0.2.8](https://github.com/paracosm17/solo-vps/releases/tag/v0.2.8) is published at `777da8cbba93644cac5d541cddf1fde53db50e35` and installed on the maintained VPS. Coolify **4.7.3 → 4.7.8** completed with bounded V5 at the tested candidate, then the immutable release tag passed `verify-coolify` (`ok=57`), `verify` (`ok=164`) and `audit` (`ok=96`), all with `changed=0 failed=0`; 17/17 containers running, no audit warnings. Exact-main CI/Pages, release dry-run and independent Gitleaks checks passed before publication. See [publication and installed-tag evidence](reviews/2026-11-26-release-028-publication.md), [production evidence](reviews/2026-11-26-coolify-478-production.md) and [source review](reviews/2026-11-26-coolify-478-source.md). Prior [4.7.3 bounded V5](reviews/2026-11-10-coolify-473-production.md) and [4.6.0 bounded V5](reviews/2026-11-04-coolify-460-production.md) remain historical. No new disposable V3, application/API deployment smoke or independent restore is claimed; optional off-site repository remains unconfigured, and the automatic local checkpoint was retained.
+
+**Candidate boundary (2026-11-29):** Coolify **4.7.8 → 4.7.10** completed on the maintained production VPS using candidate source `8c82ebf5dafc48a2c92958eca80bbd60a0fce5f7`. Guarded upgrade `ok=141 changed=9 failed=0`; `verify-coolify` `ok=57`, `verify` `ok=164`, `audit` `ok=96`, all with `changed=0 failed=0`. Dashboard HTTPS and loopback health returned 200; 17/17 containers remained running; Coolify/PostgreSQL/Redis/Sentinel/Traefik healthy and transaction cleared. This is bounded V5 for the managed platform transition, not fresh-install V4, application API/deployment smoke or independent restore. No separate off-site backup was made; the automatic local checkpoint was retained. Audit warnings were empty; backup/restore and independent external reachability evidence remain unavailable to the host-local audit. OS reboot is separately required. See [production evidence](reviews/2026-11-29-coolify-4710-production.md) and [source review](reviews/2026-11-29-coolify-4710-source.md).
 
 ---
 
@@ -110,7 +114,7 @@ The public upstream is `https://github.com/paracosm17/solo-vps`; its initial `ma
 
 - Preserve the controlled 4.4.0 upgrade and owner-reset fresh-host evidence at V3, including corrected-source resume, native proxy lifecycle, real ingress packets, verification/audit and idempotency. Do not carry the original source's independent V4 label onto the changed route.
 - The authorized production migration passed with verified off-host inputs, exact-origin preflight and bounded V5 evidence; retain its recovery limits and do not infer a reliability guarantee.
-- v0.2.8 publication and installed-tag checks passed as recorded above. For the next release, require green protected-main source CI, successful Pages deployment, exact-ref history/archive secret scans and `release-dry-run` for the new unused version before tagging.
+- For the next release, require green protected-main source CI, successful Pages deployment, exact-ref history/archive secret scans and `release-dry-run` for the new unused version before tagging.
 - Publish bounded release notes that preserve separate optional backup/monitoring, external IPv6 packet and uninterrupted browser-walkthrough limits.
 
 ### Explicitly deferred

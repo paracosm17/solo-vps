@@ -7,10 +7,11 @@ from scripts.coolify_release import load_release, release_fingerprint
 from scripts.operator_update import PlanError, make_plan
 
 ROOT = Path(__file__).resolve().parents[1]
+V028_PLAN_MANIFEST = ROOT / "tests/fixtures/operator-plan-v028.yml"
 
 
-def matching_release_fixture():
-    manifest = load_release(ROOT / "config/coolify-release.yml")
+def matching_release_fixture(manifest_path=ROOT / "config/coolify-release.yml"):
+    manifest = load_release(manifest_path)
     target = {
         "tag": "v0.2.8",
         "commit": "b" * 40,
@@ -139,6 +140,7 @@ class PlanTests(unittest.TestCase):
         self.assertNotEqual(first, self.plan()["plan_id"])
 
     def test_plan_approval_binds_pin_without_changing_legacy_plan_id(self):
+        self.manifest, self.target, self.record, self.obs = matching_release_fixture(V028_PLAN_MANIFEST)
         legacy = self.plan()["plan_id"]
         self.assertEqual(legacy, "62fdb63449bb0980046477b6e5d118c5be32e39b62bc7c6c37db69a06d848a79")
         pin = {

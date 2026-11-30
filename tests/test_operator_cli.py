@@ -22,7 +22,7 @@ import yaml
 
 from scripts import solo_vps_cli as cli
 from scripts.operator_journal import OperationJournal
-from tests.test_operator_update import matching_release_fixture
+from tests.test_operator_update import V028_PLAN_MANIFEST, matching_release_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = "a" * 40
@@ -387,7 +387,7 @@ class OperatorCliTests(unittest.TestCase):
         }
         with (
             patch.object(cli, "verify_release", side_effect=AssertionError("offline boundary")),
-            patch.object(cli, "registered_manifest", return_value=matching_release_fixture()[0]),
+            patch.object(cli, "registered_manifest", return_value=matching_release_fixture(V028_PLAN_MANIFEST)[0]),
             patch.object(cli, "observe", return_value=drift),
         ):
             rc, output = self.call(["status"])
@@ -406,7 +406,7 @@ class OperatorCliTests(unittest.TestCase):
         self.assertIn("invalid installation record", message)
 
     def test_status_fails_closed_on_pending_or_incomplete_live_checks(self):
-        manifest, _, _, observed = matching_release_fixture()
+        manifest, _, _, observed = matching_release_fixture(V028_PLAN_MANIFEST)
         record = self.registered()
         observed["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         observed["checks"]["passed"] = ["managed_marker", "coolify_container", "traefik_container"]
@@ -528,7 +528,7 @@ class OperatorCliTests(unittest.TestCase):
         self.assertEqual('{"schema_version": 17}', journal.read_text())
 
     def test_source_change_after_fresh_consent_records_a_block_before_switching(self):
-        manifest, target, _, obs = matching_release_fixture()
+        manifest, target, _, obs = matching_release_fixture(V028_PLAN_MANIFEST)
         self.registered()
         obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         target = {**target, "tag": "v0.2.9"}

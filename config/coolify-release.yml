@@ -2,11 +2,11 @@
 # Reviewed integration release. Update this file for a compatible upstream release.
 # Hashes are mandatory: setting a version alone never trusts floating artifacts.
 schema_version: 1
-version: "4.7.8"
+version: "4.7.10"
 registry: docker.io
 realtime: embedded
 upgrade_from:
-  version: "4.7.3"
+  version: "4.7.8"
   registry: docker.io
   realtime: embedded
   sentinel:
@@ -29,8 +29,8 @@ sentinel:
   image_config_id_x86_64: sha256:e677a5637ab4276589839b7f16b7c0eecd16f36c7e5aff915f45da62f2f7b211
 qualification:
   level: V5
-  evidence: reviews/2026-11-26-coolify-478-production.md
-  release_sha256: sha256:2c5181882e4b541ed8827a0f7db3fa502018fccf6356204387d74b1b1cdd89ad
+  evidence: reviews/2026-11-29-coolify-4710-production.md
+  release_sha256: sha256:9202d7c48cb1a994fd76837c40311d014f98b26caedb6a4024554238ea093ae1
 proxy:
   version: "3.7.16"
   image: traefik:v3.7.16@sha256:c8a121e4bb1347e8fd52657fab12f2cb70b68f8a018895e2068f92c9e519b9c2
