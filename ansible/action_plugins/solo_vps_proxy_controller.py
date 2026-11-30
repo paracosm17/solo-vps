@@ -25,7 +25,11 @@ class ActionModule(ActionBase):
                    '--direct', '--inventory', args['inventory'], '--confirm', args['confirmation'],
                    '--checkpoint', args['checkpoint']]
         try:
-            completed = subprocess.run(command, cwd=source, capture_output=True, text=True)
+            # Ansible workers may inherit non-blocking stdin; the nested
+            # controller is noninteractive and must give its Ansible child
+            # a blocking input descriptor that cannot consume operator input.
+            completed = subprocess.run(command, cwd=source, stdin=subprocess.DEVNULL,
+                                       capture_output=True, text=True)
         except OSError:
             return {**result, 'failed': True, 'msg': 'The registered proxy controller could not be started.'}
         try:

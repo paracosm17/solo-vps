@@ -439,6 +439,8 @@ class HostOperationGuardTests(unittest.TestCase):
             "coolify-upgrade-resume.yml",
             "proxy-upgrade.yml",
             "recover-coolify.yml",
+            "coolify-evaluate-upgrade.yml",
+            "coolify-evaluate-resume.yml",
         ):
             with self.subTest(playbook=name):
                 documents = list(yaml.safe_load_all((ROOT / "ansible/playbooks" / name).read_text()))
@@ -457,6 +459,10 @@ class HostOperationGuardTests(unittest.TestCase):
                         if task.get("ansible.builtin.import_role", {}).get("name") == "operation_guard"
                     ]
                     self.assertTrue(guard)
+                    if name.startswith("coolify-evaluate-"):
+                        self.assertEqual(guard, [pre_tasks[0]])
+                        self.assertEqual(guard[0]["ansible.builtin.import_role"]["tasks_from"], "inspect")
+                        self.assertNotIn("when", guard[0])
 
     def test_operator_status_uses_observation_mode_for_target_operation_guard(self):
         documents = list(yaml.safe_load_all((ROOT / "ansible/playbooks/operator-status.yml").read_text()))

@@ -151,4 +151,61 @@ Ubuntu 24.04: отдельная новая проверка V2 в Noble userspa
 
 Проверки исходников с новыми пинами: ci-fast-source PASS (268 operator CLI: 263 PASS, 5 PHP-тестов пропущены на контроллере без локального PHP; 53 platform lifecycle PASS). Для JS использован уже установленный Node.js 23.11.1 через WSL. qa-static PASS: закреплённые Ansible и QA packages, 202 файла, 0 ошибок и предупреждений. PHP-тесты диагностической копии не заменяют проверку точной штатной ревизии.
 
-CLI-12 остаётся OPEN: необходимы сквозной replay точного кандидата, воспроизведение естественной потери receipt, сервисные сети, остальные mutation paths и независимая проверка handoff. Ubuntu 24.04 сохраняет прежний V2 для proxy (64 PASS, 3 skipped), без новой V3. Прежнее поколение 3 на 4.7.8 остаётся unknown/active. PR draft; merge/release/production не выполнялись.
+На окончание D2 CLI-12 оставалась OPEN: требовались сквозной replay точного кандидата, диагностика естественной потери receipt, сервисные сети, остальные mutation paths и независимая проверка handoff. Ubuntu 24.04 сохраняет прежний V2 для proxy (64 PASS, 3 skipped), без новой V3. Прежнее поколение 3 на 4.7.8 остаётся unknown/active. PR draft; merge/release/production не выполнялись.
+
+
+## 30 ноября 2026 · CLI-12.D3: точный worker, сети, handoff и прямой Ansible
+
+### Карточка среза и условия
+
+CLI-12.D3 (инженер Ansible/Python, отдельный проход критика): проверить точную рабочую ревизию после D2 и исключить обходы прямого входа. Файлы — action plugin, два evaluation playbook, тесты controller/guard/proxy lifecycle и этот журнал; зависимости — CLI-11, D2, утверждённые ADR 0007–0009. Ограничения: только disposable VM, production и сохранённые unknown reservations не менять, SUPPORTED=False в штатной ветке. Риски: ложное доказательство блокировки при отказе транспорта, потеря сети при native restart, окно между поколениями. Приёмка: nonce-bound terminal outcome, чистый ledger, exact checkpoint и образ при rollback, независимый конкурент реально достигает guard, fail-closed для неописанных сетей; не менять публичную схему и Make. Для прочих lifecycle paths проверяется только начальный interlock, а не полная сериализация.
+
+База 0c79ef7d4cd3d90f3f31d11304c5a9b6ebb444e4, локальная fixture-ревизия 2b218cd7aca63939cc9d1ebe39127f206a693471 отличается ровно SUPPORTED=True. Новый sparse overlay наследует выключенную положительную VM D2 с released поколением 7; прежняя VM 4.7.8 и отрицательные overlay D2 не запускались. Ubuntu 26.04.1 LTS, kernel 7.0.0-43-generic, Docker Engine 29.10.1, Compose 5.8.1, Coolify 4.7.10, 4 vCPU/6 GiB RAM. Повторная загрузка пересоздала Sentinel и удалила временный lab CA. Новый тестовый CA/сертификат подготовлены только на этом overlay; TLS-проверка не отключалась. До восстановления CA попытка прогона остановилась на read-only readiness. Отдельная ошибка подготовки YAML (список networks был смешан с mapping) исправлена до dispatch; не переносилась в продукт.
+
+### Runtime V3 — точный worker
+
+| Поколение D3 | Операция | Итог |
+| --- | --- | --- |
+| 8 | Make rollback | complete, 3.7.14, старый image ID совпал, 29.039 с |
+| 9 | Make upgrade | complete, 3.7.16, 31.865 с |
+| 10 | Make rollback | complete, 3.7.14, тот же исходный image ID, 28.713 с |
+| 11 | Upgrade с native dynamically attached service networks | failed-before-dispatch, pristine ledger, released, никаких изменений образа/контейнера/сетей/конфигурации/checkpoint set |
+| 12 | Контролируемый interrupt после native save, сети объявлены | checkpoint-interrupted, terminal, active, release не изменил резервацию |
+| 13 | Exact handoff/resume, конкурент в отдельном процессе | complete, тот же checkpoint, 3.7.16, release-verified |
+| 14 | Прямой Ansible rollback после исправления stdin | complete, 3.7.14, исходный image ID, сети и HTTPS сохранены |
+| 15 | Make upgrade, SIGKILL OpenSSH, исправленный прямой конкурент | complete, 3.7.16, exact retry, release-verified |
+
+Для 12/13 использован существующий interrupt hook canonical_request/worker напрямую через приватный target API из отдельной тестовой программы, не расширяющей штатный Ansible request или CLI ticket. Сверены SHA-256 11 исходных members архива worker, включая manifest, bridge, Docker wrapper и модули guard/probe/operation/completion. Это доказывает точный target-side handoff; сквозной тест контроллерского recovery с искусственным interrupt выполнен ранее на диагностической копии D2. Не утверждается, что произвольный внешний SIGKILL worker становится известным checkpoint-interrupted: без receipt исход остаётся unknown.
+
+При handoff 13 в отдельном процессе выполнено 492 чтения reservation.json: наблюдались только active/12 и active/13, ноль отсутствующих, released или невалидных записей. Конкурент той же установки: prepare blocked 24 раза, submit blocked 7 и unadmitted 17 раз, release старого ticket 5 раз checkpoint-interrupted и 19 раз blocked. Чужой scope не создан. Запись successor в handoff intent совпала, pending удалён штатно, checkpoint complete, оба ledger чисты. Наблюдения дополняют атомарную замену под flock, но не доказывают отсутствие любой теоретической гонки при всех отказах.
+
+### Сети: найденная граница допуска
+
+В disposable Coolify создан настоящий Service model с Docker Compose: сеть стека, именованная external network и объявленная внутренняя сеть. Работал отдельный tiny HTTP backend на stack/external networks, HTTPS с проверенным CA. Service::proxyNetworks() и collectDockerNetworksByServer() вернули ожидаемые stack/external имена, без raw internal key; реальные Docker networks подключились native StartProxy. При этом сохранённый proxy Compose объявлял одну сеть, а Traefik имел три. inspect_plan закономерно отказал на attached - declared. Штатный preflight и guarded Make вернули 2; поколение 11 failed-before-dispatch/released, ledger только header, proxy image/container/network map/compose digest/checkpoint set не изменились; приложение продолжило отвечать по HTTPS. Это V3 ограничения: типичная native dynamic attachment может быть безопасной в upstream, но текущая проверка Solo VPS не умеет доказать её сохранность.
+
+Для отдельной положительной пробы явно объявлены те же три сети в native Compose через SaveProxyConfiguration, без изменения образа. Handoff 12→13 и rollback 14 сохранили network IDs и исходный backend; после upgrade 15 подтверждены три сети и HTTPS приложения. Во время handoff из 60 HTTPS-проб 54 успешны и 6 неуспешны; после завершения маршрут восстановился, Coolify и Sentinel не пересозданы. verify-coolify после поколения 15: ok=57 changed=0 failed=0. Это не zero-downtime, V4 или V5.
+
+**Не расширять допуск без решения владельца.** Предлагаемый отдельный срез D4: доказать происхождение динамически подключённых сетей из точных native Service::proxyNetworks()/managed-container discovery; сверять идентичность Docker network до dispatch и после restart, отличать declared, managed dynamic и arbitrary/manual attachment, исключать raw Compose keys и сохранение только по имени. Прежде чем менять checkpoint или receipt, отдельно оценить совместимость ADR 0008/0009 и утвердить допустимые исходные состояния. До этого сохранить fail-closed; лабораторное явное объявление сетей не предлагается как пользовательский обход.
+
+### Исправление прямого Ansible и начальных interlock
+
+При replay на свободной резервации прямой playbook отказал до создания ticket. Диагностика существующего stderr дочернего контроллера и вложенного Ansible показала: Ansible requires blocking IO on stdin/stdout/stderr. Non-blocking file handles detected: <stdin>. Следовательно, общий отказ конкурента в D2 сам по себе не доказывал получение отказа от target guard. Исправлен запуск в solo_vps_proxy_controller action plugin: stdin=DEVNULL, остальные аргументы, окружение, pin и bounded evidence не меняются. Реальный Ansible integration test теперь проверяет blocking EOF stdin; RED — оба inventory aliases отказали, GREEN — тест прошёл. Локальная fixture-ревизия 90222b20de29f34e0821920de7b9a3a310315c78 добавляет только этот action-plugin fix к 2b218cd7; worker bytes те же. Прямой playbook rollback 14 успешно завершился на той же установке.
+
+Повторная гонка поколения 15: 14:04:46 UTC worker running; в 14:04:49 SIGKILL фактического OpenSSH-потомка Make, PID/cgroup/InvocationID не изменились; ранний release blocked/running. Исправленный прямой Ansible с отдельным controller state получил именно отказ admission (код 2, без нового ticket), а не ошибку missing receipt. Make после обрыва вернул 2, локальный ticket сохранён. На ещё активной резервации два evaluation playbook получили точный отказ guard в 14:04:58 и 14:05:09 UTC, changed=0, байты reservation неизменны. Повтор Make в 14:05:14 подтвердил complete на том же ticket; повторный release в 14:05:15 не изменил запись. HTTPS приложения проверен. Итог: released/15, pending отсутствует, все восемь ledger D3 чисты.
+
+| Вход | Фактическая граница CLI-12 после D3 |
+| --- | --- |
+| Make proxy-upgrade/resume/rollback и прямой proxy-upgrade.yml | точная target reservation только при admission=True; штатно закрыто |
+| proxy-upgrade-preflight | общий flock и проверка reservation в целевом модуле, не полная операция upgrade |
+| coolify-upgrade / coolify-upgrade-resume | read-only guard pre_task после read-only preflight; не удерживает reservation на протяжении role |
+| platform → coolify, coolify-recover → recover-coolify.yml | тот же начальный interlock; требуется исключительное окно до полной интеграции |
+| coolify-evaluate-upgrade / coolify-evaluate-resume | добавлен unconditional operation_guard inspect до candidate directories и roles; RED/GREEN, реальный отказ при active/15 |
+| apply/bootstrap, SSH/host/Docker baseline, старый checkout, панель Coolify | вне доказанной сквозной сериализации; исключительное окно/отдельная квалификация |
+
+Начальный interlock не устраняет TOCTOU между inspect и последующей mutation role. Нельзя объявить остальные paths сериализованными. Исследование точных owners и положительного завершения миграций/делегированных jobs остаётся частью CLI-11/12.
+
+### Проверки и ограничения
+
+На исходном 0c79ef7 пройдено 268/268 operator CLI с пятью PHP-тестами через настоящий OCI. После исправлений action plugin и evaluation guard: целевые guard/proxy tests 38 PASS, прямой Ansible regression PASS, ci-fast-source PASS (263 PASS/5 skipped PHP в локальном контроллере; 54 platform lifecycle PASS), qa-static PASS: 202 файла, 0 failure/warning, закреплённые зависимости. PHP bridge и его pins в этом срезе не изменялись. Отдельный Node.js 23.11.1 через WSL. Документация/secret scan перед публикацией. Историческая потеря native receipt на 4.7.8 не объяснена; исходная VM и материалы недоступны в этом сеансе, её unknown поколение 3 не изменено. Ubuntu 24.04 — прежний V2, без нового VPS replay. SUPPORTED=False; PR draft, без merge/release/production.
+
+SHA-256 локального манифеста 17 журналов/сводок D3: c1a895966de4c2fd826ca905f8d71e112bebdda00332a8711e709334d71ecd7d. Сырые материалы и приватные идентификаторы не публикуются.

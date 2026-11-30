@@ -71,6 +71,24 @@ class ProxyUpgradeTests(unittest.TestCase):
         current=before();model['services']['traefik']['image']='traefik:v3.7'
         with self.assertRaises(PolicyError):inspect_plan(CONFIG,current,model)
 
+    def test_service_and_named_external_networks_require_native_declaration(self):
+        current = before()
+        current['NetworkSettings']['Networks'].update({'service-stack': {}, 'external-edge': {}})
+        model = yaml.safe_load(CONFIG)
+        with self.assertRaisesRegex(PolicyError, 'Native restart cannot prove preservation'):
+            inspect_plan(CONFIG, current, model)
+        model['networks'].update({
+            'service-stack': {'external': True},
+            'external_alias': {'name': 'external-edge', 'external': True},
+        })
+        model['services']['traefik']['networks'] = ['coolify', 'service-stack', 'external_alias']
+        configuration = yaml.safe_dump(model, sort_keys=False)
+        self.assertEqual(inspect_plan(configuration, current, model),
+                         ['coolify', 'external-edge', 'service-stack'])
+        expected = copy.deepcopy(model)
+        expected['services']['traefik']['image'] = 'traefik:v3.7.16'
+        self.assertEqual(yaml.safe_load(replace_image(configuration, 'traefik:v3.7.16')), expected)
+
     def test_checkpoint_rejects_tampering_and_wrong_fingerprint(self):
         with tempfile.TemporaryDirectory() as root:
             directory=Path(root)/'proxy-test';directory.mkdir(mode=0o700)

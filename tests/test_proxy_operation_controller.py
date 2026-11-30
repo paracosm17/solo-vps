@@ -295,7 +295,9 @@ class ProxyPublicRoutingTests(unittest.TestCase):
             scripts = fixture / 'scripts'
             scripts.mkdir()
             (scripts / 'proxy_operation_controller.py').write_text(
-                'import json, sys\nfrom pathlib import Path\n'
+                'import json, os, stat, sys\nfrom pathlib import Path\n'
+                'assert os.get_blocking(0), "nested Ansible requires blocking stdin"\n'
+                'assert stat.S_ISCHR(os.fstat(0).st_mode) and os.read(0, 1) == b"", "stdin must be closed to input"\n'
                 'Path("attached.json").write_text(json.dumps(sys.argv[1:]))\n'
                 'print(json.dumps({"outcome": "complete", "operation_changed": False}))\n'
             )
