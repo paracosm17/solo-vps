@@ -91,13 +91,21 @@ class NativeBridge:
     @staticmethod
     def _result(value, nonce, mode, *, restart):
         result_keys = {'configuration', 'nonce', 'mode', 'listener_completed', 'ssh_calls', 'batch_calls'}
+        if mode == 'network-model':
+            result_keys.add('network_model')
         if (not isinstance(value, dict) or set(value) != result_keys or value['nonce'] != nonce
                 or value['mode'] != mode or value['listener_completed'] is not restart
                 or type(value['ssh_calls']) is not int or type(value['batch_calls']) is not int
                 or not 0 <= value['batch_calls'] <= value['ssh_calls'] <= 1024):
             raise CompletionError('native work did not return a verified receipt')
         config = value['configuration']
-        if mode == 'qualify':
+        if mode == 'network-model':
+            model = value['network_model']
+            if (restart or config is not None or value['ssh_calls'] or value['batch_calls']
+                    or not isinstance(model, dict) or model.keys() != {'ensure', 'running', 'services'}
+                    or any(not isinstance(model[key], list) for key in model)):
+                raise CompletionError('invalid native network model evidence')
+        elif mode == 'qualify':
             if config is not None or value['ssh_calls'] < 1:
                 raise CompletionError('native transport qualification omitted its acknowledgement')
         elif not isinstance(config, str) or not 0 < len(config) <= MAX_EVIDENCE:
@@ -112,7 +120,7 @@ class NativeBridge:
         nonce = secrets.token_hex(32)
         mode = payload['mode']
         restart = payload.get('restart', False)
-        if mode not in {'check', 'qualify'} or restart:
+        if mode not in {'check', 'qualify', 'network-model'} or restart:
             self.writer_sent = True
         result = self.docker(
             ['exec', '-i', self.container, 'php', '-d', 'opcache.enable_cli=0', '-r', self.php[6:]],

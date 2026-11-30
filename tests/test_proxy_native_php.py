@@ -45,6 +45,22 @@ class NativeProxyBridgeTests(unittest.TestCase):
         ''')
         self.assertEqual(result, ['qualify', False, [True] * 8])
 
+    def test_network_model_mode_cannot_request_a_restart_or_writer(self):
+        result = self.invoke(r'''
+            use function SoloVps\ProxyNative\validateRequest;
+            $request = ['mode'=>'network-model', 'admin_user'=>'solo', 'nonce'=>str_repeat('a',64),
+                'launcher'=>'/var/lib/solo-vps/operation-guard/proxy-'.str_repeat('b',64).'/native-launcher',
+                'host_keys'=>['ssh-ed25519 AAAB']];
+            $valid = validateRequest(json_encode($request));
+            $invalid = [];
+            foreach ([['restart'=>true], ['configuration'=>'raw'], ['networks'=>['unbound']]] as $change) {
+                try { validateRequest(json_encode(array_replace($request,$change))); $invalid[] = false; }
+                catch (Throwable) { $invalid[] = true; }
+            }
+            echo json_encode([$valid['mode'],$valid['restart'],$invalid]);
+        ''')
+        self.assertEqual(result, ['network-model', False, [True] * 3])
+
     def test_first_suppressed_scp_failure_is_sticky_and_later_transport_is_blocked(self):
         result = self.invoke(r'''
             use SoloVps\ProxyNative\AuditedSsh;

@@ -51,6 +51,17 @@ const PINNED_SOURCES = [
     'app/Models/Server.php' => '317a4de62455cd1cad1ab05f033a23010a91cc70a91d76baec04eea74eab432a',
     'app/Models/ServerSetting.php' => '09916cb3fc0c9e12b61148d3dce6c8239d85c5168e2595f0defb324020b39d73',
     'app/Models/Service.php' => '92d00ae0e3c3e71ded5297dab904c83f2e52ea9e8f58abb705bf314e458a5ec3',
+    'app/Models/Application.php' => 'ad8be1f858fa8de1096a08b6815fb7f9d53673443c447d8d517ddc27c246f701',
+    'app/Models/ApplicationPreview.php' => 'ba71665fb5abc160219e6c5abf743cc1349452b534b143ac96811192d53eb07b',
+    'app/Models/StandaloneDocker.php' => 'e48e227233d5aaa82e22bf6e762e37393bcab0488ffe864440d589664cedb98b',
+    'app/Models/ServiceApplication.php' => 'd418c65592957da8a779143a06df367a6c0e2286077b082eb41972821ce74437',
+    'app/Models/ServiceDatabase.php' => '08eb27f42c0485920e165cfb9223118694d852074a2594a8a24f7a5fd0bbe82a',
+    'app/Models/BaseModel.php' => 'b5dbbd5911a3b698c6b94c99ec9cc8bc9bb3eb97dc0bc3fb348db787108cd857',
+    'app/Support/ValidationPatterns.php' => 'a883dfbe9980c65d751a5ab971b272e3c41a4981e2b0012ccfd05e576cdfa055',
+    'app/Support/ResourceStartActivity.php' => 'fbf31cb6837387c12c4016a20a5b5c48b1ae8c8972e1193eab008a2b1d92e122',
+    'app/Traits/CalculatesExcludedStatus.php' => 'a7861e3c8d1e02069acb9178c381318fc7775c5aec3f4eeb5b956567ab7b3986',
+    'app/Traits/HasSafeStringAttribute.php' => '9faf008b2b1a38d3948a42d7a74fe93080beb4bc797fa19367f97179a88e8dd9',
+    'bootstrap/helpers/parsers.php' => '0dbe76ca0ffaa37d8e4f6968d43d9c67d36ed2e91e195c54f70c583acc45974d',
     'app/Notifications/Server/TraefikVersionOutdated.php' => '7102894a7db103319402ed9f5e65d6595b1b0d1b1efca8d784f2da00a5c9a195',
     'app/Providers/AppServiceProvider.php' => 'bd8f5e11f637ce5e96d1a3a9602784e28b2f22fc08a41813d8f83676b947c900',
     'app/Providers/EventServiceProvider.php' => 'f92b709fd5c932a3c4c1b99981ead977718ddfd47975aab28f36dcb92fb1b86a',
@@ -99,7 +110,7 @@ function validateRequest(string $raw): array
         throw new RuntimeException('Invalid input size');
     }
     $input = json_decode($raw, true, 12, JSON_THROW_ON_ERROR);
-    if (! is_array($input) || ! in_array($input['mode'] ?? null, ['qualify', 'get', 'check', 'save'], true)) {
+    if (! is_array($input) || ! in_array($input['mode'] ?? null, ['qualify', 'get', 'check', 'save', 'network-model'], true)) {
         throw new RuntimeException('Invalid input mode');
     }
     $keys = ['mode', 'admin_user', 'nonce', 'launcher', 'host_keys', 'restart'];
@@ -118,7 +129,7 @@ function validateRequest(string $raw): array
         || ! matches('/\A[0-9a-f]{64}\z/', $input['nonce'] ?? null)
         || ! isLauncher($input['launcher'] ?? null)
         || ! is_bool($input['restart'])
-        || ($input['restart'] && in_array($input['mode'], ['qualify', 'check'], true))) {
+        || ($input['restart'] && in_array($input['mode'], ['qualify', 'check', 'network-model'], true))) {
         throw new RuntimeException('Invalid operation binding');
     }
     $keys = $input['host_keys'] ?? null;
@@ -454,6 +465,85 @@ function qualifyNamespace(Server $server, string $launcher): void
     }, true);
 }
 
+/** Only the network ownership projection, never Compose contents or resource secrets. */
+function modelNetworkNames(iterable $values): array
+{
+    $names = [];
+    foreach ($values as $value) {
+        if (! matches('/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z/', $value)
+            || in_array($value, ['bridge', 'host', 'none', 'default'], true)) {
+            throw new RuntimeException('Invalid model network name');
+        }
+        $names[] = $value;
+        if (count($names) > 256) {
+            throw new RuntimeException('Model network bound exceeded');
+        }
+    }
+    if (count(array_unique($names)) !== count($names)) {
+        throw new RuntimeException('Duplicate model network name');
+    }
+    sort($names, SORT_STRING);
+
+    return $names;
+}
+
+function networkModel(Server $server): array
+{
+    $native = \collectDockerNetworksByServer($server);
+    $ensure = modelNetworkNames($native['allNetworks']);
+    $running = modelNetworkNames($native['networks']);
+    $services = [];
+    $membersSeen = 0;
+    $resources = $server->services()->limit(257)->get();
+    if ($resources->count() > 256) {
+        throw new RuntimeException('Model service bound exceeded');
+    }
+    foreach ($resources as $service) {
+        if (! $service->isRunning()) {
+            continue;
+        }
+        // Do not accept parser fallbacks or cross-server destinations as proof.
+        $parsed = \parseDockerComposeYaml($service->docker_compose_raw);
+        if (! is_array($parsed) || ! is_array($parsed['services'] ?? null)
+            || ! matches('/\A[A-Za-z0-9-]{1,64}\z/', $service->uuid)) {
+            throw new RuntimeException('Invalid service model');
+        }
+        if ($service->destination_type !== \App\Models\StandaloneDocker::class) {
+            throw new RuntimeException('Unexpected service destination type');
+        }
+        $destination = $service->destination;
+        if (! $destination instanceof \App\Models\StandaloneDocker
+            || (string) $destination->server_id !== (string) $server->id) {
+            throw new RuntimeException('Invalid service destination');
+        }
+        $network = modelNetworkNames([$destination->network])[0];
+        $members = [];
+        foreach ([$service->applications(), $service->databases()] as $relation) {
+            foreach ($relation->limit(513)->get() as $member) {
+                if (! matches('/\A[A-Za-z0-9-]{1,64}\z/', $member->uuid)
+                    || ! matches('/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z/', $member->name)
+                    || ! array_key_exists($member->name, $parsed['services'])
+                    || ++$membersSeen > 512) {
+                    throw new RuntimeException('Invalid service member projection');
+                }
+                $members[] = ['uuid' => $member->uuid, 'name' => $member->name];
+            }
+        }
+        $services[] = [
+            'uuid' => $service->uuid,
+            'destination' => $network,
+            'networks' => modelNetworkNames($service->proxyNetworks()),
+            'members' => $members,
+        ];
+    }
+    // The snapshot must not perform SSH, enqueue work or leave transactions.
+    if (AuditedSsh::$calls !== 0 || AuditedSsh::$batches !== 0) {
+        throw new RuntimeException('Unexpected model transport');
+    }
+
+    return ['ensure' => $ensure, 'running' => $running, 'services' => $services];
+}
+
 function execute(array $input, string &$stage): array
 {
     $stage = 'source';
@@ -473,7 +563,10 @@ function execute(array $input, string &$stage): array
     $completion = observeSynchronousJobs($app, $server);
     $stage = $input['mode'];
     $configuration = null;
-    if ($input['mode'] === 'qualify') {
+    $model = null;
+    if ($input['mode'] === 'network-model') {
+        $model = networkModel($server);
+    } elseif ($input['mode'] === 'qualify') {
         qualifyNamespace($server, $input['launcher']);
     } elseif ($input['mode'] === 'check') {
         $configuration = configuration($server->proxy->get('last_saved_proxy_configuration'));
@@ -524,7 +617,7 @@ function execute(array $input, string &$stage): array
         'listener_completed' => $completion->assertIdle($input['restart']),
         'ssh_calls' => AuditedSsh::$calls,
         'batch_calls' => AuditedSsh::$batches,
-    ];
+    ] + ($model !== null ? ['network_model' => $model] : []);
 }
 
 function main(): int

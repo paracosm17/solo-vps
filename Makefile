@@ -466,7 +466,7 @@ validate-platform-lifecycle: ## Validate CRIT-011 Docker/Coolify version and upg
 	@$(PYTHON) $(PLATFORM_LIFECYCLE_CONTRACT_VALIDATOR) .
 
 test-platform-lifecycle: ## Run CRIT-011 Docker/Coolify lifecycle regression tests
-	@$(PYTHON) -m unittest tests.test_platform_lifecycle tests.test_platform_lifecycle_contract tests.test_coolify_upgrade_checkpoint tests.test_coolify_sentinel_inspect tests.test_remove_legacy_coolify_realtime tests.test_coolify_proxy_upgrade
+	@$(PYTHON) -m unittest tests.test_platform_lifecycle tests.test_platform_lifecycle_contract tests.test_coolify_upgrade_checkpoint tests.test_coolify_sentinel_inspect tests.test_remove_legacy_coolify_realtime tests.test_coolify_proxy_upgrade tests.test_proxy_network_evidence
 
 .PHONY: proxy-upgrade-preflight proxy-upgrade proxy-upgrade-resume proxy-upgrade-rollback
 export PROXY_UPGRADE_CONFIRM PROXY_UPGRADE_CHECKPOINT

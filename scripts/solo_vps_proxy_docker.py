@@ -33,6 +33,25 @@ CHECKPOINT = re.compile(r"/var/lib/solo-vps/checkpoints/proxy-[A-Za-z0-9_-]{1,64
 NETWORK = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,254}")
 NETWORKS = "{{range $network, $_ := .NetworkSettings.Networks}}{{println $network}}{{end}}"
 GATEWAYS = "{{range .IPAM.Config}}{{.Gateway}} {{end}}"
+# These read formats are only reachable through the private Python collector.
+# They do not extend the native shell's accepted Docker command surface.
+INVENTORY_LIMIT = 256
+INVENTORY_BYTES = 1024 * 1024
+OWNER_LABELS = (
+    "coolify.type", "coolify.serviceUuid", "coolify.service.subUuid",
+    "com.docker.compose.project", "com.docker.compose.service",
+)
+PEER_FORMAT = (
+    '{"id":{{json .Id}},"name":{{json .Name}},"running":{{json .State.Running}},'
+    '"managed":{{json (index .Config.Labels "coolify.managed")}},"labels":{' +
+    ','.join(f'"{label}":{{{{json (index .Config.Labels "{label}")}}}}' for label in OWNER_LABELS) +
+    '},"attachments":{{json .NetworkSettings.Networks}}}'
+)
+NETWORK_FORMAT = (
+    '{"name":{{json .Name}},"id":{{json .Id}},"driver":{{json .Driver}},'
+    '"scope":{{json .Scope}},"internal":{{json .Internal}},"containers":{{json .Containers}}}'
+)
+
 WRITERS = {
     "compose-pull", "compose-up", "error-page-run", "image-load", "image-pull", "image-save",
     "network-connect", "network-create", "network-remove", "proxy-version",
@@ -225,6 +244,109 @@ class DockerOutcome:
         if len(matches) != 1 or not ID.fullmatch(matches[0]):
             raise GuardError("ambiguous Docker network identity")
         return matches[0]
+
+    @staticmethod
+    def _inventory_lines(raw):
+        if not isinstance(raw, str) or len(raw.encode("utf-8")) > INVENTORY_BYTES:
+            raise GuardError("Docker inventory exceeds its bound")
+        rows = raw.splitlines()
+        if len(rows) > INVENTORY_LIMIT:
+            raise GuardError("Docker inventory exceeds its bound")
+        return rows
+
+    @staticmethod
+    def _attachments(raw):
+        if not isinstance(raw, dict) or len(raw) > INVENTORY_LIMIT:
+            raise GuardError("Invalid Docker attachment projection")
+        return {
+            name: {"id": endpoint["NetworkID"], "endpoint": endpoint["EndpointID"]}
+            for name, endpoint in raw.items()
+        }
+
+    def network_inventory(self, required_names, *, timeout=30):
+        # Read an operation-private inventory; no caller-controlled argv.
+        # The classifier validates identities and ownership against the native model.
+        if (not isinstance(required_names, (list, tuple, set, frozenset))
+                or len(required_names) > INVENTORY_LIMIT
+                or any(not isinstance(name, str) or not _network_name(name) for name in required_names)):
+            raise GuardError("Invalid required network set")
+        required = set(required_names)
+        with self._ledger() as fd:
+            _finished(fd)
+            proxy_details = self._container(PROXY, timeout)
+            proxy = None
+            if proxy_details is not None:
+                if proxy_details["State"]["Running"] is not True:
+                    raise GuardError("Proxy attachment state cannot be verified")
+                proxy = {"id": proxy_details["Id"],
+                         "attachments": self._attachments(proxy_details["NetworkSettings"]["Networks"])}
+                required.update(proxy["attachments"])
+            managed = self._inventory_lines(self._observe((
+                "ps", "-a", "--no-trunc", "--filter", "label=coolify.managed=true", "--format", "{{.ID}}",
+            ), timeout))
+            if len(set(managed)) != len(managed) or any(ID.fullmatch(i) is None for i in managed):
+                raise GuardError("Ambiguous managed container inventory")
+            peers = []
+            identities = set(managed) - ({proxy["id"]} if proxy is not None else set())
+            seen = set()
+            if identities:
+                rows = self._inventory_lines(self._observe((
+                    "container", "inspect", "--format", PEER_FORMAT, *sorted(identities),
+                ), timeout))
+                for raw in rows:
+                    item = json.loads(raw)
+                    if (not isinstance(item, dict)
+                            or item.keys() != {"id", "name", "running", "managed", "labels", "attachments"}
+                            or item["id"] not in identities or item["id"] in seen
+                            or item["name"] == "/coolify-proxy" or item["managed"] != "true"
+                            or type(item["running"]) is not bool
+                            or not isinstance(item["labels"], dict) or item["labels"].keys() - set(OWNER_LABELS)):
+                        raise GuardError("Unexpected managed container inventory")
+                    seen.add(item["id"])
+                    labels = {key: value for key, value in item["labels"].items() if value not in (None, "")}
+                    attachments = self._attachments(item["attachments"])
+                    peers.append({"id": item["id"], "running": item["running"],
+                                  "labels": labels, "attachments": attachments})
+                    required.update(attachments.keys() - {"bridge", "host", "none", "default"})
+                if seen != identities:
+                    raise GuardError("Incomplete managed container inventory")
+            if len(required) > INVENTORY_LIMIT:
+                raise GuardError("Docker network inventory exceeds its bound")
+            network_ids, all_ids = {}, set()
+            for line in self._inventory_lines(self._observe((
+                "network", "ls", "--no-trunc", "--format", "{{.ID}} {{.Name}}",
+            ), timeout)):
+                identity, name = line.split(" ", 1)
+                if ID.fullmatch(identity) is None or name in network_ids or identity in all_ids:
+                    raise GuardError("Ambiguous Docker network inventory")
+                network_ids[name] = identity
+                all_ids.add(identity)
+            if not required or not required <= network_ids.keys():
+                raise GuardError("A required Docker network is absent")
+            networks = []
+            observed = set()
+            rows = self._inventory_lines(self._observe((
+                "network", "inspect", "--format", NETWORK_FORMAT,
+                *(network_ids[name] for name in sorted(required)),
+            ), timeout))
+            for raw in rows:
+                item = json.loads(raw)
+                if (not isinstance(item, dict)
+                        or item.keys() != {"name", "id", "driver", "scope", "internal", "containers"}
+                        or item["name"] not in required or item["name"] in observed
+                        or item["id"] != network_ids[item["name"]]):
+                    raise GuardError("Docker network identity changed during observation")
+                containers = item.pop("containers")
+                if containers is None:
+                    containers = {}
+                if not isinstance(containers, dict) or len(containers) > INVENTORY_LIMIT:
+                    raise GuardError("Invalid Docker network endpoint inventory")
+                item["endpoints"] = {identity: endpoint["EndpointID"] for identity, endpoint in containers.items()}
+                networks.append(item)
+                observed.add(item["name"])
+            if observed != required:
+                raise GuardError("Incomplete Docker network inventory")
+            return {"proxy": proxy, "peers": peers, "networks": networks}
 
     def _mutate(self, fd, command, argv, *, input=None, timeout):
         _record(fd, {"event": "entered", "command": command})

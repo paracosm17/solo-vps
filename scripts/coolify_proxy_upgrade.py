@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import tarfile
 import tempfile
 import time
@@ -125,7 +126,34 @@ def private_json(path, data):
         os.close(fd)
 
 
-def checkpoint(before, original, target, fingerprint, networks):
+def _network_policy():
+    # Legacy playbooks copy only the v1 lifecycle scripts. They must never
+    # interpret a v2 checkpoint without the sealed guarded-worker resource.
+    if __package__:
+        from . import solo_vps_proxy_networks
+    else:
+        import solo_vps_proxy_networks
+    return solo_vps_proxy_networks
+
+
+def _unique_fields(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise PolicyError('Duplicate checkpoint field')
+        result[name] = value
+    return result
+
+
+def checkpoint(before, original, target, fingerprint, networks, *, network_evidence=None, network_binding=None):
+    if (network_evidence is None) != (network_binding is None):
+        raise PolicyError('Incomplete network checkpoint evidence')
+    if network_evidence is not None:
+        proof = _network_policy()
+        network_evidence = proof.validate_evidence(network_evidence)
+        network_binding = proof.validate_binding(network_binding)
+        if sorted(network_evidence) != networks or not proof.matches(proof.FINGERPRINT, fingerprint):
+            raise PolicyError('Invalid network checkpoint binding')
     image_details = json.loads(run(['/usr/bin/docker', 'image', 'inspect', before['Image']]))[0]
     digests = [value.split('@', 1)[1] for value in image_details.get('RepoDigests', [])
                if value.startswith(('traefik@sha256:', 'docker.io/library/traefik@sha256:'))]
@@ -157,7 +185,13 @@ def checkpoint(before, original, target, fingerprint, networks):
         with path.open('r+b') as stream:
             hashes[path.name] = hashlib.file_digest(stream, 'sha256').hexdigest()
             os.fsync(stream.fileno())
-    record = {'schema': 1, 'state': 'prepared', 'checkpoint': str(directory), 'fingerprint': fingerprint,
+    schema = 1
+    if network_evidence is not None:
+        hashes[proof.CHECKPOINT_MEMBER] = proof.write_checkpoint_member(
+            directory, fingerprint, network_binding, network_evidence,
+        )
+        schema = 2
+    record = {'schema': schema, 'state': 'prepared', 'checkpoint': str(directory), 'fingerprint': fingerprint,
               'original_sha256': digest(original), 'target_sha256': digest(target),
               'old_image': before['Config']['Image'], 'old_id': before['Image'],
               'old_image_pinned': pinned_old,
@@ -166,19 +200,53 @@ def checkpoint(before, original, target, fingerprint, networks):
     return record
 
 
-def read_checkpoint(path, fingerprint):
+def _read_transaction(transaction):
+    fd = os.open(transaction, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 256 * 1024:
+            raise PolicyError('Unsafe checkpoint transaction')
+        raw = stream.read(256 * 1024 + 1)
+    if len(raw) > 256 * 1024:
+        raise PolicyError('Oversized checkpoint transaction')
+    return json.loads(raw, object_pairs_hook=_unique_fields), info
+
+
+def read_checkpoint(path, fingerprint, *, network_binding=None):
     if path.is_symlink() or path.resolve().parent != CHECKPOINTS.resolve() or not path.name.startswith('proxy-'):
         raise PolicyError('Unknown checkpoint location')
     if path.stat().st_uid != 0 or path.stat().st_mode & 0o077:
         raise PolicyError('Checkpoint must remain root-private')
-    record = json.loads((path / 'transaction.json').read_text())
-    if record.get('schema') != 1 or record.get('fingerprint') != fingerprint or record.get('checkpoint') != str(path):
+    record, info = _read_transaction(path / 'transaction.json')
+    if (not isinstance(record, dict) or type(record.get('schema')) is not int
+            or record['schema'] not in (1, 2) or record.get('fingerprint') != fingerprint
+            or record.get('checkpoint') != str(path)):
         raise PolicyError('Checkpoint belongs to another integration')
-    if set(record['files']) != {'native.yml', 'proxy.tar.gz', 'previous-image.tar'}:
+    members = {'native.yml', 'proxy.tar.gz', 'previous-image.tar'}
+    if record['schema'] == 2:
+        if network_binding is None:
+            raise PolicyError('Network-bound checkpoint requires the guarded worker')
+        proof = _network_policy()
+        if (set(record) != {'schema', 'state', 'checkpoint', 'fingerprint', 'original_sha256',
+                            'target_sha256', 'old_image', 'old_id', 'old_image_pinned', 'networks', 'files'}
+                or record['state'] not in ('prepared', 'complete', 'rolled_back')
+                or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o600
+                or not proof.matches(proof.ID, record['original_sha256'])
+                or not proof.matches(proof.ID, record['target_sha256'])
+                or not proof.matches(proof.FINGERPRINT, record['old_id'])
+                or not isinstance(record['networks'], list)
+                or not isinstance(record['files'], dict)
+                or any(not proof.matches(proof.ID, value) for value in record['files'].values())):
+            raise PolicyError('Invalid network-bound checkpoint transaction')
+        members.add(proof.CHECKPOINT_MEMBER)
+    if not isinstance(record.get('files'), dict) or set(record['files']) != members:
         raise PolicyError('Incomplete checkpoint members')
     for name, expected in record['files'].items():
-        if name not in ('native.yml', 'proxy.tar.gz', 'previous-image.tar'):
-            raise PolicyError('Unknown checkpoint member')
+        if record['schema'] == 2 and name == proof.CHECKPOINT_MEMBER:
+            evidence = proof.read_checkpoint_member(path, expected, fingerprint, network_binding, record['networks'])
+            if sorted(evidence) != record['networks']:
+                raise PolicyError('Noncanonical network checkpoint')
+            continue
         member = path / name
         if member.is_symlink() or not member.is_file():
             raise PolicyError('Unsafe checkpoint member')

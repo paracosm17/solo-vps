@@ -126,6 +126,46 @@ class DockerOutcomeTest(unittest.TestCase):
         self.assertEqual(docker.invocations[-1][0][-4:], ["network", "connect", NETWORK_ID, PROXY_ID])
         self.assertTrue(outcome.clean())
 
+    def test_network_inventory_is_read_only_bounded_and_projects_owner_labels(self):
+        peer = 'c' * 64
+        p_end, q_end = 'd' * 64, 'e' * 64
+        proxy_details = json.loads(inspect_proxy(attached=True)[1])
+        proxy_details['NetworkSettings']['Networks']['coolify']['EndpointID'] = p_end
+        labels = {'coolify.type': 'service', 'coolify.serviceUuid': 'owner',
+                  'coolify.service.subUuid': 'member', 'com.docker.compose.project': 'owner',
+                  'com.docker.compose.service': 'web'}
+        peer_details = {'id': peer, 'name': '/backend', 'running': True,
+                        'managed': 'true', 'labels': labels,
+                        'attachments': {'coolify': {'NetworkID': NETWORK_ID, 'EndpointID': q_end, 'IPAddress': 'private'}}}
+        network_details = {'name': 'coolify', 'id': NETWORK_ID, 'driver': 'bridge',
+                           'scope': 'local', 'internal': False, 'containers': {
+                               PROXY_ID: {'EndpointID': p_end, 'IPv4Address': 'private'},
+                               peer: {'EndpointID': q_end},
+                           }}
+        replies = [(0, PROXY_ID), (0, json.dumps(proxy_details)), (0, PROXY_ID + '\n' + peer + '\n'),
+                   (0, json.dumps(peer_details)), (0, NETWORK_ID + ' coolify\n'), (0, json.dumps(network_details))]
+        outcome, docker = self.guard(*replies)
+        inventory = outcome.network_inventory(['coolify'])
+        self.assertEqual(inventory['proxy']['attachments']['coolify'], {'id': NETWORK_ID, 'endpoint': p_end})
+        self.assertEqual(inventory['peers'], [{'id': peer, 'running': True, 'labels': labels,
+                                               'attachments': {'coolify': {'id': NETWORK_ID, 'endpoint': q_end}}}])
+        self.assertEqual(inventory['networks'][0]['endpoints'], {PROXY_ID: p_end, peer: q_end})
+        self.assertNotIn('private', json.dumps(inventory))
+        self.assertTrue(outcome.pristine())
+        self.assertEqual(len(docker.invocations), 6)
+        self.assertFalse(any(x in argv for argv, _ in docker.invocations for x in ('connect', 'create', 'rm', 'up', 'pull')))
+
+    def test_inventory_failure_is_read_only_and_does_not_poison_a_pristine_ledger(self):
+        outcome, docker = self.guard((0, ''), (0, ''), (0, NETWORK_ID + ' coolify\n' + 'c' * 64 + ' coolify\n'))
+        with self.assertRaises(proxy.GuardError):
+            outcome.network_inventory(['coolify'])
+        self.assertTrue(outcome.pristine())
+        self.assertEqual(len(docker.invocations), 3)
+        before = list(docker.invocations)
+        with self.assertRaises(proxy.GuardError):
+            outcome.network_inventory(['bridge'])
+        self.assertEqual(docker.invocations, before)
+
     def test_expected_fallback_from_missing_error_page_sends_no_writer(self):
         outcome, docker = self.guard((0, ""), (0, ""))
         self.assertEqual(outcome.execute(("start", "coolify-proxy-error-pages")).returncode, 1)

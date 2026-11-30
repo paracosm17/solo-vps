@@ -129,6 +129,23 @@ class ProxyCompletionAdapterTests(TestCase):
         self.assertEqual(docker.call_count, 2)
         bridge.ledger.pristine.assert_not_called()
 
+    def test_network_model_is_nonce_bound_read_only_and_has_separate_shape(self):
+        nonce = 'a' * 64
+        value = dict(configuration=None, nonce=nonce, mode='network-model',
+                     ssh_calls=0, batch_calls=0, listener_completed=False,
+                     network_model={'ensure': ['coolify'], 'running': ['coolify'], 'services': []})
+        bridge, docker = self.native(stdout=completion.MARKER + json.dumps(value))
+        with patch.object(completion.secrets, 'token_hex', return_value=nonce):
+            self.assertEqual(bridge.invoke('/usr/bin/docker', {'mode': 'network-model', 'admin_user': 'ops'}), value)
+        self.assertFalse(bridge.writer_sent)
+        for changes in ({'nonce': 'b' * 64}, {'ssh_calls': 1}, {'batch_calls': 1},
+                        {'listener_completed': True}, {'configuration': 'raw yaml'},
+                        {'network_model': {'ensure': [], 'secret': 'no'}}):
+            with self.subTest(changes=changes), self.assertRaises(completion.CompletionError):
+                completion.NativeBridge._result({**value, **changes}, nonce, 'network-model', restart=False)
+        with self.assertRaises(completion.CompletionError):
+            completion.NativeBridge._result(value, nonce, 'network-model', restart=True)
+
     def test_wrong_nonce_and_missing_listener_fail(self):
         base = dict(configuration='saved', nonce='a' * 64, mode='get', ssh_calls=1, batch_calls=1, listener_completed=True)
         for value in ({**base, 'nonce': 'b' * 64}, {**base, 'listener_completed': False}):
