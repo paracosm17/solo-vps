@@ -1,0 +1,46 @@
+# CLI-12.D4 · Допуск динамически подключённых сетей Coolify
+
+Статус: PROPOSED / требует решения владельца. Не ADR, не реализация и не расширение поддерживаемого контракта.
+Дата: 2026-12-01. База: `032813beacb82d853b76e1610ee76df0d2cf6656` + узкие fail-closed исправления D4.
+
+## Контекст и подтверждённые различия
+
+На 4.7.10 (upstream commit `f55221789d0f39a1157de2e4728b5538cb916d33`) native `StartProxy::startCommands` сначала удаляет старый proxy, вызывает `ensureProxyNetworksExist`, выполняет `docker compose up`, затем `connectProxyToNetworks`. В standalone-ветке функции используют разные источники:
+
+- `collectDockerNetworksByServer()` из `bootstrap/helpers/proxy.php`: destinations, service `proxyNetworks()`, Compose apps и previews, множества running и all. `Service::proxyNetworks()` возвращает UUID стека и действительные имена external networks, не raw keys внутренних сетей. Состояние running модели не равно фактической Docker endpoint identity.
+- `ensureProxyNetworksExist()` использует all и может создать отсутствующую сеть. Этот шаг не доказывает, что она существовала до рестарта.
+- `connectProxyToNetworks()` в standalone сканирует `docker ps -a --filter label=coolify.managed=true` и реальные подключения этих контейнеров; исключает bridge/host/none/default, подключает найденные имена с подавлением ошибки. Старый proxy уже удалён. Сам proxy тоже может иметь managed label, поэтому его старые endpoints нельзя считать независимым доказательством повторного подключения.
+
+V3 D3 показал нормальные дополнительные stack/external attachments, не перечисленные в сохранённом Compose. D4 на реальном Docker показал: ручная сеть только на старом proxy не обнаруживается у остальных managed containers; та же сеть при ручном присоединении к managed backend появляется в native discovery, но отсутствует в моделях БД. Поэтому neither allNetworks nor managed label alone доказывают происхождение и восстановимость.
+
+Отдельно, после загрузки дочернего D3 overlay две fixture networks отсутствовали, хотя сохранённый Compose и остановленный backend ссылались на прежние имена/IDs. Причина их исчезновения не установлена. Восстановлены только disposable fixture endpoints; те же имена получили другие IDs. Это демонстрирует необходимость identity evidence, а не причинную атрибуцию удаления upstream.
+
+## Предлагаемое решение: узкий доказуемый допуск, без изменения пользовательских команд
+
+Сохранять `Makefile`, CLI, публичный result v1, ownership Coolify и существующий target reservation/handoff. Не редактировать Compose приложения, не вписывать динамические сети в native proxy YAML автоматически, не добавлять второй network orchestrator. Для начальной квалификации — только reviewed Coolify 4.7.10, standalone Traefik, single VPS, existing healthy proxy; swarm и незнакомые профили исключены.
+
+1. Под существующей резервацией получить read-only snapshot. D — фактические сети сервиса traefik в нормализованном Compose, с разрешёнными aliases. A — текущие подключения proxy. E — native allNetworks для ensure; R — native running/destination/preview network candidates; M — сети других Docker managed containers, реально существующих после исключения старого proxy. Имена разрешить в уникальные полные Docker Network ID, проверить endpoint IDs/привязку peer, исключить system networks и неоднозначные или отсутствующие объекты. Не считать метку достаточной: для динамического допуска требуется согласование native model membership, реального управляемого ресурса/peer и конкретного Docker ID.
+2. Первый slice допускает D и только доказанное динамическое пересечение A∩R∩M, для которого подтверждена принадлежность ресурсам проверяемого server/destination. Нормализованный planned set D∪M должен совпасть с A. Если native reconnect может добавить неразрешённое подключение, E требует создать отсутствующую сеть, peer или модель не совпадают, либо есть ручная/stale attachment — отказ до первого writer. Это консервативная стартовая граница: внутренние Compose networks, stopped resources и preview cases за её пределами до отдельных тестов. R не означает, что все runtime peers имеют running status; проверять обе стороны.
+3. Повторить snapshot непосредственно перед dispatch; зафиксировать immutable mapping `name -> full network ID` и доказанный набор (в приватном checkpoint), связать с точным target binding, manifest fingerprint и существующим checkpoint. При drift до начала writer — failed-before-dispatch; после начала writer либо отсутствия подтверждения — unknown/active. Не разрешать новую сеть только потому, что её имя совпало. Guarded Docker wrapper по-прежнему использует ID для connect; для квалифицированного режима существующие networks не должны удаляться или создаваться заново. Расширение команд чтения — только узкий exact allowlist, bounded structured output, без произвольного Docker inspect/exec.
+4. После native restart, completion listener, чистого ledger и health сверить exact attachment map с исходным snapshot; каждая сеть и требуемый backend endpoint сохранили identity. Проверять конфигурацию, образ и TCP 80/443 как прежде. Неподтверждённый network-connect (даже подавленный `|| true`), переименованная или пересозданная сеть, неожиданное дополнительное подключение — fail closed; не выпускать terminal complete. Не обещать zero downtime.
+5. Для resume/rollback перечитать bound snapshot из checkpoint и сверить exact IDs с фактическими network objects до writer; допускается отсутствующий/частично восстановленный proxy только при доказанном существовании ожидаемых сетей и отсутствии лишних attachment. После завершения снова exact map. Никаких автоматических попыток «восстановить» сеть по имени. Если внешнее изменение сделало checkpoint неприменимым, остановиться и сохранить исходную резервацию/материалы по существующему recovery протоколу.
+
+## Совместимость и решение, требующее утверждения
+
+Для долговременного recovery имени недостаточно: v1 `transaction.json` хранит список `networks`. Предлагается отдельная строго проверяемая приватная schema 2 в существующем checkpoint (не новый журнал, без нового публичного поля receipt). Сохранить hashes членов checkpoint; mapping IDs, категория и минимальное подтверждение происхождения должны быть bound к record/manifest и pending pointer. Не мигрировать active/unknown или старые v1 checkpoint автоматически и не вписывать текущие IDs задним числом. Для v1 оставить только прежнюю консервативную declared-only recovery границу с D4 guard; историческая identity assurance ограничена. Точное правило v1↔v2, формат private fields и source/command pin delta утвердить до реализации.
+
+Вариант получения R/E: private read-only mode PHP bridge с nonce-bound bounded schema (не возвращать raw YAML сервисов, env, credentials, container labels целиком). Требуется пройти фактические зависимости `Service::proxyNetworks`, `getTopLevelNetworks`, статус и модели приложений/previews, сравнить точные Git/OCI hashes и определить новые пины. Альтернатива повторить модельную логику в Python хуже: дублирование upstream и риск расхождений. Слепое доверие labels либо список имён из Compose хуже: уже есть реальные контрпримеры. Автоматическое включение extra networks в native Compose отвергается: меняет больше image scalar и переносит ownership в Solo VPS.
+
+ADR 0008 сохраняет target reservation и exact recovery; ADR 0009 сохраняет versioned private recovery journal и публичный allowlist. Новая приватная схема и допуск расширяют ранее проверенную границу и требуют отдельного решения владельца. ADR 0007/public Make unchanged. До утверждения нет кода schema 2, изменений worker receipt, новых PHP modes, нового допущенного профиля или SUPPORTED=True.
+
+## Приёмка после утверждения (отдельные срезы)
+
+| Срез | Критерии |
+| --- | --- |
+| D4.1 V1/V2 | exact D, A, E/R, M classification; malformed/duplicate names and IDs; manual only on proxy, manual on managed peer but absent from model, missing endpoint/DB drift, unused top-level definitions, same-name changed ID; unsupported inputs cause zero writers |
+| D4.2 V2 | schema 2 private compatibility, strict validation of pending/checkpoint, tampered mapping rejected, v1 not silently upgraded; old active/unknown record unchanged; source/OCI and command pin tests |
+| D4.3 V3 | real native service/external network upgrade/rollback/resume without manually editing proxy Compose; known interrupted checkpoint and handoff; exact network and backend IDs; verified TLS endpoint after restart; no additional unmanaged network |
+| D4.4 V3 negative | before/after dispatch drift, same-name recreation, failed connect with native `|| true`, concurrent panel/service change, missing listener or transport receipt; correct blocked/unknown handling, no fabricated completion/release |
+| D4.5 qualification | exact uninstrumented worker, positive and negative Make/direct Ansible, approved Ubuntu 26.04 and separate Ubuntu 24.04 V3; regression, static QA, source pins; full CLI-11/12 remaining platform mutation paths separately |
+
+Не заявлять полную сериализацию действий панели Coolify: они вне target guard, требуется исключительное окно обслуживания, drift обнаруживается проверками, но не исключается глобально. Не повышать поддержку по единственной здоровой VM или локальным тестам.

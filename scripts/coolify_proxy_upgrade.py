@@ -60,6 +60,39 @@ def replace_image(configuration, image):
     return configuration[:node.start_mark.index] + json.dumps(image) + configuration[node.end_mark.index:]
 
 
+def declared_proxy_networks(model):
+    """Resolve only the networks the normalized Compose service actually uses."""
+    definitions = model.get('networks', {})
+    assigned = model['services']['traefik'].get('networks')
+    if not isinstance(definitions, dict) or not isinstance(assigned, (dict, list)):
+        raise PolicyError('Native restart cannot prove preservation of attached networks')
+    networks = set()
+    for key in assigned:
+        if not isinstance(key, str) or not isinstance(definitions.get(key), dict):
+            raise PolicyError('Native restart cannot prove preservation of attached networks')
+        name = definitions[key].get('name', key)
+        if not isinstance(name, str) or not name:
+            raise PolicyError('Native restart cannot prove preservation of attached networks')
+        networks.add(name)
+    return networks
+
+
+def recovery_networks(record, before, model):
+    """Do not replace a proxy that acquired unrecorded network attachments."""
+    expected = record.get('networks')
+    if (not isinstance(expected, list) or not expected
+            or any(not isinstance(name, str) or not name for name in expected)
+            or len(set(expected)) != len(expected)
+            or not set(expected) <= declared_proxy_networks(model)):
+        raise PolicyError('Checkpoint network preservation cannot be verified')
+    # Resume may legitimately have no proxy or a partially restored attachment
+    # set. A new attachment is not covered by the checkpoint, however.
+    if before is not None:
+        attached = before.get('NetworkSettings', {}).get('Networks')
+        if not isinstance(attached, dict) or not set(attached) <= set(expected):
+            raise PolicyError('Unexpected network attachment during recovery')
+
+
 def inspect_plan(configuration, before, model):
     if not before or not before['State'].get('Running') or before['State'].get('Health', {}).get('Status') != 'healthy':
         raise PolicyError('A healthy owned proxy is required')
@@ -67,7 +100,7 @@ def inspect_plan(configuration, before, model):
         raise PolicyError('Unsafe proxy publications')
     if model['services']['traefik']['image'] != before['Config']['Image']:
         raise PolicyError('Saved and running proxy images disagree')
-    networks = {v.get('name', k) for k, v in model.get('networks', {}).items()}
+    networks = declared_proxy_networks(model)
     attached = set(before.get('NetworkSettings', {}).get('Networks', {}))
     if not attached or not attached <= networks:
         raise PolicyError('Native restart cannot prove preservation of attached networks')
@@ -208,6 +241,8 @@ def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=Fal
             raise PolicyError('Concurrent configuration changes require manual recovery review')
         if not before or before['Image'] not in {record['old_id']} | target_ids(policy):
             raise PolicyError('Unexpected proxy image during recovery')
+        model = json.loads(run([docker, 'compose', '--project-directory', str(PROXY), '-f', '-', 'config', '--format', 'json'], old))
+        recovery_networks(record, before, model)
         run([docker, 'image', 'load', '--input', str(recovery / 'previous-image.tar')])
         # Native StartProxy pulls before recreation. Pin the previous digest so a
         # mutable tag can never replace the checkpoint image during recovery.
@@ -232,6 +267,7 @@ def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=Fal
             raise PolicyError('Proxy configuration changed after interruption')
         if before and before['Image'] not in {record['old_id']} | target_ids(policy):
             raise PolicyError('Proxy content changed after interruption')
+        recovery_networks(record, before, model)
     else:
         networks = inspect_plan(original, before, model)
         identities = {x['image_id_x86_64'] for x in policy['upgrade_from']} | target_ids(policy)

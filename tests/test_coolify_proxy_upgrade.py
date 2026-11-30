@@ -18,6 +18,7 @@ services:
   traefik:
     image: 'traefik:v3.6'
     container_name: coolify-proxy
+    networks: ['coolify']
     labels:
       coolify.proxy: true
     ports: ['80:80/tcp', '443:443/tcp']
@@ -89,6 +90,75 @@ class ProxyUpgradeTests(unittest.TestCase):
         expected['services']['traefik']['image'] = 'traefik:v3.7.16'
         self.assertEqual(yaml.safe_load(replace_image(configuration, 'traefik:v3.7.16')), expected)
 
+    def test_top_level_network_not_attached_to_traefik_is_not_preservation_evidence(self):
+        model = yaml.safe_load(CONFIG)
+        model['networks']['unused'] = {'name': 'external-edge', 'external': True}
+        current = before()
+        current['NetworkSettings']['Networks']['external-edge'] = {}
+        with self.assertRaisesRegex(PolicyError, 'Native restart cannot prove preservation'):
+            inspect_plan(yaml.safe_dump(model), current, model)
+        model['services']['traefik']['networks'] = {'coolify': None, 'unused': None}
+        self.assertEqual(inspect_plan(yaml.safe_dump(model), current, model),
+                         ['coolify', 'external-edge'])
+
+    def test_recovery_refuses_new_proxy_attachment_before_writers(self):
+        from scripts.coolify_proxy_upgrade import digest
+        release = copy.deepcopy(load_release())
+        release['proxy']['upgrade_from'][0]['image_id_x86_64'] = 'old-id'
+        target = replace_image(CONFIG, release['proxy']['image'])
+        current = before()
+        current['NetworkSettings']['Networks']['new-business-network'] = {}
+        for mode in ('resume', 'rollback'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                native_file = root / 'docker-compose.yml'
+                native_file.write_text(CONFIG)
+                (root / 'native.yml').write_text(CONFIG)
+                record = {
+                    'schema': 1, 'state': 'prepared', 'checkpoint': str(root),
+                    'original_sha256': digest(CONFIG), 'target_sha256': digest(target),
+                    'old_id': 'old-id', 'old_image_pinned': 'traefik:v3.6@sha256:' + 'b' * 64,
+                    'networks': ['coolify'],
+                }
+                pending = root / 'pending.json'
+                pending.write_text(json.dumps(record))
+                original_pending = pending.read_bytes()
+
+                def observe_only(args, stdin=None):
+                    if args[1:2] == ['compose'] and 'config' in args:
+                        return json.dumps(yaml.safe_load(CONFIG))
+                    self.fail('recovery dispatched a writer after an unexpected network attachment')
+
+                with (
+                    patch('scripts.coolify_proxy_upgrade.load_release', return_value=release),
+                    patch('scripts.coolify_proxy_upgrade.PROXY', root),
+                    patch('scripts.coolify_proxy_upgrade.STATE', root),
+                    patch('scripts.coolify_proxy_upgrade.read_checkpoint', return_value=record),
+                    patch('scripts.coolify_proxy_upgrade.proxy_state', return_value=current),
+                    patch('scripts.coolify_proxy_upgrade.native', return_value={'configuration': CONFIG}) as native,
+                    patch('scripts.coolify_proxy_upgrade.run', side_effect=observe_only),
+                ):
+                    with self.assertRaisesRegex(PolicyError, 'Unexpected network attachment during recovery'):
+                        execute(Path('unused'), 'ops', mode, CONFIRM, root)
+                    native.assert_called_once_with('/usr/bin/docker', {'mode': 'check', 'admin_user': 'ops'})
+                self.assertEqual(pending.read_bytes(), original_pending)
+                self.assertEqual(native_file.read_text(), CONFIG)
+
+    def test_recovery_requires_recorded_networks_to_be_assigned_even_without_proxy(self):
+        from scripts.coolify_proxy_upgrade import recovery_networks
+        model = yaml.safe_load(CONFIG)
+        model['networks']['unused'] = {'name': 'external-edge', 'external': True}
+        record = {'networks': ['coolify', 'external-edge']}
+        with self.assertRaisesRegex(PolicyError, 'Checkpoint network preservation'):
+            recovery_networks(record, None, model)
+        model['services']['traefik']['networks'].append('unused')
+        # A partial/absent proxy is a legitimate interrupted state.
+        recovery_networks(record, None, model)
+        recovery_networks(record, before(), model)
+        for invalid in ([], ['coolify', 'coolify'], ['coolify', None], 'coolify'):
+            with self.subTest(invalid=invalid), self.assertRaises(PolicyError):
+                recovery_networks({'networks': invalid}, before(), model)
+
     def test_checkpoint_rejects_tampering_and_wrong_fingerprint(self):
         with tempfile.TemporaryDirectory() as root:
             directory=Path(root)/'proxy-test';directory.mkdir(mode=0o700)
@@ -154,7 +224,7 @@ class ProxyUpgradeTests(unittest.TestCase):
                     native_file.write_text(payload['configuration'])
                 return {'configuration': native_file.read_text()}
 
-            with patch('scripts.coolify_proxy_upgrade.load_release',return_value=release), patch('scripts.coolify_proxy_upgrade.PROXY',proxy), patch('scripts.coolify_proxy_upgrade.STATE',proxy), patch('scripts.coolify_proxy_upgrade.read_checkpoint',return_value=record), patch('scripts.coolify_proxy_upgrade.proxy_state',return_value=before()), patch('scripts.coolify_proxy_upgrade.native',side_effect=native_apply) as native, patch('scripts.coolify_proxy_upgrade.run'), patch('scripts.coolify_proxy_upgrade.wait_verified') as verified:
+            with patch('scripts.coolify_proxy_upgrade.load_release',return_value=release), patch('scripts.coolify_proxy_upgrade.PROXY',proxy), patch('scripts.coolify_proxy_upgrade.STATE',proxy), patch('scripts.coolify_proxy_upgrade.read_checkpoint',return_value=record), patch('scripts.coolify_proxy_upgrade.proxy_state',return_value=before()), patch('scripts.coolify_proxy_upgrade.native',side_effect=native_apply) as native, patch('scripts.coolify_proxy_upgrade.run', return_value=json.dumps(yaml.safe_load(CONFIG))), patch('scripts.coolify_proxy_upgrade.wait_verified') as verified:
                 result=execute(Path('unused'),'ops','rollback',CONFIRM,proxy)
                 self.assertTrue(result['recovered'] and result['verified'])
                 self.assertEqual(result['version'],'3.6.25')
