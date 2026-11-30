@@ -1,0 +1,18 @@
+---
+- name: Verify the pinned proxy target is supported
+  ansible.builtin.import_playbook: preflight.yml
+
+- name: Verify persistent proxy ingress protection before admission
+  hosts: all
+  become: true
+  gather_facts: false
+  pre_tasks:
+    - name: Require one pinned target
+      ansible.builtin.assert:
+        that: ansible_play_hosts_all | length == 1
+        quiet: true
+  tasks:
+    - name: Check the existing root-owned proxy ingress guard
+      ansible.builtin.import_role:
+        name: firewall
+        tasks_from: verify-proxy-ingress-guard

@@ -35,7 +35,8 @@ MODULE_PATH = ANSIBLE_DIR / "library/solo_vps_proxy_operation.py"
 def load_entry():
     basic = ModuleType("ansible.module_utils.basic")
     basic.AnsibleModule = object
-    completion = load_util("solo_vps_proxy_completion")
+    with patch.dict(sys.modules, {lifecycle.__name__: lifecycle, lifecycle.guard.__name__: lifecycle.guard}):
+        completion = load_util("solo_vps_proxy_completion")
     spec = importlib.util.spec_from_file_location("proxy_operation_entry", MODULE_PATH)
     entry = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, {
@@ -98,9 +99,11 @@ class ProxyOperationEntryTests(unittest.TestCase):
             patch.object(lifecycle, "ProxyOperation") as operation,
             patch.object(lifecycle, "worker_archive") as archive,
         ):
-            entry.dispatch("submit", TICKET, BINDING, MANIFEST)
+            bundle = {name: base64.b64encode(name.encode()).decode() for name in entry.RESOURCE_NAMES}
+            entry.dispatch("submit", TICKET, BINDING, MANIFEST, bundle)
         archive.assert_called_once_with(
-            adapter=Path(entry.completion.__file__).read_bytes(), resources={"manifest": MANIFEST_RAW},
+            adapter=Path(entry.completion.__file__).read_bytes(),
+            resources={"manifest": MANIFEST_RAW, **{name: name.encode() for name in entry.RESOURCE_NAMES}},
         )
         operation.return_value.handle.assert_called_once_with(
             "submit", TICKET["installation_id"], TICKET["operation_id"], TICKET["generation"],
@@ -122,10 +125,11 @@ class ProxyOperationPlaybookTests(unittest.TestCase):
             shutil.copyfile(ANSIBLE_DIR / "ansible.cfg", ansible / "ansible.cfg")
             (snapshot / "config").mkdir()
             shutil.copyfile(MANIFEST_PATH, snapshot / "config" / MANIFEST_PATH.name)
+            shutil.copytree(REPOSITORY / "scripts", snapshot / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
             module = ansible / "library" / MODULE_PATH.name
             source = module.read_text(encoding="utf-8")
             self.assertEqual(source.count("os.geteuid() != 0"), 1)
-            self.assertEqual(source.count("operation.ProxyOperation()"), 2)
+            self.assertEqual(source.count("operation.ProxyOperation()"), 3)
             # Keep even unexpected entry into the reservation layer off host paths.
             fixture_root = snapshot / "target-state"
             module.write_text(
@@ -141,6 +145,7 @@ class ProxyOperationPlaybookTests(unittest.TestCase):
             }
             for action, checks, expected_rc, expected_state in (
                 ("submit", [], 2, "blocked"),
+                ("prepare", [], 0, "ready"),
                 ("observe", [], 0, "empty"),
                 ("release", [], 2, "blocked"),
                 ("release", ["--check"], 0, "empty"),
@@ -160,6 +165,35 @@ class ProxyOperationPlaybookTests(unittest.TestCase):
                     for private in (TICKET["installation_id"], TICKET["operation_id"], BINDING["manifest_sha256"], BINDING["admin_user"]):
                         self.assertNotIn(private, output)
             self.assertFalse(fixture_root.exists())
+
+            # Keep real Ansible return sanitization in this round trip.
+            bounded_source = module.read_text(encoding="utf-8").replace(
+                "def main():",
+                """def dispatch(action, ticket, binding, **kwargs):
+    return {
+        "changed": False, "state": "terminal", "execution_state": "stopped",
+        "generation": ticket["generation"], "outcome": "complete",
+        "evidence": {"changed": True, "version": "3.7.16", "checkpoint": binding["checkpoint"]},
+    }
+
+
+def main():""",
+            )
+            module.write_text(bounded_source, encoding="utf-8")
+            result = subprocess.run(
+                [ANSIBLE, "-i", "localhost,", "-c", "local", str(playbook), "-e", json.dumps({
+                    **variables, "solo_vps_proxy_operation_action": "observe",
+                    "solo_vps_proxy_operation_binding": {**BINDING, "mode": "rollback", "checkpoint": CHECKPOINT},
+                })],
+                cwd=snapshot, capture_output=True, text=True, timeout=30,
+                env={**os.environ, "ANSIBLE_CONFIG": str(ansible / "ansible.cfg"), "ANSIBLE_STDOUT_CALLBACK": "default"},
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertRegex(result.stdout, r'"generation":\s*1,')
+            self.assertRegex(result.stdout, r'"version":\s*"3\.7\.16"')
+            self.assertRegex(result.stdout, rf'"checkpoint":\s*"{CHECKPOINT}"')
+            for private in (TICKET["installation_id"], TICKET["operation_id"], BINDING["manifest_sha256"], BINDING["admin_user"]):
+                self.assertNotIn(private, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

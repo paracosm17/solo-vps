@@ -13,24 +13,42 @@
     - name: Request a proxy action with the private controller ticket
       solo_vps_proxy_operation:
         action: "{{ solo_vps_proxy_operation_action }}"
-        ticket: "{{ solo_vps_proxy_operation_ticket }}"
-        binding: "{{ solo_vps_proxy_operation_binding }}"
+        ticket: "{{ solo_vps_proxy_operation_ticket | to_json }}"
+        binding: "{{ solo_vps_proxy_operation_binding | to_json }}"
         manifest: >-
           {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../config/coolify-release.yml', rstrip=false) | b64encode
-             if solo_vps_proxy_operation_action == 'submit' and not ansible_check_mode else omit }}
+             if solo_vps_proxy_operation_action in ['submit', 'handoff'] and not ansible_check_mode else omit }}
+        bundle: "{{ solo_vps_proxy_bundle if solo_vps_proxy_operation_action in ['submit', 'handoff'] and not ansible_check_mode else omit }}"
+        predecessor: >-
+          {{ solo_vps_proxy_operation_predecessor | to_json if solo_vps_proxy_operation_predecessor is defined else omit }}
       register: solo_vps_proxy_operation_result
       no_log: true
+      vars:
+        solo_vps_proxy_source: "{{ playbook_dir }}/../../scripts"
+        solo_vps_proxy_bundle:
+          upgrade: "{{ lookup('ansible.builtin.file', solo_vps_proxy_source ~ '/coolify_proxy_upgrade.py', rstrip=false) | b64encode }}"
+          policy: "{{ lookup('ansible.builtin.file', solo_vps_proxy_source ~ '/coolify_proxy_policy.py', rstrip=false) | b64encode }}"
+          release: "{{ lookup('ansible.builtin.file', solo_vps_proxy_source ~ '/coolify_release.py', rstrip=false) | b64encode }}"
+          docker: "{{ lookup('ansible.builtin.file', solo_vps_proxy_source ~ '/solo_vps_proxy_docker.py', rstrip=false) | b64encode }}"
+          batch: "{{ lookup('ansible.builtin.file', solo_vps_proxy_source ~ '/solo_vps_proxy_batch.py', rstrip=false) | b64encode }}"
+          bridge: "{{ lookup('ansible.builtin.file', solo_vps_proxy_source ~ '/solo_vps_proxy_native.php', rstrip=false) | b64encode }}"
 
     - name: Report the bounded proxy operation state
       ansible.builtin.debug:
         msg:
           state: >-
             {{ solo_vps_proxy_operation_result.state if solo_vps_proxy_operation_result.state in
-               ['empty', 'staging', 'pending', 'running', 'terminal', 'checkpoint-interrupted',
-                'released', 'blocked', 'unknown'] else 'unknown' }}
+               ['empty', 'ready', 'staging', 'pending', 'running', 'terminal', 'checkpoint-interrupted',
+                'released', 'blocked', 'unadmitted', 'unknown'] else 'unknown' }}
           execution_state: >-
             {{ solo_vps_proxy_operation_result.execution_state if solo_vps_proxy_operation_result.execution_state in
                ['running', 'stopped', 'unknown'] else 'unknown' }}
+          outcome: "{{ solo_vps_proxy_operation_result.outcome | default('unknown') }}"
+          generation: "{{ solo_vps_proxy_operation_result.generation | default(none) }}"
+          next_generation: "{{ solo_vps_proxy_operation_result.next_generation | default(none) }}"
+          checkpoint: "{{ solo_vps_proxy_operation_result.checkpoint | default(none) }}"
+          version: "{{ solo_vps_proxy_operation_result.version | default(none) }}"
+          operation_changed: "{{ solo_vps_proxy_operation_result.operation_changed | default(none) }}"
 
     - name: Fail an unsuccessful mutating proxy request
       ansible.builtin.fail:
@@ -41,6 +59,6 @@
       when:
         - not ansible_check_mode
         - >-
-          (solo_vps_proxy_operation_action == 'submit' and
+          (solo_vps_proxy_operation_action in ['submit', 'handoff'] and
            solo_vps_proxy_operation_result.state not in ['pending', 'running', 'terminal', 'released']) or
           (solo_vps_proxy_operation_action == 'release' and solo_vps_proxy_operation_result.state != 'released')

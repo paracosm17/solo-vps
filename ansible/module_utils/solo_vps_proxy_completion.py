@@ -1,9 +1,238 @@
-"""Built-in completion adapter for the private native proxy operation."""
+"""Account for native Coolify work within a guarded Traefik attempt."""
 
-# The current Coolify proxy writer queues work outside the detached unit, and
-# its nested Docker errors do not reliably reach the caller.
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import stat
+import subprocess
+import sys
+from types import ModuleType
+
+from ansible.module_utils import solo_vps_guard as guard
+from ansible.module_utils.solo_vps_proxy_operation import completion_receipt, worker_resource
+
+
+# Host admission stays closed until the exact native path is qualified.
 SUPPORTED = False
+DOCKER = ['/usr/bin/docker', '--host', 'unix:///var/run/docker.sock']
+ENVIRONMENT = {'HOME': '/root', 'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8'}
+COOLIFY_IMAGES = {
+    'sha256:4540af5567c38ed133e2d213fc60431b82da861b1c66a5902d83a938800701a4',
+    'sha256:469193f3c4623a6de00f9536c7c1f44aa747937bacb52a8322c82bf6e424e6e5',
+    'sha256:6e09452bb565190e68ffd0333c3873aae9f7769ea073a4bcdba77bb617a96235',
+}
+BOOT_FILES = tuple(Path('/var/www/html') / name for name in ('app', 'bootstrap', 'config', 'composer.json', 'vendor'))
+MARKER = 'SOLO_VPS_PROXY_JSON:'
+MAX_EVIDENCE = 256 * 1024
 
 
-def run(_context):
-    raise RuntimeError("native proxy writer completion is unverified")
+class CompletionError(ValueError):
+    pass
+
+
+def _docker(argv, *, input=None):
+    return subprocess.run(
+        [*DOCKER, *argv], input=input, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, check=False, timeout=300, env=ENVIRONMENT,
+    )
+
+
+def _coolify_container():
+    result = _docker(['inspect', '--type', 'container', 'coolify'])
+    if result.returncode or len(result.stdout) > MAX_EVIDENCE:
+        raise CompletionError('could not determine the native Coolify image')
+    container, = json.loads(result.stdout)
+    identity = container['Id']
+    if (not re.fullmatch(r'[a-f0-9]{64}', identity) or container['Name'] != '/coolify'
+            or container['Image'] not in COOLIFY_IMAGES or container['State']['Running'] is not True):
+        raise CompletionError('unreviewed native Coolify image')
+    for mount in container['Mounts']:
+        destination = Path(mount['Destination'])
+        if any(destination.is_relative_to(path) or path.is_relative_to(destination) for path in BOOT_FILES):
+            raise CompletionError('a mount shadows reviewed Coolify code')
+    return identity
+
+
+def _local_host_keys():
+    keys = []
+    for algorithm in ('ed25519', 'ecdsa', 'rsa'):
+        path = Path(f'/etc/ssh/ssh_host_{algorithm}_key.pub')
+        try:
+            fd = os.open(path, os.O_RDONLY | guard.OPEN_SAFE)
+        except FileNotFoundError:
+            continue
+        with os.fdopen(fd, 'rb') as stream:
+            info = os.fstat(stream.fileno())
+            if not (stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022):
+                raise CompletionError('unsafe local SSH host key file')
+            value = stream.read(16385)
+        match = re.fullmatch(rb'([a-z0-9-]+) ([A-Za-z0-9+/=]+)(?: [^\r\n]*)?\n?', value)
+        if not match or len(value) > 16384:
+            raise CompletionError('invalid local SSH public host key')
+        keys.append(b' '.join(match.groups()).decode('ascii'))
+    if not keys:
+        raise CompletionError('no local SSH host key was found')
+    return keys
+
+
+class NativeBridge:
+    def __init__(self, container, php, launcher, host_keys, ledger, *, docker=_docker):
+        self.container = container
+        self.php = php
+        self.launcher = launcher
+        self.host_keys = host_keys
+        self.ledger = ledger
+        self.docker = docker
+        self.writer_sent = False
+
+    @staticmethod
+    def _result(value, nonce, mode, *, restart):
+        result_keys = {'configuration', 'nonce', 'mode', 'listener_completed', 'ssh_calls', 'batch_calls'}
+        if (not isinstance(value, dict) or set(value) != result_keys or value['nonce'] != nonce
+                or value['mode'] != mode or value['listener_completed'] is not restart
+                or type(value['ssh_calls']) is not int or type(value['batch_calls']) is not int
+                or not 0 <= value['batch_calls'] <= value['ssh_calls'] <= 1024):
+            raise CompletionError('native work did not return a verified receipt')
+        config = value['configuration']
+        if mode == 'qualify':
+            if config is not None or value['ssh_calls'] < 1:
+                raise CompletionError('native transport qualification omitted its acknowledgement')
+        elif not isinstance(config, str) or not 0 < len(config) <= MAX_EVIDENCE:
+            raise CompletionError('native configuration evidence is invalid')
+        if (restart or mode == 'save') and not value['batch_calls']:
+            raise CompletionError('native write did not report a scoped SSH batch')
+        return value
+
+    def invoke(self, docker, payload):
+        if docker != DOCKER[0] or not self.php.startswith('<?php\n'):
+            raise CompletionError('unexpected native bridge executable')
+        nonce = secrets.token_hex(32)
+        mode = payload['mode']
+        restart = payload.get('restart', False)
+        if mode not in {'check', 'qualify'} or restart:
+            self.writer_sent = True
+        result = self.docker(
+            ['exec', '-i', self.container, 'php', '-d', 'opcache.enable_cli=0', '-r', self.php[6:]],
+            input=json.dumps({**payload, 'nonce': nonce, 'launcher': str(self.launcher), 'host_keys': self.host_keys}),
+        )
+        # A native shell can ignore a Docker failure even when the PHP call returns zero.
+        if (result.returncode or not self.ledger.clean() or len(result.stdout) > MAX_EVIDENCE
+                or not result.stdout.startswith(MARKER)):
+            raise CompletionError('native proxy completion remained uncertain')
+        value = json.loads(result.stdout[len(MARKER):], object_pairs_hook=guard._unique_fields)
+        return self._result(value, nonce, mode, restart=restart)
+
+
+def _module(name, code, directory):
+    runtime = ModuleType(name)
+    runtime.__file__ = str(directory / 'scripts' / f'{name}.py')
+    runtime.__package__ = ''
+    sys.modules[name] = runtime
+    exec(compile(code, runtime.__file__, 'exec'), runtime.__dict__)
+    return runtime
+
+
+def _stage(dir_fd, name, content, mode=0o600):
+    if guard.read_private(dir_fd, name, 0) is not None:
+        raise CompletionError('a native bridge artifact already exists')
+    guard.write_private(dir_fd, name, 0, content)
+    if mode != 0o600:
+        fd = os.open(name, os.O_RDONLY | guard.OPEN_SAFE, dir_fd=dir_fd)
+        try:
+            os.fchmod(fd, mode)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def _build_bridge(context, directory, dir_fd):
+    docker_source = worker_resource(context, 'docker')
+    docker_wrapper = _module('solo_vps_proxy_docker', docker_source, directory)
+    ledger = docker_wrapper.DockerOutcome(directory)
+    ledger.initialize()
+    wrapper = b'#!/usr/bin/python3 -I\n' + docker_source + (
+        f'\nraise SystemExit(bridge_main({str(directory)!r}, {str(directory / "docker-original")!r}))\n'
+    ).encode('ascii')
+    launcher = directory / 'native-launcher'
+    _stage(dir_fd, launcher.name, worker_resource(context, 'batch'), 0o700)
+    _stage(dir_fd, 'docker-original', b'')
+    _stage(dir_fd, 'docker-wrapper', wrapper, 0o755)
+    php = worker_resource(context, 'bridge').decode('utf-8')
+    return NativeBridge(_coolify_container(), php, launcher, _local_host_keys(), ledger)
+
+
+def _runtime(context, bridge):
+    directory = context['worker_path'].parent
+    _module('coolify_release', worker_resource(context, 'release'), directory)
+    policy = _module('coolify_proxy_policy', worker_resource(context, 'policy'), directory)
+    upgrade = _module('coolify_proxy_upgrade', worker_resource(context, 'upgrade'), directory)
+
+    def checked(argv, stdin=None):
+        program, *args = argv
+        if program != DOCKER[0]:
+            raise CompletionError('unexpected standalone proxy writer')
+        result = bridge.ledger.execute(args, input=stdin, capture_output=True)
+        if result.returncode:
+            raise CompletionError('guarded Docker command did not finish definitively')
+        return result.stdout
+
+    policy.run = upgrade.run = checked
+    upgrade.native = bridge.invoke
+    return upgrade
+
+
+def _interrupted(context, bridge, upgrade, state_fd, error, manifest):
+    checkpoint = error.checkpoint
+    request = context['request']
+    if not request['interrupt'] or not bridge.ledger.clean() or (
+        request['checkpoint'] is not None and Path(request['checkpoint']) != checkpoint
+    ):
+        return None
+    pending = guard.read_private_json(state_fd, 'pending.json', 0)
+    fingerprint = upgrade.release_fingerprint(upgrade.load_release(manifest))
+    record = upgrade.read_checkpoint(checkpoint, fingerprint)
+    if (pending != record or pending['checkpoint'] != str(checkpoint)
+            or record['target_sha256'] != upgrade.digest(error.configuration)):
+        return None
+    observed = bridge.invoke(DOCKER[0], {'mode': 'check', 'admin_user': request['admin_user']})
+    if observed['configuration'] != error.configuration or (upgrade.PROXY / 'docker-compose.yml').read_text() != error.configuration:
+        return None
+    return completion_receipt(context, 'checkpoint-interrupted', {'checkpoint': str(checkpoint)})
+
+
+def run(context):
+    """Produce a terminal receipt only after native and Docker closure."""
+    directory = context['worker_path'].parent
+    request = context['request']
+    predispatch = {'reason': 'pre-mutation-check-failed'}
+    bridge = None
+    try:
+        with guard.directory(directory, 0, require_mode=0o700) as dir_fd:
+            bridge = _build_bridge(context, directory, dir_fd)
+            bridge.invoke(DOCKER[0], {'mode': 'qualify', 'admin_user': request['admin_user']})
+            upgrade = _runtime(context, bridge)
+            _stage(dir_fd, 'release.yml', worker_resource(context, 'manifest'))
+        for target in (upgrade.STATE, upgrade.CHECKPOINTS):
+            with guard.directory(target, 0, create_mode=0o700, require_mode=0o700):
+                pass
+        with guard.directory(upgrade.STATE, 0, require_mode=0o700) as state:
+            with guard.private_lock(state, 'lock', 0, exclusive=True, create=True):
+                manifest = directory / 'release.yml'
+                try:
+                    result = upgrade.execute(
+                        manifest, request['admin_user'], request['mode'], upgrade.CONFIRM,
+                        Path(request['checkpoint']) if request['checkpoint'] is not None else None,
+                        request['interrupt'],
+                    )
+                except upgrade.CheckpointInterrupted as error:
+                    return _interrupted(context, bridge, upgrade, state, error, manifest)
+        if not bridge.ledger.clean() or result.get('verified') is not True:
+            return None
+    except (OSError, ValueError, LookupError, RecursionError, subprocess.SubprocessError):
+        if bridge is None or (not bridge.writer_sent and bridge.ledger.pristine()):
+            return completion_receipt(context, 'failed-before-dispatch', predispatch)
+        return None
+    evidence = {'changed': result['changed'], 'version': result['version'], 'checkpoint': result.get('checkpoint')}
+    return completion_receipt(context, 'complete', evidence)

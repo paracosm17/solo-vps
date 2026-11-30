@@ -1,6 +1,7 @@
 """Exercise the durable reservation and detached proxy executor without a live host."""
 
 from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import importlib.util
 import json
 import os
@@ -11,6 +12,7 @@ import tempfile
 from threading import Event
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 import zipfile
 
 from tests.test_operator_executor import BOOT, INVOCATION, FakeSystemd, probe, stopped_snapshot
@@ -38,6 +40,7 @@ with patch.dict(sys.modules, {
 INSTALLATION = "installation-fixture"
 OPERATION = "operation-fixture"
 NEXT = "next-operation-fixture"
+CHECKPOINT = "/var/lib/solo-vps/checkpoints/proxy-fixture"
 REQUEST = {
     "mode": "upgrade", "admin_user": "operator", "checkpoint": None, "interrupt": False,
     "manifest_sha256": "sha256:" + "0" * 64,
@@ -61,11 +64,24 @@ class ProxyOperationTests(unittest.TestCase):
         self.system = FakeProxySystemd()
         self.executor = lifecycle.ProxyOperation(self.root, self.system, owner_uid=os.geteuid())
 
-    def action(self, action, *, installation=INSTALLATION, operation=OPERATION, generation=1, request=None):
-        worker = b"test bundle" if action == "submit" else None
+    def action(self, action, *, installation=INSTALLATION, operation=OPERATION, generation=1, request=None,
+               predecessor=None, worker=b"test bundle"):
+        worker = worker if action in {"submit", "handoff"} else None
         if action == "submit" and request is None:
             request = REQUEST
-        return self.executor.handle(action, installation, operation, generation, request=request, worker_source=worker)
+        if predecessor is None:
+            return self.executor.handle(action, installation, operation, generation, request=request, worker_source=worker)
+        return self.executor.handle(action, installation, operation, generation, request=request, worker_source=worker,
+                                    predecessor=predecessor)
+
+    def handoff(self, *, request=None, predecessor=None, **kwargs):
+        kwargs = {"operation": NEXT, "generation": 2, **kwargs}
+        if request is None:
+            request = {**REQUEST, "mode": "resume", "checkpoint": CHECKPOINT}
+        if predecessor is None:
+            predecessor = {"installation_id": INSTALLATION, "operation_id": OPERATION, "generation": 1,
+                           "request": REQUEST}
+        return self.action("handoff", request=request, predecessor=predecessor, **kwargs)
 
     def read_reservation(self):
         return json.loads(self.reservation.read_text(encoding="ascii"))
@@ -77,6 +93,13 @@ class ProxyOperationTests(unittest.TestCase):
             })
 
         self.assertTrue(self.executor.run_worker(1, complete))
+        self.system.snapshot = stopped_snapshot(self.system.unit)
+
+    def interrupt_worker(self):
+        self.assertEqual(self.action("submit")["state"], "pending")
+        self.assertTrue(self.executor.run_worker(1, lambda context: lifecycle.completion_receipt(
+            context, "checkpoint-interrupted", {"checkpoint": CHECKPOINT},
+        )))
         self.system.snapshot = stopped_snapshot(self.system.unit)
 
     def test_status_and_validation_perform_no_first_use_writes(self):
@@ -121,7 +144,9 @@ class ProxyOperationTests(unittest.TestCase):
             first = pool.submit(self.action, "submit")
             try:
                 self.assertTrue(held.wait(5))
-                self.assertEqual(self.action("submit", operation=NEXT)["state"], "blocked")
+                self.assertEqual(self.action("submit", operation=NEXT), {
+                    "state": "unadmitted", "execution_state": "stopped", "changed": False, "generation": 1,
+                })
                 self.assertEqual(self.action("submit", installation="different")["state"], "blocked")
             finally:
                 done.set()
@@ -230,16 +255,145 @@ class ProxyOperationTests(unittest.TestCase):
         self.assertEqual(result["outcome"], "failed-before-dispatch")
 
     def test_stopped_checkpoint_remains_reserved_for_reconciliation(self):
-        self.action("submit")
-        self.assertTrue(self.executor.run_worker(1, lambda context: lifecycle.completion_receipt(
-            context, "checkpoint-interrupted", {"checkpoint": "/var/lib/solo-vps/checkpoints/proxy-fixture"},
-        )))
-        self.system.snapshot = stopped_snapshot(self.system.unit)
+        self.interrupt_worker()
         self.assertEqual(self.action("observe")["state"], "checkpoint-interrupted")
         self.assertEqual(self.action("release")["state"], "checkpoint-interrupted")
         self.assertEqual(self.action("submit", operation=NEXT, generation=2)["state"], "blocked")
         self.assertEqual(self.read_reservation()["state"], "active")
         self.assertEqual(self.system.stops, 0)
+
+    def test_only_exact_stopped_checkpoint_authorizes_successor(self):
+        self.interrupt_worker()
+        old = self.read_reservation()
+        before = self.snapshot()
+        previous = {"installation_id": INSTALLATION, "operation_id": OPERATION, "generation": 1, "request": REQUEST}
+        request = {**REQUEST, "mode": "resume", "checkpoint": CHECKPOINT}
+        for options in (
+            {"installation": "different"}, {"operation": OPERATION}, {"generation": 3},
+            {"generation": None}, {"predecessor": {**previous, "generation": True}},
+            {"predecessor": {**previous, "operation_id": "different"}},
+            {"predecessor": {**previous, "request": {**REQUEST, "mode": "resume"}}},
+            {"request": {**request, "checkpoint": "/var/lib/solo-vps/checkpoints/proxy-stranger"}},
+            {"request": {**request, "mode": "upgrade", "checkpoint": None}},
+            {"request": {**request, "admin_user": "different"}},
+            {"request": {**request, "manifest_sha256": "sha256:" + "a" * 64}},
+            {"request": {**request, "checkpoint": None}},
+        ):
+            with self.subTest(options=options):
+                self.assertEqual(self.handoff(**options)["state"], "blocked")
+                self.assertEqual(self.snapshot(), before)
+        stopped = self.system.snapshot
+        for snapshot, populated in ((None, False), (stopped, True), ({**stopped, "InvocationID": "f" * 32}, False)):
+            with self.subTest(snapshot=snapshot, populated=populated):
+                self.system.snapshot, self.system.populated = snapshot, populated
+                self.assertEqual(self.handoff()["state"], "blocked")
+                self.assertEqual(self.snapshot(), before)
+        self.system.snapshot, self.system.populated = stopped, False
+        start = self.system.start
+
+        def confirm_reservation(unit, worker, generation, digest):
+            self.assertEqual(self.read_reservation(), {
+                **old, "operation_id": NEXT, "generation": 2, "scope_id": unit,
+            })
+            self.assertNotEqual(unit, old["scope_id"])
+            with self.assertRaises(guard.GuardBusy):
+                with guard.preflight_reservation(self.reservation, os.geteuid()):
+                    self.fail("handoff dropped the shared reservation")
+            return start(unit, worker, generation, digest)
+
+        with patch.object(self.system, "start", side_effect=confirm_reservation):
+            self.assertEqual(self.handoff()["state"], "pending")
+        self.assertEqual(self.action("release")["state"], "blocked")
+        self.assertEqual(self.handoff()["state"], "unknown")
+        self.assertEqual(self.handoff(operation="different")["state"], "blocked")
+        self.assertEqual(self.handoff(worker=b"different")["state"], "blocked")
+        self.assertEqual(self.system.starts, 2)
+        self.assertEqual(self.system.stops, 0)
+        self.assertTrue(self.executor.run_worker(2, lambda context: lifecycle.completion_receipt(
+            context, "complete", {"changed": True, "version": "3.5.0", "checkpoint": CHECKPOINT},
+        )))
+        self.system.snapshot = stopped_snapshot(self.system.unit)
+        self.assertEqual(self.action("release", operation=NEXT, generation=2)["state"], "released")
+
+    def test_unpublished_handoff_stays_reserved_for_its_one_successor(self):
+        self.interrupt_worker()
+        old = self.read_reservation()
+        original = self.executor._write_json
+
+        def write_json(directory, name, record):
+            if name == lifecycle.RECORD:
+                raise OSError("interrupted before successor publication")
+            return original(directory, name, record)
+
+        with patch.object(self.executor, "_write_json", side_effect=write_json):
+            self.assertEqual(self.handoff()["state"], "unknown")
+        self.assertEqual(self.read_reservation(), old)
+        self.assertEqual(self.action("release")["state"], "checkpoint-interrupted")
+        before = self.snapshot()
+        self.assertEqual(self.handoff(operation="different")["state"], "blocked")
+        self.assertEqual(self.handoff(worker=b"different")["state"], "blocked")
+        self.system.populated = True
+        self.assertEqual(self.handoff()["state"], "blocked")
+        self.assertEqual(self.snapshot(), before)
+        self.system.populated = False
+        self.assertEqual(self.handoff()["state"], "pending")
+        self.assertEqual(self.system.starts, 2)
+
+    def test_published_handoff_requires_exact_handoff_to_finish_staging(self):
+        self.interrupt_worker()
+        rollback = {**REQUEST, "mode": "rollback", "checkpoint": CHECKPOINT}
+        original = self.executor._write_json
+
+        def write_json(directory, name, record):
+            original(directory, name, record)
+            if name == lifecycle.RECORD:
+                raise OSError("uncertain successor publication")
+
+        with patch.object(self.executor, "_write_json", side_effect=write_json):
+            self.assertEqual(self.handoff(request=rollback)["state"], "unknown")
+        self.assertEqual(self.read_reservation()["operation_id"], NEXT)
+        self.system.snapshot = None
+        before = self.snapshot()
+        self.assertEqual(self.action("submit", operation=NEXT, generation=2, request=rollback)["state"], "blocked")
+        self.assertEqual(self.action("release", operation=NEXT, generation=2)["state"], "blocked")
+        self.assertEqual(self.handoff()["state"], "blocked")
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.handoff(request=rollback)["state"], "pending")
+        self.assertEqual(self.system.starts, 2)
+
+    def test_missing_successor_token_holds_the_shared_reservation(self):
+        self.interrupt_worker()
+        request = {**REQUEST, "mode": "resume", "checkpoint": CHECKPOINT}
+        with patch.object(self.executor, "_stage", side_effect=OSError):
+            self.assertEqual(self.handoff(request=request)["state"], "unknown")
+        scope = lifecycle._scope_directory(INSTALLATION, NEXT)
+        (self.reservation.parent / scope / lifecycle.TOKEN).unlink()
+        self.assertEqual(self.action("submit", operation=NEXT, generation=2, request=request)["state"], "blocked")
+        self.assertEqual(self.handoff(request=request)["state"], "unknown")
+        self.assertEqual(self.read_reservation()["state"], "active")
+        self.assertEqual(self.system.starts, 1)
+
+    def test_successor_pre_mutation_failure_cannot_release_the_unresolved_checkpoint(self):
+        self.interrupt_worker()
+        self.assertEqual(self.handoff()["state"], "pending")
+        self.assertFalse(self.executor.run_worker(2, lambda context: lifecycle.completion_receipt(
+            context, "failed-before-dispatch", {"reason": "pre-mutation-check-failed"},
+        )))
+        self.system.snapshot = stopped_snapshot(self.system.unit)
+        self.assertEqual(self.action("release", operation=NEXT, generation=2)["state"], "blocked")
+        self.assertEqual(self.read_reservation()["state"], "active")
+
+    def test_interrupted_handoff_dispatch_never_starts_again(self):
+        self.interrupt_worker()
+        with patch.object(self.system, "start", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.handoff()
+        self.assertEqual(self.read_reservation()["operation_id"], NEXT)
+        before = self.snapshot()
+        self.assertEqual(self.handoff()["state"], "unknown")
+        self.assertEqual(self.action("release", operation=NEXT, generation=2)["state"], "blocked")
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.system.starts, 1)
 
     def test_next_generation_must_be_same_installation_and_new_operation(self):
         first = self.action("submit", generation=None)
@@ -306,7 +460,47 @@ class ProxyOperationTests(unittest.TestCase):
         with self.assertRaises(lifecycle.ProxyError):
             lifecycle.worker_resource(context, "manifest")
         context["request"] = {**REQUEST, "manifest_sha256": lifecycle.sha256(manifest)}
-        self.assertEqual(lifecycle.worker_resource(context, "manifest"), manifest)
+        with self.assertRaises(lifecycle.ProxyError):
+            lifecycle.worker_resource(context, "manifest")
+        fd = os.memfd_create('proxy-test-archive', os.MFD_ALLOW_SEALING)
+        try:
+            os.write(fd, archive)
+            seals = fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
+            fcntl.fcntl(fd, fcntl.F_ADD_SEALS, seals)
+            self.system.worker_path.write_bytes(b'changed after bootstrap')
+            with patch.object(lifecycle, '__loader__', SimpleNamespace(archive=f'/proc/self/fd/{fd}')):
+                self.assertEqual(lifecycle.worker_resource(context, 'manifest'), manifest)
+        finally:
+            os.close(fd)
+
+    def test_preparation_is_read_only_and_requires_released_exact_owner(self):
+        self.assertEqual(self.executor.prepare(INSTALLATION, OPERATION)['next_generation'], 1)
+        self.assertFalse(self.root.exists())
+        self.action('submit')
+        self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)['state'], 'blocked')
+        self.complete_worker()
+        self.action('release')
+        original = self.snapshot()
+        self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)['next_generation'], 2)
+        self.assertEqual(self.executor.prepare('foreign', NEXT)['state'], 'blocked')
+        self.assertEqual(self.executor.prepare(INSTALLATION, OPERATION)['state'], 'blocked')
+        self.assertEqual(self.snapshot(), original)
+
+    def test_only_never_started_ticket_can_be_marked_unadmitted_after_generation_race(self):
+        self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)['next_generation'], 1)
+        self.action('submit')
+        self.complete_worker()
+        self.action('release')
+        original = self.snapshot()
+        self.assertEqual(self.action('submit', operation=NEXT), {
+            'state': 'unadmitted', 'execution_state': 'stopped', 'changed': False, 'generation': 1,
+        })
+        self.assertEqual(self.action('submit', operation=NEXT, installation='foreign')['state'], 'blocked')
+        self.assertEqual(self.snapshot(), original)
+        self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)['next_generation'], 2)
+        self.assertEqual(self.action('submit', operation=NEXT, generation=2)['state'], 'pending')
+        self.assertEqual(self.action('submit', operation=OPERATION)['state'], 'blocked')
+        self.assertEqual(self.system.starts, 2)
 
     def test_fixed_bootstrap_hashes_archive_before_running_any_zip_code(self):
         self.root.mkdir()

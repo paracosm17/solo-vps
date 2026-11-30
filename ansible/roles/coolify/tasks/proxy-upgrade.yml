@@ -30,7 +30,9 @@
       when: not ansible_check_mode
 
 - name: Run the explicitly confirmed native proxy lifecycle
-  when: solo_vps_proxy_mode | default('preflight') != 'preflight'
+  when:
+    - solo_vps_proxy_mode | default('preflight') != 'preflight'
+    - not ('' | solo_vps_proxy_source_qualified)
   block:
     - name: Prepare the private proxy lifecycle helper directory
       ansible.builtin.file:

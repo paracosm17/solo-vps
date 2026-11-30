@@ -1,0 +1,95 @@
+from contextlib import chdir
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from tests.test_proxy_operation import lifecycle, load_util
+
+
+with patch.dict(sys.modules, {lifecycle.__name__: lifecycle, lifecycle.guard.__name__: lifecycle.guard}):
+    completion = load_util('solo_vps_proxy_completion')
+
+
+class ProxyCompletionAdapterTests(TestCase):
+    def test_sealed_lifecycle_modules_load_with_systemd_root_working_directory(self):
+        source = Path(__file__).resolve().parents[1] / 'scripts'
+        names = {'release': 'coolify_release', 'policy': 'coolify_proxy_policy', 'upgrade': 'coolify_proxy_upgrade'}
+        worker = Path('/var/lib/solo-vps/operation-guard/proxy-fixture/worker.pyz')
+
+        def resource(_context, name):
+            return (source / f'{names[name]}.py').read_bytes()
+
+        with patch.object(completion, 'worker_resource', side_effect=resource), patch.dict(sys.modules), chdir('/'):
+            bridge = Mock()
+            upgrade = completion._runtime({'worker_path': worker}, bridge)
+            self.assertEqual(Path(upgrade.__file__), worker.parent / 'scripts/coolify_proxy_upgrade.py')
+            self.assertIs(upgrade.native, bridge.invoke)
+
+    def native(self, *, stdout, returncode=0, clean=True):
+        docker = Mock(return_value=SimpleNamespace(returncode=returncode, stdout=stdout))
+        ledger = Mock()
+        ledger.clean.return_value = clean
+        return completion.NativeBridge('d' * 64, '<?php\nphp-source', Path('/private/native-launcher'), ['ssh-ed25519 AAA'],
+                                       ledger, docker=docker), docker
+
+    def test_requires_bound_nonce_and_complete_listener(self):
+        bridge, docker = self.native(stdout='')
+        with self.assertRaises(completion.CompletionError):
+            bridge.invoke('/usr/bin/docker', {'mode': 'get', 'admin_user': 'ops', 'restart': True})
+        argv = docker.call_args.args[0]
+        self.assertEqual(argv[:4], ['exec', '-i', 'd' * 64, 'php'])
+        self.assertNotIn('ops', argv)
+        self.assertIn('ops', docker.call_args.kwargs['input'])
+
+    def test_clean_native_result_cannot_clear_poisoned_docker_ledger(self):
+        receipt = dict(configuration='saved', nonce='a' * 64, mode='get', ssh_calls=2, batch_calls=1,
+                       listener_completed=True)
+        bridge, _ = self.native(stdout=completion.MARKER + json.dumps(receipt), clean=False)
+        payload = {'mode': 'get', 'admin_user': 'ops', 'restart': True}
+        with patch.object(completion.secrets, 'token_hex', return_value=receipt['nonce']):
+            with self.assertRaises(completion.CompletionError):
+                bridge.invoke('/usr/bin/docker', payload)
+            bridge.ledger.clean.return_value = True
+            self.assertEqual(bridge.invoke('/usr/bin/docker', payload), receipt)
+
+    def test_wrong_nonce_and_missing_listener_fail(self):
+        base = dict(configuration='saved', nonce='a' * 64, mode='get', ssh_calls=1, batch_calls=1, listener_completed=True)
+        for value in ({**base, 'nonce': 'b' * 64}, {**base, 'listener_completed': False}):
+            with self.subTest(value=value):
+                with self.assertRaises(completion.CompletionError):
+                    completion.NativeBridge._result(value, 'a' * 64, 'get', restart=True)
+        self.assertEqual(completion.NativeBridge._result(base, 'a' * 64, 'get', restart=True)['configuration'], 'saved')
+
+    def test_planned_interruption_requires_exact_saved_checkpoint_and_native_state(self):
+        checkpoint = Path('/var/lib/solo-vps/checkpoints/proxy-example')
+        request = {'interrupt': True, 'checkpoint': str(checkpoint), 'admin_user': 'ops'}
+        error = SimpleNamespace(checkpoint=checkpoint, configuration='saved')
+        record = {'checkpoint': str(checkpoint), 'target_sha256': 'target'}
+        upgrade = Mock()
+        upgrade.digest.return_value = 'target'
+        upgrade.read_checkpoint.return_value = record
+        with TemporaryDirectory() as directory:
+            upgrade.PROXY = Path(directory)
+            (upgrade.PROXY / 'docker-compose.yml').write_text('saved')
+            self.assert_checkpoint_receipt(checkpoint, request, error, record, upgrade)
+
+    def assert_checkpoint_receipt(self, checkpoint, request, error, record, upgrade):
+        bridge = Mock()
+        bridge.ledger.clean.return_value = True
+        bridge.invoke.return_value = {'configuration': 'saved'}
+        context = {'request': request}
+        with patch.object(completion.guard, 'read_private_json', return_value=record) as pending, \
+                patch.object(completion, 'completion_receipt', return_value='receipt') as receipt:
+            self.assertEqual(completion._interrupted(context, bridge, upgrade, 0, error, 'manifest'), 'receipt')
+            receipt.assert_called_once_with(context, 'checkpoint-interrupted', {'checkpoint': str(checkpoint)})
+            receipt.reset_mock()
+            pending.return_value = {**record, 'target_sha256': 'another'}
+            self.assertIsNone(completion._interrupted(context, bridge, upgrade, 0, error, 'manifest'))
+            pending.return_value = record
+            bridge.invoke.return_value = {'configuration': 'another'}
+            self.assertIsNone(completion._interrupted(context, bridge, upgrade, 0, error, 'manifest'))
+            receipt.assert_not_called()

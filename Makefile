@@ -469,13 +469,14 @@ test-platform-lifecycle: ## Run CRIT-011 Docker/Coolify lifecycle regression tes
 	@$(PYTHON) -m unittest tests.test_platform_lifecycle tests.test_platform_lifecycle_contract tests.test_coolify_upgrade_checkpoint tests.test_coolify_sentinel_inspect tests.test_remove_legacy_coolify_realtime tests.test_coolify_proxy_upgrade
 
 .PHONY: proxy-upgrade-preflight proxy-upgrade proxy-upgrade-resume proxy-upgrade-rollback
+export PROXY_UPGRADE_CONFIRM PROXY_UPGRADE_CHECKPOINT
 
 proxy-upgrade-preflight: check-local-files ## Inspect native proxy identity/configuration before an explicit upgrade
 	@$(ANSIBLE_PLAYBOOK) -i "$(INVENTORY)" $(PLAYBOOK_DIR)/proxy-upgrade.yml --extra-vars "@$(CONFIG)" --extra-vars "solo_vps_proxy_mode=preflight"
 
 proxy-upgrade proxy-upgrade-resume proxy-upgrade-rollback: check-local-files ## Explicit checkpointed native Traefik upgrade, resume or recovery
-	@test "$(PROXY_UPGRADE_CONFIRM)" = "I_HAVE_REVIEWED_THE_PROXY_UPGRADE_PLAN" || { printf '%s\n' 'ERROR: review the proxy preflight/checkpoint and set PROXY_UPGRADE_CONFIRM=I_HAVE_REVIEWED_THE_PROXY_UPGRADE_PLAN.' >&2; exit 2; }
-	@$(ANSIBLE_PLAYBOOK) -i "$(INVENTORY)" $(PLAYBOOK_DIR)/proxy-upgrade.yml --extra-vars "@$(CONFIG)" --extra-vars "solo_vps_proxy_mode=$(if $(filter proxy-upgrade,$@),upgrade,$(if $(filter proxy-upgrade-resume,$@),resume,rollback)) solo_vps_proxy_confirm=$(PROXY_UPGRADE_CONFIRM) solo_vps_proxy_checkpoint=$(PROXY_UPGRADE_CHECKPOINT)"
+	@SOLO_VPS_STATE_DIR="$(SOLO_VPS_STATE_DIR)" $(PYTHON) -B -m scripts.proxy_operation_controller $(patsubst proxy-upgrade-%,%,$(if $(filter proxy-upgrade,$@),upgrade,$@)) \
+		--config "$(CONFIG)" --inventory "$(INVENTORY)" --playbook "$(ANSIBLE_PLAYBOOK)" --collections "$(ANSIBLE_COLLECTIONS_PATH)"
 
 platform-lifecycle-plan: validate-platform-lifecycle ## Show the reviewed Docker/Coolify lifecycle policy without network or mutation
 	@$(PYTHON) $(PLATFORM_LIFECYCLE) plan --policy "$(PLATFORM_LIFECYCLE_POLICY)"
@@ -574,7 +575,7 @@ validate-operator-surface: ## Validate the CRIT-006/CRIT-007 primary lifecycle/h
 
 .PHONY: test-operator-cli
 test-operator-cli: ## Run offline registration, reports, observation, executor and update planning tests
-	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(ANSIBLE_PLAYBOOK)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_operator_executor tests.test_proxy_operation tests.test_proxy_operation_entry tests.test_runtime_environment tests.test_prepare_source_update
+	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(ANSIBLE_PLAYBOOK)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_operator_executor tests.test_proxy_operation tests.test_proxy_operation_entry tests.test_proxy_operation_controller tests.test_proxy_completion_adapter tests.test_proxy_docker_outcome tests.test_proxy_native_batch tests.test_proxy_native_php tests.test_runtime_environment tests.test_prepare_source_update
 
 test-operator-surface: ## Run positive/negative tests for the primary operator command surface
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_surface
@@ -1094,6 +1095,7 @@ ansible-syntax: check-ansible-deps ## Run Ansible syntax checks against safe exa
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/coolify-upgrade.yml --syntax-check -e @$(EXAMPLE_CONFIG)
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/coolify-upgrade-resume.yml --syntax-check -e @$(EXAMPLE_CONFIG)
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/proxy-upgrade.yml --syntax-check -e @$(EXAMPLE_CONFIG)
+	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/proxy-controller-preflight.yml --syntax-check -e @$(EXAMPLE_CONFIG)
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/proxy-operation.yml --syntax-check
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/coolify-evaluate-preflight.yml --syntax-check -e @$(EXAMPLE_CONFIG) -e solo_vps_coolify_evaluation_target_id=syntax-check -e solo_vps_coolify_evaluation_sentinel_url=https://coolify.example.com
 	@$(ANSIBLE_PLAYBOOK) -i $(EXAMPLE_INVENTORY) $(PLAYBOOK_DIR)/coolify-evaluate-upgrade.yml --syntax-check -e @$(EXAMPLE_CONFIG) -e solo_vps_coolify_evaluation_target_id=syntax-check -e solo_vps_coolify_evaluation_sentinel_url=https://coolify.example.com

@@ -25,6 +25,13 @@ PROXY = Path('/data/coolify/proxy')
 CHECKPOINTS = Path('/var/lib/solo-vps/checkpoints')
 
 
+class CheckpointInterrupted(PolicyError):
+    def __init__(self, checkpoint, configuration):
+        super().__init__('EXPECTED EVALUATION INTERRUPTION after Save; resume the retained transaction')
+        self.checkpoint = Path(checkpoint)
+        self.configuration = configuration
+
+
 def target_ids(policy):
     return {policy['image_id_x86_64'], policy.get('image_config_id_x86_64', policy['image_id_x86_64'])}
 
@@ -173,14 +180,20 @@ def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=Fal
         raise PolicyError('Unsafe lifecycle path')
     if (PROXY / 'docker-compose.override.yml').exists():
         raise PolicyError('Remove or review proxy overrides before explicit upgrade')
-    original = native(docker, {'mode': 'check', 'admin_user': admin})['configuration']
-    if (PROXY / 'docker-compose.yml').read_text() != original:
-        raise PolicyError('Native saved and on-disk configuration drifted')
-    before = proxy_state(docker)
     if mode in ('upgrade', 'resume', 'rollback') and confirmation != CONFIRM:
         raise PolicyError('Explicit proxy plan confirmation required')
     if pending.exists() and mode not in ('resume', 'rollback'):
         raise PolicyError('Interrupted proxy upgrade requires explicit resume')
+    if mode == 'resume':
+        if not pending.exists():
+            raise PolicyError('No pending transaction to resume')
+        pointer = json.loads(pending.read_text())
+        if recovery is not None and Path(pointer['checkpoint']) != recovery:
+            raise PolicyError('Resume checkpoint differs from the guarded request')
+    original = native(docker, {'mode': 'check', 'admin_user': admin})['configuration']
+    if (PROXY / 'docker-compose.yml').read_text() != original:
+        raise PolicyError('Native saved and on-disk configuration drifted')
+    before = proxy_state(docker)
     if mode == 'rollback':
         record = read_checkpoint(recovery, fingerprint)
         if pending.exists() and json.loads(pending.read_text()).get('checkpoint') != str(recovery):
@@ -200,17 +213,16 @@ def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=Fal
         # mutable tag can never replace the checkpoint image during recovery.
         native(docker, {'mode': 'save', 'admin_user': admin, 'configuration': old, 'original_sha256': digest(original), 'restart': True})
         wait_verified(record['old_id'], version, record['networks'])
+        if native(docker, {'mode': 'check', 'admin_user': admin})['configuration'] != old or (PROXY / 'docker-compose.yml').read_text() != old:
+            raise PolicyError('Native rollback configuration changed during recovery')
         record['state'] = 'rolled_back'
         private_json(recovery / 'transaction.json', record)
         if pending.exists():
             pending.unlink()
-        return {'changed': True, 'recovered': True, 'checkpoint': str(recovery)}
+        return {'changed': True, 'recovered': True, 'verified': True, 'version': version, 'checkpoint': str(recovery)}
     target = replace_image(original, policy['image'])
     model = json.loads(run([docker, 'compose', '--project-directory', str(PROXY), '-f', '-', 'config', '--format', 'json'], original))
     if mode == 'resume':
-        if not pending.exists():
-            raise PolicyError('No pending transaction to resume')
-        pointer = json.loads(pending.read_text())
         record = read_checkpoint(Path(pointer['checkpoint']), fingerprint)
         if {k: v for k, v in pointer.items() if k != 'state'} != {k: v for k, v in record.items() if k != 'state'}:
             raise PolicyError('Pending transaction record mismatch')
@@ -241,7 +253,7 @@ def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=Fal
         private_json(pending, record)
     native(docker, {'mode': 'save', 'admin_user': admin, 'configuration': target, 'original_sha256': digest(original), 'restart': False})
     if interrupt:
-        raise PolicyError('EXPECTED EVALUATION INTERRUPTION after Save; resume the retained transaction')
+        raise CheckpointInterrupted(record['checkpoint'], target)
     native(docker, {'mode': 'get', 'admin_user': admin, 'restart': True})
     wait_verified(target_ids(policy), policy['version'], record['networks'])
     persisted = native(docker, {'mode': 'check', 'admin_user': admin})['configuration']
