@@ -16,6 +16,41 @@ with patch.dict(sys.modules, {lifecycle.__name__: lifecycle, lifecycle.guard.__n
 
 
 class ProxyCompletionAdapterTests(TestCase):
+    def test_native_image_admission_is_bound_to_current_reviewed_oci(self):
+        current = {
+            'sha256:3fa2d560cb41a1761c1dc3ad2ef83f0171993041e3609a9369dda9bc381094f0',
+            'sha256:c64da8b748eb98f676631304551748a028d59bd8f6313a7610ab9ba53927a16a',
+            'sha256:3d9b2915a6c211473451b87e5ba31b356ce314d2a53bb9ee86b6811394182463',
+        }
+        self.assertEqual(completion.COOLIFY_IMAGES, current)
+        container = {
+            'Id': 'd' * 64, 'Name': '/coolify', 'State': {'Running': True}, 'Mounts': [],
+        }
+
+        def inspect(image, mounts=(), running=True):
+            data = {**container, 'Image': image, 'Mounts': list(mounts), 'State': {'Running': running}}
+            return SimpleNamespace(returncode=0, stdout=json.dumps([data]))
+
+        for image in sorted(current):
+            with self.subTest(image=image), patch.object(completion, '_docker', return_value=inspect(image)):
+                self.assertEqual(completion._coolify_container(), container['Id'])
+        for image in (
+            'sha256:4540af5567c38ed133e2d213fc60431b82da861b1c66a5902d83a938800701a4',
+            'sha256:469193f3c4623a6de00f9536c7c1f44aa747937bacb52a8322c82bf6e424e6e5',
+            'sha256:6e09452bb565190e68ffd0333c3873aae9f7769ea073a4bcdba77bb617a96235',
+            'sha256:' + 'f' * 64,
+        ):
+            with self.subTest(image=image), patch.object(completion, '_docker', return_value=inspect(image)):
+                with self.assertRaises(completion.CompletionError):
+                    completion._coolify_container()
+        for result in (
+            inspect(min(current), mounts=({'Destination': '/var/www/html/app/Models'},)),
+            inspect(min(current), running=False),
+        ):
+            with patch.object(completion, '_docker', return_value=result):
+                with self.assertRaises(completion.CompletionError):
+                    completion._coolify_container()
+
     def test_sealed_lifecycle_modules_load_with_systemd_root_working_directory(self):
         source = Path(__file__).resolve().parents[1] / 'scripts'
         names = {'release': 'coolify_release', 'policy': 'coolify_proxy_policy', 'upgrade': 'coolify_proxy_upgrade'}

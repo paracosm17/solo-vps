@@ -86,11 +86,11 @@
 | `composer.lock` | `08d7cfdedf7687106a1b53a73a32d665ceb44ff79a97641973cecd201b7987fe` |
 | `config/constants.php` | `7595f41ce7d986f448919fd05d67bcc6517008f45222aa258b706453d5e31edc` |
 
-Вызов `collectDockerNetworksByServer` теперь использует `Service::proxyNetworks()` вместо `networks()`; новый метод оставляет сеть стека и объявленные внешние сети. Файл `app/Models/Service.php` также совпадает с официальным тегом (SHA-256 `92d00ae0e3c3e71ded5297dab904c83f2e52ea9e8f58abb705bf314e458a5ec3`), его влияние на перечень вложенных Docker-команд и восстановление сетей требуется учесть при переносе. Новый proxy default — `traefik:v3.8`; это не разрешение изменить явно закреплённую цель 3.7.16. Пины адаптера пока не перенесены.
+Вызов `collectDockerNetworksByServer` теперь использует `Service::proxyNetworks()` вместо `networks()`; новый метод оставляет сеть стека и объявленные внешние сети. Файл `app/Models/Service.php` также совпадает с официальным тегом (SHA-256 `92d00ae0e3c3e71ded5297dab904c83f2e52ea9e8f58abb705bf314e458a5ec3`), его влияние на перечень вложенных Docker-команд и восстановление сетей требуется учесть при переносе. Новый proxy default — `traefik:v3.8`; это не разрешение изменить явно закреплённую цель 3.7.16. На момент сравнения пины адаптера ещё не были перенесены.
 
-### CLI-12.D2 · Следующий диагностический срез, OPEN
+### CLI-12.D2 · План диагностического среза
 
-Цель — повторить точный native-переход 3.7.14 → 3.7.16 и доказать, на каком этапе утрачивается receipt. Файлы: отдельная диагностическая копия PHP, completion, batch, Docker wrapper и журнал runtime; зависимости — D1 и новый одноразовый Ubuntu 26.04 с исходным образом 3.7.14. Исполнитель — инженер CLI; повторное чтение диффа — критик. Действующий тестовый VPS уже использует Traefik 3.7.20, а не проверенную начальную версию; его нельзя считать свежим стендом. Исходный сохранённый VM overlay не запускался; безопасный независимый стенд для полной пробы не подготовлен.
+Цель — повторить точный native-переход 3.7.14 → 3.7.16 и доказать, на каком этапе утрачивается receipt. Файлы: отдельная диагностическая копия PHP, completion, batch, Docker wrapper и журнал runtime; зависимости — D1 и новый одноразовый Ubuntu 26.04 с исходным образом 3.7.14. Исполнитель — инженер CLI; повторное чтение диффа — критик. Действующий тестовый VPS уже использует Traefik 3.7.20, а не проверенную начальную версию; его нельзя считать свежим стендом. На момент плана исходный сохранённый VM overlay не запускался, независимый стенд ещё не был подготовлен.
 
 В диагностической копии фиксировать UTC и monotonic timestamps, привязанные к одному ticket/generation и nonce: начало и исход вызова docker exec, переходы PHP, начало/конец каждого синхронного job и ожидаемого listener, вход/исход AuditedSsh и Docker ledger, код завершения PHP и получение/отклонение receipt исполнителем. Не сохранять stdout/stderr, конфигурацию, команды SSH, секреты или исходные ID в публичном отчёте. Диагностические отметки не являются completion receipt и не разрешают release/handoff.
 
@@ -99,3 +99,56 @@
 Проверки исходников на Ubuntu 26.04: `ci-fast-source` PASS (включая 267 operator CLI и 53 platform lifecycle теста); `qa-static` PASS (ansible-core 2.21.3, ansible-lint 26.6.0, yamllint 1.38.0, community.general 13.0.1; 202 файла обработано, 0 ошибок и предупреждений lint). PHP-тесты выполнены через изолированный официальный OCI 4.7.10, PHP 8.4.28. Это проверка исходников, а не подтверждение native-перехода.
 
 Ubuntu 24.04: отдельная новая проверка V2 в Noble userspace (OCI Ubuntu 24.04, Python 3.12.3, PyYAML 6.0.1): 67 proxy-тестов, 64 PASS, 3 пропущены. Исходники смонтированы read-only; systemd, Docker socket и рабочий Coolify отсутствовали. Прежнее доказательство setup/preflight также не заменяет сквозную V3 квалификацию native proxy на полноценной Ubuntu 24.04 VPS. CLI-11/12 остаются открытыми; `SUPPORTED=False`, PR draft.
+
+
+## 30 ноября 2026 · CLI-12.D2: native-переход и recovery на 4.7.10
+
+### Условия и ревизии
+
+Отдельная QEMU/KVM VM x86_64: Ubuntu 26.04.1 LTS, kernel 7.0.0-43-generic, systemd/cgroup v2, Docker Engine 29.10.1, Compose 5.8.1, Coolify 4.7.10, Sentinel 1.1.5. В этих прогонах VM ограничена 4 vCPU и 6 GiB RAM. Coolify установлен штатным Solo VPS; исходный Traefik 3.7.14 подготовлен через native-конфигурацию из закреплённого образа. Sentinel использует локальный HTTPS-маршрут и тестовый CA с проверкой сертификата. Это не внешний ACME или публичное приложение. Прежний VM overlay 4.7.8 с неопределённым поколением 3 не использовался.
+
+Основа 4840e97ab0b5ac69e629b98d22fef45ea405367a. OCI 4.7.10 соответствует идентичностям раздела V1; все 33 source pins совпали в работающем контейнере. Локальные диагностические commits, допущенные только для теста: d0c3143ee887e1aee18f947ff9e7b2ccab6563ae (upgrade/rollback), d266231bfbd7ddb2cefea703bf3e78a69ee773d2 (interruption/resume), bacfe014ac730ea8c7766bdc855d8dfb275f5be8 (NO_OP, rollback и обрыв). Это не опубликованные релизы. Для draft-кода использована отдельная синтетическая запись регистрации; проверены exact commit/tree, manifest, target binding и SSH-пин, но не публичная регистрация stable tag.
+
+### Положительные сценарии (V3, диагностическая копия)
+
+| Поколение новой VM | Сценарий | Результат |
+| --- | --- | --- |
+| 1 | Make upgrade 3.7.14 → 3.7.16 | complete, release-verified, checkpoint, чистый Docker ledger |
+| 2 | Rollback к checkpoint 1 | complete, 3.7.14, release-verified |
+| 3 | Известное прерывание после native save | checkpoint-interrupted, terminal, checkpoint сохранён |
+| 4 | Resume checkpoint 3 | complete, 3.7.16, linked handoff к следующему поколению, pending отсутствует, release-verified |
+| 5 | Upgrade уже установленной цели | complete, changed=false, release-verified |
+| 6 | Rollback к checkpoint 4 | complete, фактический Docker image ID равен old_id из checkpoint, HTTPS OK |
+| 7 | Upgrade с SIGKILL OpenSSH, ранним release и конкурирующим прямым Ansible | тот же исполнитель, ранний release blocked, конкурент отклонён, exact retry complete, release-verified |
+
+Поколение 7: в 11:12:39 UTC контроллер увидел работавший unit; в 11:12:41 завершён SIGKILL именно OpenSSH-потомок Make, PID/cgroup/InvocationID исполнителя прежние. Конкурирующий прямой playbook с отдельным controller state той же установки вернул код 2 без создания нового ticket. Ранний release: blocked/running. Make после обрыва вернул 2, exact observe увидел running; в 11:13:27 observe=terminal/stopped/complete. Повтор Make в 11:13:29 подтвердил то же поколение. Повторный release в 11:13:30 сохранил байты резервации. HTTPS с проверкой тестового CA — OK. Coolify/Sentinel оставались healthy, Sentinel доставлял данные; сохранены сеть coolify и публикации 80/443. Непрерывная доступность во время рестарта и дополнительные сервисные/внешние сети не испытаны. Linked handoff подтверждён, отдельная конкурентная проба именно внутри handoff ещё нужна.
+
+Связанная с nonce трасса поколения 7 (UTC; монотонные отметки сохранены локально):
+
+| Этап | Время / результат |
+| --- | --- |
+| Начало docker exec restart | 11:12:44.864 |
+| StartProxy | 11:12:45.123 |
+| Laravel listener processing | 11:12:55.396 |
+| Laravel listener processed | 11:13:00.777 |
+| Queue idle, PHP receipt и stdout | 11:13:00.780, записано 1869 байт, shutdown без fatal |
+| Docker exec вернулся исполнителю | 11:13:01.470, exit=0, 1869 байт, 16.606 с |
+| Принят receipt | 11:13:01.613, ssh_calls=19, batch_calls=17, listener_completed=true |
+| Проверена native configuration, worker complete | 11:13:02.211, verified=true, version=3.7.16 |
+
+Это подтверждение полного пути на текущем OCI, но не причина прежней потери ответа 4.7.8. D1 показывает возможность потери stdout после timeout; естественный отказ native-перехода на 4.7.10 не воспроизведён. Диагностические отметки не заменяют receipt. SHA-256 манифеста 44 журналов — 02b3deeceee8d8c857ca3813a0155e462df80130d2720fae9e445be7b780a4e8; сводной трассы обрыва — 0e8ecf592d36db310084ee49bc87c602804578f4d82311a1b6f6a9acbc02bfc6. Сырые журналы, локальные пути, ключи и ticket IDs не публикуются.
+
+### Отрицательные сценарии
+
+От выключенной положительной VM с released поколением 7 созданы независимые дочерние overlay. В первом локальном fixture commit f5657481fc0b8d8c6587d6720678c4f324a54793 после регистрации ожидаемого Laravel JobProcessing искусственно выброшено исключение до выполнения handler. Rollback поколения 8 этого снимка завершил worker с кодом 1. Listener started, listener completed отсутствует, receipt отсутствует, observe=unknown/unknown, release=blocked; байты активной резервации неизменны. Снимок остановлен и сохранён. Это V3 целенаправленного срыва queue listener, не естественный отказ. SHA-256 манифеста этой пробы — 3a48c794817c5d881c1345731fed2b48a39f8396bc9620da8ee8823429bdd1eb.
+
+
+Во втором независимом overlay использован локальный fixture commit 6cc5300a58c61fe9ab9eff552f8b96ef1dd7bb55. Первая загрузка остановилась до dispatch: HTTPS уже отвечал, но proxy health ещё не был healthy. Readiness исправлен, затем подтверждено исходное освобождённое поколение 7. В поколении 8 отдельного снимка при rollback внутри вложенного Docker wrapper после записи entered для compose-up создан локальный конфликт TCP-порта 80; оригинальный Docker Compose argv не изменён. Реальный вызов вернул 1; запись succeeded отсутствовала. В 11:31:26 UTC после остановки worker (exit=1) exact observe=unknown/unknown, release=blocked, completion отсутствует, активная резервация побайтово сохранилась. Это V3 целенаправленной ошибки вложенного Docker, не естественный timeout. Оба снимка остановлены с active/unknown; исходная VM и её checkpoint не изменялись. Содержимое checkpoint в каждом fault overlay после отказа отдельно не перечитывали. Ручного освобождения или продолжения unknown не было. SHA-256 манифеста Docker-пробы — 57921022b25cd047af08eb00ba8d30aaddf3878815cb5376bff9e6d76bc508e2.
+
+### Перенос исходников и границы допуска
+
+В рабочей ветке перенесены только reviewed OCI и PHP-пины к 4.7.10, исключены идентичности 4.7.8, добавлен Service.php. Новый V2 regression проверяет три официальных OCI-представления, отказ старого/чужого image ID, остановленного контейнера и mount, перекрывающего исходники. RED воспроизвёл отказ нового образа и допуск старого; GREEN прошёл. SUPPORTED=False. Диагностические поля, файлы трасс, fault injection и тестовое расширение interrupt не переносятся в штатную схему. ADR, Make и release manifest не изменены. Нужна квалификация exact uninstrumented кандидата; при переносе диагностик требуется отдельно исключить удаление поздней PHP-трассы после timeout. Успех в пределах 300 с не обосновывает повышение timeout или открытие допуска.
+
+Проверки исходников с новыми пинами: ci-fast-source PASS (268 operator CLI: 263 PASS, 5 PHP-тестов пропущены на контроллере без локального PHP; 53 platform lifecycle PASS). Для JS использован уже установленный Node.js 23.11.1 через WSL. qa-static PASS: закреплённые Ansible и QA packages, 202 файла, 0 ошибок и предупреждений. PHP-тесты диагностической копии не заменяют проверку точной штатной ревизии.
+
+CLI-12 остаётся OPEN: необходимы сквозной replay точного кандидата, воспроизведение естественной потери receipt, сервисные сети, остальные mutation paths и независимая проверка handoff. Ubuntu 24.04 сохраняет прежний V2 для proxy (64 PASS, 3 skipped), без новой V3. Прежнее поколение 3 на 4.7.8 остаётся unknown/active. PR draft; merge/release/production не выполнялись.

@@ -36,7 +36,7 @@ const MAX_INPUT_BYTES = 16 * 1024 * 1024;
 const SSH_HELPER = 'app/Helpers/SshMultiplexingHelper.php';
 const SSH_RETRY = 'app/Helpers/SshRetryHandler.php';
 
-// Coolify v4.7.8 (c8930de26cd2) and the framework revision in its composer.lock.
+// Coolify v4.7.10 (f55221789d0f3) and the framework revision in its composer.lock.
 // The SSH helper body below is transformed only after its full byte digest matches.
 const PINNED_SOURCES = [
     SSH_HELPER => 'e877fce0088e67ea9e5565cd7d31e4a3773055dce72fa81887a1b0414b49b630',
@@ -50,17 +50,18 @@ const PINNED_SOURCES = [
     'app/Listeners/ProxyStatusChangedNotification.php' => '333798c1efe0dc4c21999ecc3dadca570ac0c3ed5bcc3b2a478ebc195fe7f145',
     'app/Models/Server.php' => '317a4de62455cd1cad1ab05f033a23010a91cc70a91d76baec04eea74eab432a',
     'app/Models/ServerSetting.php' => '09916cb3fc0c9e12b61148d3dce6c8239d85c5168e2595f0defb324020b39d73',
+    'app/Models/Service.php' => '92d00ae0e3c3e71ded5297dab904c83f2e52ea9e8f58abb705bf314e458a5ec3',
     'app/Notifications/Server/TraefikVersionOutdated.php' => '7102894a7db103319402ed9f5e65d6595b1b0d1b1efca8d784f2da00a5c9a195',
     'app/Providers/AppServiceProvider.php' => 'bd8f5e11f637ce5e96d1a3a9602784e28b2f22fc08a41813d8f83676b947c900',
     'app/Providers/EventServiceProvider.php' => 'f92b709fd5c932a3c4c1b99981ead977718ddfd47975aab28f36dcb92fb1b86a',
     'bootstrap/app.php' => 'e346d041676171a900406bba87f0658b6d3aebef79bed7e7081213e7ac3c7951',
     'bootstrap/helpers/docker.php' => 'b4eedf6071399ec1b69aa07c70e174105a4fab5a47127bc90a6184f5c13986a3',
-    'bootstrap/helpers/proxy.php' => '828ac3a220fb560bfad44c64ce1bad4703ed6fa78726bbd1a3e2753cc365807e',
+    'bootstrap/helpers/proxy.php' => 'f38ca235c634a78cc5583ec402ebbcf933fa45257766eeb3b17ea1ac53e1275a',
     'bootstrap/helpers/remoteProcess.php' => '8458ba0384c95b3504aa46231986f8dc7fa373621835fbeac2f2cef5e7e50e9d',
     'bootstrap/helpers/shared.php' => '6bd5b00a071319f789ce869587cde481b25bc4a23cda75b3a1c5e3b0eeeb3675',
     'bootstrap/helpers/sudo.php' => 'd187e666e270f787a421784ed09df2cdcb3f6879f25065232e74072063abd409',
-    'composer.lock' => '24ca4c30a909a9ed4910b7f5ecd48532498d26048c1721e5d2a5fc5d33833bfa',
-    'config/constants.php' => '3d38e1b6803c57ecb2f8acf340a837c238f5e3222c3deeec11c5ab15961fa733',
+    'composer.lock' => '08d7cfdedf7687106a1b53a73a32d665ceb44ff79a97641973cecd201b7987fe',
+    'config/constants.php' => '7595f41ce7d986f448919fd05d67bcc6517008f45222aa258b706453d5e31edc',
     'config/queue.php' => '3fb5ab26705c815f7bb5b503acb540e57c9c1fbbea6d986d8ae16f7bd7295e63',
     'vendor/laravel/framework/src/Illuminate/Database/DatabaseTransactionsManager.php' => 'fa124514cd0ddbc88598205e376212a11f500955ea282d7998a73692d83c536d',
     'vendor/laravel/framework/src/Illuminate/Events/CallQueuedListener.php' => '8cb164c1413b12fdcbebbc3826507d7e9b93bece00c24080c11e5926c4c08139',
@@ -425,7 +426,7 @@ function managedServer(Application $app, array $input): Server
         || $server->force_disabled || $server->settings->force_disabled || $server->settings->is_cloudflare_tunnel
         || ! matches('/\A[a-zA-Z0-9-]{1,64}\z/', $server->uuid)
         || filter_var($server->port, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]) === false
-        || $config->get('constants.coolify.version') !== '4.7.8' || \isCloud() || \isDev()
+        || $config->get('constants.coolify.version') !== '4.7.10' || \isCloud() || \isDev()
         || $config->get('constants.ssh.mux_enabled') !== false
         || SshMultiplexingHelper::hostKeyCheckingMode($server) !== 'enforce') {
         throw new RuntimeException('Unexpected managed server identity or transport');

@@ -18,10 +18,11 @@ from ansible.module_utils.solo_vps_proxy_operation import completion_receipt, wo
 SUPPORTED = False
 DOCKER = ['/usr/bin/docker', '--host', 'unix:///var/run/docker.sock']
 ENVIRONMENT = {'HOME': '/root', 'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8'}
+# Reviewed Coolify 4.7.10 OCI index, linux/amd64 manifest and image config.
 COOLIFY_IMAGES = {
-    'sha256:4540af5567c38ed133e2d213fc60431b82da861b1c66a5902d83a938800701a4',
-    'sha256:469193f3c4623a6de00f9536c7c1f44aa747937bacb52a8322c82bf6e424e6e5',
-    'sha256:6e09452bb565190e68ffd0333c3873aae9f7769ea073a4bcdba77bb617a96235',
+    'sha256:3fa2d560cb41a1761c1dc3ad2ef83f0171993041e3609a9369dda9bc381094f0',
+    'sha256:c64da8b748eb98f676631304551748a028d59bd8f6313a7610ab9ba53927a16a',
+    'sha256:3d9b2915a6c211473451b87e5ba31b356ce314d2a53bb9ee86b6811394182463',
 }
 BOOT_FILES = tuple(Path('/var/www/html') / name for name in ('app', 'bootstrap', 'config', 'composer.json', 'vendor'))
 MARKER = 'SOLO_VPS_PROXY_JSON:'
