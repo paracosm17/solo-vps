@@ -1,6 +1,6 @@
 # CLI-12.D5.2 · Scoped platform executor and startup completion contract
 
-Дата: 2026-12-01. Статус: PROPOSED / OWNER REVIEW. База runtime e6ea9e4fdcce51b8a4ab33adeef776aa9a9d6ae9, reviewed draft 871bb68d62a3a975909b906c08eb9350965d65c8 (documentation-only delta). Зависимости: ADR 0007–0009, [D5 proposal](2026-12-01-cli12-platform-serialization-proposal.ru.md), [D5.1 exact OCI review](2026-12-01-cli12-platform-startup-closure.ru.md). Design packet и исследовательские прототипы, не принятое ADR и не новая поддерживаемая реализация.
+Дата: 2026-12-01. Статус: D5.3A implementation authorized by owner continuation; D5.3B runtime-profile approval remains separate. База runtime e6ea9e4fdcce51b8a4ab33adeef776aa9a9d6ae9, reviewed draft 871bb68d62a3a975909b906c08eb9350965d65c8 (documentation-only delta). Зависимости: ADR 0007–0009, [D5 proposal](2026-12-01-cli12-platform-serialization-proposal.ru.md), [D5.1 exact OCI review](2026-12-01-cli12-platform-startup-closure.ru.md). Design packet и исследовательские прототипы, не принятое ADR и не новая поддерживаемая реализация.
 
 ## 1. Рекомендация и границы
 
@@ -93,6 +93,11 @@ Stock 4.7.10 has no qualified provider. First research minimal cooperative start
 | D5.4 / runtime+critic | Real 26.04 then separate 24.04 4.7.8→4.7.10 transition, prior proxy matrix after shared code/profile changes | Both orders and simultaneous admission, SSH loss, known interruption, no-op, external probes, migration/queue/Docker failures, verification-only retry. No DB downgrade or historical unknown overlay mutation. |
 | D5.5 / docs+release guard | Entry inventory, operator/maintenance-window contract, ROADMAP, independent security review | test-operator-cli, lifecycle validate/test, operator-surface, syntax, ci-fast-source, qa-static, staged review/Gitleaks. Scoped evidence; separate admission decision, no release/merge/production. |
 
-D5.2 research/design packet ready for owner review of common private schema v2, fixed target-side runner and external barrier. Native runtime profile remains separate unresolved approval/qualification gate. D5.3 implementation and actual guarded platform transition not started. SUPPORTED=False.
+D5.2 research/design packet completed and D5.3A started on owner continuation. Native runtime profile remains a separate unresolved approval/qualification gate. Actual guarded platform transition not started. SUPPORTED=False.
 
 Private evidence manifest SHA-256 (20 local materials): 9e4b83506eead42c9135f51e0e08212ca482fc9c2d216ba653b12b0a32574140f3. Both independent children powered down normally; original baselines and all previous unknown overlays unchanged. Only sanitized observations in public report; raw local paths, identifiers, logs and controller material remain private.
+
+
+## D5.3A.1 progress (2026-12-01)
+
+[Typed reservation v2 implementation and evidence](2026-12-01-cli12-typed-reservation-v2.ru.md): RED/GREEN, strict shared reader, v1 preservation, v2 scope/receipt and predecessor binding, V2 mixed-reader and bounded V3 old-to-new proxy NO_OP (g19/g20). Platform active blocks, no platform release validator/writer yet. Next D5.3A.2; native profile remains unapproved/unqualified, admission closed.

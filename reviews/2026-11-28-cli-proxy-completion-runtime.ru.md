@@ -432,3 +432,8 @@ SHA-256 manifest of 21 local runtime evidence files: e44a8148a27be59b427e51de618
 ## 2026-12-01 · CLI-12.D5.2 design feasibility
 
 [Scoped platform executor proposal](2026-12-01-cli12-platform-executor-design.ru.md): synthetic local Ansible runner on independent Resolute released/18 and Noble released/9 children confirmed offline exact core 2.21.3, module/script cgroup, target-local delegation and a synthetic controller acknowledgement barrier (bounded V3, not product guard). Existing guard/ProxyOperation V2 model shows unknown released schema 1 scope advances without terminal proof; unknown schema 2 remains blocked. Proposed typed private reservation v2, shared strict validation and finite native startup closure provider need owner review. No real platform transition or product code change, SUPPORTED=False.
+
+
+## 2026-12-01 · D5.3A.1 shared v2 guard
+
+[Typed reservation v2 evidence](2026-12-01-cli12-typed-reservation-v2.ru.md): new bb3fe9d worker, lab-only admission, independent Resolute child released/18 old v1, qualified preflight, g19 v2 NO_OP/retry, g20 independent controller v2 NO_OP, request/predecessor/terminal digests, old reader refuses v2, current reader accepts verified released; HTTPS and IDs preserved. V3 bounded to those paths, no fresh full native mutation or Noble replay at new revision. Platform writer and receipt remain unqualified, SUPPORTED=False.
