@@ -24,6 +24,9 @@ BUNDLE = {
     "policy": "coolify_proxy_policy.py",
     "release": "coolify_release.py",
     "manifest": "release.yml",
+    "networks": "solo_vps_proxy_networks.py",
+    "docker": "solo_vps_proxy_docker.py",
+    "bridge": "solo_vps_proxy_native.php",
 }
 
 # The legacy CLI entry point writes its own lifecycle state. Run only its fixed
@@ -135,6 +138,9 @@ def run_preflight(content, admin_user):
 def _read_preflight(admin_user, changed):
     helpers = STATE_ROOT / "proxy-upgrade/helpers"
     try:
+        from ansible.module_utils import solo_vps_proxy_completion as completion
+        if completion.SUPPORTED:
+            return completion.qualified_preflight(helpers, admin_user)
         result = subprocess.run(
             ["/usr/bin/python3", "-B", "-I", "-c", READ_PREFLIGHT, str(helpers), admin_user],
             capture_output=True,
@@ -142,7 +148,7 @@ def _read_preflight(admin_user, changed):
             check=True,
         )
         return json.loads(result.stdout)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError, subprocess.SubprocessError) as exc:
         raise PreflightError(
             "Proxy upgrade preflight checks failed; inspect the private proxy lifecycle state", changed,
         ) from exc

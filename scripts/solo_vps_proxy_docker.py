@@ -396,6 +396,20 @@ class DockerOutcome:
             _record(fd, done)
         return result
 
+    def preflight_read(self, argv, *, input=None, timeout=30):
+        # No writer dispatch or ledger mutation, even on a rejected request.
+        argv = tuple(argv)
+        with self._ledger() as fd:
+            _finished(fd)
+            if argv == ("exec", PROXY, "traefik", "version"):
+                details = self._container(PROXY, timeout)
+                if details is None or details["State"]["Running"] is not True:
+                    raise GuardError("Proxy version cannot be verified")
+                argv = ("exec", details["Id"], "traefik", "version")
+            elif not self._read_only(argv):
+                raise GuardError("Command is not a preflight observation")
+            return self._observe(argv, timeout, input)
+
     def execute(self, argv, *, input=None, capture_output=False, timeout=240):
         """Run an allowed Docker invocation, with private output for its caller."""
         try:

@@ -166,6 +166,16 @@ class DockerOutcomeTest(unittest.TestCase):
             outcome.network_inventory(['bridge'])
         self.assertEqual(docker.invocations, before)
 
+    def test_preflight_reader_never_dispatches_mutating_docker_commands(self):
+        outcome, docker = self.guard()
+        for argv in (('pull', 'traefik:v3.7.16'), ('rm', '-f', 'coolify-proxy'),
+                     ('network', 'create', '--attachable', 'coolify'),
+                     ('exec', 'coolify-proxy', 'sh')):
+            with self.subTest(argv=argv), self.assertRaises(proxy.GuardError):
+                outcome.preflight_read(argv)
+        self.assertEqual(docker.invocations, [])
+        self.assertTrue(outcome.pristine())
+
     def test_qualified_network_commands_cannot_create_or_remove(self):
         for command in (('network', 'create', '--attachable', 'coolify'),
                         ('network', 'rm', 'coolify')):

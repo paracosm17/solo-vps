@@ -22,6 +22,9 @@
         policy: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../scripts/coolify_proxy_policy.py', rstrip=false) | b64encode }}"
         release: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../scripts/coolify_release.py', rstrip=false) | b64encode }}"
         manifest: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../config/coolify-release.yml', rstrip=false) | b64encode }}"
+        networks: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../scripts/solo_vps_proxy_networks.py', rstrip=false) | b64encode }}"
+        docker: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../scripts/solo_vps_proxy_docker.py', rstrip=false) | b64encode }}"
+        bridge: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../scripts/solo_vps_proxy_native.php', rstrip=false) | b64encode }}"
       register: solo_vps_proxy_preflight_result
 
     - name: Report bounded proxy preflight evidence

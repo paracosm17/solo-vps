@@ -51,6 +51,17 @@ class ProxyCompletionAdapterTests(TestCase):
                 with self.assertRaises(completion.CompletionError):
                     completion._coolify_container()
 
+    def test_preflight_bridge_refuses_every_native_writer(self):
+        bridge = Mock()
+        for payload in ({'mode': 'save'}, {'mode': 'get'}, {'mode': 'check', 'restart': True},
+                        {'mode': 'network-model', 'restart': True}, {'mode': 'qualify'}):
+            with self.subTest(payload=payload), self.assertRaises(completion.CompletionError):
+                completion._preflight_native(bridge, '/usr/bin/docker', payload)
+        bridge.invoke.assert_not_called()
+        payload = {'mode': 'network-model', 'admin_user': 'ops'}
+        self.assertIs(completion._preflight_native(bridge, '/usr/bin/docker', payload), bridge.invoke.return_value)
+        bridge.invoke.assert_called_once_with('/usr/bin/docker', payload)
+
     def test_network_binding_is_stable_across_host_key_order_and_specific_to_installation(self):
         import hashlib
         keys = ['ssh-rsa BBB', 'ssh-ed25519 AAA']

@@ -365,6 +365,21 @@ class HostOperationGuardTests(unittest.TestCase):
             self.assertTrue((helpers / "policy.py").is_symlink())
             probe.assert_not_called()
 
+    def test_qualified_preflight_failure_does_not_fall_back_to_legacy(self):
+        import ansible.module_utils
+        candidate = types.ModuleType("ansible.module_utils.solo_vps_proxy_completion")
+        candidate.SUPPORTED = True
+        for failure in (ValueError("private fixture"), KeyError("private fixture"), TypeError("private fixture")):
+            with self.subTest(failure=type(failure).__name__), patch.object(
+                candidate, "qualified_preflight", create=True, side_effect=failure,
+            ), patch.object(ansible.module_utils, "solo_vps_proxy_completion", candidate, create=True), patch.object(
+                _PREFLIGHT.subprocess, "run",
+            ) as legacy:
+                with self.assertRaises(_PREFLIGHT.PreflightError) as error:
+                    _PREFLIGHT._read_preflight("operator", False)
+                self.assertNotIn("private fixture", str(error.exception))
+                legacy.assert_not_called()
+
     def test_callback_accepts_sanitized_active_state_as_failed_check(self):
         payload = {
             "schema_version": 1,

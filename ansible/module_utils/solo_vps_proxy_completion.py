@@ -9,6 +9,7 @@ import secrets
 import stat
 import subprocess
 import sys
+import tempfile
 from types import ModuleType
 
 from ansible.module_utils import solo_vps_guard as guard
@@ -208,6 +209,26 @@ def _build_bridge(context, directory, dir_fd):
     return NativeBridge(_coolify_container(), php, launcher, _local_host_keys(), ledger, arm=arm)
 
 
+def read_network_snapshot(bridge, networks, declared, admin, *, expected=None, partial=False, prior=None, native=None):
+    native = bridge.invoke if native is None else native
+    payload = {'mode': 'network-model', 'admin_user': admin}
+    model = native(DOCKER[0], payload)['network_model']
+    ensure, _, _ = networks.validate_model(model)
+    inventory = bridge.ledger.network_inventory(sorted(set(declared) | ensure | set(expected or {})))
+    if prior is False:
+        if inventory['proxy'] is not None:
+            raise CompletionError('Proxy appeared during network observation')
+    elif prior is not None:
+        current = inventory['proxy']
+        prior_ids = {name: item['NetworkID'] for name, item in prior['NetworkSettings']['Networks'].items()}
+        if (current is None or current['id'] != prior['Id']
+                or {name: item['id'] for name, item in current['attachments'].items()} != prior_ids):
+            raise CompletionError('Proxy identity changed during network observation')
+    if native(DOCKER[0], payload)['network_model'] != model:
+        raise CompletionError('Native model changed during network observation')
+    return networks.classify(declared, model, inventory, expected=expected, partial=partial)
+
+
 def _runtime(context, bridge):
     directory = context['worker_path'].parent
     _module('coolify_release', worker_resource(context, 'release'), directory)
@@ -227,27 +248,63 @@ def _runtime(context, bridge):
     policy.run = upgrade.run = checked
     upgrade.native = bridge.invoke
 
-    def snapshot(declared, admin, *, expected=None, partial=False, prior=None):
-        payload = {'mode': 'network-model', 'admin_user': admin}
-        model = bridge.invoke(DOCKER[0], payload)['network_model']
-        ensure, _, _ = networks.validate_model(model)
-        inventory = bridge.ledger.network_inventory(sorted(set(declared) | ensure | set(expected or {})))
-        if prior is False:
-            if inventory['proxy'] is not None:
-                raise CompletionError('Proxy appeared during network observation')
-        elif prior is not None:
-            current = inventory['proxy']
-            prior_ids = {name: item['NetworkID'] for name, item in prior['NetworkSettings']['Networks'].items()}
-            if (current is None or current['id'] != prior['Id']
-                    or {name: item['id'] for name, item in current['attachments'].items()} != prior_ids):
-                raise CompletionError('Proxy identity changed during network observation')
-        if bridge.invoke(DOCKER[0], payload)['network_model'] != model:
-            raise CompletionError('Native model changed during network observation')
-        return networks.classify(declared, model, inventory, expected=expected, partial=partial)
+    def snapshot(declared, admin, **options):
+        return read_network_snapshot(bridge, networks, declared, admin, **options)
 
     upgrade.network_snapshot = snapshot
     upgrade.network_arm = bridge.arm_networks
     return upgrade
+
+
+def _preflight_native(bridge, docker, payload):
+    if payload.get('mode') not in ('check', 'network-model') or payload.get('restart', False):
+        raise CompletionError('Native writer refused in preflight')
+    return bridge.invoke(docker, payload)
+
+
+def qualified_preflight(helpers, admin):
+    """Use the reviewed runtime projection without staging a native launcher.
+
+    Caller holds the existing target reservation lock and native lock.
+    The temporary inventory ledger is never a recovery/admission record.
+    """
+    if not SUPPORTED:
+        raise CompletionError('Native adapter admission is closed')
+    directory = helpers.parent
+    modules = {}
+    for name in ('coolify_release', 'coolify_proxy_policy', 'solo_vps_proxy_networks',
+                 'solo_vps_proxy_docker', 'coolify_proxy_upgrade'):
+        source = helpers / (name + '.py')
+        modules[name] = _module(name, source.read_bytes(), directory)
+    upgrade = modules['coolify_proxy_upgrade']
+    networks = modules['solo_vps_proxy_networks']
+    with tempfile.TemporaryDirectory(prefix='preflight-read-', dir=directory) as temporary:
+        ledger = modules['solo_vps_proxy_docker'].DockerOutcome(Path(temporary), network_ids={})
+        ledger.initialize()
+        # Valid request syntax, but intentionally no scope/launcher on disk.
+        launcher = Path('/var/lib/solo-vps/operation-guard') / ('proxy-' + secrets.token_hex(32)) / 'native-launcher'
+        bridge = NativeBridge(_coolify_container(), (helpers / 'solo_vps_proxy_native.php').read_text(),
+                              launcher, _local_host_keys(), ledger)
+
+        def native(docker, payload):
+            return _preflight_native(bridge, docker, payload)
+
+        def checked(argv, stdin=None):
+            program, *args = argv
+            if program != DOCKER[0]:
+                raise CompletionError('Unexpected preflight executable')
+            return ledger.preflight_read(args, input=stdin)
+
+        def snapshot(declared, admin_user, **options):
+            return read_network_snapshot(bridge, networks, declared, admin_user, native=native, **options)
+
+        modules['coolify_proxy_policy'].run = upgrade.run = checked
+        upgrade.native = native
+        upgrade.network_snapshot = snapshot
+        result = upgrade.qualified_preflight(helpers / 'release.yml', admin)
+        if bridge.writer_sent or not ledger.pristine():
+            raise CompletionError('Preflight was not read-only')
+        return result
 
 
 def _interrupted(context, bridge, upgrade, state_fd, error, manifest):

@@ -356,6 +356,17 @@ class GuardedNetworkLifecycleTests(unittest.TestCase):
         return self.upgrade.execute(Path('unused'), 'ops', mode, CONFIRM, recovery,
                                     interrupt, network_binding=self.binding)
 
+    def test_guarded_preflight_uses_same_dynamic_proof_without_arming_or_writing(self):
+        self.assertEqual(self.upgrade.qualified_preflight(Path('unused'), 'ops'),
+                         {'changed': False, 'upgrade_required': True, 'version': self.release['proxy']['version']})
+        self.assertEqual(self.events, [('snapshot', False, False)])
+        self.assertFalse(self.pending.exists())
+        self.upgrade.network_arm.assert_not_called()
+        self.fail_at = 2
+        with self.assertRaises(self.network_error):
+            self.upgrade.qualified_preflight(Path('unused'), 'ops')
+        self.assertFalse(self.pending.exists())
+
     def test_upgrade_persists_v2_and_checks_before_and_after_native_writers(self):
         result = self.execute()
         self.assertTrue(result['verified'])

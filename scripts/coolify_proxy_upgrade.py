@@ -348,6 +348,39 @@ def verify_interrupted_networks(record, configuration, admin, binding):
                      expected=checkpoint_network_evidence(record, binding), partial=True)
 
 
+def qualified_preflight(manifest, admin):
+    # Read-only candidate assessment, under the same target/native locks as
+    # legacy preflight. It cannot arm a writer or create recovery evidence.
+    if any(path.is_symlink() for path in (STATE, PROXY, CHECKPOINTS, STATE / 'pending.json')):
+        raise PolicyError('Unsafe lifecycle path')
+    if (STATE / 'pending.json').exists() or (PROXY / 'docker-compose.override.yml').exists():
+        raise PolicyError('Pending recovery or proxy override requires review')
+    release = load_release(manifest)
+    policy = release['proxy']
+    docker = '/usr/bin/docker'
+    original = native(docker, {'mode': 'check', 'admin_user': admin})['configuration']
+    if (PROXY / 'docker-compose.yml').read_text() != original:
+        raise PolicyError('Native saved and on-disk configuration drifted')
+    before = proxy_state(docker)
+    target = replace_image(original, policy['image'])
+    model = json.loads(run([docker, 'compose', '--project-directory', str(PROXY),
+                            '-f', '-', 'config', '--format', 'json'], original))
+    inspect_plan(original, before, model, allow_dynamic=True)
+    declared = external_proxy_networks(model)
+    evidence = network_snapshot(declared, admin, prior=before)
+    identities = {item['image_id_x86_64'] for item in policy['upgrade_from']} | target_ids(policy)
+    if before['Image'] not in identities:
+        raise PolicyError('Unreviewed source image identity')
+    if native(docker, {'mode': 'check', 'admin_user': admin})['configuration'] != original or (
+            PROXY / 'docker-compose.yml').read_text() != original:
+        raise PolicyError('Native configuration changed during preflight')
+    if before['Image'] in target_ids(policy) and original == target:
+        wait_verified(target_ids(policy), policy['version'], sorted(evidence))
+        network_snapshot(declared, admin, expected=evidence, prior=before)
+        return {'changed': False, 'verified': True, 'version': policy['version']}
+    return {'changed': False, 'upgrade_required': True, 'version': policy['version']}
+
+
 def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=False, *, network_binding=None):
     guarded = network_binding is not None
     if guarded != (network_snapshot is not None and network_arm is not None):
