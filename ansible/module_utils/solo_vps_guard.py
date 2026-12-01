@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,20 @@ import stat
 
 IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 OPEN_SAFE = os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
+MAX_GENERATION = 2**63 - 1
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+PROXY_UNIT = re.compile(r"solo-vps-proxy-[0-9a-f]{64}\.service")
+PLATFORM_UNIT = re.compile(r"solo-vps-platform-[0-9a-f]{64}\.service")
+SCOPE_UNITS = {"proxy": PROXY_UNIT, "platform": PLATFORM_UNIT}
+PROXY_NONCE = re.compile(r"[0-9a-f]{64}")
+PROXY_ADMIN = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
+PROXY_CHECKPOINT = re.compile(r"/var/lib/solo-vps/checkpoints/proxy-[A-Za-z0-9_-]{1,64}")
+PROXY_VERSION = re.compile(r"[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}")
+PROXY_MODES = ("upgrade", "resume", "rollback")
+PROXY_PHASES = ("staging", "dispatching", "running", "terminal", "release-verified")
+TICKET_FIELDS = ("installation_id", "operation_id", "generation")
+BOOT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+INVOCATION_ID = re.compile(r"[0-9a-f]{32}")
 
 
 class GuardError(ValueError):
@@ -22,6 +37,10 @@ class GuardError(ValueError):
 
 class GuardBusy(GuardError):
     pass
+
+
+class ProxyError(GuardError):
+    """The fixed proxy request, token or completion could not be verified."""
 
 
 @contextmanager
@@ -194,25 +213,213 @@ def encode_json(record):
     return (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
 
 
+def _matches(pattern, value):
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def sha256(content):
+    return "sha256:" + hashlib.sha256(content).hexdigest()
+
+
+def proxy_canonical_request(request):
+    fields = {"mode", "admin_user", "checkpoint", "manifest_sha256"}
+    if not isinstance(request, dict) or request.keys() - {"interrupt"} != fields:
+        raise ProxyError()
+    mode = request["mode"]
+    checkpoint = request["checkpoint"]
+    interrupt = request.get("interrupt", False)
+    if (
+        mode not in PROXY_MODES or not _matches(PROXY_ADMIN, request["admin_user"])
+        or not _matches(DIGEST, request["manifest_sha256"])
+        or (checkpoint is not None and not _matches(PROXY_CHECKPOINT, checkpoint))
+        or (mode == "rollback" and checkpoint is None)
+        or (mode == "upgrade" and checkpoint is not None)
+        or type(interrupt) is not bool or (interrupt and mode == "rollback")
+    ):
+        raise ProxyError()
+    return {**request, "interrupt": interrupt}
+
+
+def _generation(value):
+    return type(value) is int and 1 <= value <= MAX_GENERATION
+
+
+def _invocation(value):
+    return _matches(INVOCATION_ID, value) and value != "0" * 32
+
+
+def proxy_scope_directory(installation_id, operation_id):
+    digest = hashlib.sha256(encode_json([installation_id, operation_id])).hexdigest()
+    return "proxy-" + digest
+
+
+def proxy_unit(installation_id, operation_id, generation, request, worker_sha256, *,
+               handoff=None, reservation_schema=1, predecessor_sha256=None):
+    fields = [installation_id, operation_id, generation, request, worker_sha256]
+    if handoff is not None:
+        fields.append(handoff)
+    if reservation_schema == 2:
+        fields.append({"reservation_schema": 2, "predecessor_sha256": predecessor_sha256})
+    scope = encode_json(fields)
+    return "solo-vps-proxy-" + hashlib.sha256(scope).hexdigest() + ".service"
+
+
+def proxy_binding(token):
+    return sha256(encode_json({
+        key: value for key, value in token.items() if key not in {"phase", "completion"}
+    }))
+
+
+def proxy_known_completion(token, receipt):
+    if (
+        not isinstance(receipt, dict) or receipt.keys() != {"schema_version", "binding", "outcome", "evidence"}
+        or type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1
+        or receipt["binding"] != proxy_binding(token) or not isinstance(receipt["evidence"], dict)
+    ):
+        return False
+    evidence = receipt["evidence"]
+    if receipt["outcome"] == "complete":
+        return (
+            evidence.keys() == {"changed", "version", "checkpoint"} and type(evidence["changed"]) is bool
+            and _matches(PROXY_VERSION, evidence["version"])
+            and (_matches(PROXY_CHECKPOINT, evidence["checkpoint"]) if evidence["changed"] else evidence["checkpoint"] is None)
+            and (token["request"]["checkpoint"] is None or evidence["checkpoint"] == token["request"]["checkpoint"])
+        )
+    if receipt["outcome"] == "checkpoint-interrupted":
+        return (
+            token["request"]["mode"] != "rollback" and evidence.keys() == {"checkpoint"}
+            and _matches(PROXY_CHECKPOINT, evidence["checkpoint"])
+            and (token["request"]["checkpoint"] is None or evidence["checkpoint"] == token["request"]["checkpoint"])
+        )
+    # A handoff inherits a checkpoint that pre-mutation failure cannot resolve.
+    return (
+        "handoff" not in token and receipt["outcome"] == "failed-before-dispatch"
+        and evidence == {"reason": "pre-mutation-check-failed"}
+    )
+
+
+def read_proxy_token(directory, reservation, owner_uid):
+    token = read_private_json(directory, "operation.json", owner_uid)
+    if token is None and not _exists(directory, "operation.json"):
+        return None
+    required = {
+        "schema_version", "installation_id", "operation_id", "generation", "unit", "boot_id",
+        "nonce", "worker_sha256", "request", "phase", "invocation_id", "completion",
+    }
+    if (
+        not isinstance(token, dict) or token.keys() - {"handoff", "predecessor_sha256", "reservation_schema"} != required
+        or type(token["schema_version"]) is not int or token["schema_version"] != 1
+        or not _generation(token["generation"])
+        or not all(token[key] == reservation[key] for key in TICKET_FIELDS)
+        or ("scope_id" in reservation and token["unit"] != reservation["scope_id"])
+        or ("reservation_schema" in token and (type(token["reservation_schema"]) is not int
+                                                or token["reservation_schema"] != 2))
+        or ("predecessor_sha256" in token and (token.get("reservation_schema") != 2
+                                              or not _matches(DIGEST, token["predecessor_sha256"])))
+        or (token.get("reservation_schema") == 2 and
+            (("predecessor_sha256" in token) != (token["generation"] > 1)))
+        or ("handoff" in token and (not _matches(DIGEST, token["handoff"]) or
+                                    (token.get("reservation_schema") == 2
+                                     and token["handoff"] != token.get("predecessor_sha256"))))
+        or not _matches(BOOT_ID, token["boot_id"])
+        or not _matches(PROXY_NONCE, token["nonce"]) or not _matches(DIGEST, token["worker_sha256"])
+        or token["request"] != proxy_canonical_request(token["request"]) or token["phase"] not in PROXY_PHASES
+        or token["unit"] != proxy_unit(token["installation_id"], token["operation_id"], token["generation"],
+                                   token["request"], token["worker_sha256"], handoff=token.get("handoff"),
+                                   reservation_schema=token.get("reservation_schema", 1),
+                                   predecessor_sha256=token.get("predecessor_sha256"))
+    ):
+        raise ProxyError()
+    if reservation.get("schema_version") == 2 and (
+        reservation["operation_kind"] != "proxy" or token.get("reservation_schema") != 2
+        or reservation["request_sha256"] != sha256(encode_json(token["request"]))
+        or reservation["predecessor_sha256"] != token.get("predecessor_sha256")
+    ):
+        raise ProxyError()
+    if reservation.get("schema_version") == 1 and "reservation_schema" in token:
+        raise ProxyError()
+    phase = token["phase"]
+    invo = token["invocation_id"]
+    if phase in ("staging", "dispatching"):
+        valid = invo is None and token["completion"] is None
+    elif phase == "running":
+        valid = _invocation(invo) and token["completion"] is None
+    else:
+        valid = _invocation(invo) and proxy_known_completion(token, token["completion"])
+    if not valid:
+        raise ProxyError()
+    return token
+
+
+def validate_reservation(record):
+    """Validate the private shape before any scope-specific interpretation."""
+    common = {"schema_version", "state", "installation_id", "operation_id", "scope_id", "generation"}
+    if (
+        not isinstance(record, dict) or not common <= record.keys()
+        or type(record["schema_version"]) is not int
+        or record["schema_version"] not in (1, 2)
+        or record["state"] not in ("active", "released")
+        or not _generation(record["generation"])
+        or any(not _matches(IDENTIFIER, record[key]) for key in ("installation_id", "operation_id", "scope_id"))
+    ):
+        raise GuardError("operation reservation has an unknown schema or identity")
+    if record["schema_version"] == 1:
+        if record.keys() != common:
+            raise GuardError("operation reservation has an unknown schema")
+        return record
+    required = common | {"operation_kind", "request_sha256", "predecessor_sha256"}
+    if record["state"] == "released":
+        required.add("release_proof_sha256")
+    if (
+        record.keys() != required
+        or not isinstance(record["operation_kind"], str) or record["operation_kind"] not in SCOPE_UNITS
+        or not _matches(SCOPE_UNITS[record["operation_kind"]], record["scope_id"])
+        or not _matches(DIGEST, record["request_sha256"])
+        or (record["predecessor_sha256"] is not None and not _matches(DIGEST, record["predecessor_sha256"]))
+        or (record["generation"] == 1 and record["predecessor_sha256"] is not None)
+        or (record["generation"] > 1 and record["predecessor_sha256"] is None)
+        or (record["state"] == "released" and not _matches(DIGEST, record["release_proof_sha256"]))
+    ):
+        raise GuardError("operation reservation has an unknown schema or scope")
+    return record
+
+
+def verified_release(dir_fd, record, owner_uid):
+    """Verify the fixed kind's persisted terminal proof under the common lock.
+
+    Platform completion has no qualified provider yet. Never infer release from
+    an arbitrary scope string or a well-formed digest alone.
+    """
+    validate_reservation(record)
+    if record["state"] != "released" or not _matches(PROXY_UNIT, record["scope_id"]):
+        raise GuardError("operation reservation has no reviewed release proof")
+    scope = proxy_scope_directory(record["installation_id"], record["operation_id"])
+    try:
+        with directory(scope, owner_uid, parent_fd=dir_fd, require_mode=0o700) as scoped:
+            token = read_proxy_token(scoped, record, owner_uid)
+    except FileNotFoundError as exc:
+        raise GuardError("operation reservation release proof is missing") from exc
+    if not (
+        token is not None and token["phase"] == "release-verified"
+        and token["completion"]["outcome"] != "checkpoint-interrupted"
+        and (record["schema_version"] == 1 or record["release_proof_sha256"] == sha256(encode_json(token)))
+    ):
+        raise GuardError("operation reservation release proof could not be verified")
+    return token
+
+
+def predecessor_digest(dir_fd, record, owner_uid):
+    token = verified_release(dir_fd, record, owner_uid)
+    return sha256(encode_json({"reservation": record, "token": token}))
+
+
 def read_reservation(dir_fd, name, owner_uid):
     record = read_private_json(dir_fd, name, owner_uid)
     if record is None and not _exists(dir_fd, name):
         return None
-    keys = {"schema_version", "state", "installation_id", "operation_id", "scope_id", "generation"}
-    if (
-        not isinstance(record, dict)
-        or set(record) != keys
-        or type(record["schema_version"]) is not int
-        or record["schema_version"] != 1
-        or record["state"] not in ("active", "released")
-        or type(record["generation"]) is not int
-        or record["generation"] < 1
-    ):
-        raise GuardError("operation reservation has an unknown schema")
-    for key in ("installation_id", "operation_id", "scope_id"):
-        value = record[key]
-        if not isinstance(value, str) or not IDENTIFIER.fullmatch(value):
-            raise GuardError("operation reservation identity is invalid")
+    validate_reservation(record)
+    if record["state"] == "released":
+        verified_release(dir_fd, record, owner_uid)
     return record
 
 

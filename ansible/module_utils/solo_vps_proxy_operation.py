@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager
 import fcntl
-import hashlib
 import io
 import os
 from pathlib import Path
@@ -19,17 +18,13 @@ RECORD = "reservation.json"
 TOKEN = "operation.json"
 HANDOFF = "handoff.json"
 WORKER = "worker.pyz"
-UNIT = re.compile(r"solo-vps-proxy-[0-9a-f]{64}\.service")
-NONCE = re.compile(r"[0-9a-f]{64}")
-SHA256 = re.compile(r"sha256:[0-9a-f]{64}")
-ADMIN = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
-CHECKPOINT = re.compile(r"/var/lib/solo-vps/checkpoints/proxy-[A-Za-z0-9_-]{1,64}")
-VERSION = re.compile(r"[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}")
-MODES = ("upgrade", "resume", "rollback")
-PHASES = ("staging", "dispatching", "running", "terminal", "release-verified")
+UNIT = guard.PROXY_UNIT
+SHA256 = guard.DIGEST
+CHECKPOINT = guard.PROXY_CHECKPOINT
+VERSION = guard.PROXY_VERSION
 MAX_WORKER_BYTES = 512 * 1024
 RESOURCE_NAMES = {"upgrade", "policy", "release", "manifest", "docker", "batch", "bridge", "networks"}
-TICKET_FIELDS = ("installation_id", "operation_id", "generation")
+TICKET_FIELDS = guard.TICKET_FIELDS
 ADAPTER_NAME = "ansible/module_utils/solo_vps_proxy_completion.py"
 BOOTSTRAP = f"""\
 import fcntl
@@ -71,35 +66,14 @@ raise SystemExit(0 if ProxyOperation().run_worker(int(sys.argv[1]), run) else 1)
 """
 
 
-class ProxyError(ValueError):
-    """The request, reservation or completion could not be verified."""
-
-
-def _matches(pattern, value):
-    return isinstance(value, str) and pattern.fullmatch(value) is not None
-
-
-def sha256(content):
-    return "sha256:" + hashlib.sha256(content).hexdigest()
-
-
-def canonical_request(request):
-    fields = {"mode", "admin_user", "checkpoint", "manifest_sha256"}
-    if not isinstance(request, dict) or request.keys() - {"interrupt"} != fields:
-        raise ProxyError()
-    mode = request["mode"]
-    checkpoint = request["checkpoint"]
-    interrupt = request.get("interrupt", False)
-    if (
-        mode not in MODES or not _matches(ADMIN, request["admin_user"])
-        or not _matches(SHA256, request["manifest_sha256"])
-        or (checkpoint is not None and not _matches(CHECKPOINT, checkpoint))
-        or (mode == "rollback" and checkpoint is None)
-        or (mode == "upgrade" and checkpoint is not None)
-        or type(interrupt) is not bool or (interrupt and mode == "rollback")
-    ):
-        raise ProxyError()
-    return {**request, "interrupt": interrupt}
+ProxyError = guard.ProxyError
+_matches = guard._matches
+sha256 = guard.sha256
+canonical_request = guard.proxy_canonical_request
+_scope_directory = guard.proxy_scope_directory
+_unit = guard.proxy_unit
+_binding = guard.proxy_binding
+_known_completion = guard.proxy_known_completion
 
 
 def _predecessor(value, installation, operation, generation, request):
@@ -117,25 +91,18 @@ def _predecessor(value, installation, operation, generation, request):
     return {**value, "request": prior_request}
 
 
-def _scope_directory(installation_id, operation_id):
-    digest = hashlib.sha256(guard.encode_json([installation_id, operation_id])).hexdigest()
-    return "proxy-" + digest
-
-
-def _unit(installation_id, operation_id, generation, request, worker_sha256, *, handoff=None):
-    fields = [installation_id, operation_id, generation, request, worker_sha256]
-    if handoff is not None:
-        fields.append(handoff)
-    scope = guard.encode_json(fields)
-    return "solo-vps-proxy-" + hashlib.sha256(scope).hexdigest() + ".service"
-
-
-def _reservation(installation, operation, generation, request, worker_hash, *, handoff=None):
-    return {
-        "schema_version": 1, "state": "active", "installation_id": installation, "operation_id": operation,
-        "scope_id": _unit(installation, operation, generation, request, worker_hash, handoff=handoff),
-        "generation": generation,
+def _reservation(installation, operation, generation, request, worker_hash, *, handoff=None,
+                 schema_version=2, predecessor_sha256=None):
+    result = {
+        "schema_version": schema_version, "state": "active", "installation_id": installation,
+        "operation_id": operation, "generation": generation,
+        "scope_id": _unit(installation, operation, generation, request, worker_hash, handoff=handoff,
+                          reservation_schema=schema_version, predecessor_sha256=predecessor_sha256),
     }
+    if schema_version == 2:
+        result.update(operation_kind="proxy", request_sha256=sha256(guard.encode_json(request)),
+                      predecessor_sha256=predecessor_sha256)
+    return guard.validate_reservation(result)
 
 
 def _same_ticket(left, right):
@@ -204,40 +171,6 @@ def completion_receipt(context, outcome, evidence):
     return {"schema_version": 1, "binding": context["binding"], "outcome": outcome, "evidence": evidence}
 
 
-def _binding(token):
-    return sha256(guard.encode_json({
-        key: value for key, value in token.items() if key not in {"phase", "completion"}
-    }))
-
-
-def _known_completion(token, receipt):
-    if (
-        not isinstance(receipt, dict) or receipt.keys() != {"schema_version", "binding", "outcome", "evidence"}
-        or type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1
-        or receipt["binding"] != _binding(token) or not isinstance(receipt["evidence"], dict)
-    ):
-        return False
-    evidence = receipt["evidence"]
-    if receipt["outcome"] == "complete":
-        return (
-            evidence.keys() == {"changed", "version", "checkpoint"} and type(evidence["changed"]) is bool
-            and _matches(VERSION, evidence["version"])
-            and (_matches(CHECKPOINT, evidence["checkpoint"]) if evidence["changed"] else evidence["checkpoint"] is None)
-            and (token["request"]["checkpoint"] is None or evidence["checkpoint"] == token["request"]["checkpoint"])
-        )
-    if receipt["outcome"] == "checkpoint-interrupted":
-        return (
-            token["request"]["mode"] != "rollback" and evidence.keys() == {"checkpoint"}
-            and _matches(CHECKPOINT, evidence["checkpoint"])
-            and (token["request"]["checkpoint"] is None or evidence["checkpoint"] == token["request"]["checkpoint"])
-        )
-    # A handoff inherits a checkpoint that pre-mutation failure cannot resolve.
-    return (
-        "handoff" not in token and receipt["outcome"] == "failed-before-dispatch"
-        and evidence == {"reason": "pre-mutation-check-failed"}
-    )
-
-
 class ProxySystemd(probe.Systemd):
     def start(self, unit, worker_path, generation, worker_sha256):
         return self._command([
@@ -274,38 +207,7 @@ class ProxyOperation:
                 raise
 
     def _read_token(self, directory, reservation):
-        token = guard.read_private_json(directory, TOKEN, self.owner_uid)
-        if token is None and not guard._exists(directory, TOKEN):
-            return None
-        required = {
-            "schema_version", "installation_id", "operation_id", "generation", "unit", "boot_id",
-            "nonce", "worker_sha256", "request", "phase", "invocation_id", "completion",
-        }
-        if (
-            not isinstance(token, dict) or token.keys() - {"handoff"} != required
-            or type(token["schema_version"]) is not int or token["schema_version"] != 1
-            or not probe._generation(token["generation"])
-            or not _same_ticket(token, reservation)
-            or ("scope_id" in reservation and token["unit"] != reservation["scope_id"])
-            or ("handoff" in token and not _matches(SHA256, token["handoff"]))
-            or not _matches(probe.BOOT_ID, token["boot_id"])
-            or not _matches(NONCE, token["nonce"]) or not _matches(SHA256, token["worker_sha256"])
-            or token["request"] != canonical_request(token["request"]) or token["phase"] not in PHASES
-            or token["unit"] != _unit(token["installation_id"], token["operation_id"], token["generation"],
-                                     token["request"], token["worker_sha256"], handoff=token.get("handoff"))
-        ):
-            raise ProxyError()
-        phase = token["phase"]
-        invo = token["invocation_id"]
-        if phase in ("staging", "dispatching"):
-            valid = invo is None and token["completion"] is None
-        elif phase == "running":
-            valid = probe._invocation(invo) and token["completion"] is None
-        else:
-            valid = probe._invocation(invo) and _known_completion(token, token["completion"])
-        if not valid:
-            raise ProxyError()
-        return token
+        return guard.read_proxy_token(directory, reservation, self.owner_uid)
 
     def _write_json(self, directory, name, record):
         guard.write_private(directory, name, self.owner_uid, guard.encode_json(record))
@@ -323,12 +225,6 @@ class ProxyOperation:
                 else:
                     if current['installation_id'] != installation or current['state'] != 'released':
                         return _result('blocked')
-                    if _matches(UNIT, current['scope_id']):
-                        scope = _scope_directory(installation, current['operation_id'])
-                        with guard.directory(scope, self.owner_uid, parent_fd=directory, require_mode=0o700) as previous:
-                            token = self._read_token(previous, current)
-                            if token is None or token['phase'] != 'release-verified':
-                                return _result('blocked')
                     generation = current['generation'] + 1
                 if not probe._generation(generation):
                     return _result('blocked')
@@ -345,19 +241,15 @@ class ProxyOperation:
     def _reserve(self, directory, previous, installation, operation, generation, request, worker_hash):
         if previous and (previous["state"] != "released" or previous["installation_id"] != installation):
             return None
-        if previous and _matches(UNIT, previous["scope_id"]):
-            prior_scope = _scope_directory(installation, previous["operation_id"])
-            with guard.directory(prior_scope, self.owner_uid, parent_fd=directory, require_mode=0o700) as prior_fd:
-                token = self._read_token(prior_fd, previous)
-                if not self._verified_release(token):
-                    raise ProxyError()
         next_generation = 1 if previous is None else previous["generation"] + 1
         if (
             not probe._generation(next_generation) or generation not in (None, next_generation)
             or guard._exists(directory, _scope_directory(installation, operation))
         ):
             return None
-        reservation = _reservation(installation, operation, next_generation, request, worker_hash)
+        predecessor_sha256 = guard.predecessor_digest(directory, previous, self.owner_uid) if previous else None
+        reservation = _reservation(installation, operation, next_generation, request, worker_hash,
+                                   predecessor_sha256=predecessor_sha256)
         self._write_json(directory, RECORD, reservation)
         return reservation
 
@@ -376,6 +268,10 @@ class ProxyOperation:
         }
         if handoff is not None:
             token["handoff"] = handoff
+        if reservation["schema_version"] == 2:
+            token["reservation_schema"] = 2
+        if reservation.get("predecessor_sha256") is not None:
+            token["predecessor_sha256"] = reservation["predecessor_sha256"]
         self._write_json(directory, TOKEN, token)
         return token
 
@@ -393,19 +289,14 @@ class ProxyOperation:
         self._write_json(directory, TOKEN, token)
         return token
 
-    @staticmethod
-    def _verified_release(token):
-        return (
-            token is not None and token["phase"] == "release-verified"
-            and token["completion"]["outcome"] != "checkpoint-interrupted"
-        )
-
     def _existing(self, action, directory, scoped, reservation, token):
         generation = reservation["generation"]
         phase = token["phase"]
         completion = token["completion"]
         if reservation["state"] == "released":
-            if self._verified_release(token):
+            # The common reader already verified the fixed kind and exact proof.
+            # Recheck the token returned to this caller under the same lock.
+            if token == guard.verified_release(directory, reservation, self.owner_uid):
                 return _result("released", "stopped", generation=generation, completion=completion)
             return _result("unknown", generation=generation)
         if phase in ("staging", "dispatching"):
@@ -426,7 +317,11 @@ class ProxyOperation:
         token["phase"] = "release-verified"
         try:
             self._write_json(scoped, TOKEN, token)
-            self._write_json(directory, RECORD, {**reservation, "state": "released"})
+            released = {**reservation, "state": "released"}
+            if reservation["schema_version"] == 2:
+                released["release_proof_sha256"] = sha256(guard.encode_json(token))
+            guard.verified_release(directory, released, self.owner_uid)
+            self._write_json(directory, RECORD, released)
         except (OSError, guard.GuardError):
             return _result("unknown", execution, changed=True, generation=generation)
         return _result("released", "stopped", changed=True, generation=generation, completion=completion)
@@ -461,9 +356,17 @@ class ProxyOperation:
                     ):
                         return _result("blocked")
                     handoff = sha256(guard.encode_json(prior_token))
-                    successor = _reservation(installation, operation, generation, request, worker_hash, handoff=handoff)
-                    if published and current["scope_id"] != successor["scope_id"]:
-                        return _result("blocked")
+                    # Exact v1 checkpoint handoff stays v1. A new schema is
+                    # selected only on fresh acquisition after verified release.
+                    schema_version = current["schema_version"]
+                    successor = _reservation(
+                        installation, operation, generation, request, worker_hash, handoff=handoff,
+                        schema_version=schema_version, predecessor_sha256=handoff if schema_version == 2 else None,
+                    )
+                    if published:
+                        active = {key: value for key, value in current.items() if key != "release_proof_sha256"}
+                        if {**active, "state": "active"} != successor:
+                            return _result("blocked")
                     intent = {"schema_version": 1, "predecessor_sha256": handoff, "successor": successor}
                     existing = guard.read_private(prior, HANDOFF, self.owner_uid)
                     if existing is None:
@@ -552,7 +455,15 @@ class ProxyOperation:
                 ):
                     return _result("blocked")
                 generation = reservation["generation"]
-                if submitting and reservation["scope_id"] != _unit(installation_id, operation_id, generation, request, worker_hash):
+                if submitting and (
+                    reservation["scope_id"] != _unit(
+                        installation_id, operation_id, generation, request, worker_hash,
+                        reservation_schema=reservation["schema_version"],
+                        predecessor_sha256=reservation.get("predecessor_sha256"),
+                    )
+                    or (reservation["schema_version"] == 2
+                        and reservation["request_sha256"] != sha256(guard.encode_json(request)))
+                ):
                     return _result("blocked")
                 staging = submitting and reservation["state"] == "active"
                 try:

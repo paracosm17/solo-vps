@@ -209,14 +209,14 @@ class HostOperationGuardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _MODULE.inspect(str(self.path), owner_uid=os.getuid())
 
-    def test_read_observation_distinguishes_empty_released_active_and_unknown_without_ids(self):
+    def test_read_observation_rejects_unproved_legacy_release_without_ids(self):
         self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "empty"})
         token = self.guard.acquire("install-secret", "operation-secret", "scope-secret")
         active = _MODULE.read_state(str(self.path), owner_uid=os.getuid())
         self.assertEqual(active, {"state": "active"})
         self.assertNotIn("secret", json.dumps(active))
         self.guard.release("install-secret", "operation-secret", token["generation"], lambda _: True)
-        self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "released"})
+        self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "unknown"})
         self.path.write_text("not-json", encoding="utf-8")
         self.path.chmod(0o600)
         self.assertEqual(_MODULE.read_state(str(self.path), owner_uid=os.getuid()), {"state": "unknown"})
@@ -287,10 +287,11 @@ class HostOperationGuardTests(unittest.TestCase):
                 self.fail("preflight entered an active durable reservation")
         guard.release("existing", "operation", record["generation"], lambda _: True)
         before = (path.read_bytes(), path.stat().st_ino)
-        with _GUARD_UTIL.preflight_reservation(path, os.getuid()):
-            self.assertEqual(_MODULE.read_state(str(path), owner_uid=os.getuid()), {"state": "active"})
+        with self.assertRaises(_GUARD_UTIL.GuardError):
+            with _GUARD_UTIL.preflight_reservation(path, os.getuid()):
+                self.fail("preflight entered an unproved historical release")
         self.assertEqual((path.read_bytes(), path.stat().st_ino), before)
-        self.assertEqual(_MODULE.read_state(str(path), owner_uid=os.getuid()), {"state": "released"})
+        self.assertEqual(_MODULE.read_state(str(path), owner_uid=os.getuid()), {"state": "unknown"})
         path.write_text("[" * 2000 + "]" * 2000, encoding="utf-8")
         with self.assertRaises(_GUARD_UTIL.GuardError):
             with _GUARD_UTIL.preflight_reservation(path, os.getuid()):

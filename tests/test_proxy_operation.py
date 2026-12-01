@@ -105,11 +105,19 @@ class ProxyOperationTests(unittest.TestCase):
     def replace_record(self, record):
         self.reservation.write_bytes(guard.encode_json(record))
 
+    def submit_v1(self):
+        reserve = lifecycle._reservation
+
+        def v1(*args, **kwargs):
+            return reserve(*args, **{**kwargs, "schema_version": 1})
+
+        with patch.object(lifecycle, "_reservation", side_effect=v1):
+            self.assertEqual(self.action("submit")["state"], "pending")
+
     def v1_record(self):
-        record = self.read_reservation()
-        return {k: record[k] for k in (
+        return {k: v for k, v in self.read_reservation().items() if k in {
             "schema_version", "state", "installation_id", "operation_id", "scope_id", "generation",
-        )} | {"schema_version": 1}
+        }} | {"schema_version": 1}
 
     def test_new_proxy_reservation_uses_typed_v2_and_bound_release(self):
         self.assertEqual(self.action("submit")["state"], "pending")
@@ -147,10 +155,9 @@ class ProxyOperationTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
 
     def test_only_verified_released_v1_can_advance_to_v2(self):
-        self.action("submit")
+        self.submit_v1()
         self.complete_worker()
         self.action("release")
-        self.replace_record(self.v1_record())
         previous = self.system.worker_path.with_name(lifecycle.TOKEN)
         proof = previous.read_bytes()
         before = self.snapshot()
@@ -163,8 +170,7 @@ class ProxyOperationTests(unittest.TestCase):
         self.assertEqual(previous.read_bytes(), proof)
 
     def test_v1_active_exact_reattach_and_release_does_not_rewrite_schema(self):
-        self.action("submit")
-        self.replace_record(self.v1_record())
+        self.submit_v1()
         self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)["state"], "blocked")
         self.complete_worker()
         self.assertEqual(self.action("release")["state"], "released")
@@ -217,6 +223,93 @@ class ProxyOperationTests(unittest.TestCase):
         self.assertFalse(self.executor.run_worker(1, lambda _: self.fail("platform scope entered proxy worker")))
         self.assertEqual(self.snapshot(), before)
 
+    def test_v2_token_cannot_be_downgraded_to_a_released_v1(self):
+        self.action("submit")
+        self.complete_worker()
+        self.action("release")
+        self.replace_record(self.v1_record())
+        before = self.snapshot()
+        self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "unknown")
+        self.assertEqual(self.action("submit", operation=NEXT, generation=2)["state"], "unknown")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_successor_binds_exact_released_predecessor(self):
+        self.action("submit")
+        self.complete_worker()
+        self.action("release")
+        old_record = self.read_reservation()
+        old_token = json.loads(self.system.worker_path.with_name(lifecycle.TOKEN).read_text())
+        self.assertEqual(self.action("submit", operation=NEXT, generation=2)["state"], "pending")
+        successor = self.read_reservation()
+        token = json.loads(self.system.worker_path.with_name(lifecycle.TOKEN).read_text())
+        expected = lifecycle.sha256(guard.encode_json({"reservation": old_record, "token": old_token}))
+        self.assertEqual(successor["predecessor_sha256"], expected)
+        self.assertEqual(token["predecessor_sha256"], expected)
+        self.assertEqual(token["reservation_schema"], 2)
+        self.assertNotEqual(successor["scope_id"], old_record["scope_id"])
+        self.replace_record({**successor, "predecessor_sha256": "sha256:" + "a" * 64})
+        before = self.snapshot()
+        self.assertEqual(self.action("observe", operation=NEXT, generation=2)["state"], "unknown")
+        self.assertEqual(self.action("submit", operation=NEXT, generation=2)["state"], "blocked")
+        self.assertFalse(self.executor.run_worker(2, lambda _: self.fail("unbound predecessor ran")))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_known_v1_checkpoint_handoff_retains_schema_until_release(self):
+        self.submit_v1()
+        self.assertTrue(self.executor.run_worker(1, lambda ctx: lifecycle.completion_receipt(
+            ctx, "checkpoint-interrupted", {"checkpoint": CHECKPOINT},
+        )))
+        self.system.snapshot = stopped_snapshot(self.system.unit)
+        self.assertEqual(self.handoff()["state"], "pending")
+        self.assertEqual(self.read_reservation()["schema_version"], 1)
+        self.assertTrue(self.executor.run_worker(2, lambda ctx: lifecycle.completion_receipt(
+            ctx, "complete", {"changed": True, "version": "3.5.0", "checkpoint": CHECKPOINT},
+        )))
+        self.system.snapshot = stopped_snapshot(self.system.unit)
+        self.assertEqual(self.action("release", operation=NEXT, generation=2)["state"], "released")
+        self.assertEqual(self.read_reservation()["schema_version"], 1)
+        self.assertEqual(self.action("submit", operation="third-fixture", generation=3)["state"], "pending")
+        self.assertEqual(self.read_reservation()["schema_version"], 2)
+
+    def test_released_certificate_cannot_cover_checkpoint_interruption(self):
+        self.interrupt_worker()
+        path = self.system.worker_path.with_name(lifecycle.TOKEN)
+        token = json.loads(path.read_text())
+        token["phase"] = "release-verified"
+        path.write_bytes(guard.encode_json(token))
+        self.replace_record({
+            **self.read_reservation(), "state": "released",
+            "release_proof_sha256": lifecycle.sha256(guard.encode_json(token)),
+        })
+        before = self.snapshot()
+        self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "unknown")
+        self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)["state"], "unknown")
+        self.assertEqual(self.action("submit", operation=NEXT, generation=2)["state"], "unknown")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_released_proof_missing_directory_or_unsafe_token_fails_closed(self):
+        self.submit_v1()
+        self.complete_worker()
+        self.action("release")
+        token = self.system.worker_path.with_name(lifecycle.TOKEN)
+        valid = token.read_bytes()
+        token.chmod(0o644)
+        self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "unknown")
+        token.chmod(0o600)
+        token.unlink()
+        token.symlink_to("missing-token")
+        self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "unknown")
+        token.unlink()
+        token.write_bytes(valid)
+        token.chmod(0o600)
+        scope = token.parent
+        scope.rename(scope.with_name("absent-scope-fixture"))
+        self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "unknown")
+        with self.assertRaises(guard.GuardError):
+            with guard.preflight_reservation(self.reservation, os.geteuid()):
+                self.fail("missing scope admitted")
+        self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)["state"], "unknown")
+
     def test_status_and_validation_perform_no_first_use_writes(self):
         self.assertEqual(self.action("observe")["state"], "empty")
         self.assertEqual(self.action("release")["state"], "blocked")
@@ -241,8 +334,10 @@ class ProxyOperationTests(unittest.TestCase):
             self.assertTrue(worker.is_file())
             self.assertEqual(lifecycle.sha256(worker.read_bytes()), digest)
             self.assertEqual(self.read_reservation(), {
-                "schema_version": 1, "state": "active", "installation_id": INSTALLATION,
+                "schema_version": 2, "state": "active", "installation_id": INSTALLATION,
                 "operation_id": OPERATION, "scope_id": unit, "generation": generation,
+                "operation_kind": "proxy", "request_sha256": lifecycle.sha256(guard.encode_json(REQUEST)),
+                "predecessor_sha256": None,
             })
             self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "active")
             with self.assertRaises(guard.GuardBusy):
@@ -406,9 +501,13 @@ class ProxyOperationTests(unittest.TestCase):
         self.system.snapshot, self.system.populated = stopped, False
         start = self.system.start
 
+        prior_token = json.loads(self.system.worker_path.with_name(lifecycle.TOKEN).read_text())
+
         def confirm_reservation(unit, worker, generation, digest):
             self.assertEqual(self.read_reservation(), {
                 **old, "operation_id": NEXT, "generation": 2, "scope_id": unit,
+                "predecessor_sha256": lifecycle.sha256(guard.encode_json(prior_token)),
+                "request_sha256": lifecycle.sha256(guard.encode_json(request)),
             })
             self.assertNotEqual(unit, old["scope_id"])
             with self.assertRaises(guard.GuardBusy):
