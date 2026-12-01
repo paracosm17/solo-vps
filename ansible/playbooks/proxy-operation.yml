@@ -32,6 +32,7 @@
           docker: "{{ lookup('ansible.builtin.file', solo_vps_proxy_source ~ '/solo_vps_proxy_docker.py', rstrip=false) | b64encode }}"
           batch: "{{ lookup('ansible.builtin.file', solo_vps_proxy_source ~ '/solo_vps_proxy_batch.py', rstrip=false) | b64encode }}"
           bridge: "{{ lookup('ansible.builtin.file', solo_vps_proxy_source ~ '/solo_vps_proxy_native.php', rstrip=false) | b64encode }}"
+          networks: "{{ lookup('ansible.builtin.file', solo_vps_proxy_source ~ '/solo_vps_proxy_networks.py', rstrip=false) | b64encode }}"
 
     - name: Report the bounded proxy operation state
       ansible.builtin.debug:

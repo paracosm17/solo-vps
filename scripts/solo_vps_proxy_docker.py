@@ -124,13 +124,43 @@ def _finished(fd):
 
 
 class DockerOutcome:
-    def __init__(self, directory, *, binary=DOCKER, runner=subprocess.run, owner_uid=0):
+    def __init__(self, directory, *, binary=DOCKER, runner=subprocess.run, owner_uid=0, network_ids=None):
         self.directory = Path(directory)
         self.binary = Path(binary)
         self.runner = runner
         self.owner_uid = owner_uid
+        self.network_ids = None
+        if network_ids is not None:
+            self.bind_network_ids(network_ids)
         if not self.directory.is_absolute() or not self.binary.is_absolute():
             raise GuardError("Docker guard paths must be absolute")
+
+    def bind_network_ids(self, value):
+        if (not isinstance(value, dict) or len(value) > INVENTORY_LIMIT
+                or any(not _network_name(name) or not isinstance(identity, str) or not ID.fullmatch(identity)
+                       for name, identity in value.items())
+                or len(set(value.values())) != len(value)
+                or self.network_ids not in (None, {})):
+            raise GuardError("Invalid or already bound network identities")
+        self.network_ids = dict(value)
+
+    def _verify_network_ids(self, timeout):
+        if self.network_ids is None:
+            return
+        if not self.network_ids:
+            raise GuardError("Network proof has not been bound")
+        found = {}
+        rows = self._inventory_lines(self._observe((
+            "network", "ls", "--no-trunc", "--format", "{{.ID}} {{.Name}}",
+        ), timeout))
+        for row in rows:
+            identity, name = row.split(" ", 1)
+            if name in self.network_ids:
+                if name in found or self.network_ids[name] != identity:
+                    raise GuardError("Qualified network identity changed")
+                found[name] = identity
+        if found != self.network_ids:
+            raise GuardError("Qualified network is missing")
 
     @contextmanager
     def _directory(self):
@@ -239,6 +269,9 @@ class DockerOutcome:
             identity, actual = row.split(" ", 1)
             if actual == name:
                 matches.append(identity)
+        if self.network_ids is not None and (
+                name not in self.network_ids or matches != [self.network_ids[name]]):
+            raise GuardError("Qualified network identity changed")
         if not matches:
             return None
         if len(matches) != 1 or not ID.fullmatch(matches[0]):
@@ -349,6 +382,8 @@ class DockerOutcome:
             return {"proxy": proxy, "peers": peers, "networks": networks}
 
     def _mutate(self, fd, command, argv, *, input=None, timeout):
+        if self.network_ids == {}:
+            raise GuardError("Network proof has not been bound")
         _record(fd, {"event": "entered", "command": command})
         result = self._docker(argv, input=input, timeout=timeout)
         if result.returncode == 0:
@@ -379,6 +414,8 @@ class DockerOutcome:
 
     def _execute(self, fd, argv, created, input, timeout):
         if argv in (("compose", "-f", COMPOSE, "pull"), ("compose", "-f", COMPOSE, "up", "-d", "--wait", "--remove-orphans")):
+            if argv[3] == "up":
+                self._verify_network_ids(timeout)
             return self._mutate(fd, "compose-" + argv[3], argv, timeout=timeout)
         if len(argv) == 2 and argv[0] == "pull" and IMAGE.fullmatch(argv[1]):
             return self._mutate(fd, "image-pull", argv, timeout=timeout)
@@ -422,11 +459,15 @@ class DockerOutcome:
         identity = details["Id"]
         if action == "exec":
             return self._mutate(fd, "proxy-version", ("exec", identity, *argv[2:]), timeout=timeout)
+        if target == PROXY:
+            self._verify_network_ids(timeout)
         command = "container-" + {"rm": "remove", "start": "start", "stop": "stop"}[action]
         return self._mutate(fd, command, (*argv[:-1], identity), timeout=timeout)
 
     def _network_command(self, fd, argv, created, timeout):
         operation = argv[1:2]
+        if self.network_ids is not None and operation in (("create",), ("rm",)):
+            raise GuardError("Network creation/removal is outside the qualified profile")
         if len(argv) == 4 and operation == ("connect",) and argv[3] == PROXY and _network_name(argv[2]):
             name = argv[2]
             details = self._container(PROXY, timeout)
@@ -479,7 +520,7 @@ class DockerOutcome:
         return False
 
 
-def bridge_main(directory, binary, argv=None):
+def bridge_main(directory, binary, argv=None, *, network_ids=None):
     """Enter the guard from a privileged, operation-scoped Docker executable."""
     argv = sys.argv[1:] if argv is None else argv
     if os.geteuid() != 0:
@@ -487,7 +528,7 @@ def bridge_main(directory, binary, argv=None):
             os.execve(SUDO, [SUDO, "-n", "--", str(DOCKER), *argv], CLIENT_ENV)
         except OSError:
             return 125
-    result = DockerOutcome(directory, binary=binary).execute(argv, capture_output=True)
+    result = DockerOutcome(directory, binary=binary, network_ids=network_ids).execute(argv, capture_output=True)
     if result.stdout:
         try:
             sys.stdout.write(result.stdout)

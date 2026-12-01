@@ -1,5 +1,6 @@
 """Account for native Coolify work within a guarded Traefik attempt."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -78,8 +79,13 @@ def _local_host_keys():
     return keys
 
 
+def network_binding(context, host_keys):
+    return {'installation_id': context['installation_id'],
+            'host_keys_sha256': hashlib.sha256(('\n'.join(sorted(set(host_keys))) + '\n').encode('ascii')).hexdigest()}
+
+
 class NativeBridge:
-    def __init__(self, container, php, launcher, host_keys, ledger, *, docker=_docker):
+    def __init__(self, container, php, launcher, host_keys, ledger, *, docker=_docker, arm=None):
         self.container = container
         self.php = php
         self.launcher = launcher
@@ -87,6 +93,13 @@ class NativeBridge:
         self.ledger = ledger
         self.docker = docker
         self.writer_sent = False
+        self._arm = arm
+
+    def arm_networks(self, identities):
+        if self._arm is None:
+            raise CompletionError('Network proof cannot be bound')
+        self._arm(identities)
+        self._arm = None
 
     @staticmethod
     def _result(value, nonce, mode, *, restart):
@@ -159,22 +172,46 @@ def _stage(dir_fd, name, content, mode=0o600):
 def _build_bridge(context, directory, dir_fd):
     docker_source = worker_resource(context, 'docker')
     docker_wrapper = _module('solo_vps_proxy_docker', docker_source, directory)
-    ledger = docker_wrapper.DockerOutcome(directory)
+    ledger = docker_wrapper.DockerOutcome(directory, network_ids={})
     ledger.initialize()
-    wrapper = b'#!/usr/bin/python3 -I\n' + docker_source + (
-        f'\nraise SystemExit(bridge_main({str(directory)!r}, {str(directory / "docker-original")!r}))\n'
-    ).encode('ascii')
+
+    def wrapper_source(identities):
+        return b'#!/usr/bin/python3 -I\n' + docker_source + (
+            f'\nraise SystemExit(bridge_main({str(directory)!r}, {str(directory / "docker-original")!r}, network_ids={identities!r}))\n'
+        ).encode('ascii')
+
+    wrapper = wrapper_source({})
     launcher = directory / 'native-launcher'
     _stage(dir_fd, launcher.name, worker_resource(context, 'batch'), 0o700)
     _stage(dir_fd, 'docker-original', b'')
     _stage(dir_fd, 'docker-wrapper', wrapper, 0o755)
     php = worker_resource(context, 'bridge').decode('utf-8')
-    return NativeBridge(_coolify_container(), php, launcher, _local_host_keys(), ledger)
+    def arm(identities):
+        # Replace the existing unarmed executable only after qualification and
+        # before a native writer. No additional recovery state is introduced.
+        ledger.bind_network_ids(identities)
+        with guard.directory(directory, 0, require_mode=0o700) as fd:
+            opened = os.open('docker-wrapper', os.O_RDONLY | guard.OPEN_SAFE, dir_fd=fd)
+            with os.fdopen(opened, 'rb') as stream:
+                info = os.fstat(stream.fileno())
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_nlink != 1
+                        or stat.S_IMODE(info.st_mode) != 0o755 or stream.read(len(wrapper) + 1) != wrapper):
+                    raise CompletionError('Unexpected unarmed Docker wrapper')
+            guard.write_private(fd, 'docker-wrapper', 0, wrapper_source(identities))
+            opened = os.open('docker-wrapper', os.O_RDONLY | guard.OPEN_SAFE, dir_fd=fd)
+            try:
+                os.fchmod(opened, 0o755)
+                os.fsync(opened)
+            finally:
+                os.close(opened)
+
+    return NativeBridge(_coolify_container(), php, launcher, _local_host_keys(), ledger, arm=arm)
 
 
 def _runtime(context, bridge):
     directory = context['worker_path'].parent
     _module('coolify_release', worker_resource(context, 'release'), directory)
+    networks = _module('solo_vps_proxy_networks', worker_resource(context, 'networks'), directory)
     policy = _module('coolify_proxy_policy', worker_resource(context, 'policy'), directory)
     upgrade = _module('coolify_proxy_upgrade', worker_resource(context, 'upgrade'), directory)
 
@@ -189,6 +226,27 @@ def _runtime(context, bridge):
 
     policy.run = upgrade.run = checked
     upgrade.native = bridge.invoke
+
+    def snapshot(declared, admin, *, expected=None, partial=False, prior=None):
+        payload = {'mode': 'network-model', 'admin_user': admin}
+        model = bridge.invoke(DOCKER[0], payload)['network_model']
+        ensure, _, _ = networks.validate_model(model)
+        inventory = bridge.ledger.network_inventory(sorted(set(declared) | ensure | set(expected or {})))
+        if prior is False:
+            if inventory['proxy'] is not None:
+                raise CompletionError('Proxy appeared during network observation')
+        elif prior is not None:
+            current = inventory['proxy']
+            prior_ids = {name: item['NetworkID'] for name, item in prior['NetworkSettings']['Networks'].items()}
+            if (current is None or current['id'] != prior['Id']
+                    or {name: item['id'] for name, item in current['attachments'].items()} != prior_ids):
+                raise CompletionError('Proxy identity changed during network observation')
+        if bridge.invoke(DOCKER[0], payload)['network_model'] != model:
+            raise CompletionError('Native model changed during network observation')
+        return networks.classify(declared, model, inventory, expected=expected, partial=partial)
+
+    upgrade.network_snapshot = snapshot
+    upgrade.network_arm = bridge.arm_networks
     return upgrade
 
 
@@ -201,13 +259,15 @@ def _interrupted(context, bridge, upgrade, state_fd, error, manifest):
         return None
     pending = guard.read_private_json(state_fd, 'pending.json', 0)
     fingerprint = upgrade.release_fingerprint(upgrade.load_release(manifest))
-    record = upgrade.read_checkpoint(checkpoint, fingerprint)
+    binding = network_binding(context, bridge.host_keys)
+    record = upgrade.read_checkpoint(checkpoint, fingerprint, network_binding=binding)
     if (pending != record or pending['checkpoint'] != str(checkpoint)
             or record['target_sha256'] != upgrade.digest(error.configuration)):
         return None
     observed = bridge.invoke(DOCKER[0], {'mode': 'check', 'admin_user': request['admin_user']})
     if observed['configuration'] != error.configuration or (upgrade.PROXY / 'docker-compose.yml').read_text() != error.configuration:
         return None
+    upgrade.verify_interrupted_networks(record, error.configuration, request['admin_user'], binding)
     return completion_receipt(context, 'checkpoint-interrupted', {'checkpoint': str(checkpoint)})
 
 
@@ -233,7 +293,7 @@ def run(context):
                     result = upgrade.execute(
                         manifest, request['admin_user'], request['mode'], upgrade.CONFIRM,
                         Path(request['checkpoint']) if request['checkpoint'] is not None else None,
-                        request['interrupt'],
+                        request['interrupt'], network_binding=network_binding(context, bridge.host_keys),
                     )
                 except upgrade.CheckpointInterrupted as error:
                     return _interrupted(context, bridge, upgrade, state, error, manifest)

@@ -51,9 +51,31 @@ class ProxyCompletionAdapterTests(TestCase):
                 with self.assertRaises(completion.CompletionError):
                     completion._coolify_container()
 
+    def test_network_binding_is_stable_across_host_key_order_and_specific_to_installation(self):
+        import hashlib
+        keys = ['ssh-rsa BBB', 'ssh-ed25519 AAA']
+        binding = completion.network_binding({'installation_id': 'a' * 32}, keys)
+        self.assertEqual(binding, {
+            'installation_id': 'a' * 32,
+            'host_keys_sha256': hashlib.sha256(b'ssh-ed25519 AAA\nssh-rsa BBB\n').hexdigest(),
+        })
+        self.assertEqual(binding, completion.network_binding({'installation_id': 'a' * 32}, list(reversed(keys))))
+        self.assertNotEqual(binding, completion.network_binding({'installation_id': 'b' * 32}, keys))
+
+    def test_network_resource_is_loaded_from_sealed_worker(self):
+        source = Path(__file__).resolve().parents[1] / 'scripts'
+        names = {'release': 'coolify_release', 'policy': 'coolify_proxy_policy',
+                 'upgrade': 'coolify_proxy_upgrade', 'networks': 'solo_vps_proxy_networks'}
+        worker = Path('/var/lib/solo-vps/operation-guard/proxy-fixture/worker.pyz')
+        with patch.object(completion, 'worker_resource',
+                          side_effect=lambda ctx, name: (source / f'{names[name]}.py').read_bytes()) as resource, patch.dict(sys.modules):
+            upgrade = completion._runtime({'worker_path': worker, 'installation_id': 'a' * 32}, Mock(host_keys=['ssh-ed25519 AAA']))
+            self.assertIn('networks', [call.args[1] for call in resource.call_args_list])
+            self.assertEqual(upgrade._network_policy().__name__, 'solo_vps_proxy_networks')
+
     def test_sealed_lifecycle_modules_load_with_systemd_root_working_directory(self):
         source = Path(__file__).resolve().parents[1] / 'scripts'
-        names = {'release': 'coolify_release', 'policy': 'coolify_proxy_policy', 'upgrade': 'coolify_proxy_upgrade'}
+        names = {'release': 'coolify_release', 'policy': 'coolify_proxy_policy', 'upgrade': 'coolify_proxy_upgrade', 'networks': 'solo_vps_proxy_networks'}
         worker = Path('/var/lib/solo-vps/operation-guard/proxy-fixture/worker.pyz')
 
         def resource(_context, name):
@@ -104,7 +126,7 @@ class ProxyCompletionAdapterTests(TestCase):
         bridge.ledger.pristine.return_value = True
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            context = {'worker_path': root / 'worker.pyz', 'request': {
+            context = {'worker_path': root / 'worker.pyz', 'installation_id': 'a' * 32, 'request': {
                 'mode': 'upgrade', 'admin_user': 'ops', 'checkpoint': None, 'interrupt': False,
             }}
             class CheckpointInterrupted(Exception):
@@ -112,7 +134,7 @@ class ProxyCompletionAdapterTests(TestCase):
 
             upgrade = Mock(STATE=root / 'state', CHECKPOINTS=root / 'checkpoints',
                            CheckpointInterrupted=CheckpointInterrupted)
-            upgrade.execute.side_effect = lambda *_: bridge.invoke(
+            upgrade.execute.side_effect = lambda *_, **__: bridge.invoke(
                 '/usr/bin/docker', {'mode': 'get', 'admin_user': 'ops', 'restart': True},
             )
             with patch.object(completion, '_build_bridge', return_value=bridge), \
@@ -171,7 +193,8 @@ class ProxyCompletionAdapterTests(TestCase):
         bridge = Mock()
         bridge.ledger.clean.return_value = True
         bridge.invoke.return_value = {'configuration': 'saved'}
-        context = {'request': request}
+        bridge.host_keys = ['ssh-ed25519 AAA']
+        context = {'request': request, 'installation_id': 'a' * 32}
         with patch.object(completion.guard, 'read_private_json', return_value=record) as pending, \
                 patch.object(completion, 'completion_receipt', return_value='receipt') as receipt:
             self.assertEqual(completion._interrupted(context, bridge, upgrade, 0, error, 'manifest'), 'receipt')

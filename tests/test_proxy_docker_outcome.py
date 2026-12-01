@@ -166,6 +166,50 @@ class DockerOutcomeTest(unittest.TestCase):
             outcome.network_inventory(['bridge'])
         self.assertEqual(docker.invocations, before)
 
+    def test_qualified_network_commands_cannot_create_or_remove(self):
+        for command in (('network', 'create', '--attachable', 'coolify'),
+                        ('network', 'rm', 'coolify')):
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as directory:
+                docker = FakeDocker()
+                outcome = proxy.DockerOutcome(Path(directory), runner=docker,
+                                              owner_uid=os.getuid(), network_ids={'coolify': NETWORK_ID})
+                outcome.initialize()
+                self.assertNotEqual(outcome.execute(command).returncode, 0)
+                self.assertFalse(outcome.clean())
+                self.assertEqual(docker.invocations, [])
+
+    def test_qualified_connect_rejects_same_name_recreated_network(self):
+        docker = FakeDocker((0, PROXY_ID), inspect_proxy(), (0, 'c' * 64 + ' coolify\n'))
+        outcome = proxy.DockerOutcome(self.directory, runner=docker, owner_uid=os.getuid(),
+                                      network_ids={'coolify': NETWORK_ID})
+        outcome.initialize()
+        self.assertNotEqual(outcome.execute(('network', 'connect', 'coolify', 'coolify-proxy')).returncode, 0)
+        self.assertFalse(outcome.clean())
+        self.assertEqual(len(docker.invocations), 3)
+
+    def test_qualified_proxy_remove_rechecks_network_ids_before_writer(self):
+        docker = FakeDocker((0, PROXY_ID), inspect_proxy(), (0, 'c' * 64 + ' coolify\n'))
+        outcome = proxy.DockerOutcome(self.directory, runner=docker, owner_uid=os.getuid(),
+                                      network_ids={'coolify': NETWORK_ID})
+        outcome.initialize()
+        self.assertNotEqual(outcome.execute(('rm', '-f', 'coolify-proxy')).returncode, 0)
+        self.assertEqual(len(docker.invocations), 3)
+        self.assertFalse(outcome.clean())
+        self.assertFalse(any('rm' in argv for argv, _ in docker.invocations))
+
+    def test_qualified_compose_up_requires_all_original_ids_before_writer(self):
+        argv = ('compose', '-f', '/data/coolify/proxy/docker-compose.yml', 'up', '-d', '--wait', '--remove-orphans')
+        for actual in (NETWORK_ID, 'c' * 64):
+            with self.subTest(actual=actual), tempfile.TemporaryDirectory() as directory:
+                docker = FakeDocker((0, actual + ' coolify\n'), (0, ''))
+                outcome = proxy.DockerOutcome(Path(directory), runner=docker,
+                                              owner_uid=os.getuid(), network_ids={'coolify': NETWORK_ID})
+                outcome.initialize()
+                result = outcome.execute(argv)
+                self.assertEqual(result.returncode == 0, actual == NETWORK_ID)
+                self.assertEqual(outcome.clean(), actual == NETWORK_ID)
+                self.assertEqual(len(docker.invocations), 2 if actual == NETWORK_ID else 1)
+
     def test_expected_fallback_from_missing_error_page_sends_no_writer(self):
         outcome, docker = self.guard((0, ""), (0, ""))
         self.assertEqual(outcome.execute(("start", "coolify-proxy-error-pages")).returncode, 1)

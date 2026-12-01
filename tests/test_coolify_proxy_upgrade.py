@@ -5,7 +5,7 @@ import tempfile
 import hashlib
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import yaml
 from scripts.coolify_proxy_upgrade import replace_image, inspect_plan, read_checkpoint, private_json, PolicyError, execute, CONFIRM
 from scripts.coolify_release import load_release
@@ -260,6 +260,163 @@ class ProxyUpgradeTests(unittest.TestCase):
                 status.assert_not_called()
                 command.assert_not_called()
                 checkpoint.assert_not_called()
+
+
+class GuardedNetworkLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        from scripts import coolify_proxy_upgrade as upgrade
+        from scripts.solo_vps_proxy_networks import NetworkError
+        self.upgrade, self.network_error = upgrade, NetworkError
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.pending = self.root / 'pending.json'
+        self.cp = self.root / 'proxy-fixture'
+        self.cp.mkdir(mode=0o700)
+        self.file = self.root / 'docker-compose.yml'
+        self.file.write_text(CONFIG)
+        (self.cp / 'native.yml').write_text(CONFIG)
+        self.release = copy.deepcopy(load_release())
+        self.release['proxy']['upgrade_from'][0]['image_id_x86_64'] = 'old-id'
+        self.target = replace_image(CONFIG, self.release['proxy']['image'])
+        self.binding = {'installation_id': 'a' * 32, 'host_keys_sha256': 'b' * 64}
+        self.proof = {
+            'coolify': {'id': 'a' * 64, 'kind': 'declared', 'peers': []},
+            'external-edge': {'id': 'b' * 64, 'kind': 'service', 'peers': [
+                {'container_id': 'c' * 64, 'endpoint_id': 'd' * 64,
+                 'service_uuid': 'owner', 'member_uuid': 'member'}]},
+        }
+        self.current = before()
+        self.current['NetworkSettings']['Networks']['external-edge'] = {}
+        self.events = []
+        self.record = {'schema': 2, 'state': 'prepared', 'checkpoint': str(self.cp),
+                       'fingerprint': upgrade.release_fingerprint(self.release),
+                       'original_sha256': upgrade.digest(CONFIG), 'target_sha256': upgrade.digest(self.target),
+                       'old_id': 'old-id', 'old_image_pinned': 'traefik:v3.6@sha256:' + 'b' * 64,
+                       'networks': sorted(self.proof), 'files': {'network-evidence.json': 'f' * 64}}
+        self.calls = 0
+        self.fail_at = None
+
+        def snapshot(declared, admin, *, expected=None, partial=False, prior=None):
+            self.calls += 1
+            self.events.append(('snapshot', expected is not None, partial))
+            if not hasattr(self, 'priors'):
+                self.priors = []
+            self.priors.append(prior)
+            self.assertEqual(set(declared), {'coolify'})
+            if expected is not None:
+                self.assertEqual(expected, self.proof)
+            if self.calls == self.fail_at:
+                raise self.network_error('network drift')
+            return copy.deepcopy(self.proof)
+
+        def docker(args, stdin=None):
+            if args[1:2] == ['compose']:
+                return json.dumps(yaml.safe_load(stdin)) if '--format' in args else ''
+            if args[1:2] == ['pull']:
+                self.events.append('pull')
+                return ''
+            if args[1:3] == ['image', 'load']:
+                self.events.append('load')
+                return ''
+            if args[1:3] == ['image', 'inspect']:
+                policy = self.release['proxy']
+                return json.dumps([{'Id': policy['image_id_x86_64'], 'Architecture': 'amd64',
+                                    'Os': 'linux', 'RepoDigests': ['traefik@' + policy['image'].split('@')[1]]}])
+            raise AssertionError(args)
+
+        def native(_docker, payload):
+            if payload['mode'] == 'save':
+                self.events.append('save')
+                self.file.write_text(payload['configuration'])
+            if payload.get('restart'):
+                self.events.append('restart')
+            return {'configuration': self.file.read_text()}
+
+        def checkpoint(*args, **kwargs):
+            self.events.append('checkpoint')
+            self.assertEqual(kwargs['network_evidence'], self.proof)
+            self.assertEqual(kwargs['network_binding'], self.binding)
+            return copy.deepcopy(self.record)
+
+        replacements = {'STATE': self.root, 'PROXY': self.root, 'CHECKPOINTS': self.root,
+                        'load_release': Mock(return_value=self.release), 'proxy_state': Mock(return_value=self.current),
+                        'native': Mock(side_effect=native), 'run': Mock(side_effect=docker),
+                        'network_snapshot': Mock(side_effect=snapshot), 'network_arm': Mock(side_effect=lambda ids: self.events.append(('arm', ids))),
+                        '_pending_record': Mock(side_effect=lambda path: json.loads(path.read_text())),
+                        'checkpoint': Mock(side_effect=checkpoint), 'read_checkpoint': Mock(side_effect=lambda *a, **kw: copy.deepcopy(self.record)),
+                        'checkpoint_network_evidence': Mock(return_value=copy.deepcopy(self.proof)),
+                        'wait_verified': Mock(side_effect=lambda *args: self.events.append('health'))}
+        for name, value in replacements.items():
+            patched = patch.object(upgrade, name, value, create=True)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    def execute(self, mode='upgrade', recovery=None, interrupt=False):
+        return self.upgrade.execute(Path('unused'), 'ops', mode, CONFIRM, recovery,
+                                    interrupt, network_binding=self.binding)
+
+    def test_upgrade_persists_v2_and_checks_before_and_after_native_writers(self):
+        result = self.execute()
+        self.assertTrue(result['verified'])
+        self.assertFalse(self.pending.exists())
+        self.assertEqual(json.loads((self.cp / 'transaction.json').read_text())['state'], 'complete')
+        self.assertEqual(self.events[0], ('snapshot', False, False))
+        self.assertIn(('arm', {n: row['id'] for n, row in self.proof.items()}), self.events)
+        self.assertLess(self.events.index('checkpoint'), self.events.index('save'))
+        self.assertLess(self.events.index('save'), self.events.index('restart'))
+        self.assertEqual(self.events[-1], ('snapshot', True, False))
+        self.assertEqual(self.priors[:-1], [self.current] * 3)
+        self.assertIsNone(self.priors[-1])
+
+    def test_drift_before_first_writer_or_after_restart_cannot_complete(self):
+        self.fail_at = 1
+        with self.assertRaises(self.network_error):
+            self.execute()
+        self.assertNotIn('pull', self.events)
+        self.events.clear(); self.calls = 0; self.fail_at = 4
+        with self.assertRaises(self.network_error):
+            self.execute()
+        self.assertIn('restart', self.events)
+        self.assertEqual(json.loads(self.pending.read_text())['state'], 'prepared')
+        self.assertFalse((self.cp / 'transaction.json').exists())
+
+    def test_v2_recovery_refuses_drift_before_pull_or_load_and_keeps_pending(self):
+        self.upgrade.private_json(self.pending, self.record)
+        raw = self.pending.read_bytes()
+        for mode in ('resume', 'rollback'):
+            with self.subTest(mode=mode):
+                self.events.clear(); self.calls = 0; self.fail_at = 1
+                with self.assertRaises(self.network_error):
+                    self.execute(mode, self.cp)
+                self.assertNotIn('pull', self.events)
+                self.assertNotIn('load', self.events)
+                self.assertEqual(self.pending.read_bytes(), raw)
+
+    def test_rollback_cannot_consume_a_mismatching_pending_v2_record(self):
+        self.upgrade.private_json(self.pending, {**self.record, 'files': {'network-evidence.json': 'e' * 64}})
+        raw = self.pending.read_bytes()
+        with self.assertRaises(PolicyError):
+            self.execute('rollback', self.cp)
+        self.assertNotIn('load', self.events)
+        self.assertEqual(self.pending.read_bytes(), raw)
+
+    def test_sidecar_cannot_create_or_attach_an_unqualified_network(self):
+        model = yaml.safe_load(CONFIG)
+        model['services']['traefik-logrotate'] = {'networks': ['another']}
+        for definition in ({'driver': 'bridge'}, {'external': True}):
+            model['networks']['another'] = definition
+            with self.subTest(definition=definition), self.assertRaises(PolicyError):
+                self.upgrade.external_proxy_networks(model)
+        model['services']['traefik-logrotate'] = {'network_mode': 'none'}
+        model['networks'].pop('another')
+        self.assertEqual(self.upgrade.external_proxy_networks(model), {'coolify'})
+
+    def test_native_compose_cannot_create_non_external_networks_in_guarded_path(self):
+        self.file.write_text(CONFIG.replace('external: true', 'driver: bridge'))
+        with self.assertRaises(PolicyError):
+            self.execute()
+        self.assertNotIn('pull', self.events)
 
 
 if __name__ == '__main__':unittest.main()

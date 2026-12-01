@@ -25,6 +25,10 @@ STATE = Path('/var/lib/solo-vps/proxy-upgrade')
 PROXY = Path('/data/coolify/proxy')
 CHECKPOINTS = Path('/var/lib/solo-vps/checkpoints')
 
+# Injected exclusively by the sealed worker; the legacy route stays v1.
+network_snapshot = None
+network_arm = None
+
 
 class CheckpointInterrupted(PolicyError):
     def __init__(self, checkpoint, configuration):
@@ -94,7 +98,7 @@ def recovery_networks(record, before, model):
             raise PolicyError('Unexpected network attachment during recovery')
 
 
-def inspect_plan(configuration, before, model):
+def inspect_plan(configuration, before, model, *, allow_dynamic=False):
     if not before or not before['State'].get('Running') or before['State'].get('Health', {}).get('Status') != 'healthy':
         raise PolicyError('A healthy owned proxy is required')
     if not safe_publications(before) or policy_configuration(configuration)[1]:
@@ -103,7 +107,7 @@ def inspect_plan(configuration, before, model):
         raise PolicyError('Saved and running proxy images disagree')
     networks = declared_proxy_networks(model)
     attached = set(before.get('NetworkSettings', {}).get('Networks', {}))
-    if not attached or not attached <= networks:
+    if not attached or (not allow_dynamic and not attached <= networks):
         raise PolicyError('Native restart cannot prove preservation of attached networks')
     return sorted(attached)
 
@@ -271,7 +275,98 @@ def wait_verified(expected_id, version, networks):
     raise PolicyError('Proxy health did not recover; checkpoint retained')
 
 
-def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=False):
+def external_proxy_networks(model):
+    # Docker Compose must never create a replacement for a qualified network.
+    names = declared_proxy_networks(model)
+    definitions = model['networks']
+    assigned = model['services']['traefik']['networks']
+    if (len(assigned) != len(names)
+            or any(not isinstance(value, dict) or value.get('external') is not True
+                   for value in definitions.values())):
+        raise PolicyError('Guarded proxy networks must be unambiguous existing external networks')
+    # Compose can create or attach networks for sidecars as well as Traefik.
+    # Only the already-proven set (or network_mode: none) is allowed.
+    for service in model['services'].values():
+        attachments = service.get('networks')
+        if service.get('network_mode') == 'none' and not attachments:
+            continue
+        if (service.get('network_mode') or not isinstance(attachments, (dict, list))
+                or not attachments or any(key not in definitions
+                                          or definitions[key].get('name', key) not in names
+                                          for key in attachments)):
+            raise PolicyError('Compose service uses an unqualified network')
+    return names
+
+
+def checkpoint_network_evidence(record, binding):
+    proof = _network_policy()
+    return proof.read_checkpoint_member(
+        Path(record['checkpoint']), record['files'][proof.CHECKPOINT_MEMBER],
+        record['fingerprint'], binding, record['networks'],
+    )
+
+
+def _pending_record(path):
+    record, info = _read_transaction(path)
+    if (not isinstance(record, dict) or info.st_uid != 0
+            or stat.S_IMODE(info.st_mode) != 0o600):
+        raise PolicyError('Unsafe pending checkpoint record')
+    return record
+
+
+def _same_pending(pointer, record):
+    return (isinstance(pointer, dict) and pointer.get('state') == 'prepared'
+            and {k: v for k, v in pointer.items() if k != 'state'}
+            == {k: v for k, v in record.items() if k != 'state'})
+
+
+class NetworkVerification:
+    def __init__(self, model, admin, binding, before, record=None):
+        self.admin = admin
+        self.declared = external_proxy_networks(model)
+        self.partial = record is not None and record.get('schema') == 2
+        self.prior = before if before is not None else False
+        expected = checkpoint_network_evidence(record, binding) if self.partial else None
+        self.evidence = network_snapshot(self.declared, admin, expected=expected,
+                                         partial=self.partial, prior=self.prior)
+        if record is not None and (sorted(self.evidence) != record['networks']
+                or (not self.partial and any(row['kind'] != 'declared' for row in self.evidence.values()))):
+            raise PolicyError('Checkpoint network set cannot be preserved')
+        network_arm({name: row['id'] for name, row in self.evidence.items()})
+
+    def verify(self, *, final=False):
+        network_snapshot(self.declared, self.admin, expected=self.evidence,
+                         partial=self.partial and not final, prior=None if final else self.prior)
+
+
+def verify_interrupted_networks(record, configuration, admin, binding):
+    if record['schema'] != 2:
+        return
+    model = json.loads(run(['/usr/bin/docker', 'compose', '--project-directory', str(PROXY),
+                           '-f', '-', 'config', '--format', 'json'], configuration))
+    network_snapshot(external_proxy_networks(model), admin,
+                     expected=checkpoint_network_evidence(record, binding), partial=True)
+
+
+def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=False, *, network_binding=None):
+    guarded = network_binding is not None
+    if guarded != (network_snapshot is not None and network_arm is not None):
+        raise PolicyError('Incomplete guarded network verification')
+    if guarded:
+        _network_policy().validate_binding(network_binding)
+    verification = None
+
+    def verify_networks(*, final=False):
+        if verification is not None:
+            verification.verify(final=final)
+
+    def checkpoint_read(path):
+        return read_checkpoint(path, fingerprint, **({'network_binding': network_binding} if guarded else {}))
+
+    def check_configuration(expected):
+        if guarded and (native('/usr/bin/docker', {'mode': 'check', 'admin_user': admin})['configuration'] != expected
+                        or (PROXY / 'docker-compose.yml').read_text() != expected):
+            raise PolicyError('Native configuration changed before dispatch')
     release = load_release(manifest)
     policy = release['proxy']
     fingerprint = release_fingerprint(release)
@@ -288,7 +383,7 @@ def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=Fal
     if mode == 'resume':
         if not pending.exists():
             raise PolicyError('No pending transaction to resume')
-        pointer = json.loads(pending.read_text())
+        pointer = _pending_record(pending) if guarded else json.loads(pending.read_text())
         if recovery is not None and Path(pointer['checkpoint']) != recovery:
             raise PolicyError('Resume checkpoint differs from the guarded request')
     original = native(docker, {'mode': 'check', 'admin_user': admin})['configuration']
@@ -296,28 +391,48 @@ def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=Fal
         raise PolicyError('Native saved and on-disk configuration drifted')
     before = proxy_state(docker)
     if mode == 'rollback':
-        record = read_checkpoint(recovery, fingerprint)
-        if pending.exists() and json.loads(pending.read_text()).get('checkpoint') != str(recovery):
-            raise PolicyError('Different pending transaction; retain it')
+        record = checkpoint_read(recovery)
+        if pending.exists():
+            pointer = _pending_record(pending) if guarded else json.loads(pending.read_text())
+            if pointer.get('checkpoint') != str(recovery) or (record.get('schema') == 2 and not _same_pending(pointer, record)):
+                raise PolicyError('Different pending transaction; retain it')
+        elif record.get('schema') == 2 and record['state'] == 'prepared':
+            raise PolicyError('Prepared checkpoint requires the exact pending record')
         versions = {x['image_id_x86_64']: x['version'] for x in policy['upgrade_from']}
         versions.update({identity: policy['version'] for identity in target_ids(policy)})
         if record['old_id'] not in versions:
             raise PolicyError('Unreviewed recovery image identity')
         version = versions[record['old_id']]
-        old = replace_image((recovery / 'native.yml').read_text(), record['old_image_pinned'])
+        source = (recovery / 'native.yml').read_text()
+        if record.get('schema') == 2 and (digest(source) != record['original_sha256']
+                or digest(replace_image(source, policy['image'])) != record['target_sha256']):
+            raise PolicyError('Checkpoint configuration binding mismatch')
+        old = replace_image(source, record['old_image_pinned'])
         if digest(original) not in (record['original_sha256'], record['target_sha256'], digest(old)):
             raise PolicyError('Concurrent configuration changes require manual recovery review')
         if not before or before['Image'] not in {record['old_id']} | target_ids(policy):
             raise PolicyError('Unexpected proxy image during recovery')
         model = json.loads(run([docker, 'compose', '--project-directory', str(PROXY), '-f', '-', 'config', '--format', 'json'], old))
-        recovery_networks(record, before, model)
+        if record.get('schema') != 2:
+            recovery_networks(record, before, model)
+        if guarded:
+            verification = NetworkVerification(model, admin, network_binding, before, record)
+        check_configuration(original)
         run([docker, 'image', 'load', '--input', str(recovery / 'previous-image.tar')])
+        verify_networks()
+        check_configuration(original)
         # Native StartProxy pulls before recreation. Pin the previous digest so a
         # mutable tag can never replace the checkpoint image during recovery.
-        native(docker, {'mode': 'save', 'admin_user': admin, 'configuration': old, 'original_sha256': digest(original), 'restart': True})
+        native(docker, {'mode': 'save', 'admin_user': admin, 'configuration': old,
+                        'original_sha256': digest(original), 'restart': not guarded})
+        if guarded:
+            check_configuration(old)
+            verify_networks()
+            native(docker, {'mode': 'get', 'admin_user': admin, 'restart': True})
         wait_verified(record['old_id'], version, record['networks'])
         if native(docker, {'mode': 'check', 'admin_user': admin})['configuration'] != old or (PROXY / 'docker-compose.yml').read_text() != old:
             raise PolicyError('Native rollback configuration changed during recovery')
+        verify_networks(final=True)
         record['state'] = 'rolled_back'
         private_json(recovery / 'transaction.json', record)
         if pending.exists():
@@ -326,26 +441,38 @@ def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=Fal
     target = replace_image(original, policy['image'])
     model = json.loads(run([docker, 'compose', '--project-directory', str(PROXY), '-f', '-', 'config', '--format', 'json'], original))
     if mode == 'resume':
-        record = read_checkpoint(Path(pointer['checkpoint']), fingerprint)
-        if {k: v for k, v in pointer.items() if k != 'state'} != {k: v for k, v in record.items() if k != 'state'}:
+        record = checkpoint_read(Path(pointer['checkpoint']))
+        if not _same_pending(pointer, record):
             raise PolicyError('Pending transaction record mismatch')
         old = (Path(record['checkpoint']) / 'native.yml').read_text()
         target = replace_image(old, policy['image'])
+        if record.get('schema') == 2 and (digest(old) != record['original_sha256']
+                or digest(target) != record['target_sha256']):
+            raise PolicyError('Checkpoint configuration binding mismatch')
         if digest(original) not in (record['original_sha256'], record['target_sha256']):
             raise PolicyError('Proxy configuration changed after interruption')
         if before and before['Image'] not in {record['old_id']} | target_ids(policy):
             raise PolicyError('Proxy content changed after interruption')
-        recovery_networks(record, before, model)
+        if record.get('schema') != 2:
+            recovery_networks(record, before, model)
+        if guarded:
+            verification = NetworkVerification(model, admin, network_binding, before, record)
     else:
-        networks = inspect_plan(original, before, model)
+        networks = inspect_plan(original, before, model, allow_dynamic=guarded)
+        if guarded:
+            verification = NetworkVerification(model, admin, network_binding, before)
+            networks = sorted(verification.evidence)
         identities = {x['image_id_x86_64'] for x in policy['upgrade_from']} | target_ids(policy)
         if before['Image'] not in identities:
             raise PolicyError('Unreviewed source image identity')
         if before['Image'] in target_ids(policy) and original == target:
             wait_verified(target_ids(policy), policy['version'], networks)
+            verify_networks(final=True)
+            check_configuration(original)
             return {'changed': False, 'verified': True, 'version': policy['version']}
         if mode == 'preflight':
             return {'changed': False, 'upgrade_required': True, 'version': policy['version']}
+    check_configuration(original)
     run([docker, 'pull', policy['image']])
     image = json.loads(run([docker, 'image', 'inspect', policy['image']]))[0]
     expected_digest = 'traefik@' + policy['image'].split('@')[1]
@@ -353,9 +480,14 @@ def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=Fal
         raise PolicyError('Pulled target identity differs from reviewed manifest')
     run([docker, 'compose', '--project-directory', str(PROXY), '-f', '-', 'config', '--quiet'], target)
     if mode != 'resume':
-        record = checkpoint(before, original, target, fingerprint, networks)
+        extra = {'network_evidence': verification.evidence, 'network_binding': network_binding} if guarded else {}
+        record = checkpoint(before, original, target, fingerprint, networks, **extra)
         private_json(pending, record)
+    check_configuration(original)
+    verify_networks()
     native(docker, {'mode': 'save', 'admin_user': admin, 'configuration': target, 'original_sha256': digest(original), 'restart': False})
+    check_configuration(target)
+    verify_networks()
     if interrupt:
         raise CheckpointInterrupted(record['checkpoint'], target)
     native(docker, {'mode': 'get', 'admin_user': admin, 'restart': True})
@@ -363,6 +495,7 @@ def execute(manifest, admin, mode, confirmation='', recovery=None, interrupt=Fal
     persisted = native(docker, {'mode': 'check', 'admin_user': admin})['configuration']
     if persisted != target or (PROXY / 'docker-compose.yml').read_text() != target:
         raise PolicyError('Native target configuration changed during upgrade')
+    verify_networks(final=True)
     record['state'] = 'complete'
     private_json(Path(record['checkpoint']) / 'transaction.json', record)
     pending.unlink()

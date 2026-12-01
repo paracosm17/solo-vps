@@ -15,7 +15,7 @@ from ansible.module_utils.solo_vps_probe import IDENTIFIER, MAX_GENERATION
 TICKET_KEYS = {"installation_id", "operation_id", "generation"}
 BINDING_KEYS = {"mode", "admin_user", "checkpoint", "manifest_sha256"}
 MAX_MANIFEST_BYTES = 64 * 1024
-RESOURCE_NAMES = {'upgrade', 'policy', 'release', 'docker', 'batch', 'bridge'}
+RESOURCE_NAMES = {'upgrade', 'policy', 'release', 'docker', 'batch', 'bridge', 'networks'}
 
 
 def _private_object(value):
