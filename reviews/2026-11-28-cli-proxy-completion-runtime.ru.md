@@ -322,3 +322,27 @@ Faults are intentional disposable fixtures, not source changes or causal proof o
 94 focused tests PASS; final ci-fast-source 281 operator CLI (275 PASS, 6 PHP skipped here; bridge unchanged, prior exact OCI PASS), 79 platform lifecycle PASS, qa-static PASS 202 files/0 failure/warning. Last change to preflight exception sanitization validated V2; positive live preflight used the earlier source-identical functional path. No new receipt format, state schema or public Make command. Historical missing-receipt cause still unknown, other platform roles still only have initial interlocks. D4.4 bounded V3 for named fault scenarios and preflight; D4.5 requires final exact source replay with admission-only fixture on both LTS, including direct entry and remaining mutation-path qualification. SUPPORTED=False.
 
 SHA-256 private evidence manifests: 70f4f2ecb0b79df7eae1fde00ff82e1b0d55e0db0b428407740e9b7c26f84808 (preflight/connect); 096b6677d3269b43674aff8080d6da2084c81947cad657bf3bbacd4860ea5c2b (receipt). Raw identifiers and logs stay local.
+
+
+## 2026-12-01 · CLI-12.D4.5 — Noble exact-candidate replay (bounded V3)
+
+Новая независимая QEMU/KVM VM, official Ubuntu 24.04 minimal cloud image, SHA-256 d80fe50055e780901549d0dfab203551d79e31cb0fa9ac2b4d45efa1e8a51052 (сверен с официальным SHA256SUMS по HTTPS); Ubuntu 24.04.5 LTS, kernel 6.8.0-151-generic, Docker 29.10.1, Compose 5.8.1, Coolify 4.7.10 exact pinned amd64 OCI. Отдельные disposable keys, guest instance identity и Ed25519 host key сверены с cloud-init serial fingerprint до SSH мутаций. 4 vCPU/6 GiB, одна запущенная тестовая VM. База e6ea9e4fdcce51b8a4ab33adeef776aa9a9d6ae9, fixture ac8f555ce2506f8515768fcdb7f65d3a3bd52032 отличается ровно SUPPORTED=True. Synthetic lab registration не опубликованный release и не проверка публичной регистрации stable tag.
+
+Штатный make bootstrap завершился ok=134 changed=25 failed=0. Первый make platform установил healthy containers, но правильно отказал на controller management-port check: тестовый QEMU ошибочно пробрасывал 8000. Не ослабляли firewall/verification; выключили VM, исключили hostfwd 8000, восстановили ранее разрешённый временный ACL /dev/kvm после его исчезновения, повторили platform: ok=112 changed=8 failed=0. SSH-hardening и полноценный HTTPS/Sentinel onboarding не выполнялись. Тестовый Service/ServiceApplication с modern UUID labels и двумя dynamic networks подготовлен напрямую в disposable native model; небольшой реальный backend, локальный CA и HTTPS, без утверждения полного панельного deploy или публичного ACME. Native StartProxy подготовил source Traefik 3.7.14, proxy Compose содержит только coolify. Первоначальная ошибка harness parsing known_hosts comments исправлена до записи регистрации и создания service.
+
+| Noble trial | Результат |
+| --- | --- |
+| Public preflight | PASS на двух dynamic attachments |
+| Extra manual proxy-only network | Preflight refused; generation 1 failed-before-dispatch/released, exit 2, pristine ledger; proxy ID unchanged |
+| Direct Ansible upgrade, generation 2 | complete/released 3.7.16, schema 2 + member checksum verified, 20 ledger entries |
+| Make rollback, generation 3 | complete/released 3.7.14, exact original image ID, 18 ledger entries |
+| Make upgrade, generation 4 | complete/released 3.7.16, 20 ledger entries |
+| Repeat same Make request | Exact receipt for generation 4; reservation and ledger bytes unchanged. This is not a new NO_OP attempt |
+| New admission, generation 5 | Separate temporary lab controller state for the same installation; complete/released 3.7.16 changed=false, 2 ledger entries; temp controller removed |
+| Public preflight at target | PASS, no pending checkpoint |
+
+All successful operations preserved 3 network IDs, backend and Coolify container identity, verified TLS endpoint with lab CA. Six PHP source/transport tests executed through exact OCI on Noble: 6/6 PASS, temporary bridge removed. Combined with prior 275 operator CLI pass in e6ea9e4 source CI, all 281 covered across controller/OCI (not one local native run). GitHub fast-source + Documentation success at e6ea9e4. Final reservation released/5, no pending; raw IDs and logs private.
+
+D4.5 bounded V3 extends Ubuntu 24.04 from prior V2 to actual bootstrap/platform + native upgrade/rollback and new NO_OP, including positive direct Ansible and negative public preflight/Make. Not full qualification: v2 interruption/handoff/SSH-loss/fault replay on Noble and exact final 26.04 direct/race paths still require explicit evidence, no full Sentinel or SSH hardening qualification, other mutation roles still lack full-operation reservation and 4.7.8 historical root cause unproven. Do not open SUPPORTED or claim full CLI-12 completion; production, release, merge, earlier unknown overlays untouched.
+
+Noble private evidence manifest SHA-256: 61a95c034d6a22b51f4c7c50fd707bb9238ea79343ea794070c4ddbad9db51fd.
