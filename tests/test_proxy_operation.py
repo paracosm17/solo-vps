@@ -102,6 +102,121 @@ class ProxyOperationTests(unittest.TestCase):
         )))
         self.system.snapshot = stopped_snapshot(self.system.unit)
 
+    def replace_record(self, record):
+        self.reservation.write_bytes(guard.encode_json(record))
+
+    def v1_record(self):
+        record = self.read_reservation()
+        return {k: record[k] for k in (
+            "schema_version", "state", "installation_id", "operation_id", "scope_id", "generation",
+        )} | {"schema_version": 1}
+
+    def test_new_proxy_reservation_uses_typed_v2_and_bound_release(self):
+        self.assertEqual(self.action("submit")["state"], "pending")
+        record = self.read_reservation()
+        self.assertEqual(record["schema_version"], 2)
+        self.assertEqual(record["operation_kind"], "proxy")
+        self.assertEqual(record["request_sha256"], lifecycle.sha256(guard.encode_json(REQUEST)))
+        self.assertNotIn("release_proof_sha256", record)
+        self.complete_worker()
+        self.assertEqual(self.action("release")["state"], "released")
+        released = self.read_reservation()
+        token = json.loads(self.system.worker_path.with_name(lifecycle.TOKEN).read_text())
+        self.assertEqual(released, {**record, "state": "released",
+                                    "release_proof_sha256": lifecycle.sha256(guard.encode_json(token))})
+        self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "released")
+        with guard.preflight_reservation(self.reservation, os.geteuid()):
+            self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "active")
+        before = self.snapshot()
+        self.assertEqual(self.action("release")["state"], "released")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_unrecognized_released_v1_cannot_admit_or_stage(self):
+        self.action("submit")
+        self.complete_worker()
+        self.action("release")
+        record = {**self.v1_record(), "scope_id": "unknown-platform-fixture"}
+        self.replace_record(record)
+        before = self.snapshot()
+        self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "unknown")
+        self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)["state"], "unknown")
+        self.assertEqual(self.action("submit", operation=NEXT, generation=2)["state"], "unknown")
+        with self.assertRaises(guard.GuardError):
+            with guard.preflight_reservation(self.reservation, os.geteuid()):
+                self.fail("unverified predecessor admitted")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_only_verified_released_v1_can_advance_to_v2(self):
+        self.action("submit")
+        self.complete_worker()
+        self.action("release")
+        self.replace_record(self.v1_record())
+        previous = self.system.worker_path.with_name(lifecycle.TOKEN)
+        proof = previous.read_bytes()
+        before = self.snapshot()
+        self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "released")
+        self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)["next_generation"], 2)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.action("submit", operation=NEXT, generation=2)["state"], "pending")
+        self.assertEqual(self.read_reservation()["schema_version"], 2)
+        self.assertEqual(self.read_reservation()["generation"], 2)
+        self.assertEqual(previous.read_bytes(), proof)
+
+    def test_v1_active_exact_reattach_and_release_does_not_rewrite_schema(self):
+        self.action("submit")
+        self.replace_record(self.v1_record())
+        self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)["state"], "blocked")
+        self.complete_worker()
+        self.assertEqual(self.action("release")["state"], "released")
+        self.assertEqual(self.read_reservation()["schema_version"], 1)
+        self.assertNotIn("release_proof_sha256", self.read_reservation())
+        self.assertEqual(self.action("submit", operation=NEXT, generation=2)["state"], "pending")
+        self.assertEqual(self.read_reservation()["schema_version"], 2)
+
+    def test_v2_released_digest_and_token_must_match_on_every_reader(self):
+        self.action("submit")
+        self.complete_worker()
+        self.action("release")
+        record = self.read_reservation()
+        path = self.system.worker_path.with_name(lifecycle.TOKEN)
+        valid = path.read_bytes()
+        for malformed in (
+            {**record, "release_proof_sha256": "sha256:" + "b" * 64},
+            {**record, "request_sha256": "sha256:" + "c" * 64},
+            {**record, "operation_kind": "unreviewed"},
+            {**record, "operation_kind": "platform", "scope_id": "solo-vps-platform-" + "a" * 64 + ".service"},
+            {k: v for k, v in record.items() if k != "release_proof_sha256"},
+        ):
+            with self.subTest(record=malformed):
+                self.replace_record(malformed)
+                before = self.snapshot()
+                self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "unknown")
+                self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)["state"], "unknown")
+                self.assertEqual(self.action("submit", operation=NEXT, generation=2)["state"], "unknown")
+                self.assertEqual(self.snapshot(), before)
+        self.replace_record(record)
+        path.unlink()
+        self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "unknown")
+        self.assertEqual(self.action("observe")["state"], "unknown")
+        self.assertEqual(self.action("submit", operation=NEXT, generation=2)["state"], "unknown")
+        path.write_bytes(valid)
+        path.chmod(0o600)
+        self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "released")
+
+    def test_typed_platform_active_blocks_proxy_and_cannot_be_released(self):
+        self.action("submit")
+        record = {**self.read_reservation(), "schema_version": 2, "operation_kind": "platform",
+                  "scope_id": "solo-vps-platform-" + "a" * 64 + ".service",
+                  "request_sha256": "sha256:" + "b" * 64}
+        self.replace_record(record)
+        before = self.snapshot()
+        self.assertEqual(guard.read_state(self.reservation, os.geteuid()), "active")
+        self.assertEqual(self.executor.prepare(INSTALLATION, NEXT)["state"], "blocked")
+        self.assertEqual(self.action("submit", operation=NEXT, generation=2)["state"], "blocked")
+        self.assertEqual(self.action("release")["state"], "blocked")
+        self.assertFalse(self.executor.run_worker(1, lambda _: self.fail("platform scope entered proxy worker")))
+        self.assertEqual(self.snapshot(), before)
+
     def test_status_and_validation_perform_no_first_use_writes(self):
         self.assertEqual(self.action("observe")["state"], "empty")
         self.assertEqual(self.action("release")["state"], "blocked")
