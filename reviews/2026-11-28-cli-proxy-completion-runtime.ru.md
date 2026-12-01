@@ -427,3 +427,8 @@ SHA-256 manifest of 21 local runtime evidence files: e44a8148a27be59b427e51de618
 ## 2026-12-01 · CLI-12.D5.1 follow-up
 
 [Platform startup completion research](2026-12-01-cli12-platform-startup-closure.ru.md): official 4.7.8/4.7.10 source + exact OCI verified; independent child of final Resolute released/18, read-only migration inventory and isolated foreground failure primitive (PHP exit 37 → wrapper 0 in both images). This is bounded V3 for named probes, not a full guarded platform upgrade or proof of historical 4.7.8 receipt-loss cause. Native startup-owned queued/Docker/SSH work requires separate D5.2 design; SUPPORTED=False, prior unknown overlays unchanged.
+
+
+## 2026-12-01 · CLI-12.D5.2 design feasibility
+
+[Scoped platform executor proposal](2026-12-01-cli12-platform-executor-design.ru.md): synthetic local Ansible runner on independent Resolute released/18 and Noble released/9 children confirmed offline exact core 2.21.3, module/script cgroup, target-local delegation and a synthetic controller acknowledgement barrier (bounded V3, not product guard). Existing guard/ProxyOperation V2 model shows unknown released schema 1 scope advances without terminal proof; unknown schema 2 remains blocked. Proposed typed private reservation v2, shared strict validation and finite native startup closure provider need owner review. No real platform transition or product code change, SUPPORTED=False.
