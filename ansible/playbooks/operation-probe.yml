@@ -1,0 +1,54 @@
+---
+- name: Run the internal Solo VPS executor probe
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Require a single executor probe target
+      ansible.builtin.assert:
+        that: ansible_play_hosts_all | length == 1
+        fail_msg: Select one host for the internal executor probe.
+        quiet: true
+
+    - name: Request a probe action with private ownership identifiers
+      solo_vps_operation_probe:
+        action: "{{ solo_vps_probe_action }}"
+        installation_id: "{{ solo_vps_probe_installation_id }}"
+        operation_id: "{{ solo_vps_probe_operation_id }}"
+        generation: "{{ solo_vps_probe_generation }}"
+        task: "{{ solo_vps_probe_task | default('probe-v1') }}"
+        image_id: "{{ solo_vps_probe_image_id | default(omit) }}"
+      register: solo_vps_probe_result
+      no_log: true
+
+    - name: Report the probe state
+      ansible.builtin.debug:
+        msg:
+          state: >-
+            {{ solo_vps_probe_result.state if solo_vps_probe_result.state in
+               ['empty', 'pending', 'running', 'terminal', 'released', 'blocked', 'unknown'] else 'unknown' }}
+          execution_state: >-
+            {{ solo_vps_probe_result.execution_state if solo_vps_probe_result.execution_state in
+               ['running', 'stopped', 'unknown'] else 'unknown' }}
+
+    - name: Report the Docker fixture state
+      ansible.builtin.debug:
+        msg:
+          docker_state: >-
+            {{ docker_state if docker_state in ['running', 'exited'] else 'unknown' }}
+          docker_exit_code: >-
+            {{ docker_exit_code if docker_state == 'exited' and
+               docker_exit_code is integer and 0 <= docker_exit_code <= 255 else none }}
+      vars:
+        docker_state: "{{ solo_vps_probe_result.docker_state | default('unknown') }}"
+        docker_exit_code: "{{ solo_vps_probe_result.docker_exit_code | default(none) }}"
+      when: solo_vps_probe_task | default('probe-v1') == 'docker-v1'
+
+    - name: Fail an unsuccessful mutating probe request
+      ansible.builtin.fail:
+        msg: The probe could not complete the requested action.
+      when:
+        - not ansible_check_mode
+        - >-
+          (solo_vps_probe_action == 'submit' and solo_vps_probe_result.state not in ['pending', 'running', 'terminal', 'released']) or
+          (solo_vps_probe_action == 'release' and solo_vps_probe_result.state != 'released')

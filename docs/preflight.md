@@ -6,7 +6,7 @@ Use `make doctor` when you want a read-only answer to: **is this controller read
 
 The current alpha path targets:
 
-- Ubuntu 24.04 LTS;
+- Ubuntu 26.04 LTS (recommended) or Ubuntu 24.04 LTS;
 - Python 3.12+ on the controller after `make setup`;
 - OpenSSH client/tooling;
 - explicit SSH access to the configured target;

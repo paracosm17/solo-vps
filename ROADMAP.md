@@ -1,12 +1,18 @@
 # Solo VPS — ROADMAP
 
-> **Last updated:** 2026-11-29
-> **Current phase:** v0.2.9 candidate: Coolify 4.7.8 → 4.7.10 bounded production V5; release gates pending
+> **Last updated:** 2026-12-01
+> **Current phase:** v0.2.9 published. Ubuntu 26.04 and operator CLI development have bounded V3 evidence.
 > **Current supported user contract:** [`README.md`](README.md)  
 > **Architecture north star:** [`PROJECT_PASSPORT.md`](PROJECT_PASSPORT.md)  
-> **Next action:** complete exact-candidate release dry-run and secret scans, then merge and publish v0.2.9
+> **Next action:** D5.3A.2 fixed scoped Ansible runner/bundle and external probe barriers; native startup receipt remains blocked
 
 This file is intentionally short. It records what is true now, what blocks release, and what happens next. Historical implementation detail belongs in Git history, [`CHANGELOG.md`](CHANGELOG.md), or bounded review/evidence files.
+
+**Development target (2026-11-27).** Commit `dd9ab3f` adds Ubuntu 26.04 LTS as the recommended target and retains 24.04 LTS. A clean 26.04 VPS passed the admin handoff, SSH hardening, Docker/Coolify installation, HTTPS/Sentinel onboarding, verification, audit and an idempotent platform rerun. The 24.04 regression ran setup and preflight in Noble userspace. [Source revision, results and limits](reviews/2026-11-27-ubuntu-lts-runtime.ru.md).
+
+**Operator CLI (2026-12-01).** D3 bounded V3 covers the exact worker with lab-only admission, linked checkpoint handoff, declared service networks and corrected Make/direct Ansible contention. D4 tightened the existing declared-network guard (actual Traefik service assignment; reject new recovery attachments) and passed real positive/negative upgrade and rollback trials. Dynamic-network admission remains blocked: native model and managed-peer discovery differ and name-only checkpoints cannot prove identity. Offline 4.7.8 evidence confirms the earlier unknown reservation, not the cause of receipt loss. CLI-11/12 open; other platform mutation paths lack full-operation reservation. [Runtime evidence](reviews/2026-11-28-cli-proxy-completion-runtime.ru.md) · [Approved tasks](reviews/2026-11-27-cli-task-plan.ru.md).
+
+**Version boundary (2026-12-01).** v0.2.9 pins Coolify 4.7.10; exact adapter remains disabled. [D4 approved design](reviews/2026-12-01-cli12-dynamic-network-admission-proposal.ru.md): D4.3 wired the sealed worker and private schema 2; bounded V3 native upgrade/rollback, dynamic service-network identity, and exact checkpoint resume under contention passed on Ubuntu 26.04.1. A manual extra network refused before mutation. D4.4 bounded V3 confirms qualified public preflight, same-name Network ID refusal, real nested connect failure and lost native receipt with active/unknown retained. D4.5 bounded V3 on fresh Ubuntu 24.04.5 confirms bootstrap/platform and exact candidate preflight, negative admission, direct upgrade, exact rollback, Make upgrade/retry/new NO_OP, network IDs and TLS. Noble child V3 additionally confirms SSH loss with same executor, known checkpoint interruption, blocked competing Make/direct Ansible, exact handoff/resume and rollback. A reboot changed backend Endpoint IDs despite unchanged Network/Container IDs: old schema 2 recovery refused before dispatch. Noble fault replay now confirms incomplete expected listener and actual nested network-connect failure independently retain unknown/active. Final 26.04 direct upgrade, exact rollback, Make/direct race with SSH loss and same-ticket retry passed (bounded V3); six platform playbooks refused while proxy reservation active. Reverse-order TOCTOU confirmed in a local model. [D5.1 research](reviews/2026-12-01-cli12-platform-startup-closure.ru.md) confirms exact OCI startup/queue closure gap and masked PHP failure on both images (bounded V3 primitive); 531/531 migrations observed but insufficient. [D5.2 design packet](reviews/2026-12-01-cli12-platform-executor-design.ru.md) proposes typed private reservation v2 and target-side Ansible runner (synthetic V3 on both LTS); unknown released v1 scope bypass confirmed V2. [D5.3A.1](reviews/2026-12-01-cli12-typed-reservation-v2.ru.md) implements typed v2/strict predecessor proof, V2 compatibility and bounded V3 Resolute v1→v2→v2 NO_OP with old reader refusal; next scoped runner D5.3A.2. Exact native startup receipt still unqualified, D5.3B separate. Reboot restriction remains; no new admission. [v0.2.9 publication evidence in PR #45](https://github.com/paracosm17/solo-vps/pull/45).
 
 **Publication boundary (2026-11-26):** [v0.2.8](https://github.com/paracosm17/solo-vps/releases/tag/v0.2.8) is published at `777da8cbba93644cac5d541cddf1fde53db50e35` and installed on the maintained VPS. Coolify **4.7.3 → 4.7.8** completed with bounded V5 at the tested candidate, then the immutable release tag passed `verify-coolify` (`ok=57`), `verify` (`ok=164`) and `audit` (`ok=96`), all with `changed=0 failed=0`; 17/17 containers running, no audit warnings. Exact-main CI/Pages, release dry-run and independent Gitleaks checks passed before publication. See [publication and installed-tag evidence](reviews/2026-11-26-release-028-publication.md), [production evidence](reviews/2026-11-26-coolify-478-production.md) and [source review](reviews/2026-11-26-coolify-478-source.md). Prior [4.7.3 bounded V5](reviews/2026-11-10-coolify-473-production.md) and [4.6.0 bounded V5](reviews/2026-11-04-coolify-460-production.md) remain historical. No new disposable V3, application/API deployment smoke or independent restore is claimed; optional off-site repository remains unconfigured, and the automatic local checkpoint was retained.
 
@@ -108,7 +114,7 @@ The public upstream is `https://github.com/paracosm17/solo-vps`; its initial `ma
 
 - Preserve the controlled 4.4.0 upgrade and owner-reset fresh-host evidence at V3, including corrected-source resume, native proxy lifecycle, real ingress packets, verification/audit and idempotency. Do not carry the original source's independent V4 label onto the changed route.
 - The authorized production migration passed with verified off-host inputs, exact-origin preflight and bounded V5 evidence; retain its recovery limits and do not infer a reliability guarantee.
-- v0.2.8 publication and installed-tag checks passed as recorded above. For the next release, require green protected-main source CI, successful Pages deployment, exact-ref history/archive secret scans and `release-dry-run` for the new unused version before tagging.
+- For the next release, require green protected-main source CI, successful Pages deployment, exact-ref history/archive secret scans and `release-dry-run` for the new unused version before tagging.
 - Publish bounded release notes that preserve separate optional backup/monitoring, external IPv6 packet and uninterrupted browser-walkthrough limits.
 
 ### Explicitly deferred
@@ -189,7 +195,7 @@ The Coolify-native Custom FluentBit experiment is **rejected as the maintained d
 
 ## 6. Batched external-validation window
 
-Use one temporary Ubuntu 24.04 VPS and reimage it between scenarios:
+Use a temporary Ubuntu 26.04 VPS for the primary path and retain separate Ubuntu 24.04 compatibility evidence. The following results were obtained on 24.04:
 
 The disposable lifecycle, whole-target outage and lost-VPS reconstruction scenarios have V3 evidence; the independent public core route and platform idempotency have V4 evidence. The changed 4.4.0 route has a separate V3 controlled fresh-host replay with corrected-source resume. An uninterrupted exact-revision browser walkthrough remains unproven; it is not inherited from the old V4 result.
 

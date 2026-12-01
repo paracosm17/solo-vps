@@ -34,7 +34,7 @@ These are controller-runtime dependencies only. On a separate controller they do
 
 ## Bootstrap the QA environment
 
-The standard Ubuntu 24.04 first-run entry point is:
+The standard Ubuntu 26.04 first-run entry point is:
 
 ```bash
 sudo apt-get update
@@ -83,7 +83,7 @@ CRIT-004 is not closed by adding this YAML alone. The `fast-source` job is a **s
 
 ## Disposable clean-target core proof (CRIT-004)
 
-`scripts/prove_disposable_clean_target.py` and the hidden `make prove-disposable-clean-target` target automate the provider-neutral **disposable clean-target core proof** against one explicitly marked fresh Ubuntu 24.04 VPS. The harness does not provision or delete provider resources. It refuses the current controller/configured production target, verifies the provider-console Ed25519 host-key fingerprint with strict host-key checking, requires a clean-state marker, uses temporary automation/human test identities, runs bootstrap/verify/SSH-hardening/audit, and requires the second bootstrap recap to converge with `changed=0` and `failed=0`.
+`scripts/prove_disposable_clean_target.py` and the hidden `make prove-disposable-clean-target` target automate the provider-neutral **disposable clean-target core proof** against one explicitly marked fresh Ubuntu 26.04 VPS for the primary integration checks. Ubuntu 24.04 remains available for compatibility evidence. The harness does not provision or delete provider resources. It refuses the current controller/configured production target, verifies the provider-console Ed25519 host-key fingerprint with strict host-key checking, requires a clean-state marker, uses temporary automation/human test identities, runs bootstrap/verify/SSH-hardening/audit, and requires the second bootstrap recap to converge with `changed=0` and `failed=0`.
 
 The retained artifact is sanitized evidence JSON outside the source checkout. Target address, target marker value, host-key fingerprint, generated private keys and raw command logs are not retained. The VPS is deliberately left intact on failure for diagnosis and must be destroyed manually in the provider control plane after the evidence is reviewed.
 
@@ -123,7 +123,7 @@ The existing `make validate` always checks the source QA contract. If the persis
 
 ## Why not Molecule for the first clean-target harness?
 
-The first controlled backend is intentionally smaller than Molecule: a provider-neutral SSH harness against an explicitly marked disposable Ubuntu 24.04 VPS. It exercises the real systemd/UFW/Docker/SSH host behavior without committing Solo VPS to a cloud provider API or local VM runtime. Molecule remains an option later if a stable VM backend materially simplifies repeated release-candidate scenarios.
+The first controlled backend is intentionally smaller than Molecule: a provider-neutral SSH harness against an explicitly marked disposable Ubuntu 26.04 or 24.04 VPS. It exercises the real systemd/UFW/Docker/SSH host behavior without committing Solo VPS to a cloud provider API or local VM runtime. Molecule remains an option later if a stable VM backend materially simplifies repeated release-candidate scenarios.
 
 ## Evidence boundary
 

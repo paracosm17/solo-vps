@@ -10,12 +10,14 @@ Open **Your values for commands** at the top of the page and enter your IP, admi
 
 Prepare:
 
-- a fresh **Ubuntu 24.04 LTS** VPS with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk**; these are the minimum supported resources;
+- a fresh **Ubuntu 26.04 LTS** VPS (recommended) or **Ubuntu 24.04 LTS** VPS, with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk**; these are the minimum supported resources;
 - SSH access as `root` and access to the provider's recovery console;
 - inbound TCP ports **22, 80, 443** allowed by the provider;
 - a Windows PowerShell or Linux workstation with `ssh` and `scp`;
 - a domain and access to its DNS records;
 - access to the public Solo VPS repository (or a separately supplied test ZIP); you will also need the same source on your workstation in part two.
+
+**Source version matters.** Published Solo VPS v0.2.8 supports Ubuntu 24.04 only and rejects 26.04 during preflight. The development working tree for this guide adds Ubuntu 26.04 support. Use Ubuntu 26.04 only with a checkout that contains those changes. A `main` checkout or release tag supports 26.04 only after it includes the dual-release support change.
 
 The setup uses one VPS. Make/Ansible run on the VPS in the steps below; Windows PowerShell handles workstation SSH/SCP. Linux examples use Bash, including in WSL on Windows.
 

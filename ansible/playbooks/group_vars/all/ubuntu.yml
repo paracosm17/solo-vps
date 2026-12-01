@@ -1,0 +1,5 @@
+---
+# Shared by preflight and the independently callable Docker and backup playbooks.
+solo_vps_ubuntu_releases:
+  "26.04": resolute
+  "24.04": noble

@@ -3,7 +3,9 @@ status: source-contract
 
 docker:
   supported_distribution: Ubuntu
-  supported_distribution_version: "24.04"
+  supported_distribution_versions:
+    - "26.04"
+    - "24.04"
   supported_major_versions:
     - 29
   version_floor_inclusive: "29.0.0"

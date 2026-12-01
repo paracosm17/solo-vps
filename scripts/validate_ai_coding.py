@@ -9,13 +9,10 @@ import tomllib
 from pathlib import Path
 
 
-REQUIRED_AGENTS = {
-    "architect": ("gpt-6-astra", "read-only"),
-    "explorer": ("gpt-6-luna", "read-only"),
-    "reviewer": ("gpt-6-sol", "read-only"),
-    "release_guard": ("gpt-6-astra", "read-only"),
-    "runtime_planner": ("gpt-6-astra", "read-only"),
-}
+DEFAULT_SUBAGENT = ("gpt-6.2-sol", "high")
+PLANNING_SUBAGENT = ("gpt-6.2-astra", "xhigh")
+PLANNING_AGENTS = {"architect", "runtime_planner"}
+REQUIRED_AGENTS = PLANNING_AGENTS | {"explorer", "reviewer", "release_guard"}
 
 
 def fail(errors: list[str], message: str) -> None:
@@ -74,17 +71,25 @@ def main() -> int:
         fail(errors, f"{config_path}: primary model should be gpt-6-sol")
     if config.get("model_reasoning_effort") != "medium":
         fail(errors, f"{config_path}: primary reasoning effort should be medium")
+    default_model, default_effort = DEFAULT_SUBAGENT
+    if config.get("review_model") != default_model:
+        fail(errors, f"{config_path}: review_model should be {default_model}")
     agents_cfg = config.get("agents", {})
     if agents_cfg.get("enabled") is not True:
         fail(errors, f"{config_path}: multi-agent tools must be enabled")
     if agents_cfg.get("max_concurrent_threads_per_session") != 3:
         fail(errors, f"{config_path}: concurrency should remain capped at 3")
-    if agents_cfg.get("default_subagent_model") != "gpt-6-luna":
-        fail(errors, f"{config_path}: default subagent model should be gpt-6-luna")
-    if agents_cfg.get("default_subagent_reasoning_effort") != "high":
-        fail(errors, f"{config_path}: Luna subagents should default to high reasoning")
+    if agents_cfg.get("default_subagent_model") != default_model:
+        fail(errors, f"{config_path}: default_subagent_model should be {default_model}")
+    if agents_cfg.get("default_subagent_reasoning_effort") != default_effort:
+        fail(errors, f"{config_path}: default_subagent_reasoning_effort should be {default_effort}")
 
     agent_dir = root / ".codex" / "agents"
+    required_files = {f"{name.replace('_', '-')}.toml": name for name in REQUIRED_AGENTS}
+    for filename in sorted(required_files):
+        path = agent_dir / filename
+        if not path.is_file():
+            fail(errors, f"{path}: missing required custom agent")
     seen_agents: set[str] = set()
     for path in sorted(agent_dir.glob("*.toml")):
         try:
@@ -104,18 +109,17 @@ def main() -> int:
         if not data.get("developer_instructions"):
             fail(errors, f"{path}: custom agent requires developer_instructions")
 
-    for name, (model, sandbox) in REQUIRED_AGENTS.items():
-        path = agent_dir / f"{name.replace('_', '-')}.toml"
-        if not path.is_file():
-            fail(errors, f"{path}: missing required custom agent")
-            continue
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-        if data.get("name") != name:
-            fail(errors, f"{path}: expected name={name!r}")
+        required_name = required_files.get(path.name)
+        if required_name is not None:
+            if name != required_name:
+                fail(errors, f"{path}: expected name={required_name!r}")
+            if data.get("sandbox_mode") != "read-only":
+                fail(errors, f"{path}: expected sandbox_mode='read-only'")
+        model, effort = PLANNING_SUBAGENT if required_name in PLANNING_AGENTS else DEFAULT_SUBAGENT
         if data.get("model") != model:
             fail(errors, f"{path}: expected model={model!r}")
-        if data.get("sandbox_mode") != sandbox:
-            fail(errors, f"{path}: expected sandbox_mode={sandbox!r}")
+        if data.get("model_reasoning_effort") != effort:
+            fail(errors, f"{path}: expected model_reasoning_effort={effort!r}")
 
     skill_paths = sorted((root / ".agents" / "skills").glob("*/SKILL.md"))
     if not skill_paths:
@@ -138,7 +142,7 @@ def main() -> int:
 
     print(
         f"PASS AI coding config: {len(skill_paths)} focused skills, "
-        f"{len(seen_agents)} custom agents, Sol/Medium primary, Luna/High default subagents"
+        f"{len(seen_agents)} custom agents, {default_model}/{default_effort} default subagents"
     )
     return 0
 

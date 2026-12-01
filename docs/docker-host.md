@@ -6,7 +6,7 @@ Solo VPS owns the Docker **host** configuration; Coolify owns application/contai
 
 The current alpha contract supports:
 
-- Ubuntu 24.04 LTS;
+- Ubuntu 26.04 LTS (recommended) or Ubuntu 24.04 LTS;
 - `x86_64` and `aarch64` host architectures;
 - Docker Engine **29.x** only;
 - Docker Compose plugin `2.24.4+` for the current Coolify integration.

@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://paracosm17.github.io/solo-vps/ru/"><img src="https://img.shields.io/badge/docs-English%20%2F%20Русский-3273dc" alt="Документация на русском и английском"></a>
-  <a href="https://paracosm17.github.io/solo-vps/ru/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 24.04 LTS"></a>
+  <a href="https://paracosm17.github.io/solo-vps/ru/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%2F%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS и 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2ea44f" alt="Лицензия Apache-2.0"></a>
 </p>
@@ -45,11 +45,13 @@ Solo VPS настраивает сервер Ubuntu для ваших прило
 
 | Что | Требования |
 | --- | --- |
-| Сервер | Чистый VPS с **Ubuntu 24.04 LTS**; минимум **2 vCPU, 2 GiB RAM и 30 GiB свободного места** |
+| Сервер | Рекомендуется чистый VPS с **Ubuntu 26.04 LTS**. Также поддерживается Ubuntu 24.04 LTS. Минимум **2 vCPU, 2 GiB RAM и 30 GiB свободного места** |
 | Доступ | Первоначальный SSH-вход под root, консоль восстановления провайдера и входящие TCP-порты **22, 80 и 443** |
 | Домен | Домен и возможность редактировать DNS-записи |
 | Компьютер | **Windows PowerShell или Linux/WSL**, с SSH и SCP |
 | CI/CD | Аккаунт GitHub для предложенного workflow GitHub Actions / GHCR |
+
+Описанная здесь рабочая копия проекта добавляет поддержку обоих выпусков Ubuntu. Опубликованный Solo VPS **v0.2.8 поддерживает только Ubuntu 24.04**. Используйте этот путь для Ubuntu 26.04 только с исходниками, содержащими изменения поддержки двух выпусков. Проверка preflight в v0.2.8 отклонит Ubuntu 26.04.
 
 Это минимальные ресурсы для установки. Для приложений и баз данных потребуется дополнительный запас.
 
@@ -69,6 +71,8 @@ make setup → make apply → make secure → make platform → make verify
 Выполняйте каждую команду в указанном месте первой инструкции: перед защитой SSH нужно заполнить конфигурацию и проверить вход под администратором. Make и Ansible во время установки работают на VPS; команды для компьютера приведены отдельно для PowerShell и Linux/WSL.
 
 После второй части базовая настройка закончена. Можно переходить к своему приложению и подключать нужные ему дополнительные возможности.
+
+В рабочей копии доступны регистрация, статус хоста, отчёт последней операции и план обновления через CLI. [Справочник команд](docs/command-reference.ru.md)
 
 ## Документация
 

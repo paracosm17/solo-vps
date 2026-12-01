@@ -6,7 +6,7 @@
 
 Текущий alpha-путь рассчитан на:
 
-- Ubuntu 24.04 LTS;
+- Ubuntu 26.04 LTS (рекомендуется) или Ubuntu 24.04 LTS;
 - Python 3.12+ на контроллере после `make setup`;
 - OpenSSH client/tooling;
 - явный SSH-доступ к настроенному target;

@@ -6,6 +6,11 @@
   hosts: all
   become: true
   gather_facts: true
+  pre_tasks:
+    - name: Check target operation reservation before Coolify mutation
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: inspect
   tasks:
     - name: Validate Coolify integration contract inputs
       ansible.builtin.import_role:

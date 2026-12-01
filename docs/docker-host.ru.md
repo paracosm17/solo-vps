@@ -6,7 +6,7 @@ Solo VPS управляет конфигурацией Docker **на хосте*
 
 Текущий alpha-контракт поддерживает:
 
-- Ubuntu 24.04 LTS;
+- Ubuntu 26.04 LTS (рекомендуется) или Ubuntu 24.04 LTS;
 - host-архитектуры `x86_64` и `aarch64`;
 - только Docker Engine **29.x**;
 - Docker Compose plugin `2.24.4+` для текущей интеграции Coolify.

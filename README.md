@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://paracosm17.github.io/solo-vps/"><img src="https://img.shields.io/badge/docs-English%20%2F%20Русский-3273dc" alt="Documentation in English and Russian"></a>
-  <a href="https://paracosm17.github.io/solo-vps/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 24.04 LTS"></a>
+  <a href="https://paracosm17.github.io/solo-vps/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%2F%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS and 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2ea44f" alt="Apache-2.0 license"></a>
 </p>
@@ -45,11 +45,13 @@ The maintained setup is **one application VPS**. The reviewed Coolify release, s
 
 | What | You need |
 | --- | --- |
-| Server | A fresh **Ubuntu 24.04 LTS** VPS; minimum **2 vCPU, 2 GiB RAM and 30 GiB free disk** |
+| Server | A fresh **Ubuntu 26.04 LTS** VPS is recommended. Ubuntu 24.04 LTS is also supported. Minimum **2 vCPU, 2 GiB RAM and 30 GiB free disk** |
 | Access | Initial root SSH access, the provider's recovery console, and inbound TCP **22, 80 and 443** |
 | Domain | A domain and access to its DNS settings |
 | Workstation | **Windows PowerShell or Linux/WSL**, with SSH and SCP |
 | Delivery | A GitHub account for the reference GitHub Actions / GHCR workflow |
+
+The development working tree described here adds support for both Ubuntu releases. Published Solo VPS **v0.2.8 supports Ubuntu 24.04 only**. Use this 26.04 setup path only with a checkout that contains the dual-release support changes. A v0.2.8 checkout will reject Ubuntu 26.04 during preflight.
 
 These resources are the installation minimum. Leave room for the applications and databases you plan to run.
 
@@ -69,6 +71,8 @@ make setup → make apply → make secure → make platform → make verify
 Run each command at its place in the first guide: it includes the configuration and administrator-login check needed before SSH hardening. Make and Ansible run on the VPS during setup; workstation commands are provided for PowerShell and Linux/WSL.
 
 Basic setup ends after part two. Continue with your own application or add the operational features it needs.
+
+The working tree includes the operator CLI for registration, live host status, operation reports and update planning. [Command reference](docs/command-reference.md)
 
 ## Documentation
 

@@ -24,7 +24,7 @@ Load `PROJECT_PASSPORT.md` when changing product/architecture boundaries. Load `
 
 Preserve these defaults unless the task explicitly changes them:
 
-- one maintained Ubuntu 24.04 application VPS;
+- one maintained application VPS on Ubuntu 26.04 (recommended) or Ubuntu 24.04;
 - Ansible owns host configuration; Coolify owns applications/services/reverse proxy/TLS/runtime app secrets;
 - GitHub Actions builds/tests, GHCR stores immutable images, Coolify deploys them;
 - SOPS + age own infrastructure/recovery secret files; the age private identity stays off the VPS by default;

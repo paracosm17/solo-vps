@@ -3,6 +3,7 @@
   ansible.builtin.import_role:
     name: firewall
     tasks_from: verify-proxy-ingress-guard
+  when: not ansible_check_mode or solo_vps_proxy_mode | default('preflight') != 'preflight'
 
 - name: Require explicit lifecycle mode and confirmation
   ansible.builtin.assert:
@@ -11,46 +12,71 @@
       - solo_vps_proxy_mode | default('preflight') == 'preflight' or solo_vps_proxy_confirm | default('') == 'I_HAVE_REVIEWED_THE_PROXY_UPGRADE_PLAN'
       - not (solo_vps_proxy_test_interrupt | default(false) | bool) or (solo_vps_coolify_evaluation_candidate | default(false) | bool)
 
-- name: Prepare the private proxy lifecycle helper directory
-  ansible.builtin.file:
-    path: /var/lib/solo-vps/proxy-upgrade/helpers
-    state: directory
-    owner: root
-    group: root
-    mode: "0700"
+- name: Run the bounded proxy upgrade preflight under the target reservation
+  when: solo_vps_proxy_mode | default('preflight') == 'preflight'
+  block:
+    - name: Reserve the target and run the proxy upgrade preflight
+      solo_vps_proxy_preflight:
+        admin_user: "{{ admin.user }}"
+        upgrade: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../scripts/coolify_proxy_upgrade.py', rstrip=false) | b64encode }}"
+        policy: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../scripts/coolify_proxy_policy.py', rstrip=false) | b64encode }}"
+        release: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../scripts/coolify_release.py', rstrip=false) | b64encode }}"
+        manifest: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../config/coolify-release.yml', rstrip=false) | b64encode }}"
+        networks: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../scripts/solo_vps_proxy_networks.py', rstrip=false) | b64encode }}"
+        docker: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../scripts/solo_vps_proxy_docker.py', rstrip=false) | b64encode }}"
+        bridge: "{{ lookup('ansible.builtin.file', role_path ~ '/../../../scripts/solo_vps_proxy_native.php', rstrip=false) | b64encode }}"
+      register: solo_vps_proxy_preflight_result
 
-- name: Install the exact controller proxy lifecycle helpers
-  ansible.builtin.copy:
-    src: "{{ role_path }}/../../../scripts/{{ item }}"
-    dest: "/var/lib/solo-vps/proxy-upgrade/helpers/{{ item }}"
-    owner: root
-    group: root
-    mode: "0600"
-  loop:
-    - coolify_proxy_upgrade.py
-    - coolify_proxy_policy.py
-    - coolify_release.py
+    - name: Report bounded proxy preflight evidence
+      ansible.builtin.debug:
+        msg: "{{ solo_vps_proxy_preflight_result.evidence }}"
+      when: not ansible_check_mode
 
-- name: Install the reviewed integration manifest for this explicit operation
-  ansible.builtin.copy:
-    src: "{{ role_path }}/../../../config/coolify-release.yml"
-    dest: /var/lib/solo-vps/proxy-upgrade/helpers/release.yml
-    owner: root
-    group: root
-    mode: "0600"
+- name: Run the explicitly confirmed native proxy lifecycle
+  when:
+    - solo_vps_proxy_mode | default('preflight') != 'preflight'
+    - not ('' | solo_vps_proxy_source_qualified)
+  block:
+    - name: Prepare the private proxy lifecycle helper directory
+      ansible.builtin.file:
+        path: /var/lib/solo-vps/proxy-upgrade/helpers
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
 
-- name: Execute the private native proxy lifecycle
-  ansible.builtin.command:
-    argv: >-
-      {{ ['/usr/bin/python3', '/var/lib/solo-vps/proxy-upgrade/helpers/coolify_proxy_upgrade.py',
-          '--manifest', '/var/lib/solo-vps/proxy-upgrade/helpers/release.yml',
-          '--admin-user', admin.user, '--mode', solo_vps_proxy_mode | default('preflight'),
-          '--confirm', solo_vps_proxy_confirm | default('')]
-         + (['--checkpoint', solo_vps_proxy_checkpoint] if solo_vps_proxy_checkpoint | default('') | length > 0 else [])
-         + (['--test-interrupt-after-save'] if solo_vps_proxy_test_interrupt | default(false) | bool else []) }}
-  register: solo_vps_proxy_result
-  changed_when: solo_vps_proxy_result.rc == 0 and (solo_vps_proxy_result.stdout | from_json).changed
+    - name: Install the exact controller proxy lifecycle helpers
+      ansible.builtin.copy:
+        src: "{{ role_path }}/../../../scripts/{{ item }}"
+        dest: "/var/lib/solo-vps/proxy-upgrade/helpers/{{ item }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop:
+        - coolify_proxy_upgrade.py
+        - coolify_proxy_policy.py
+        - coolify_release.py
 
-- name: Report bounded proxy lifecycle evidence
-  ansible.builtin.debug:
-    msg: "{{ solo_vps_proxy_result.stdout | from_json }}"
+    - name: Install the reviewed integration manifest for this explicit operation
+      ansible.builtin.copy:
+        src: "{{ role_path }}/../../../config/coolify-release.yml"
+        dest: /var/lib/solo-vps/proxy-upgrade/helpers/release.yml
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Execute the private native proxy lifecycle
+      ansible.builtin.command:
+        argv: >-
+          {{ ['/usr/bin/python3', '/var/lib/solo-vps/proxy-upgrade/helpers/coolify_proxy_upgrade.py',
+              '--manifest', '/var/lib/solo-vps/proxy-upgrade/helpers/release.yml',
+              '--admin-user', admin.user, '--mode', solo_vps_proxy_mode,
+              '--confirm', solo_vps_proxy_confirm | default('')]
+             + (['--checkpoint', solo_vps_proxy_checkpoint] if solo_vps_proxy_checkpoint | default('') | length > 0 else [])
+             + (['--test-interrupt-after-save'] if solo_vps_proxy_test_interrupt | default(false) | bool else []) }}
+      register: solo_vps_proxy_result
+      changed_when: solo_vps_proxy_result.rc == 0 and (solo_vps_proxy_result.stdout | from_json).changed
+
+    - name: Report bounded proxy lifecycle evidence
+      ansible.builtin.debug:
+        msg: "{{ solo_vps_proxy_result.stdout | from_json }}"

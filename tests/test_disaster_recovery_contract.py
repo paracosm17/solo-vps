@@ -14,6 +14,12 @@ class DisasterRecoveryContractTests(unittest.TestCase):
     def test_repository_contract_passes(self):
         contract.validate(ROOT)
 
+    def test_recovery_docs_support_both_os_releases_and_require_same_series(self):
+        docs = (ROOT / "docs/disaster-recovery.md").read_text(encoding="utf-8")
+        self.assertIn("Ubuntu 26.04", docs)
+        self.assertIn("Ubuntu 24.04", docs)
+        self.assertIn("same Ubuntu LTS release", docs)
+
     def copy_repo_slice(self, target: Path) -> None:
         for rel in (
             "docs/contracts/disaster-recovery-policy.yml",

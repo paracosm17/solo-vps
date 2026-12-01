@@ -8,6 +8,7 @@ import pathlib
 import re
 import sys
 from typing import Any
+from urllib.parse import urlsplit
 
 try:
     import yaml
@@ -79,6 +80,21 @@ def validate_config(data: Any) -> None:
     server = require_mapping(data, "server")
     admin = require_mapping(data, "admin")
     firewall = require_mapping(data, "firewall")
+    if "coolify" in data:
+        coolify = require_mapping(data, "coolify")
+        if "sentinel_url" in coolify:
+            url = coolify["sentinel_url"]
+            try:
+                if not isinstance(url, str) or re.search(r"[\s\\]", url):
+                    raise ValueError
+                parts = urlsplit(url)
+                if (parts.scheme != "https" or not parts.hostname or parts.username is not None
+                        or parts.password is not None or parts.query or parts.fragment
+                        or parts.path not in ("", "/") or parts.port == 0):
+                    raise ValueError
+            except ValueError as exc:
+                raise ConfigError("coolify.sentinel_url must be a credential-free HTTPS dashboard URL") from exc
+
     if "evaluation" in data:
         evaluation = data["evaluation"]
         if not isinstance(evaluation, dict):
