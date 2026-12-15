@@ -85,7 +85,7 @@ class ReadmeContractTests(unittest.TestCase):
         self.mutate(
             root,
             "README.md",
-            "Published Solo VPS **v0.2.8 supports Ubuntu 24.04 only**",
+            "Published Solo VPS **v0.2.9 supports Ubuntu 24.04 only**",
             "Published Solo VPS supports Ubuntu 26.04",
         )
         with self.assertRaises(ContractError):

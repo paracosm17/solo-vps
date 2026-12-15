@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import datetime, timezone
 from hashlib import sha1, sha256
+from http.client import HTTPException
 import base64
 import json
 import os
@@ -12,6 +14,7 @@ from pathlib import Path
 import stat
 import re
 import subprocess
+import time
 from typing import TYPE_CHECKING, Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -45,6 +48,34 @@ class ReleaseError(ValueError):
     """A release identity could not be established safely."""
 
 
+class GitHubRateLimit(ReleaseError):
+    """A temporary discovery stop. Never include the response body or raw headers."""
+
+    def __init__(self, retry_at: str | None):
+        self.retry_at = retry_at
+        suffix = f" after {retry_at}" if retry_at else " later"
+        super().__init__("GitHub API rate limit reached. Retry" + suffix + ".")
+
+
+def _rate_limit(error: HTTPError) -> GitHubRateLimit | None:
+    if error.code not in (403, 429):
+        return None
+    headers = {key.lower(): value for key, value in (error.headers or {}).items()}
+    exhausted = headers.get("x-ratelimit-remaining") == "0"
+    if error.code == 403 and not exhausted and "retry-after" not in headers:
+        return None
+    now = int(time.time())
+    times = []
+    for key, offset in (("retry-after", now), ("x-ratelimit-reset", 0)):
+        if key == "x-ratelimit-reset" and not exhausted:
+            continue
+        value = headers.get(key)
+        if isinstance(value, str) and re.fullmatch("[0-9]{1,10}", value) and offset + int(value) > now:
+            times.append(offset + int(value))
+    retry = datetime.fromtimestamp(max(times), timezone.utc).isoformat() if times else None
+    return GitHubRateLimit(retry)
+
+
 def _request_json(url: str, opener: Callable | None) -> object:
     request = Request(
         url,
@@ -64,15 +95,18 @@ def _request_json(url: str, opener: Callable | None) -> object:
             response = opener(request, timeout=15)
         with response:
             body = response.read(MAX_RESPONSE_BYTES + 1)
-    except (OSError, HTTPError, URLError) as exc:
+    except (OSError, HTTPError, URLError, HTTPException) as exc:
         if isinstance(exc, HTTPError):
             exc.close()
+            limit = _rate_limit(exc)
+            if limit is not None:
+                raise limit from None
         raise ReleaseError("official GitHub release identity could not be read") from exc
     if len(body) > MAX_RESPONSE_BYTES:
         raise ReleaseError("official GitHub response exceeds the size limit")
     try:
         return json.loads(body)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (ValueError, RecursionError) as exc:
         raise ReleaseError("official GitHub response is not valid JSON") from exc
 
 
@@ -517,6 +551,50 @@ def registered_manifest(source: Path, release: dict) -> dict:
     return manifest
 
 
+def _published_version(row: object, repository: str) -> str:
+    if (not isinstance(row, dict) or row.get("draft") is not False or row.get("prerelease") is not False
+            or not isinstance(row.get("tag_name"), str)):
+        raise ReleaseError("expected a published stable release")
+    tag = row["tag_name"]
+    if (len(tag) > 64 or not TAG_PATTERN.fullmatch(tag)
+            or row.get("html_url") != f"https://github.com/{repository}/releases/tag/{tag}"):
+        raise ReleaseError("unexpected published release identity")
+    return tag
+
+
+def published_tags(*, opener: Callable | None = None) -> list[str]:
+    """Bound discovery and check page completeness before filtering drafts and previews."""
+    tags = []
+    for page in range(1, 4):
+        url = f"{API_ROOT}/releases?per_page=30&page={page}"
+        rows = _request_json(url, opener)
+        if not isinstance(rows, list) or len(rows) > 30:
+            raise ReleaseError("invalid release history")
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ReleaseError("invalid release history item")
+            if row.get("draft") is True or row.get("prerelease") is True:
+                continue
+            tags.append(_published_version(row, REPOSITORY))
+        if len(rows) < 30:
+            return tags
+    raise ReleaseError("release history is truncated")
+
+
+PROVIDERS = {"coolify": "coollabsio/coolify", "traefik": "traefik/traefik", "sentinel": "coollabsio/sentinel"}
+
+
+def upstream_version(component, *, opener: Callable | None = None) -> str:
+    """Discover a provider version for comparison only, never for release selection."""
+    repository = PROVIDERS[component]
+    row = _request_json(f"https://api.github.com/repos/{repository}/releases/latest", opener)
+    return _published_version(row, repository).removeprefix("v")
+
+
+def upstream_coolify(*, opener: Callable | None = None) -> str:
+    return upstream_version("coolify", opener=opener)
+
+
 def target_release(tag: str | None = None, *, opener: Callable | None = None) -> tuple[dict, dict]:
     """Read a stable target and its verified manifest directly from GitHub.
 
@@ -525,17 +603,7 @@ def target_release(tag: str | None = None, *, opener: Callable | None = None) ->
     """
     if tag is None:
         latest = _request_json(f"{API_ROOT}/releases/latest", opener)
-        if not isinstance(latest, dict):
-            raise ReleaseError("GitHub did not return the latest stable release")
-        if latest.get("draft") is not False or latest.get("prerelease") is not False:
-            raise ReleaseError("latest published release is not stable")
-        latest_tag = latest.get("tag_name")
-        latest_url = latest.get("html_url")
-        if not isinstance(latest_tag, str) or latest_url != (
-            f"https://github.com/{REPOSITORY}/releases/tag/{quote(latest_tag, safe='')}"
-        ):
-            raise ReleaseError("latest release is not from the canonical repository")
-        tag = latest_tag
+        tag = _published_version(latest, REPOSITORY)
     resolved = resolve_release(tag, opener=opener)
     contents_url = f"{API_ROOT}/contents/{MANIFEST_PATH}?{urlencode({'ref': resolved['commit']})}"
     content_record = _request_json(contents_url, opener)
@@ -561,7 +629,7 @@ def target_release(tag: str | None = None, *, opener: Callable | None = None) ->
         raise ReleaseError("GitHub release manifest failed its immutable Git blob check")
     try:
         manifest = validate_manifest(yaml.safe_load(raw_manifest))
-    except (UnicodeDecodeError, yaml.YAMLError, ValueError) as exc:
+    except (yaml.YAMLError, ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError) as exc:
         raise ReleaseError("GitHub release manifest failed validation") from exc
     identity = {
         **resolved,

@@ -1,7 +1,6 @@
 """Controller commands for the registered Solo VPS installation."""
 
 import argparse
-from datetime import datetime, timezone
 from pathlib import Path
 import re
 import sys
@@ -9,6 +8,7 @@ import tempfile
 
 from scripts.operator_installation import (
     InstallationError,
+    RegistrationRequired,
     installation_lock,
     load,
     owned_path,
@@ -18,9 +18,13 @@ from scripts.operator_installation import (
 )
 from scripts.operation_record import OperationRecordError, OperationRecordStore
 from scripts.operator_journal import JournalError, OperationJournal
-from scripts.operator_observation import ObservationError, observe, pinned_ssh_args
+from scripts.operator_next import agent_brief, diagnosis, diagnosis_text, next_response, next_text
+from scripts.operator_observation import ObservationError, observe, pinned_ssh_args, unavailable_observation
+from scripts.operator_queries import (
+    history_response, plan_response, query_output, response, runtime_checks_passed, status_response, status_text,
+)
 from scripts.operator_update import PlanError, confirmed_plan_result, make_plan
-from scripts.operator_release import ReleaseError, registered_manifest, verify_release
+from scripts.operator_release import GitHubRateLimit, ReleaseError, registered_manifest, verify_release
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,88 +53,22 @@ def observe_registered(record):
     return observation, target.sentinel_url
 
 
-def status(record):
+def registered_observation(record):
     release = record["release"]
     try:
         manifest = registered_manifest(owned_path(Path(record["source"]), directory=True), release)
-        checkout = "VERIFIED"
     except (ReleaseError, InstallationError):
         manifest = None
-        checkout = "UNVERIFIED"
-    print(f"Registered source: {release['tag']} {release['commit']} ({checkout})")
-    print(f"Expected Coolify: {release['coolify_version']}")
-    print("Pending controller operation:", "yes" if record["pending_operation_id"] else "none")
     try:
         result, _ = observe_registered(record)
     except ObservationError:
-        print("Observed Coolify: UNKNOWN (controller observation unavailable)")
-        return 2
-    runtime = result["runtime"]
-    known = runtime["observation"] == "OBSERVED"
-    observed_at = result["observed_at"] if known else None
-    fresh = False
-    if observed_at:
-        age = datetime.now(timezone.utc) - datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
-        fresh = 0 <= age.total_seconds() <= 300
-    print("Observed Coolify:", runtime["observed_coolify"] if known else "UNKNOWN")
-    if observed_at:
-        print("Observed at:", observed_at, "UTC" if fresh else "STALE")
-    print("Managed marker version:", result["managed_version"] or "UNKNOWN")
-    print("Pending host operations:", ", ".join(result["pending"]) or ("none" if known else "UNKNOWN"))
-    reservation = result.get("target_operation", {}).get("state", "unknown")
-    print("Target reservation:", reservation)
-    print("Runtime health:", runtime["health"])
-    proxy = runtime.get("traefik", {})
-    print(
-        "Observed Traefik:",
-        proxy.get("observed_version") or "UNKNOWN",
-        f"({proxy.get('state', 'unknown')}, {proxy.get('health', 'unknown')})",
-    )
-    drift = known and (
-        runtime["observed_coolify"] != release["coolify_version"]
-        or result["managed_version"] != runtime["observed_coolify"]
-    )
-    if drift:
-        print("DRIFT: the registered, managed and observed platform versions disagree.")
-    if manifest:
-        expected = manifest["proxy"]
-        print("Expected Traefik:", expected["version"])
-        if (
-            proxy.get("digest")
-            and proxy.get("observed_version")
-            and (
-                proxy["observed_version"] != expected["version"]
-                or proxy["digest"] != expected["image"].partition("@")[2]
-            )
-        ):
-            print("DRIFT: Traefik differs from the version or digest in the registered release.")
-            drift = True
-    for warning in result["warnings"]:
-        print("Warning:", warning)
-    checks = result.get("checks", {})
-    healthy = (
-        fresh
-        and known
-        and result["managed"]
-        and not drift
-        and checkout == "VERIFIED"
-        and not record["pending_operation_id"]
-        and not result["pending"]
-        and reservation in {"empty", "released"}
-        and not checks.get("failed")
-        and not (set(checks.get("skipped", [])) - {"audit"})
-        and runtime.get("state") == "running"
-        and runtime["health"] == "healthy"
-        and runtime.get("image_id")
-        and proxy.get("state") == "running"
-        and proxy.get("health") == "healthy"
-        and proxy.get("observed_version")
-        and proxy.get("image_id")
-        and proxy.get("digest")
-    )
-    if not healthy:
-        print("Status: BLOCKED (incomplete, pending, unhealthy or conflicting state)")
-    return 0 if healthy else 2
+        result = unavailable_observation("Target observation could not be started.")
+    return manifest, result
+
+
+def status(directory, record):
+    manifest, result = registered_observation(record)
+    return status_response(record["release"], manifest, result, journal_phase(directory, record))
 
 
 def journal_phase(directory, record):
@@ -148,26 +86,94 @@ def journal_phase(directory, record):
     return phase["active"] or phase["stopped_at"] or phase["last_completed"] or "plan"
 
 
-def update_plan(directory, record, tag):
+def update_plan(directory, record, tag, *, display=True, for_staging=False):
     from scripts.operator_release import target_release
 
     if journal_phase(directory, record):
-        raise PlanError("a pending controller operation requires reconciliation")
-    registered_manifest(owned_path(Path(record["source"]), directory=True), record["release"])
+        raise PlanError("a pending controller operation requires reconciliation", "PENDING_OPERATION")
+    active = registered_manifest(owned_path(Path(record["source"]), directory=True), record["release"])
     target, manifest = target_release(tag)
+    if "proxy" not in manifest:
+        raise PlanError("release has no reviewed proxy identity", "RELEASE_UNVERIFIED")
     obs, sentinel_url = observe_registered(record)
-    runtime = obs["runtime"]
-    proxy = runtime["traefik"]
-    print("Observed at:", obs["observed_at"])
-    print("Managed Coolify:", obs["managed_version"] or "UNKNOWN")
-    print("Running Coolify:", runtime["observed_coolify"] or "UNKNOWN", runtime["health"])
-    print("Traefik:", proxy["observed_version"] or "UNKNOWN", proxy["digest"] or "UNKNOWN", proxy["health"])
+    if for_staging:
+        from scripts.operator_versions import host_blocker, incomplete, transition
+
+        blocker = incomplete(active) or transition(active, manifest) or host_blocker(
+            {}, record, active, obs, None, sentinel_url, (target, manifest), None)
+        if blocker:
+            raise PlanError(f"staging blocked ({blocker}). Review versions before preparing a candidate")
     plan = make_plan(record, obs, target, manifest, sentinel_url)
-    print(f"Action: {plan['action']}")
-    print(f"Source: {plan['active_commit']} -> {plan['tag']} ({plan['target_commit']})")
-    print(f"Coolify: {plan['from_version']} -> {plan['to_version']}")
-    print("Plan ID:", plan["plan_id"])
+    if display:
+        preview = plan_response(plan, obs)
+        proxy = preview["traefik"]
+        print(f"Action: {preview['action']} · observed {preview['observed_at']}")
+        print(f"Source: {preview['active_commit']} -> {preview['tag']} ({preview['target_commit']})")
+        print(f"Coolify: {preview['from_version']} -> {preview['to_version']}")
+        print(f"Traefik: {proxy['version']} {proxy['digest']}")
+        for warning in preview["warnings"]:
+            print("Warning:", warning)
+        if not preview["executable"]:
+            print("Preview only: this build cannot apply the transition.")
+        print("Plan ID:", preview["plan_id"])
     return plan, obs
+
+
+def staged_progress(args):
+    from scripts.prepare_source_update import SourceUpdateError, candidate_state
+
+    reason = "CANDIDATE_CONFLICT"
+    try:
+        directory, _ = settings(args)
+        record = load(directory)
+        if journal_phase(directory, record):
+            reason = "PENDING_OPERATION"
+        else:
+            source = owned_path(Path(record["source"]), directory=True)
+            registered_manifest(source, record["release"])
+            reason = candidate_state(source, args.tag)
+            if load(directory) != record or journal_phase(directory, record):
+                reason = "PENDING_OPERATION"
+    except (InstallationError, JournalError, OSError, ReleaseError, SourceUpdateError):
+        reason = "CHECK_UNAVAILABLE"
+    action = {
+        "SOURCE_STAGED": "REVIEW_RUNBOOK", "NOT_STAGED": "PREVIEW_PLAN",
+        "PENDING_OPERATION": "REVIEW_OPERATION", "CHECK_UNAVAILABLE": "REVIEW_REGISTRATION",
+    }.get(reason, "PRESERVE_AND_INSPECT")
+    ok = reason in ("SOURCE_STAGED", "NOT_STAGED")
+    return {"schema": "solo-vps.staging.v1", "reason_code": reason, "next_action": action,
+            "request_ok": ok, "exit_code": 0 if ok else 2, "executable": False, "read_only": True,
+            "host_checked": False}
+
+
+def prepare_update(directory, args):
+    from scripts.prepare_source_update import SourceUpdateError, prepare_candidate
+    from scripts.operator_release import resolve_release
+
+    if not re.fullmatch("[0-9a-f]{64}", args.prepare):
+        raise PlanError("preparation requires the full reviewed plan ID")
+    with installation_lock(directory):
+        record = load(directory)
+        plan, _ = update_plan(directory, record, args.tag, display=False, for_staging=True)
+        if (plan["plan_id"] != args.prepare or plan["tag"] != args.tag or plan["action"] == "NO_OP"
+                or load(directory) != record or journal_phase(directory, record)):
+            raise PlanError("the plan changed or requires no staging")
+
+        def pinned(tag):
+            identity = resolve_release(tag)
+            if identity["commit"] != plan["target_commit"]:
+                raise ReleaseError("published target changed")
+            return identity
+
+        print("Preparing verified source only. No host activation.", flush=True)
+        try:
+            prepare_candidate(Path(record["source"]), args.tag, release_resolver=pinned)
+        except (SourceUpdateError, KeyboardInterrupt) as exc:
+            raise PlanError("staging stopped. Inspect update --progress with the same tag before retrying") from exc
+        if load(directory) != record or journal_phase(directory, record):
+            raise PlanError("registration changed. Preserve the candidate and reconcile the operation")
+    print("SOURCE_STAGED · source only. Keep the active installation. Use its verified sibling for release checks. Skip make source-update-prepare.")
+    return 0
 
 
 def confirmed_update(directory, args):
@@ -194,12 +200,127 @@ def confirmed_update(directory, args):
     return 0
 
 
+def next_step(directory, record, *, explain=False):
+    phase = journal_phase(directory, record)
+    if phase:
+        return {**response("next", "PENDING_OPERATION"), "pending_phase": phase}
+    manifest, result = registered_observation(record)
+    try:
+        history = history_response(OperationRecordStore(directory).latest_entry())
+    except OperationRecordError:
+        history = response("logs", "REPORT_INVALID")
+    # Never combine a probe with a different registration or a newly reserved operation.
+    if load(directory) != record:
+        return response("next", "REGISTRATION_CHANGED")
+    phase = journal_phase(directory, record)
+    if phase:
+        return {**response("next", "PENDING_OPERATION"), "pending_phase": phase}
+    current = status_response(record["release"], manifest, result, phase)
+    decision = next_response(current, history, runtime_ok=runtime_checks_passed(result))
+    return diagnosis(decision, current) if explain else decision
+
+
+def versions(args):
+    from scripts.operator_versions import versions_report
+
+    if args.from_tag is not None:
+        return versions_report(from_tag=args.from_tag)
+    directory, _ = settings(args)
+    record = load(directory)
+    phase = journal_phase(directory, record)
+    try:
+        active = registered_manifest(owned_path(Path(record["source"]), directory=True), record["release"])
+    except (ReleaseError, InstallationError):
+        active = None
+    if args.offline:
+        return versions_report(record=record, active=active, phase=phase, offline=True)
+    try:
+        observation, sentinel_url = observe_registered(record)
+    except ObservationError:
+        observation, sentinel_url = unavailable_observation("Target observation could not be started."), None
+    return versions_report(record=record, active=active, observation=observation,
+                           phase=phase, sentinel_url=sentinel_url)
+
+
+def read_json(args):
+    """Emit exactly one public response. Exception messages may include private input."""
+    query = "plan" if args.command == "update" else args.command
+    if query == "diagnose":
+        query = "next"
+    if query == "plan" and not args.plan:
+        return response(query, "PLAN_REQUIRED")
+    try:
+        if query == "versions":
+            return versions(args)
+        directory, _ = settings(args)
+        record = load(directory)
+        if query == "next":
+            if args.command == "diagnose":
+                return next_step(directory, record, explain=True)
+            return next_step(directory, record)
+        if query == "status":
+            return status(directory, record)
+        if query == "logs":
+            return history_response(OperationRecordStore(directory).latest_entry())
+        plan, obs = update_plan(directory, record, args.tag, display=False)
+        return plan_response(plan, obs)
+    except RegistrationRequired:
+        return response(query, "NOT_REGISTERED")
+    except InstallationError:
+        return response(query, "INSTALLATION_INVALID")
+    except JournalError:
+        return response(query, "JOURNAL_INVALID")
+    except OperationRecordError:
+        return response(query, "REPORT_INVALID")
+    except GitHubRateLimit as exc:
+        return {**response(query, "GITHUB_RATE_LIMIT"), "github_retry_at": exc.retry_at}
+    except ReleaseError:
+        return response(query, "RELEASE_UNVERIFIED")
+    except ObservationError:
+        return response(query, "OBSERVATION_UNAVAILABLE")
+    except PlanError as exc:
+        return response(query, exc.reason_code)
+    except OSError:
+        return response(query, "CONTROLLER_IO")
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="solo-vps")
+    argv = sys.argv[1:] if argv is None else argv
+
+    class OperatorParser(argparse.ArgumentParser):
+        def error(self, message):
+            if "--issue" in argv:
+                self.exit(2, "Invalid draft arguments. Choose one read-only query and check its --help.\n")
+            if argv and argv[0] in ("backup", "diagnose", "rehearse", "watch", "install"):
+                self.exit(2, "Invalid operator arguments. Check the command help.\n")
+            if argv and argv[0] == "move":
+                self.exit(2, "Invalid move arguments. Quote each file path and check solo-vps move --help.\n")
+            super().error(message)
+
+    parser = OperatorParser(prog="solo-vps")
     commands = parser.add_subparsers(dest="command", required=True)
+    setup = commands.add_parser("setup", help="guide a fresh installation from the full VPS checkout")
+    setup.add_argument("--check", action="store_true", help="inspect the next step without changes")
+    backup = commands.add_parser("backup", help="guide off-site backups, preview by default")
+    backup.add_argument("--repository", choices=("new", "existing"))
+    backup.add_argument("--schedule", choices=("daily", "manual"))
+    backup.add_argument("--postgres", action="store_true", help="include logical dump checks")
+    backup.add_argument("--uploads", action="store_true", help="include application file checks")
+    backup_mode = backup.add_mutually_exclusive_group()
+    backup_mode.add_argument("--json", action="store_true", help="read-only plan")
+    backup_mode.add_argument("--run", action="store_true", help="run interactively from the full VPS checkout")
+    move = commands.add_parser("move", help="check declared migration inputs offline on the workstation")
+    move.add_argument("--init", action="store_true", help="create a private inventory interactively")
+    move.add_argument("--inventory", type=Path, help="workstation move.toml file")
+    move.add_argument("--kit", type=Path, help="copied recovery kit to verify without extraction")
+    move.add_argument("--check-copy", nargs=2, action="append", default=[], metavar=("RESOURCE", "FILE"),
+                      help="compare a local dump or volume archive with copy_id, repeat for more files")
+    move.add_argument("--brief", action="store_true", help="only counts, first blocker and next step")
+    move.add_argument("--plan", action="store_true", help="order the isolated recovery rehearsal")
     installer = commands.add_parser("install", help="install the launcher from a verified CLI release")
-    installer.add_argument("--tag", required=True)
-    installer.add_argument("--commit", required=True)
+    installer.add_argument("--tag", help="exact published release, defaults to latest with --fetch")
+    installer.add_argument("--commit", help="optional full commit pin")
+    installer.add_argument("--fetch", action="store_true", help="fetch and install the verified launcher only")
     registration = commands.add_parser("register", help="register an existing release and controller state")
     registration.add_argument("--source", required=True, type=Path)
     registration.add_argument("--tag", required=True)
@@ -210,19 +331,96 @@ def main(argv=None):
     registration.add_argument("--connect-port", help="SSH port for a pinned connection")
     for key in ("config", "inventory", "playbook", "collections"):
         registration.add_argument("--" + key, type=Path)
-    commands.add_parser("status", help="observe the registered target")
-    commands.add_parser("logs", help="show the last completed Solo VPS report")
+    current = commands.add_parser("status", help="check the registered host and pending operations")
+    guidance = commands.add_parser("next", help="get one read-only recommendation from status and history")
+    explain = commands.add_parser("diagnose", help="explain one blocker with evidence and a safe follow-up")
+    explain.add_argument("--json", action="store_true", help="emit one structured explanation")
+    explain.add_argument("--brief", action="store_true", help="emit a bounded agent decision as JSON")
+    versions_parser = commands.add_parser("versions", help="compare the host, reviewed releases and Coolify upstream")
+    source_mode = versions_parser.add_mutually_exclusive_group()
+    source_mode.add_argument("--watch", action="store_true", help="poll three upstreams once against reviewed pins")
+    source_mode.add_argument("--from-tag", metavar="TAG", help="compare published releases without contacting a VPS")
+    source_mode.add_argument("--offline", action="store_true", help="read only the verified registration, without network")
+    history = commands.add_parser("logs", help="read the last completed report (history only)")
     update = commands.add_parser("update", help="plan a reviewed source or platform update")
     mode = update.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true", help="inspect the update without making changes")
     mode.add_argument("--approve-plan", metavar="PLAN_ID", help="confirm an exact reviewed plan")
+    mode.add_argument("--prepare", metavar="PLAN_ID", help="stage verified source only, requires --tag")
+    mode.add_argument("--progress", action="store_true", help="inspect staged source without a VPS, requires --tag")
     update.add_argument("--tag", help="plan for an exact stable release (default: latest)")
+    for command in (setup, move, current, guidance, history, update, versions_parser):
+        output = command.add_mutually_exclusive_group()
+        suffix = " (requires --plan)" if command is update else ""
+        output.add_argument("--json", action="store_true", help="one read-only JSON response"
+                            + (" (--plan or --progress)" if command is update else ""))
+        output.add_argument("--issue", action="store_true", help="print a read-only Markdown draft without posting" + suffix)
     args = parser.parse_args(argv)
+    if args.command == "update" and (args.prepare is not None or args.progress):
+        if args.issue or not args.tag or (args.prepare is not None and args.json):
+            parser.error("staging needs --tag, JSON is read-only")
+        if args.progress:
+            doc = staged_progress(args)
+            print(query_output(doc, issue=False) if args.json else
+                  f"{doc['reason_code']} · {doc['next_action']} · source only, host not checked")
+            return doc["exit_code"]
+    if args.command == "versions" and args.watch:
+        from scripts.operator_versions import watch_report, watch_text
+
+        if args.issue:
+            parser.error("watch is advisory only")
+        doc = watch_report()
+        print(query_output(doc, issue=False) if args.json else watch_text(doc))
+        return doc["exit_code"]
+    if args.command == "diagnose":
+        doc = read_json(args)
+        if doc["schema"] == "solo-vps.next.v1":
+            doc = diagnosis(doc)
+        if args.brief:
+            doc = agent_brief(doc)
+        print(query_output(doc, issue=False) if args.brief or args.json else diagnosis_text(doc))
+        return doc["exit_code"]
+    if args.command == "backup":
+        from scripts.operator_backup import command
+
+        return command(ROOT, args)
+    if args.command == "move" and args.plan and (args.init or args.brief or args.issue):
+        parser.error("use --plan independently")
+    if getattr(args, "issue", False):
+        if args.command == "update" and not args.plan:
+            parser.error("update --issue requires --plan")
+        if args.command == "move" and args.init:
+            parser.error("move --issue cannot create an inventory")
+    if args.command == "move":
+        from scripts.operator_move import move_command
+
+        return move_command(ROOT, args)
+    if args.command == "setup":
+        from scripts.operator_setup import setup_command
+
+        return setup_command(ROOT, args)
+    if args.command == "next" and not (args.json or args.issue):
+        document = read_json(args)
+        print(next_text(document))
+        return document["exit_code"]
+    if args.command == "versions" and not (args.json or args.issue):
+        from scripts.operator_versions import versions_text
+
+        document = read_json(args)
+        print(versions_text(document))
+        return document["exit_code"]
+    if getattr(args, "json", False) or getattr(args, "issue", False):
+        document = read_json(args)
+        print(query_output(document, issue=args.issue))
+        return document["exit_code"]
     try:
         if args.command == "install":
-            from scripts.operator_bootstrap import install
+            from scripts.operator_bootstrap import fetch_install, install
 
-            print("Installed:", install(ROOT, args.tag, args.commit))
+            if not args.tag and not args.fetch:
+                parser.error("choose a tag or --fetch")
+            binary = fetch_install(args.tag, args.commit) if args.fetch else install(ROOT, args.tag, args.commit)
+            print("Installed:", binary)
             return 0
         if args.command == "register":
             print("Registered installation:", register(args, verify_release))
@@ -230,6 +428,8 @@ def main(argv=None):
         directory, _ = settings(args)
         record = load(directory)
         if args.command == "update":
+            if args.prepare is not None:
+                return prepare_update(directory, args)
             if args.plan:
                 update_plan(directory, record, args.tag)
                 return 0
@@ -237,12 +437,9 @@ def main(argv=None):
         if args.command == "logs":
             print(OperationRecordStore(directory).latest() or "No completed Solo VPS operation report.")
             return 0
-        code = status(record)
-        phase = journal_phase(directory, record)
-        if phase:
-            print("Pending recovery phase:", phase)
-            return 2
-        return code
+        document = status(directory, record)
+        print(status_text(document))
+        return document["exit_code"]
     except (
         InstallationError,
         JournalError,

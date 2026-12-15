@@ -31,6 +31,10 @@ class InstallationError(ValueError):
     pass
 
 
+class RegistrationRequired(InstallationError):
+    """There is no recorded installation at the selected state root."""
+
+
 # SSH encodes the algorithm and 32-byte key as length-prefixed byte strings.
 ED25519_WIRE_HEADER = b"\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20"
 DNS_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
@@ -248,7 +252,7 @@ def load(directory: Path) -> dict:
     owned_path(directory, missing=True, directory=True)
     path = directory / "installation.json"
     if not os.path.lexists(path):
-        raise InstallationError("installation not registered; run solo-vps register")
+        raise RegistrationRequired("installation not registered; run solo-vps register --help for existing installations")
     owned_path(path)
     if stat.S_IMODE(directory.stat().st_mode) != 0o700 or stat.S_IMODE(path.stat().st_mode) != 0o600:
         raise InstallationError("CLI registration requires private state permissions (0700/0600)")

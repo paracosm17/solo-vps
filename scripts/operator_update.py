@@ -11,7 +11,37 @@ from scripts.coolify_release import release_fingerprint
 
 
 class PlanError(ValueError):
-    pass
+    def __init__(self, message, reason_code="PLAN_BLOCKED"):
+        super().__init__(message)
+        self.reason_code = reason_code
+
+
+def observation_fresh(observed_at, *, now=None):
+    """Status and approval use the same five-minute window, including clock skew."""
+    try:
+        timestamp = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+        age = ((now or datetime.now(timezone.utc)) - timestamp).total_seconds()
+    except (AttributeError, ValueError, TypeError) as exc:
+        raise PlanError("invalid observation time", "OBSERVATION_UNAVAILABLE") from exc
+    return 0 <= age <= 300
+
+
+def operation_blocker(pending, observation):
+    """A reservation is durable evidence of exclusion, not proof of a live worker."""
+    if pending:
+        return "PENDING_OPERATION"
+    if observation["runtime"]["observation"] != "OBSERVED" and (
+        "target_connection" in observation["checks"]["failed"]
+    ):
+        return "OBSERVATION_UNAVAILABLE"
+    reservation = observation.get("target_operation", {}).get("state")
+    if reservation == "active":
+        return "TARGET_ACTIVE"
+    if reservation not in {"empty", "released"}:
+        return "RESERVATION_UNKNOWN"
+    if observation["pending"]:
+        return "PENDING_OPERATION"
+    return None
 
 
 def make_plan(installation, observation, target, manifest, sentinel_url, *, now=None):
@@ -20,11 +50,16 @@ def make_plan(installation, observation, target, manifest, sentinel_url, *, now=
         target["fingerprint"] != release_fingerprint(manifest)
         or target["coolify_version"] != manifest["version"]
     ):
-        raise PlanError("target manifest identity changed")
-    if installation["pending_operation_id"] is not None or observation["pending"]:
-        raise PlanError("an unfinished operation requires reconciliation")
-    if observation.get("target_operation", {}).get("state") not in {"empty", "released"}:
-        raise PlanError("the target reservation is active or unknown")
+        raise PlanError("target manifest identity changed", "RELEASE_UNVERIFIED")
+    blocker = operation_blocker(installation["pending_operation_id"] is not None, observation)
+    if blocker:
+        message = {
+            "OBSERVATION_UNAVAILABLE": "the target could not be observed",
+            "PENDING_OPERATION": "an unfinished operation requires reconciliation",
+            "TARGET_ACTIVE": "the target reservation is active",
+            "RESERVATION_UNKNOWN": "the target reservation is unknown",
+        }[blocker]
+        raise PlanError(message, blocker)
     runtime = observation["runtime"]
     if (
         not observation["managed"]
@@ -33,21 +68,16 @@ def make_plan(installation, observation, target, manifest, sentinel_url, *, now=
         or observation["checks"]["failed"]
         or set(observation["checks"]["skipped"]) - {"audit"}
     ):
-        raise PlanError("a managed, observed host is required")
+        raise PlanError("a managed, observed host is required", "CHECKS_INCOMPLETE")
     observed = runtime["observed_coolify"]
     if (
         runtime["state"] != "running"
         or runtime["health"] != "healthy"
         or observation["managed_version"] != observed
     ):
-        raise PlanError("Coolify health or managed marker does not match the running platform")
-    try:
-        timestamp = datetime.fromisoformat(observation["observed_at"].replace("Z", "+00:00"))
-        age = ((now or datetime.now(timezone.utc)) - timestamp).total_seconds()
-    except (AttributeError, ValueError, TypeError) as exc:
-        raise PlanError("invalid observation time") from exc
-    if not 0 <= age <= 300:
-        raise PlanError("the host observation is stale")
+        raise PlanError("Coolify health or managed marker does not match the running platform", "COOLIFY_MISMATCH")
+    if not observation_fresh(observation["observed_at"], now=now):
+        raise PlanError("the host observation is stale", "STALE_OBSERVATION")
     proxy = runtime["traefik"]
     expected_proxy = manifest["proxy"]
     expected_digest = expected_proxy["image"].partition("@")[2]
@@ -58,29 +88,30 @@ def make_plan(installation, observation, target, manifest, sentinel_url, *, now=
     ):
         raise PlanError(
             f"proxy mismatch: observed Traefik {proxy['observed_version'] or 'UNKNOWN'}, "
-            f"release requires {expected_proxy['version']} and its reviewed digest; review the proxy separately"
+            f"release requires {expected_proxy['version']} and its reviewed digest; review the proxy separately",
+            "PROXY_MISMATCH",
         )
     if proxy["state"] != "running" or proxy["health"] != "healthy" or not proxy["image_id"]:
-        raise PlanError("a healthy proxy is required")
+        raise PlanError("a healthy proxy is required", "PROXY_UNHEALTHY")
     active = installation["release"]
     if active["coolify_version"] != observed:
-        raise PlanError("the registered release does not match the observed Coolify version")
+        raise PlanError("the registered release does not match the observed Coolify version", "COOLIFY_MISMATCH")
     active_version = tuple(map(int, active["tag"].lstrip("v").split(".")))
     target_version = tuple(map(int, target["tag"].lstrip("v").split(".")))
     if target_version < active_version or (
         target_version == active_version and target["commit"] != active["commit"]
     ):
-        raise PlanError("source downgrade or a moved release tag")
+        raise PlanError("source downgrade or a moved release tag", "RELEASE_UNVERIFIED")
     if target["commit"] == active["commit"] and target["fingerprint"] != active["fingerprint"]:
-        raise PlanError("registered manifest differs from target")
+        raise PlanError("registered manifest differs from target", "RELEASE_UNVERIFIED")
     if observed == manifest["version"]:
         action = "NO_OP" if active["commit"] == target["commit"] else "SOURCE_ONLY"
     elif observed == manifest["upgrade_from"]["version"]:
         if not sentinel_url:
-            raise PlanError("configure coolify.sentinel_url before planning this platform transition")
+            raise PlanError("configure coolify.sentinel_url before planning this platform transition", "SENTINEL_REQUIRED")
         action = "COOLIFY_UPGRADE"
     else:
-        raise PlanError("no reviewed direct Coolify transition exists from the observed version")
+        raise PlanError("no reviewed direct Coolify transition exists from the observed version", "NO_DIRECT_TRANSITION")
 
     inputs = {
         "schema_version": 1,

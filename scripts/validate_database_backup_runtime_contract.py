@@ -66,6 +66,10 @@ def validate(root: Path) -> None:
         require(restore, marker, "scripts/postgres_restore_exercise.py")
     forbid(restore, "PGPASSWORD", "scripts/postgres_restore_exercise.py")
 
+    confirmation = "I_HAVE_VERIFIED_A_DISPOSABLE_POSTGRES_RESTORE_TARGET"
+    for guide in ("docs/database-backups.md", "docs/database-backups.ru.md"):
+        require((root / guide).read_text(encoding="utf-8"), f"DATABASE_RESTORE_CONFIRM={confirmation}", guide)
+
     for marker in (
         "SOLO_VPS_STATE_DIR ?= $(SOLO_VPS_DATA_DIR)/state",
         "DATABASE_BACKUP_STATE_DIR ?= $(SOLO_VPS_STATE_DIR)/database-backups",

@@ -25,6 +25,7 @@
             VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
             IMAGE_ID = re.compile(r"^sha256:[0-9a-f]{64}$")
             COOLIFY_IMAGE = re.compile(r"^(?:docker\.io/)?coollabsio/coolify:([0-9]+\.[0-9]+\.[0-9]+)$")
+            SENTINEL_IMAGE = re.compile(r"^(?:(docker\.io|ghcr\.io)/)?coollabsio/sentinel:([0-9]+\.[0-9]+\.[0-9]+)$")
             TRAEFIK_IMAGE = re.compile(r"^(?:docker\.io/library/)?traefik:(v[0-9]+\.[0-9]+(?:\.[0-9]+)?)(?:@sha256:([0-9a-f]{64}))?$")
             VERSION_LABEL = re.compile(r"^v?([0-9]+\.[0-9]+\.[0-9]+)$")
             TRAEFIK_REPO_DIGEST = re.compile(r"^(?:docker\.io/library/)?traefik@sha256:([0-9a-f]{64})$")
@@ -123,6 +124,16 @@
             upgrade_pending = os.path.lexists("/data/coolify/.solo-vps-upgrading")
             coolify = inspect_container("coolify")
             proxy = inspect_container("coolify-proxy")
+            agent = inspect_container("coolify-sentinel")
+            machine = os.uname().machine
+            agent_match = SENTINEL_IMAGE.fullmatch(agent[0]) if agent and agent[1] == "running" else None
+            try:
+                os.stat("/run/reboot-required")
+                reboot_required = True
+            except FileNotFoundError:
+                reboot_required = False
+            except OSError:
+                reboot_required = None
 
             coolify_match = COOLIFY_IMAGE.fullmatch(coolify[0]) if coolify else None
             proxy_match = TRAEFIK_IMAGE.fullmatch(proxy[0]) if proxy else None
@@ -159,6 +170,15 @@
                 "schema_version": 1,
                 "managed": managed,
                 "managed_version": managed_version,
+                "reboot_required": reboot_required,
+                "architecture": machine if machine in ("x86_64", "aarch64") else "other",
+                "sentinel": {
+                    "version": agent_match.group(2) if agent_match else None,
+                    "registry": (agent_match.group(1) or "docker.io") if agent_match else None,
+                    "state": agent[1] if agent else "unknown",
+                    "health": agent[2] if agent else "unknown",
+                    "image_id": agent[3] if agent and IMAGE_ID.fullmatch(agent[3]) else None,
+                },
                 "pending": (
                     (["coolify_install"] if install_pending or (not managed and configured) else [])
                     + (["coolify_upgrade"] if upgrade_pending else [])

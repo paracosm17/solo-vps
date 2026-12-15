@@ -508,7 +508,7 @@ class OperationRecordStore:
         finally:
             self._unlock(lock_fd)
 
-    def _latest_locked(self) -> tuple[str, Path] | None:
+    def _latest_locked(self) -> tuple[str, Path, dict[str, Any] | None] | None:
         if self.root.is_symlink() or not self.root.exists():
             return None
         _safe_directory(self.root, create=False)
@@ -546,11 +546,12 @@ class OperationRecordStore:
             raise OperationRecordError("operation report ownership marker is invalid")
         if any(marker.get(key) != value for key, value in base_marker.items()) or set(marker) not in (set(base_marker), set(base_marker) | {"result"}):
             raise OperationRecordError("operation report ownership marker is invalid")
+        projected = None
         if "result" in marker:
             projected = _project_result(marker["result"])
             if projected != marker["result"] or _render(projected) != report:
                 raise OperationRecordError("structured operation result does not match its Markdown report")
-        return operation_id, report_path
+        return operation_id, report_path, projected
 
     def latest_id(self) -> str | None:
         lock_fd = None
@@ -584,6 +585,11 @@ class OperationRecordStore:
 
     def latest_result(self) -> dict[str, Any] | None:
         """Read the sanitized structured result, or None for legacy Markdown-only data."""
+        latest = self.latest_entry()
+        return latest[1] if latest else None
+
+    def latest_entry(self) -> tuple[str, dict[str, Any] | None] | None:
+        """Distinguish an empty history from verified Markdown-only history in one read."""
         lock_fd = None
         try:
             if not self.root.exists():
@@ -593,15 +599,7 @@ class OperationRecordStore:
             latest = self._latest_locked()
             if latest is None:
                 return None
-            marker_path = self.metadata / f"{latest[1].name}.json"
-            raw = self._private_file(marker_path)
-            try:
-                marker = json.loads(raw)
-            except (UnicodeError, json.JSONDecodeError) as exc:
-                raise OperationRecordError("operation report ownership marker is invalid") from exc
-            if "result" not in marker:
-                return None
-            return _project_result(marker["result"])
+            return latest[0], latest[2]
         except OSError as exc:
             raise OperationRecordError("cannot read latest structured operation result") from exc
         finally:

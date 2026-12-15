@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock
 
 from scripts.operator_release import ReleaseError
-from scripts.prepare_source_update import SourceUpdateError, prepare, prepare_candidate
+from scripts.prepare_source_update import SourceUpdateError, candidate_state, prepare, prepare_candidate
 
 
 COMMIT = "a" * 40
@@ -99,6 +99,7 @@ class PrepareSourceUpdateTests(unittest.TestCase):
         self.assertFalse(any(call[0] == "status" for call in self.git_calls))
 
     def test_clones_exact_tag_then_verifies_commit_and_writes_owned_ready_marker(self):
+        self.assertEqual(candidate_state(self.current, "v0.2.8"), "NOT_STAGED")
         target = prepare_candidate(
             self.current,
             "v0.2.8",
@@ -119,6 +120,10 @@ class PrepareSourceUpdateTests(unittest.TestCase):
         self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
         self.assertEqual(target.stat().st_mode & 0o777, 0o700)
         self.assertEqual((target / ".git").stat().st_mode & 0o777, 0o700)
+        self.assertEqual(candidate_state(self.current, "v0.2.8", resolver=self.resolver, verifier=self.verifier),
+                         "SOURCE_STAGED")
+        with self.assertRaises(SourceUpdateError):
+            candidate_state(self.current, "v0.2.8", resolver=lambda tag: {**IDENTITY, "commit": "e" * 40})
 
     def test_reuses_only_its_own_complete_candidate_after_reverification(self):
         target = prepare_candidate(
@@ -186,6 +191,7 @@ class PrepareSourceUpdateTests(unittest.TestCase):
         target = self.parent / "solo-vps-v0.2.8"
         marker = self.parent / ".solo-vps-v0.2.8.candidate.json"
         self.assertTrue((target / "partial").is_file())
+        self.assertEqual(candidate_state(self.current, "v0.2.8"), "STAGING_INCOMPLETE")
         self.assertEqual(json.loads(marker.read_text())["state"], "preparing")
 
     def test_unavailable_or_moved_release_is_rejected_before_checkout(self):

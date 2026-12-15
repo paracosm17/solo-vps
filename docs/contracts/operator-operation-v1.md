@@ -33,10 +33,11 @@ Full commit IDs are mandatory. Abbreviated hashes, branch names, and tags cannot
 
 ## Public CLI commands
 
-**Current availability.** The development CLI supports `register`, `status`, `logs`, and `update --plan`. Interactive `update` and `update --approve-plan` can confirm a `NO_OP` and write its report. Source activation, platform changes, and `update --resume` are planned. Installation from a published release requires a stable tag containing the CLI. The published v0.2.8 can be registered as the active source.
+**Current availability.** The development CLI supports `register`, `next`, `status`, `logs`, `versions`, and `update --plan`. Interactive `update` and `update --approve-plan` can confirm a `NO_OP` and write its report. Source activation, platform changes, and `update --resume` are planned. Installation from a published release requires a stable tag containing the CLI. The published v0.2.9 can be registered as the active source. The read-only `--json` queries use [separate versioned responses](../agents.md). Only a structured history entry embeds an operation result v1.
 
 | Command | Contract |
 | --- | --- |
+| `solo-vps next` | Read-only. Produces `solo-vps.next.v1` with one advisory action. A pending controller journal stops observation. The separate current snapshot and historical summary never replace operation records or authorize execution. |
 | `solo-vps status` | Read-only. Reads installation/source identity and performs a bounded live observation of the target. Prints `UNKNOWN` on an unavailable observation. Shows `observed_at`; an observation older than five minutes is labelled `STALE` and cannot satisfy an update precondition. Does not register state or mutate the host. |
 | `solo-vps logs` | Read-only. Prints the latest completed Solo VPS operation report, or states that no report exists. Application logs remain in Coolify. |
 | `solo-vps update --plan` | Read-only. Shows source commit, expected platform transition, current observation and a plan ID. Does not write operation state or mutate the host. |

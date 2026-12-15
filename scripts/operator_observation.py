@@ -122,7 +122,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def _unknown(warning: str) -> dict[str, Any]:
+def unavailable_observation(warning: str) -> dict[str, Any]:
     return {
         "schema_version": 1,
         "observed_at": _now(),
@@ -218,7 +218,8 @@ def parse_observation(payload: Any) -> dict[str, Any]:
         "checks",
         "warnings",
     }
-    if not isinstance(payload, dict) or set(payload) != required or payload.get("schema_version") != 1:
+    extended = required | {"sentinel", "reboot_required", "architecture"}
+    if not isinstance(payload, dict) or set(payload) not in (required, extended) or payload.get("schema_version") != 1:
         raise ObservationError("unsupported or malformed target observation")
 
     observed_at = payload["observed_at"]
@@ -240,6 +241,7 @@ def parse_observation(payload: Any) -> dict[str, Any]:
     if (
         not isinstance(target_operation, dict)
         or set(target_operation) != {"state"}
+        or not isinstance(target_operation["state"], str)
         or target_operation["state"] not in TARGET_OPERATION_STATES
     ):
         raise ObservationError("invalid protected target operation state")
@@ -251,6 +253,20 @@ def parse_observation(payload: Any) -> dict[str, Any]:
         raise ObservationError("invalid pending marker state")
     coolify = _validate_container(payload["coolify"], "Coolify", False)
     traefik = _validate_container(payload["traefik"], "Traefik", True)
+    additional = {}
+    if "sentinel" in payload:
+        agent = payload["sentinel"]
+        reboot = payload["reboot_required"]
+        if not isinstance(agent, dict) or "registry" not in agent or (reboot is not None and type(reboot) is not bool):
+            raise ObservationError("malformed Sentinel or reboot observation")
+        registry = agent["registry"]
+        if registry not in (None, "docker.io", "ghcr.io"):
+            raise ObservationError("unexpected Sentinel registry")
+        sentinel = _validate_container({k: v for k, v in agent.items() if k != "registry"}, "Sentinel", False)
+        if payload["architecture"] not in ("x86_64", "aarch64", "other"):
+            raise ObservationError("unexpected target architecture")
+        additional = {"sentinel": {**sentinel, "registry": registry}, "reboot_required": reboot,
+                      "architecture": payload["architecture"]}
 
     checks = payload["checks"]
     check_fields = {"passed", "failed", "skipped"}
@@ -289,6 +305,7 @@ def parse_observation(payload: Any) -> dict[str, Any]:
         "observed_at": observed_at,
         "managed": managed,
         "managed_version": managed_version,
+        **additional,
         "target_operation": dict(target_operation),
         "runtime": {
             "expected_coolify": managed_version,
@@ -383,10 +400,12 @@ def observe(
             timeout=timeout,
             check=False,
         )
+    except UnicodeError as exc:
+        raise ObservationError("invalid target observation encoding") from exc
     except subprocess.TimeoutExpired:
-        return _unknown("Target observation timed out.")
+        return unavailable_observation("Target observation timed out.")
     except OSError:
-        return _unknown("Target observation could not be started.")
+        return unavailable_observation("Target observation could not be started.")
 
     payload = None
     for line in completed.stdout.splitlines():
@@ -396,7 +415,7 @@ def observe(
             except json.JSONDecodeError as exc:
                 raise ObservationError("malformed target observation callback") from exc
     if payload is None:
-        return _unknown("Target state could not be observed. Check controller, SSH access, and target privilege.")
+        return unavailable_observation("Target state could not be observed. Check controller, SSH access, and target privilege.")
     result = parse_observation(payload)
     if completed.returncode != 0:
         result["warnings"].append("Target observation ended before all read-only checks completed.")

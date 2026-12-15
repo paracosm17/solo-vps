@@ -230,6 +230,12 @@ class ResticRuntimeTests(unittest.TestCase):
             runtime.check_repository(CONFIG, CREDS, runner=fake)
         self.assertEqual([cmd[1] for cmd in fake.commands], ["check", "snapshots"])
 
+    def test_restore_refuses_a_noncanonical_snapshot_id(self):
+        fake = FakeRunner([snapshot(when=datetime.now(timezone.utc), sid="latest")])
+        with self.patch_restic(), self.assertRaises(runtime.ResticRuntimeError):
+            runtime.restore_test(CONFIG, CREDS, runner=fake)
+        self.assertEqual([c[1] for c in fake.commands], ["snapshots"])
+
     def test_restore_test_materializes_expected_tree_and_removes_temp(self):
         now = datetime.now(timezone.utc)
         fake = FakeRunner([snapshot(when=now - timedelta(hours=1))])
@@ -241,6 +247,7 @@ class ResticRuntimeTests(unittest.TestCase):
             evidence = runtime.restore_test(CONFIG, CREDS, runner=fake)
         self.assertLess(evidence.age_hours, 2)
         self.assertEqual([cmd[1] for cmd in fake.commands], ["snapshots", "restore"])
+        self.assertEqual(fake.commands[-1][2], evidence.snapshot_id)
         self.assertTrue(created)
         self.assertFalse(created[0].exists())
 

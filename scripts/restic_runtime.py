@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import stat
@@ -290,7 +291,7 @@ def latest_snapshot(config: RuntimeConfig, credentials: dict[str, str], *, runne
             continue
         raw_time = row.get("time")
         snapshot_id = row.get("id")
-        if not isinstance(raw_time, str) or not isinstance(snapshot_id, str):
+        if not isinstance(raw_time, str) or not isinstance(snapshot_id, str) or not re.fullmatch("[0-9a-f]{64}", snapshot_id):
             continue
         try:
             timestamp = datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
@@ -379,7 +380,7 @@ def restore_test(config: RuntimeConfig, credentials: dict[str, str], *, runner: 
     os.chmod(temporary, 0o700)
     try:
         run_restic(
-            ["restore", "latest", "--target", str(temporary), "--host", config.host, "--tag", config.tag],
+            ["restore", evidence.snapshot_id, "--target", str(temporary)],
             config,
             credentials,
             runner=runner,
@@ -433,7 +434,7 @@ def restore_staging(
     target = _require_recovery_staging_target(target)
     evidence = require_fresh_snapshot(config, credentials, runner=runner)
     run_restic(
-        ["restore", "latest", "--target", str(target), "--host", config.host, "--tag", config.tag],
+        ["restore", evidence.snapshot_id, "--target", str(target)],
         config,
         credentials,
         runner=runner,

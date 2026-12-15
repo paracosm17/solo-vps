@@ -336,6 +336,358 @@ class OperatorCliTests(unittest.TestCase):
             self.assertIn("register", result.stderr)
         self.assertFalse(self.data.exists())
 
+    def read_json(self, *args, code=0):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = cli.main([*args, "--json"])
+        self.assertEqual(err.getvalue(), "")
+        self.assertEqual(rc, code, out.getvalue())
+        raw = out.getvalue()
+        self.assertEqual(len(raw.splitlines()), 1)
+        self.assertLessEqual(len(raw.encode()), 2048)
+        for private in (str(self.tmp), "203.0.113.", "PRIVATE-MARKER", "target_binding", "ssh_host_pin"):
+            self.assertNotIn(private, raw)
+        doc = json.loads(raw)
+        self.assertEqual(doc["exit_code"], rc)
+        self.assertEqual(doc["schema"], "solo-vps." + ("plan" if args[0] == "update" else args[0]) + ".v1")
+        return doc
+
+    def test_next_one_observation_no_writes_and_no_release_lookup(self):
+        with patch.object(cli, "observe_registered") as observe:
+            self.assertFalse(self.read_json("next", code=2)["executable"])
+            self.assertIn("NOT_REGISTERED", self.call(["next", "--issue"])[1])
+            observe.assert_not_called()
+        self.registered()
+        manifest, _, _, obs = matching_release_fixture(V028_PLAN_MANIFEST)
+        obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        before = {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()}
+        with patch.object(cli, "registered_manifest", return_value=manifest), \
+                patch.object(cli, "observe", return_value=obs) as probe, patch.object(cli, "update_plan") as plan:
+            doc = self.read_json("next")
+            self.assertEqual(doc["previous"]["outcome"], "SUCCESS")
+            self.assertEqual(doc["next_action"], "NONE")
+            self.assertLess(len(json.dumps(doc)), 640)
+            probe.assert_called_once()
+            plan.assert_not_called()
+        self.assertEqual(before, {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()})
+
+    def test_next_registration_and_journal_races(self):
+        record = self.registered()
+        with patch.object(cli, "observe_registered") as observe, patch.object(cli, "journal_phase", return_value="audit"):
+            doc = self.read_json("next", code=2)
+            self.assertEqual(doc["pending_phase"], "audit")
+            self.assertNotIn("current", doc)
+            self.assertIn("Host check skipped", self.call(["next"])[1])
+            observe.assert_not_called()
+        with patch.object(cli, "registered_observation", return_value=(None, {})) as probe:
+            with patch.object(cli, "load", side_effect=[record, dict(record, installation_id="b" * 32)]):
+                self.assertEqual(self.read_json("next", code=2)["reason_code"], "REGISTRATION_CHANGED")
+            with patch.object(cli, "journal_phase", side_effect=[None, "checkpoint"]):
+                self.assertEqual(self.read_json("next", code=2)["next_action"], "REVIEW_OPERATION")
+            self.assertEqual(probe.call_count, 2)
+
+    def test_next_staged_upgrade_explains_only_the_expected_version_difference(self):
+        from tests.test_operator_operation_contract import examples
+
+        record = self.registered()
+        record["release"]["coolify_version"] = "4.7.3"
+        self.file.write_text(json.dumps(record))
+        failed = next(item["result"] for item in examples() if item["result"]["outcome"] == "FAILED")
+        failed["source"]["active_commit"] = SHA
+        cli.OperationRecordStore(self.file.parent).publish(failed)
+        manifest, _, _, obs = matching_release_fixture(V028_PLAN_MANIFEST)
+        obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with patch.object(cli, "registered_manifest", return_value=manifest), patch.object(cli, "observe", return_value=obs):
+            doc = self.read_json("next", code=2)
+            self.assertEqual(doc["current"]["reason_code"], "VERSION_DRIFT")
+            self.assertEqual(doc["current"]["registered"], "4.7.3")
+            self.assertEqual(doc["current"]["coolify"], "4.7.8")
+            self.assertEqual(doc["next_action"], "RETRY_VERIFICATION")
+            self.assertTrue(doc["requires_owner"])
+            for group, change, reason in (
+                (obs["target_operation"], {"state": "active"}, "TARGET_ACTIVE"),
+                (obs["target_operation"], {"state": "unknown"}, "RESERVATION_UNKNOWN"),
+                (obs["runtime"]["traefik"], {"health": "unhealthy"}, "VERSION_DRIFT"),
+                (obs["runtime"]["traefik"], {"digest": "sha256:" + "7" * 64}, "VERSION_DRIFT"),
+                (obs, {"managed_version": "4.7.3"}, "VERSION_DRIFT"),
+                (obs, {"warnings": ["warning"]}, "VERSION_DRIFT"),
+                (obs["checks"], {"failed": ["coolify_container"]}, "VERSION_DRIFT"),
+            ):
+                with self.subTest(change=change), patch.dict(group, change):
+                    self.assertEqual(self.read_json("next", code=2)["reason_code"], reason)
+
+    def test_next_reloads_the_registration_before_checking_a_new_journal(self):
+        record = self.registered()
+        journal = OperationJournal(self.file.parent, record["installation_id"])
+        manifest, _, _, obs = matching_release_fixture(V028_PLAN_MANIFEST)
+
+        def reserve_during_probe(*args):
+            journal.begin(
+                operation_id="a" * 32, pending_operation_id=None,
+                source_commit=SHA, source_environment="b" * 64,
+                target_commit="c" * 40, target_environment="d" * 64,
+                release_fingerprint="e" * 64, expected_from="4.7.8", expected_to="4.7.9",
+                checkpoint_id="f" * 32, plan_id="0" * 64,
+            )
+            record["pending_operation_id"] = "a" * 32
+            self.file.write_text(json.dumps(record))
+            return obs
+
+        with patch.object(cli, "registered_manifest", return_value=manifest), \
+                patch.object(cli, "observe", side_effect=reserve_during_probe) as probe:
+            self.assertEqual(self.read_json("next", code=2)["reason_code"], "REGISTRATION_CHANGED")
+            before = journal.read()
+            stopped = self.read_json("next", code=2)
+            self.assertEqual(stopped["reason_code"], "PENDING_OPERATION")
+            self.assertEqual(stopped["next_action"], "REVIEW_OPERATION")
+            self.assertEqual(before, journal.read())
+            probe.assert_called_once()
+
+    def test_next_handles_history_and_drafts_without_disclosing_private_data(self):
+        from tests.test_operator_operation_contract import examples
+
+        self.registered()
+        store = cli.OperationRecordStore(self.file.parent)
+        failed = next(item["result"] for item in examples() if item["result"]["outcome"] == "FAILED")
+        failed["source"]["active_commit"] = SHA
+        store.publish(failed)
+        manifest, _, _, obs = matching_release_fixture(V028_PLAN_MANIFEST)
+        obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with patch.object(cli, "registered_manifest", return_value=manifest), patch.object(cli, "observe", return_value=obs):
+            self.assertIn("Do not reapply", self.call(["next"])[1])
+            code, draft = self.call(["next", "--issue"])
+            self.assertEqual(code, 2)
+            for text in ("AUDIT_FAILED", "FAILED", "audit"):
+                self.assertIn(text, draft)
+            for value in (SHA, failed["operation_id"], failed["updated_at"], str(self.data)):
+                self.assertNotIn(value, draft)
+            pointer = json.loads(store.pointer.read_text())
+            sidecar = store.metadata / (pointer["report"] + ".json")
+            marker = json.loads(sidecar.read_text())
+            del marker["result"]
+            sidecar.write_text(json.dumps(marker))
+            legacy = self.read_json("next", code=2)
+            self.assertEqual(legacy["next_action"], "READ_MARKDOWN")
+            self.assertNotIn("FAILED", str(legacy))
+            sidecar.write_text("PRIVATE-MARKER")
+            self.assertEqual(self.read_json("next", code=2)["reason_code"], "REPORT_INVALID")
+            obs["target_operation"]["state"] = "active"
+            self.assertEqual(self.read_json("next", code=2)["reason_code"], "TARGET_ACTIVE")
+            obs["target_operation"]["state"] = "empty"
+            store.pointer.unlink()
+            self.assertEqual(self.read_json("next")["previous"], {"kind": "NO_REPORT"})
+
+    def test_json_launcher_without_registration_is_offline(self):
+        for args in (["status"], ["logs"], ["update", "--plan"]):
+            run = subprocess.run(
+                [str(ROOT / "bin/solo-vps"), *args, "--json"], cwd=self.tmp, capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 2)
+            self.assertEqual(run.stderr, "")
+            doc = json.loads(run.stdout)
+            self.assertEqual(doc["reason_code"], "NOT_REGISTERED")
+            self.assertEqual(doc["next_action"], "REVIEW_REGISTRATION")
+            self.assertFalse(doc["request_ok"])
+        self.assertFalse(self.data.exists())
+
+    def test_json_update_never_prompts_or_confirms(self):
+        with patch.object(cli, "confirmed_update", side_effect=AssertionError("mutation")):
+            for args in ([], ["--approve-plan", "a" * 64]):
+                doc = self.read_json("update", *args, code=2)
+                self.assertEqual(doc["reason_code"], "PLAN_REQUIRED")
+                self.assertFalse(doc["executable"])
+        self.assertFalse(self.data.exists())
+
+    def test_status_current_guard_and_history_are_independent(self):
+        record = self.registered()
+        manifest, _, _, obs = matching_release_fixture(V028_PLAN_MANIFEST)
+        obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        obs["raw_output"] = "PRIVATE-MARKER"
+        obs["runtime"]["traefik"]["private"] = "PRIVATE-MARKER"
+        before = {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()}
+        with (
+            patch.object(cli, "registered_manifest", return_value=manifest),
+            patch.object(cli, "observe", return_value=obs),
+        ):
+            current = self.read_json("status")
+            self.assertTrue(current["request_ok"])
+            self.assertEqual(current["next_action"], "NONE")
+            self.assertEqual(current["freshness"], "FRESH")
+            self.assertIn("audit", current["checks"]["skipped"])
+            self.assertIn("Status: OK", self.call(["status"])[1])
+            obs["target_operation"]["state"] = "active"
+            obs["pending"] = ["coolify_operation_guard"]
+            active = self.read_json("status", code=2)
+            self.assertEqual(active["reason_code"], "TARGET_ACTIVE")
+            self.assertEqual(active["next_action"], "REVIEW_OPERATION")
+            obs["target_operation"]["state"] = "unknown"
+            unknown = self.read_json("status", code=2)
+            self.assertEqual(unknown["reason_code"], "RESERVATION_UNKNOWN")
+            self.assertEqual(unknown["next_action"], "REVIEW_OPERATION")
+            history = self.read_json("logs")
+            self.assertEqual(history["latest_completed"]["operation_id"], record["registration_operation_id"])
+            self.assertEqual(history["next_action"], "CHECK_STATUS")
+        self.assertEqual(before, {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()})
+
+    def test_json_status_stale_drift_observation_failure_and_pending_phase(self):
+        record = self.registered()
+        manifest, _, _, obs = matching_release_fixture(V028_PLAN_MANIFEST)
+        obs["observed_at"] = "2020-01-01T00:00:00Z"
+        obs["runtime"]["observed_coolify"] = "4.7.3"
+        with patch.object(cli, "registered_manifest", return_value=manifest):
+            with patch.object(cli, "observe", return_value=obs):
+                stale = self.read_json("status", code=2)
+                self.assertEqual(stale["freshness"], "STALE")
+                self.assertIn("coolify", stale["drift"])
+            with patch.object(cli, "observe", side_effect=cli.ObservationError("PRIVATE-MARKER")):
+                offline = self.read_json("status", code=2)
+                self.assertIsNone(offline["observed_at"])
+                self.assertIsNone(offline["pending_host"])
+                self.assertEqual(offline["freshness"], "UNKNOWN")
+                self.assertEqual(offline["reason_code"], "OBSERVATION_UNAVAILABLE")
+                with patch.object(cli, "journal_phase", return_value="checkpoint"):
+                    pending = self.read_json("status", code=2)
+                    self.assertEqual(pending["pending_phase"], "checkpoint")
+                    self.assertEqual(pending["next_action"], "REVIEW_OPERATION")
+        self.assertEqual(record, json.loads(self.file.read_bytes()))
+
+    def test_issue_draft_keeps_history_separate_and_private(self):
+        from tests.test_operation_record import result
+
+        record = self.registered()
+        store = cli.OperationRecordStore(self.file.parent)
+        previous = result("private-operation-id", outcome="FAILED")
+        previous["phase"]["stopped_at"] = "preflight"
+        store.publish(previous)
+        before = {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()}
+        with patch.object(cli, "observe_registered") as observe:
+            code, draft = self.call(["logs", "--issue"])
+            observe.assert_not_called()
+        self.assertEqual(code, 0)
+        self.assertIn("HISTORY", draft)
+        self.assertIn("Previous operation `FAILED` (exit 1)", draft)
+        self.assertIn("`preflight`", draft)
+        for value in ("private-operation-id", record["installation_id"], previous["source"]["active_commit"],
+                      previous["updated_at"], str(self.data)):
+            self.assertNotIn(value, draft)
+        self.assertEqual(before, {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()})
+
+    def test_issue_rejects_write_modes_and_dual_output(self):
+        with patch.object(cli, "confirmed_update") as confirm, patch.object(cli, "load") as load:
+            for args in (["move", "--init"], ["update"], ["update", "--approve-plan", "id"],
+                         ["setup", "--json"], ["status", "--json"], ["versions", "--json"], ["logs", "--json"]):
+                with self.subTest(args=args), self.assertRaises(SystemExit) as stopped:
+                    self.call([*args, "--issue"])
+                self.assertEqual(stopped.exception.code, 2)
+            confirm.assert_not_called()
+            load.assert_not_called()
+
+    def test_draft_syntax_errors_do_not_echo_unrecognized_values(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as stopped:
+            cli.main(["move", "--issue", "--inventory", "partial", "private-name"])
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertNotIn("private-name", stderr.getvalue())
+
+    def test_limited_update_preview_cannot_be_confirmed(self):
+        self.registered()
+        with patch.object(cli, "update_plan", side_effect=cli.GitHubRateLimit("2026-12-15T12:20:00+00:00")):
+            doc = self.read_json("update", "--plan", code=2)
+        self.assertEqual(doc["reason_code"], "GITHUB_RATE_LIMIT")
+        self.assertEqual(doc["next_action"], "RETRY_LATER")
+        self.assertFalse(doc["executable"])
+        self.assertNotIn("plan_id", doc)
+
+    def test_issue_discards_arguments_and_private_error_details(self):
+        self.registered()
+        with patch.object(cli, "observe_registered", side_effect=cli.ObservationError("PRIVATE-MARKER")) as observe:
+            code, draft = self.call(["status", "--issue"])
+            observe.assert_called_once()
+        self.assertEqual(code, 2)
+        self.assertIn("OBSERVATION_UNAVAILABLE", draft)
+        self.assertNotIn("PRIVATE-MARKER", draft)
+        with patch.object(cli, "update_plan", side_effect=cli.ReleaseError("PRIVATE-MARKER")):
+            code, draft = self.call(["update", "--plan", "--issue", "--tag", "v1.0.0 PRIVATE-MARKER"])
+        self.assertEqual(code, 2)
+        self.assertIn("RELEASE_UNVERIFIED", draft)
+        self.assertNotIn("PRIVATE-MARKER", draft)
+        self.assertNotIn("plan_id", draft)
+
+    def test_json_history_empty_legacy_failure_and_corruption(self):
+        from tests.test_operation_record import result
+
+        self.registered()
+        store = cli.OperationRecordStore(self.file.parent)
+        store.publish(result("old-failure", outcome="FAILED"))
+        doc = self.read_json("logs")
+        self.assertEqual(doc["latest_completed"]["exit_code"], 1)
+        self.assertTrue(doc["request_ok"])
+        pointer = json.loads(store.pointer.read_text())
+        sidecar = store.metadata / (pointer["report"] + ".json")
+        marker = json.loads(sidecar.read_text())
+        del marker["result"]
+        sidecar.write_text(json.dumps(marker))
+        legacy = self.read_json("logs")
+        self.assertEqual(legacy["reason_code"], "MARKDOWN_ONLY")
+        draft = self.call(["logs", "--issue"])[1]
+        self.assertIn("MARKDOWN_ONLY", draft)
+        self.assertNotIn("FAILED", draft)
+        self.assertIsNone(legacy["latest_completed"])
+        self.assertIn("FAILED", self.call(["logs"])[1])
+        sidecar.write_text("PRIVATE-MARKER")
+        self.assertEqual(self.read_json("logs", code=2)["reason_code"], "REPORT_INVALID")
+        store.pointer.unlink()
+        self.assertEqual(self.read_json("logs")["reason_code"], "NO_REPORT")
+
+    def test_plan_distinguishes_offline_and_durable_reservations(self):
+        self.registered()
+        manifest, target, _, obs = matching_release_fixture(V028_PLAN_MANIFEST)
+        obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        obs["pending"] = ["coolify_operation_guard"]
+        with (
+            patch.object(cli, "registered_manifest", return_value=manifest),
+            patch("scripts.operator_release.target_release", return_value=(target, manifest)),
+            patch.object(cli, "observe", return_value=obs) as observe,
+        ):
+            for state, reason in (("active", "TARGET_ACTIVE"), ("unknown", "RESERVATION_UNKNOWN")):
+                obs["target_operation"]["state"] = state
+                doc = self.read_json("update", "--plan", code=2)
+                self.assertEqual(doc["reason_code"], reason)
+                self.assertEqual(doc["next_action"], "REVIEW_OPERATION")
+            observe.return_value = cli.unavailable_observation("Target observation timed out.")
+            doc = self.read_json("update", "--plan", code=2)
+            self.assertEqual(doc["reason_code"], "OBSERVATION_UNAVAILABLE")
+            self.assertEqual(doc["next_action"], "CHECK_CONNECTION")
+
+    def test_json_plan_changes_are_only_previews(self):
+        self.registered()
+        manifest, target, _, obs = matching_release_fixture(V028_PLAN_MANIFEST)
+        target["tag"] = "v0.2.9"
+        obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        previous = self.call(["logs"])
+        with (
+            patch.object(cli, "registered_manifest", return_value=manifest),
+            patch("scripts.operator_release.target_release", return_value=(target, manifest)),
+            patch.object(cli, "observe", return_value=obs),
+        ):
+            doc = self.read_json("update", "--plan")
+            self.assertEqual(doc["action"], "SOURCE_ONLY")
+            self.assertTrue(doc["request_ok"])
+            self.assertFalse(doc["executable"])
+            self.assertEqual(doc["reason_code"], "EXECUTOR_UNAVAILABLE")
+            rc, text = self.call(["update", "--plan"])
+            self.assertEqual(rc, 0)
+            self.assertIn("Preview only", text)
+            self.assertIn("Plan ID: " + doc["plan_id"], text)
+            obs["observed_at"] = "2020-01-01T00:00:00Z"
+            failed = self.read_json("update", "--plan", code=2)
+            self.assertFalse(failed["executable"])
+            self.assertNotIn("plan_id", failed)
+            self.assertEqual(failed["reason_code"], "STALE_OBSERVATION")
+        self.assertEqual(self.call(["logs"]), previous)
+        with patch.object(cli, "registered_manifest", side_effect=cli.ReleaseError("PRIVATE-MARKER")):
+            self.assertEqual(self.read_json("update", "--plan", code=2)["reason_code"], "RELEASE_UNVERIFIED")
+
     def test_installer_uses_pinned_blobs_and_survives_checkout_removal(self):
         from scripts import operator_bootstrap
 
@@ -355,9 +707,29 @@ class OperatorCliTests(unittest.TestCase):
                 self.assertEqual(self.call(["install", "--tag", "v1.0.0", "--commit", SHA])[0], 0)
             binary = home / ".local/bin/solo-vps"
             shutil.rmtree(self.source)
+            for command, code, reason in [
+                (["backup", "--repository", "existing", "--schedule", "daily", "--json"], 0, "PLAN_ONLY"),
+                (["diagnose", "--brief"], 2, "NOT_REGISTERED"),
+                (["update", "--progress", "--tag", "v1.0.0", "--json"], 2, "CHECK_UNAVAILABLE"),
+            ]:
+                run = subprocess.run([str(binary), *command], cwd=self.tmp, capture_output=True, text=True)
+                self.assertEqual(run.returncode, code, run.stderr)
+                self.assertEqual(json.loads(run.stdout)["reason_code"], reason)
             run = subprocess.run([str(binary), "status"], cwd=self.tmp, capture_output=True, text=True)
             self.assertEqual(run.returncode, 2, run.stderr)
             self.assertIn("register", run.stderr)
+            run = subprocess.run([str(binary), "move", "--json", "--inventory", str(home / "move.toml")],
+                                 cwd=self.tmp, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 2, run.stderr)
+            self.assertEqual(json.loads(run.stdout)["reason_code"], "INVENTORY_MISSING")
+            run = subprocess.run([str(binary), "move", "--json", "--inventory", str(ROOT / "move.toml")],
+                                 cwd=self.tmp, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 2, run.stderr)
+            self.assertEqual(json.loads(run.stdout)["reason_code"], "PRIVATE_FILE_REQUIRED")
+            run = subprocess.run([str(binary), "versions", "--offline", "--json"],
+                                 cwd=self.tmp, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 2, run.stderr)
+            self.assertEqual(json.loads(run.stdout)["reason_code"], "NOT_REGISTERED")
 
     def test_installer_preserves_existing_foreign_command(self):
         from scripts import operator_bootstrap
@@ -462,6 +834,10 @@ class OperatorCliTests(unittest.TestCase):
             self.assertIn(observed["observed_at"], message)
             self.assertIn(observed["runtime"]["traefik"]["digest"], message)
             plan_id = message.split("Plan ID: ")[1].splitlines()[0]
+            doc = self.read_json("update", "--plan")
+            self.assertEqual(doc["plan_id"], plan_id)
+            self.assertTrue(doc["executable"])
+            self.assertEqual(doc["action"], "NO_OP")
             previous_report = self.call(["logs"])
             self.assertEqual(self.call(["update", "--approve-plan", "0" * 64])[0], 2)
             self.assertEqual(previous_report, self.call(["logs"]))

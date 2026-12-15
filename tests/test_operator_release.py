@@ -15,7 +15,7 @@ from unittest.mock import Mock
 import yaml
 
 from scripts.operator_release import (
-    ReleaseError, read_blob, read_blobs, registered_manifest, target_release, verify_checkout, verify_release,
+    GitHubRateLimit, ReleaseError, read_blob, read_blobs, registered_manifest, target_release, verify_checkout, verify_release,
 )
 
 
@@ -320,6 +320,25 @@ class OperatorReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ReleaseError, "blob check"):
             target_release(opener=self.opener)
 
+    def test_explicit_rate_limit_signals_only_return_a_valid_utc_time(self):
+        for code, headers, retry in (
+            (403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "120"}, "1970-01-01T00:02:00+00:00"),
+            (429, {"retry-after": "80"}, "1970-01-01T00:03:00+00:00"),
+            (403, {"Retry-After": "80", "x-ratelimit-reset": "220", "x-ratelimit-remaining": "0"},
+             "1970-01-01T00:03:40+00:00"),
+            (429, {"retry-after": "private", "x-ratelimit-reset": "9" * 1000}, None),
+            (403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "10"}, None),
+        ):
+            body = io.BytesIO(b"private")
+            opener = Mock(side_effect=HTTPError("https://example.org", code, "private", headers, body))
+            with self.subTest(code=code, retry=retry), patch("scripts.operator_release.time.time", return_value=100):
+                with self.assertRaises(GitHubRateLimit) as error:
+                    target_release(opener=opener)
+                self.assertEqual(error.exception.retry_at, retry)
+                self.assertNotIn("private", str(error.exception))
+                self.assertTrue(body.closed)
+                self.assertEqual(opener.call_count, 1)
+
     def test_api_errors_do_not_disclose_response_body(self):
         private = "private-github-response"
         error = HTTPError(
@@ -332,6 +351,7 @@ class OperatorReleaseTests(unittest.TestCase):
         with self.assertRaises(ReleaseError) as caught:
             verify_release(self.root, TAG, opener=Mock(side_effect=error))
         self.assertNotIn(private, str(caught.exception))
+        self.assertNotIsInstance(caught.exception, GitHubRateLimit)
 
 
 if __name__ == "__main__":

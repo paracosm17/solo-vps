@@ -28,10 +28,16 @@ def main():
 
     module = AnsibleModule(
         argument_spec={
-            "mode": {"type": "str", "choices": ["gate", "observe"], "default": "gate"},
+            "mode": {"type": "str", "choices": ["gate", "observe", "first_install"], "default": "gate"},
         },
         supports_check_mode=True,
     )
+    if module.params["mode"] == "first_install":
+        from ansible.module_utils.solo_vps_setup import current_install_scope
+
+        if current_install_scope():
+            module.exit_json(changed=False, state="setup")
+        module.fail_json(msg="first installation requires its exact reserved service", changed=False)
     if module.params["mode"] == "observe":
         result = read_state()
     else:

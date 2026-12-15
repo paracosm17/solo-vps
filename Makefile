@@ -575,6 +575,7 @@ validate-operator-surface: ## Validate the CRIT-006/CRIT-007 primary lifecycle/h
 
 .PHONY: test-operator-cli
 test-operator-cli: ## Run offline registration, reports, observation, executor and update planning tests
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_setup tests.test_operator_move tests.test_operator_versions tests.test_operator_next tests.test_operator_workflows
 	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(ANSIBLE_PLAYBOOK)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_operator_executor tests.test_proxy_operation tests.test_proxy_operation_entry tests.test_proxy_operation_controller tests.test_proxy_completion_adapter tests.test_proxy_docker_outcome tests.test_proxy_native_batch tests.test_proxy_native_php tests.test_runtime_environment tests.test_prepare_source_update
 
 test-operator-surface: ## Run positive/negative tests for the primary operator command surface
@@ -720,7 +721,7 @@ qa-tools: controller-check ## Install the additional pinned developer/release QA
 
 qa-check: ## Verify exact persistent QA tool and Ansible collection versions without network access
 	@test -f "$(QA_READY_MARKER)" || { printf '%s\n' 'ERROR: M20 QA environment is incomplete or missing; rerun: make qa-tools' >&2; exit 2; }
-	@$(QA_PYTHON) -c 'from importlib.metadata import version; expected={"ansible-core":"2.21.3","ansible-lint":"26.6.0","yamllint":"1.38.0"}; actual={k:version(k) for k in expected}; assert actual == expected, f"QA package drift: expected {expected}, found {actual}"; print(f"PASS QA Python packages: {actual}")'
+	@$(QA_PYTHON) scripts/validate_qa_contract.py --installed
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_ANSIBLE_GALAXY) collection list community.general | awk '$$1 == "community.general" && $$2 == "13.0.1" { found=1 } END { if (!found) exit 1 }' || { printf '%s\n' 'ERROR: pinned community.general 13.0.1 is unavailable in the M20 QA collection path; rerun: make qa-tools' >&2; exit 2; }
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_ANSIBLE_DOC) -t module community.general.ufw >/dev/null
 
@@ -750,6 +751,11 @@ validate-example-app: ## Validate the M10 sample application container contract 
 test-example-app: ## Run dependency-free local HTTP tests for the M10 sample application
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s $(EXAMPLE_APP_DIR) -p 'test_*.py'
 
+.PHONY: smoke-example-app
+smoke-example-app: validate-example-app test-example-app ## Build, run twice and clean up the example on a local Docker Engine
+	@$(PYTHON) $(EXAMPLE_APP_DIR)/migration_preflight.py
+	@$(PYTHON) scripts/smoke_example_app.py
+
 validate-application-migration-contract: ## Validate CRIT-016 app-owned migration preflight and image-only rollback boundary
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(APPLICATION_MIGRATION_CONTRACT_VALIDATOR) .
 
@@ -760,7 +766,7 @@ validate-ci-template: ## Validate the M11 GitHub Actions/GHCR template without G
 	@$(PYTHON) $(CI_TEMPLATE_VALIDATOR) $(CI_TEMPLATE)
 
 test-ci-template: ## Run workflow regressions plus the portable consumer deployment-helper suite
-	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_github_actions_template tests.test_app_starter tests.test_release_revision
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_github_actions_template tests.test_app_starter tests.test_release_revision tests.test_smoke_example_app
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s templates/github-actions/tests -p 'test_*.py'
 
 validate-coolify-image-handoff: ## Validate one exact immutable GHCR image reference before a Coolify Docker Image handoff
@@ -1309,8 +1315,12 @@ verify-backup-tooling: doctor-admin-local ## Read-only verification of pinned M1
 backup-readiness: doctor-admin-local check-backup-policy ## Read-only M14 local-source/policy readiness; never contacts the repository
 	@$(ANSIBLE_PLAYBOOK) -i $(INVENTORY) $(PLAYBOOK_DIR)/backup-readiness.yml -e @$(CONFIG)
 
+.PHONY: backup-wizard-check
+backup-wizard-check: doctor-admin-local check-backup-policy
+	@$(ANSIBLE_PLAYBOOK) -i $(INVENTORY) $(PLAYBOOK_DIR)/backup-runtime.yml -e @$(CONFIG) -e solo_vps_backup_wizard=true --tags backup_wizard_check
+
 backup-runtime: doctor-admin-local check-backup-policy validate-backup-runtime ## Install root-only M14 restic runtime + daily timer units; timer is not auto-enabled
-	@$(ANSIBLE_PLAYBOOK) -i $(INVENTORY) $(PLAYBOOK_DIR)/backup-runtime.yml -e @$(CONFIG)
+	@$(ANSIBLE_PLAYBOOK) -i $(INVENTORY) $(PLAYBOOK_DIR)/backup-runtime.yml -e @$(CONFIG) $(if $(filter 1,$(BACKUP_WIZARD)),-e solo_vps_backup_wizard=true)
 
 verify-backup-runtime: doctor-admin-local ## Read-only verification of installed backup runtime files and timer state; does not contact storage
 	@$(ANSIBLE_PLAYBOOK) -i $(INVENTORY) $(PLAYBOOK_DIR)/verify-backup-runtime.yml -e @$(CONFIG)
@@ -1381,6 +1391,6 @@ verify-ssh: doctor-admin-local ## Read-only verification of activated OpenSSH ha
 
 .PHONY: test-coolify-453-artifacts
 test-coolify-453-artifacts: ## Historical alias for the current Coolify artifact tests
-	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_coolify_453_artifact_checks
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_coolify_453_artifact_checks tests.test_review_coolify_source
 
 validate ci-fast-source: test-coolify-453-artifacts

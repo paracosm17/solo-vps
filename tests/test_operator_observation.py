@@ -69,6 +69,15 @@ class OperatorObservationTests(unittest.TestCase):
         executable.chmod(0o700)
         return source, config, inventory, executable, collections
 
+    def test_invalid_reservation_type_and_unreadable_output_are_observation_errors(self):
+        with self.assertRaises(ObservationError):
+            parse_observation({**self.payload, "target_operation": {"state": []}})
+        with tempfile.TemporaryDirectory() as directory:
+            paths = self._mock_paths(Path(directory))
+            with patch("subprocess.run", side_effect=UnicodeError("private data")):
+                with self.assertRaisesRegex(ObservationError, "^invalid target observation encoding$"):
+                    observe(*paths)
+
     def test_parses_sanitized_observation_and_preserves_marker_runtime_drift(self):
         result = parse_observation(self.payload)
         self.assertEqual(result["runtime"]["observation"], "OBSERVED")
@@ -172,6 +181,16 @@ class OperatorObservationTests(unittest.TestCase):
         result = parse_observation(self.payload)
         self.assertEqual(result["runtime"]["traefik"]["digest"], "sha256:" + "b" * 64)
 
+    def test_version_probe_rejects_unexpected_registry_or_reboot_values(self):
+        agent = {**self.payload["coolify"], "registry": "docker.io", "version": "1.1.5"}
+        payload = dict(self.payload, sentinel=agent, reboot_required=None, architecture="x86_64")
+        self.assertIsNone(parse_observation(payload)["reboot_required"])
+        for invalid in (dict(payload, reboot_required=1), dict(payload, architecture="PRIVATE"),
+                        dict(payload, sentinel=dict(agent, registry="PRIVATE")),
+                        dict(payload, sentinel=dict(agent, extra="PRIVATE")), dict(self.payload, sentinel=agent)):
+            with self.assertRaises(ObservationError):
+                parse_observation(invalid)
+
     def test_nonzero_exit_preserves_observation_and_adds_generic_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -251,6 +270,8 @@ class OperatorObservationTests(unittest.TestCase):
             ).replace(
                 "/data/coolify/.solo-vps-upgrading", str(root / "upgrade-pending")
             ).replace(
+                "/run/reboot-required", str(root / "reboot-required")
+            ).replace(
                 "/usr/bin/docker", str(root / "docker")
             )
             (source / "ansible/playbooks/operator-status.yml").write_text(playbook_text)
@@ -258,6 +279,7 @@ class OperatorObservationTests(unittest.TestCase):
                 "managed_by=solo-vps\ncoolify_version=4.7.8\n"
             )
             (root / "managed-marker").chmod(0o600)
+            (root / "reboot-required").touch()
             docker = root / "docker"
             docker.write_text(
                 "#!/bin/sh\n"
@@ -267,6 +289,7 @@ class OperatorObservationTests(unittest.TestCase):
                 "fi\n"
                 "case \"$5\" in\n"
                 "  coolify) printf '%s\\n' 'docker.io/coollabsio/coolify:4.7.8|running|healthy|sha256:" + "a" * 64 + "' ;;\n"
+                "  coolify-sentinel) printf '%s\\n' 'coollabsio/sentinel:1.1.5|running|healthy|sha256:" + "e" * 64 + "' ;;\n"
                 "  coolify-proxy) printf '%s\\n' 'traefik:v3.7.16@sha256:" + "b" * 64 + "|running|healthy|sha256:" + "c" * 64 + "' ;;\n"
                 "esac\n"
             )
@@ -284,6 +307,12 @@ class OperatorObservationTests(unittest.TestCase):
             self.assertEqual(result["runtime"]["traefik"]["observed_version"], "3.7.16")
             self.assertEqual(result["runtime"]["traefik"]["digest"], "sha256:" + "b" * 64)
             self.assertEqual(result["runtime"]["image_id"], "sha256:" + "a" * 64)
+            self.assertEqual(result["sentinel"]["registry"], "docker.io")
+            self.assertEqual(result["sentinel"]["version"], "1.1.5")
+            self.assertEqual(result["sentinel"]["image_id"], "sha256:" + "e" * 64)
+            self.assertTrue(result["reboot_required"])
+            self.assertIn(result["architecture"], ("x86_64", "aarch64", "other"))
+            (root / "reboot-required").unlink()
 
             docker.write_text(
                 "#!/bin/sh\n"
@@ -298,6 +327,8 @@ class OperatorObservationTests(unittest.TestCase):
             )
             result = observe(source, config, inventory, runtime, collections)
             self.assertEqual(result["runtime"]["traefik"]["observed_version"], "3.7.20")
+            self.assertIsNone(result["sentinel"]["version"])
+            self.assertFalse(result["reboot_required"])
             self.assertEqual(result["runtime"]["traefik"]["digest"], "sha256:" + "d" * 64)
             self.assertEqual(result["runtime"]["observation"], "UNKNOWN")
             self.assertIsNone(result["runtime"]["observed_coolify"])

@@ -138,11 +138,11 @@ def validate_readme(root: Path) -> None:
     for phrase in (
         "Ubuntu 26.04 LTS",
         "Ubuntu 24.04 LTS",
-        "Published Solo VPS **v0.2.8 supports Ubuntu 24.04 only**",
+        "Published Solo VPS **v0.2.9 supports Ubuntu 24.04 only**",
         "2 vCPU, 2 GiB RAM and 30 GiB free disk",
         "one application VPS",
         "Backups and monitoring are optional",
-        "Basic setup ends after part two",
+        "Base setup ends at the verified Coolify dashboard",
         "administrator-login check",
         "does not undo database migrations or data changes",
     ):

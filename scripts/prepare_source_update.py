@@ -172,6 +172,25 @@ def _verify_candidate(
     return target
 
 
+def candidate_state(current: Path, tag: str, *, resolver=None, verifier=None) -> str:
+    """Inspect without repairing, deleting, executing or registering a partial clone."""
+    if not isinstance(tag, str) or not VERSION_RE.fullmatch(tag):
+        raise SourceUpdateError("an exact release tag is required")
+    target, marker = _candidate_paths(current, tag)
+    if marker.is_symlink() or target.is_symlink():
+        return "CANDIDATE_CONFLICT"
+    if not marker.exists():
+        return "CANDIDATE_CONFLICT" if target.exists() else "NOT_STAGED"
+    record = _read_marker(marker)
+    if record.get("tag") != tag or record.get("repository") != "paracosm17/solo-vps":
+        return "CANDIDATE_CONFLICT"
+    if record.get("state") == "preparing":
+        return "STAGING_INCOMPLETE"
+    release = _validate_release((resolver or resolve_release)(tag), tag)
+    _verify_candidate(target, marker, release, verifier or verify_release)
+    return "SOURCE_STAGED"
+
+
 def prepare_candidate(
     current: Path,
     version: str,

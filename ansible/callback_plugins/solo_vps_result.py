@@ -68,7 +68,8 @@ class CallbackModule(CallbackBase):
             "schema_version", "managed", "managed_version", "pending",
             "coolify", "traefik", "checks", "warnings", "target_operation",
         }
-        if not isinstance(payload, dict) or set(payload) != required or payload.get("schema_version") != 1:
+        extended = required | {"sentinel", "reboot_required", "architecture"}
+        if not isinstance(payload, dict) or set(payload) not in (required, extended) or payload.get("schema_version") != 1:
             return None
 
         def version(value):
@@ -130,6 +131,20 @@ class CallbackModule(CallbackBase):
         traefik = container(payload["traefik"], True)
         if coolify is None or traefik is None:
             return None
+        additional = {}
+        if "sentinel" in payload:
+            agent = payload["sentinel"]
+            reboot = payload["reboot_required"]
+            if not isinstance(agent, dict) or "registry" not in agent or (reboot is not None and type(reboot) is not bool):
+                return None
+            registry = agent["registry"]
+            sentinel = container({k: v for k, v in agent.items() if k != "registry"}, False)
+            if sentinel is None or registry not in (None, "docker.io", "ghcr.io"):
+                return None
+            if payload["architecture"] not in ("x86_64", "aarch64", "other"):
+                return None
+            additional = {"sentinel": {**sentinel, "registry": registry}, "reboot_required": reboot,
+                          "architecture": payload["architecture"]}
 
         checks = payload["checks"]
         fields = {"passed", "failed", "skipped"}
@@ -153,6 +168,7 @@ class CallbackModule(CallbackBase):
             "target_operation": {"state": target_operation["state"]},
             "coolify": coolify,
             "traefik": traefik,
+            **additional,
             "checks": {
                 "passed": sorted(set(checks["passed"])),
                 "failed": sorted(set(checks["failed"])),

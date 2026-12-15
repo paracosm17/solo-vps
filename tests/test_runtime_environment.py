@@ -58,7 +58,7 @@ class FakeRunner:
             self.versions[requirement_file.parents[1] / "venv"] = match.group(1)
         if "pip" in argv and "show" in argv:
             env_root = Path(argv[0]).parent.parent
-            version = self.versions.get(env_root, "2.21.3")
+            version = self.versions.get(env_root, "2.21.4")
             return subprocess.CompletedProcess(argv, 0, stdout=f"Name: ansible-core\nVersion: {version}\n", stderr="")
         if "collection" in argv and "install" in argv:
             self.active_prepares += 1
@@ -86,7 +86,7 @@ class RuntimeEnvironmentTests(unittest.TestCase):
         self.source.mkdir()
         (self.source / "tools").mkdir()
         (self.source / "ansible").mkdir()
-        (self.source / "tools/runtime-requirements.txt").write_text("ansible-core==2.21.3\n")
+        (self.source / "tools/runtime-requirements.txt").write_text("ansible-core==2.21.4\n")
         (self.source / "ansible/requirements.yml").write_text(
             "---\ncollections:\n  - name: community.general\n    version: \"13.0.1\"\n"
         )

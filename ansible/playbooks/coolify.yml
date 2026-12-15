@@ -10,7 +10,7 @@
     - name: Check target operation reservation before Coolify mutation
       ansible.builtin.import_role:
         name: operation_guard
-        tasks_from: inspect
+        tasks_from: first-install
   tasks:
     - name: Validate Coolify integration contract inputs
       ansible.builtin.import_role:

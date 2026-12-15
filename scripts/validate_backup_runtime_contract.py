@@ -40,7 +40,7 @@ def validate(root: pathlib.Path) -> None:
         '"--group-by", config.group_by',
         '"--dry-run"',
         '"--prune"',
-        '"restore", "latest"',
+        '"restore", evidence.snapshot_id',
         'RECOVERY_STAGING_CONFIRMATION = "I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY"',
         'RECOVERY_STAGING_PARENT = Path("/var/tmp/solo-vps-disaster-recovery")',
         'direct_overlay_onto_fresh_coolify: false',
