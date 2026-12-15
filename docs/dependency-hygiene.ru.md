@@ -6,7 +6,7 @@ M12 задаёт небольшой update contract для зависимост�
 
 | Зависимость | Текущая политика | Путь обновления |
 | --- | --- | --- |
-| `python:3.13.14-slim-bookworm` | точный Python patch tag, Debian variant зафиксирован | еженедельный Dependabot PR для `examples/hello-app/Dockerfile` |
+| `python:3.13.18-slim-bookworm` | точный Python patch tag, Debian variant зафиксирован | еженедельный Dependabot PR для `examples/hello-app/Dockerfile` |
 | `community.general` | точная версия collection `13.0.1` | ручное reviewed изменение зависимости |
 | GitHub Actions в `templates/github-actions/hello-app-ci.yml` | pins по полному commit SHA | ручное reviewed изменение зависимости |
 
@@ -19,7 +19,7 @@ Validator этой политики — `scripts/validate_dependency_hygiene.py`
 В этом slice Dockerfile использует:
 
 ```dockerfile
-FROM python:3.13.14-slim-bookworm
+FROM python:3.13.18-slim-bookworm
 ```
 
 вместо плавающего minor tag вроде `python:3.13-slim-bookworm`. Благодаря этому изменения Python maintenance version становятся явными в review.

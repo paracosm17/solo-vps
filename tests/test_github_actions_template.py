@@ -15,6 +15,17 @@ TEMPLATE_TESTS = ROOT / "templates/github-actions/tests"
 
 
 class GithubActionsTemplateContractTests(unittest.TestCase):
+    def test_build_cache_is_written_only_by_main_and_export_is_bounded(self):
+        for before, after in (
+            ("push: false", "push: false\n          cache-to: type=gha,scope=solo-vps-app-main"),
+            ("mode=min", "mode=max"),
+            ("timeout=2m", "timeout=25m"),
+            ("ignore-error=true", "ignore-error=false"),
+            ("cache-from: type=gha,scope=solo-vps-app-main", "cache-from: type=gha,scope=unreviewed"),
+        ):
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                validate(self._mutated(before, after))
+
     def test_deploy_input_diagnostics_execute_without_exposing_values(self) -> None:
         import yaml
 
@@ -73,6 +84,20 @@ class GithubActionsTemplateContractTests(unittest.TestCase):
     def test_current_template_is_valid(self) -> None:
         validate(TEMPLATE)
 
+    def test_only_checks_for_the_same_pull_request_may_be_cancelled(self) -> None:
+        for old, new in (
+            ("github.event.pull_request.number || github.run_id", "github.ref"),
+            ("github.run_id", "github.ref_name"),
+            ("solo-vps-hello-${{ github.event_name }}-", "solo-vps-hello-"),
+            ("${{ github.event_name == 'pull_request' }}", "true"),
+            ("${{ github.event_name == 'pull_request' }}", "false"),
+            ("cancel-in-progress: false", "cancel-in-progress: true"),
+            ("  publish:\n", "  publish:\n    concurrency: shared\n"),
+            ("group: solo-vps-production", "group: solo-vps-production-${{ github.run_id }}"),
+        ):
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                validate(self._mutated(old, new))
+
     def test_deployment_helper_contract_tests_are_required(self) -> None:
         path = self._mutated(
             "      - name: Run deployment helper contract tests\n        run: python3 -m unittest discover -s tests -p 'test_*.py'\n",
@@ -125,6 +150,55 @@ class GithubActionsTemplateContractTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             validate(path)
+
+    def test_verify_smoke_executes_exact_image_and_cleans_up_only_with_valid_id(self) -> None:
+        import yaml
+
+        bash = shutil.which("bash")
+        if not bash:
+            self.skipTest("Bash is required for the sample smoke test")
+        workflow = yaml.load(TEMPLATE.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        step = workflow["jobs"]["verify-published"]["steps"][-1]["run"]
+        fixture = r"""
+        docker() {
+            printf '%s\n' "$*" >> "$EVENTS"
+            case "$1" in
+                create) printf '%s\n' "$ID" ;;
+                start) [[ "$MODE" != fail_start ]] ;;
+                container) [[ "$2" != rm || "$MODE" != fail_cleanup ]] ;;
+                *) exit 44 ;;
+            esac
+        }
+        curl() {
+            case "$MODE" in
+                wrong_body) printf '%s' 'PRIVATE-MARKER200' ;;
+                redirect) printf '%s' '{"status":"ok"}302' ;;
+                *) printf '%s' '{"status":"ok"}200' ;;
+            esac
+        }
+        sleep() { :; }
+        """
+        image = "ghcr.io/example/hello@sha256:" + "a" * 64
+        with tempfile.TemporaryDirectory() as tmp:
+            for mode in ("ok", "fail_start", "fail_cleanup", "wrong_body", "redirect", "invalid_id"):
+                with self.subTest(mode=mode):
+                    events = Path(tmp) / mode
+                    identity = "not-an-id" if mode == "invalid_id" else "b" * 64
+                    proc = subprocess.run(
+                        [bash, "--noprofile", "--norc", "-c", fixture + step],
+                        env={"EVENTS": str(events), "MODE": mode, "IMAGE_REF": image, "ID": identity,
+                             "PATH": tmp}, capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(mode == "ok", proc.returncode == 0, proc.stderr)
+                    calls = events.read_text().splitlines()
+                    self.assertEqual(calls[0], f"create --pull never --publish 127.0.0.1:18080:8080 {image}")
+                    if mode == "invalid_id":
+                        self.assertEqual(len(calls), 1)
+                    else:
+                        self.assertEqual(calls[1], "start " + identity)
+                        self.assertEqual(calls[-1], "container rm --force --volumes " + identity)
+                    self.assertNotIn("PRIVATE-MARKER", proc.stdout + proc.stderr)
+                    self.assertFalse(any("logs" in line for line in calls))
 
     def test_verify_job_is_required(self) -> None:
         path = self._mutated("  verify-published:\n", "  verify-published-disabled:\n")

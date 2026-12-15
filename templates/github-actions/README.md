@@ -23,6 +23,8 @@ Leave **repository variable** `SOLO_VPS_DEPLOY_ENABLED` unset for initial public
 
 ## Delivery chain
 
+A new run supersedes checks on the same pull request. Pushes use distinct workflow groups, even when several commits land on `main` together. Keep the separate `solo-vps-production` deploy group with `cancel-in-progress: false`. If you copy this workflow for multiple applications in one repository, give each workflow a distinct PR group prefix. See [GitHub concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+
 ```text
 pull request
 -> application/helper tests
@@ -44,6 +46,8 @@ push to main
 ```
 
 On a candidate failure after mutation, the helper restores the previous immutable desired image and redeploys it. `DEPLOY_FAILED_ROLLBACK_OK` still fails the workflow so a failed release remains visible.
+
+The verification job uses `--pull never` after the digest pull. The sample expects HTTP 200 with exactly `{"status":"ok"}` on the runner's loopback port. Adapt the response check together with your application's health contract. Once Docker returns a valid container ID, the exit handler removes that container by ID. Failures report the state and exit code without printing application logs.
 
 ## Application migration boundary
 
@@ -115,5 +119,7 @@ make test-ci-template
 make validate-application-migration-contract
 make test-application-migration-contract
 ```
+
+To exercise the sample itself with a local Docker Engine, see the [optional workstation test](../../examples/hello-app/README.md#exercise-the-container-on-a-development-workstation). Registry publication and verification on a fresh hosted runner need a separate run.
 
 See [`../../docs/ci-ghcr.md`](../../docs/ci-ghcr.md) for the operator-facing setup and transport guide.

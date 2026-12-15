@@ -37,10 +37,11 @@ def main() -> None:
         fail("Dockerfile base image must use an explicit non-latest tag")
 
     required_snippets = (
+        "COPY --chmod=0444 app.py /app/app.py",
         "USER 65532:65532",
         "EXPOSE 8080",
         "HEALTHCHECK ",
-        "http://127.0.0.1:8080/healthz",
+        'CMD ["python", "/app/app.py", "--healthcheck"]',
         'CMD ["python", "/app/app.py"]',
     )
     for snippet in required_snippets:
