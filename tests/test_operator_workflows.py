@@ -225,3 +225,17 @@ class FetchTests(unittest.TestCase):
             self.assertEqual((tag, pin), ("v1.2.3", "a"*40))
             self.assertFalse(checkout.parent.exists())
 
+    def test_release_without_compatible_files_preserves_the_installed_launcher(self):
+        from scripts import operator_bootstrap
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            binary = home / ".local/bin/solo-vps"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("previous")
+            with patch.object(Path, "home", return_value=home), \
+                    patch.object(operator_bootstrap, "verify_release", return_value={"commit": "a" * 40}), \
+                    patch.object(operator_bootstrap, "read_blobs", side_effect=cli.ReleaseError("missing")):
+                code, text = invoke("install", "--tag", "v0.2.9")
+                self.assertEqual(code, 2)
+                self.assertIn("compatible CLI bundle", text)
+            self.assertEqual(binary.read_text(), "previous")
