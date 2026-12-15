@@ -6,6 +6,26 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+**Candidate under review.** This date records preparation. The latest published release remains v0.2.9.
+
+### Added
+
+- Guided initial setup and a Linux controller CLI with status, history, private issue drafts and read-only recommendations. The controller can install a compatible published launcher by tag and refresh it from an official checkout.
+- Optional off-site backup wizard with a dry preview, explicit execution, timer guards and a restore test before daily scheduling. Application databases and uploads still need independent protection.
+- Offline move inventory with copy verification and ordered rehearsal steps for shared databases, files and immutable application images.
+- Evidence-based diagnostics, a compact agent decision, a one-shot dependency comparison and a verified source staging workflow with interruption reporting.
+
+### Changed
+
+- Pin test and recovery restores to the selected full snapshot ID. Keep the reviewed Coolify integration at 4.7.10. Update controller tooling and the sample application. Add a bounded main-only cache export to the application template.
+- Document the development Ubuntu 26.04 and 24.04 paths. Keep installed v0.2.9 on the existing Make route.
+
+### Before publication
+
+- Replay setup, scheduled backup, recovery and the launcher on the supported targets. Verify hosted delivery and the exact release commit. Source staging does not activate the platform. Automatic updates, unattended retries and DNS cutover remain unavailable.
+
 ## [0.2.9] - 2026-11-29
 
 ### Changed

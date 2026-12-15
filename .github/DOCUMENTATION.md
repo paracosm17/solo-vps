@@ -10,14 +10,14 @@ Write as if guiding the reader through a working installation in a conversation:
 
 ## One canonical basic setup
 
-The basic runbook has two consecutive parts, adjacent in the navigation:
+Keep two adjacent guides. The first is sufficient for server setup. The second is for readers who choose GitHub delivery.
 
-1. `docs/quick-start.md` and `.ru.md`: fresh Ubuntu, APT prerequisites, source/configuration, human administrator key, host setup, verified administrator login, SSH hardening, one Coolify installation, first account, Skip Setup, existing localhost and dashboard HTTPS.
+1. `docs/quick-start.md` and `.ru.md`: fresh Ubuntu, APT prerequisites, source/configuration, human administrator key, host setup, verified administrator login, SSH hardening, one Coolify installation, first account, Skip Setup, existing localhost, dashboard HTTPS, Sentinel and verification.
 2. `docs/operations/first-app.md` and `.ru.md`: separate demonstration repository, initial image publication, package visibility, application HTTPS and healthy first deployment, dedicated CI key/account, Coolify API token, GitHub environment, enabled CD, subsequent PR/main release, runtime variables/secrets handling and live logs.
 
-All mandatory actions belong inside these pages. A required instruction such as “configure CI according to another chapter” is a broken handoff. The only required page transition is the explicit continuation from part one to part two.
+All mandatory actions belong inside these pages. A required instruction such as “configure CI according to another chapter” is a broken handoff. The first guide must end with a usable dashboard and a choice of what to run next.
 
-End part two with the achieved basic result and permission to move on to the reader's own application. After that, offer additional tasks: application configuration, independent uptime alerts, off-site backups, PostgreSQL backup/restore and retained logs. Live logs and basic runtime ENV belong in the base; external storage and Grafana do not.
+End part two with the verified application result. After that, offer additional tasks: application configuration, independent uptime alerts, off-site backups, PostgreSQL backup/restore and retained logs. Live logs and basic runtime ENV belong in the application guide. External storage and Grafana are optional.
 
 Reference and operations chapters may remain extensive. Their purpose is to explain a contract or complete a separate task, not supply missing pieces of the base runbook. Keep one canonical installation procedure; link to it from README and CI reference rather than maintaining alternative copies.
 
@@ -77,7 +77,7 @@ Do not promise production readiness, fixed installation time, recovery or full v
 
 ## Updating and validating documentation
 
-After the two basic setup chapters, use a separate **After basic setup** section. Number only action guides that a reader can complete as a concrete setup task. Retained logs, database backup/restore, outage alerts, off-site recovery and host metrics fit that sequence. Incident response, planned maintenance and upgrade runbooks belong in the operations/maintenance reference tree rather than being numbered as another setup chapter. Add a visual daily-use explanation of the code-to-production path and common incidents near the guided route. Keep development plans, ADR identifiers and release evidence outside this user route. Do not present a renamed technical reference as a completed beginner walkthrough.
+After the server and reference delivery guides, use a separate **After basic setup** section. Number only action guides that a reader can complete as a concrete setup task. Retained logs, database backup/restore, outage alerts, off-site recovery and host metrics fit that sequence. Incident response, planned maintenance and upgrade runbooks belong in the operations/maintenance reference tree rather than being numbered as another setup chapter. Add a visual daily-use explanation of the code-to-production path and common incidents near the guided route. Keep development plans, ADR identifiers and release evidence outside this user route. Do not present a renamed technical reference as a completed beginner walkthrough.
 
 The rendered navigation should make the canonical guided path visually stronger than deep reference trees. Use typography/color sparingly: numbered tutorial pages may be emphasized, while deployment/host/reference catalogs should remain discoverable but visually quieter.
 

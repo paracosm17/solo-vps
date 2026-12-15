@@ -1026,8 +1026,31 @@ body {
   line-height: 1.65;
 }
 
-.solo-home-intro strong {
-  color: var(--solo-text);
+.md-typeset [data-solo-home] + h2 {
+  margin-top: 1rem;
+}
+
+.md-typeset [data-solo-home] + h2 + ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  column-gap: 1.2rem;
+  padding: 0;
+  margin: 0 0 1.3rem;
+  list-style: none;
+}
+
+.md-typeset [data-solo-home] + h2 + ul li {
+  margin: 0;
+  border-bottom: 1px solid var(--solo-border);
+}
+
+.md-typeset [data-solo-home] + h2 + ul a {
+  display: flex;
+  align-items: center;
+  min-height: 2.3rem;
+  padding-block: .3rem;
+  line-height: 1.4;
+  font-weight: 600;
 }
 
 .solo-command-path {
@@ -1177,7 +1200,7 @@ body {
 
 @media screen and (max-width: 44.984375em) {
   .md-content__inner {
-    padding: 1.05rem 0.75rem 3rem;
+    padding: 1.05rem 0.8rem 3rem;
   }
 
   .md-typeset h1 {
@@ -1196,3 +1219,68 @@ body {
 .solo-operator-values input { padding: .4rem; border: 1px solid var(--md-default-fg-color--lighter); border-radius: .2rem; color: var(--md-default-fg-color); background: var(--md-default-bg-color); }
 .solo-operator-values input[aria-invalid="true"] { border-color: #d33; }
 .solo-operator-values button { display: block; cursor: pointer; margin-top: .5rem; padding: .4rem .7rem; border: 1px solid var(--md-default-fg-color--lighter); border-radius: .2rem; color: var(--md-default-fg-color); }
+
+/* Owner worksheets */
+[data-solo-planner] fieldset {
+  min-width: 0;
+  margin: 1.2rem 0;
+  padding: 0.9rem;
+  border: 1px solid var(--solo-border-strong);
+  border-radius: var(--solo-radius);
+}
+[data-solo-planner] legend {
+  padding-inline: .25rem;
+  font-weight: 700;
+}
+[data-solo-planner] fieldset > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .7rem 1rem;
+}
+[data-solo-planner] label {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: .75rem;
+  gap: .3rem;
+}
+[data-solo-planner] input[type="number"] {
+  width: 100%;
+  padding: .5rem;
+  border: 1px solid var(--solo-border-strong);
+  border-radius: .25rem;
+  color: var(--md-typeset-color);
+  background: var(--md-default-bg-color);
+  font-size: .82rem;
+}
+[data-solo-planner] .solo-choice {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  cursor: pointer;
+}
+[data-solo-planner] input[type="checkbox"] {
+  appearance: auto;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-inline-end: .3rem;
+}
+[data-solo-planner] output {
+  display: block;
+  margin-block: 1rem .3rem;
+  padding: .8rem;
+  background: var(--solo-surface);
+  border-inline-start: .15rem solid var(--md-typeset-a-color);
+}
+[data-solo-planner] button {
+  color: var(--md-typeset-a-color);
+  padding-block: .5rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+[data-solo-planner] :focus-visible {
+  outline: 2px solid var(--md-typeset-a-color);
+  outline-offset: 2px;
+}

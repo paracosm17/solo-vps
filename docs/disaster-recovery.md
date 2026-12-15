@@ -1,5 +1,7 @@
 # Recover from a lost VPS
 
+If the original VPS is still available, [prepare for a move](move.md) first. Account for uploads, database copies, images and the last successful restore of each resource while you can still correct gaps.
+
 This is the supported recovery model when the **old VPS is lost** and you must rebuild on a fresh Ubuntu LTS replacement. Ubuntu 26.04 is recommended, and Ubuntu 24.04 remains supported.
 
 Use the same Ubuntu LTS release as the lost host for recovery. Cross-release restoration has not been qualified. The recorded replacement-host exercise used Ubuntu 24.04. A restore on 26.04 still needs its own exercise.

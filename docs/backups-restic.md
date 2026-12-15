@@ -1,5 +1,25 @@
 # Back up Solo VPS with restic
 
+## Guided setup in the development checkout
+
+Preview on your controller from a full reviewed checkout. Run `bin/solo-vps backup` for questions or specify the choices directly.
+
+```bash
+bin/solo-vps backup --repository existing --schedule daily --postgres --uploads --json
+```
+
+Exit 0 means the plan was built. Review the independent storage, the configuration below, separate keys, the Coolify database and application copies. Deliver runtime credentials with the workstation procedure in section 3. The wizard never collects credentials. The two application flags add owner checks only. Keep PostgreSQL schedules in Coolify and protect uploads separately.
+
+For a controlled trial, use the full checkout on the VPS as the configured administrator. Confirm the inventory points to this VPS. Keep one operator in charge throughout. For a new empty repository choose `new` explicitly. For a repository that already opens choose `existing`. Use `manual` to leave the schedule off.
+
+```bash
+bin/solo-vps backup --repository existing --schedule daily --postgres --uploads --run
+```
+
+Check the plan before typing the requested phrase. This installs restic and runtime files, connects to storage, writes a snapshot, checks freshness and integrity, and restores the selected snapshot by its full ID in temporary storage. Daily scheduling requires that restore to pass. The wizard checks for active units and enabled timers before installing and again before rewriting policy. It does not disable timers or enable pruning. Concurrent administration can invalidate a check.
+
+At exit 2, inspect the stopped step. After a lost connection inspect the units and repository before retrying. Never initialize again after a successful creation. If the timer is already enabled use `make verify-backup-runtime` and `make backup-status`. Verify the database and uploaded file independently before relying on recovery.
+
 Solo VPS uses restic for encrypted **off-site filesystem recovery material**. If you are setting this up for the first time, follow [Chapter 6: off-site backups](operations/offsite-backups.md); it combines Backblaze B2, database copies, the Coolify control-plane backup and the restic restore test in one sequence.
 
 This page is the technical restic reference.

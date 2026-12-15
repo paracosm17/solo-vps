@@ -13,6 +13,8 @@ make validate-application-migration-contract
 make test-application-migration-contract
 ```
 
+For changes to the sample image, also run `make smoke-example-app` on a [development workstation](../examples/hello-app/README.md#exercise-the-container-on-a-development-workstation) with its own Docker Engine and system Buildx. This opt-in check runs outside source CI. Keep local image IDs, registry manifest digests and hosted deployment evidence separate. The [Docker lab record](../reviews/2026-12-15-docker-lab.ru.md) covers a private checkout, two starts, a failed image and an isolated registry.
+
 Replay the written basic instructions through dashboard HTTPS, initial public GHCR image, healthy first deployment, restricted CI access, API/GitHub settings, subsequent PR/main delivery, changed runtime ENV and visible request logs. Record each observed stage separately. A documentation build does not establish runtime proof.
 
 Second-run idempotency, repeated audit chains, reboot, controlled interruption/resume and negative checks belong to clean-target acceptance below and in `clean-vps-test.md`. For application CI, a disposable PR with an intentionally failing test must block publication/deployment. Keep that negative proof outside the new-user installation walkthrough.
@@ -25,8 +27,8 @@ Before M20, `make validate` could run the repository's Python/YAML contract test
 
 The M20 reference toolchain therefore pins:
 
-- `ansible-core==2.21.3`;
-- `ansible-lint==26.6.0`;
+- `ansible-core==2.21.4`;
+- `ansible-lint==26.8.0`;
 - `yamllint==1.38.0`;
 - `community.general==13.0.1` through `ansible/requirements.yml`.
 

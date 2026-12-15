@@ -1,21 +1,49 @@
 # Command reference
 
+## Development workflows
+
+Run these from the reviewed checkout. Published v0.2.9 does not include the CLI.
+
+| Task | First command | Result |
+| --- | --- | --- |
+| [Off-site backups](backups-restic.md) | `bin/solo-vps backup` | Interactive preview. Only `--run` with terminal confirmation can change the target. |
+| [Move](move.md) | `bin/solo-vps move --plan` | Repairs or an ordered private rehearsal. |
+| [Diagnosis](agents.md) | `bin/solo-vps diagnose` | Evidence and next step. Use `--brief` for a compact agent decision. |
+| [Upstream changes](operations/updates.md) | `bin/solo-vps versions --watch` | One advisory poll, independent of the host. |
+| [Staging](operations/updates.md) | `bin/solo-vps update --progress --tag "$TAG"` | Inspect a candidate after interruption. |
+
+### Refresh the launcher
+
+From a trusted development copy or compatible installed CLI, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
+
 Solo VPS deliberately exposes a small normal lifecycle. Start there; use subsystem targets only for diagnostics, recovery, or a reviewed advanced operation.
 
 > Run `make help` for the supported operator surface, `make help-ops` for operational commands, and `make help-all` only when you need the complete implementation catalog.
 
 ## Operator CLI
 
-The working tree provides `status`, `logs`, and `update --plan`. The published v0.2.8 can be registered as the active source. The installer requires a published release containing `bin/solo-vps`. To exercise development code on Linux, invoke `bin/solo-vps` by absolute path in a reviewed working copy.
+In a development checkout, add `--issue` to `setup`, `move`, `next`, `status`, `logs`, `versions` or `update --plan` for a [local Markdown draft](agents.md). This selects read-only mode and keeps the query's network requirements and exit code. Choose one output format. Combining it with `--json`, inventory creation or update approval is rejected.
 
-Once a stable tag **containing the CLI** is published, bootstrap it on the controller using Git and GitHub CLI. Verify the full commit against the official repository before invoking its installer. Set `ACTIVE_SOURCE` to the clean v0.2.8 checkout used by the existing controller. Run as the owner of that installation.
+For a new VPS, [guided installation](setup.md) runs from the full development source on the server. `bin/solo-vps setup` is interactive. `setup --check` and `setup --json` only inspect the local prerequisites and handoff state. They never dispatch a change. `install` only installs a launcher.
+
+For an existing server, start with `bin/solo-vps next` on the registered Linux controller. Get one recommendation from current status and the last report without changing the server or contacting GitHub. Use `status` and `logs` for details. At exit 2 stop and review the reason with the owner.
+
+The published v0.2.9 can be registered as the active source. The installer requires a published release containing `bin/solo-vps`. To exercise development code on Linux, invoke `bin/solo-vps` by absolute path in a reviewed working copy.
+
+See [read-only JSON for agents](agents.md) for machine-readable queries. The CLI itself is not in v0.2.9.
+
+Use [`bin/solo-vps versions`](operations/updates.md) to compare a registered installation with published Solo VPS and Coolify releases. Use `versions --from-tag v0.2.7` to inspect published transitions without a host, or `versions --offline` to inspect the local registration without network access. Append `--json` to any of these queries. This command never approves or runs a change.
+
+Before changing servers, run [`bin/solo-vps move --init`](move.md) once on the workstation to create a private inventory. Read it with `bin/solo-vps move` or `bin/solo-vps move --json`. Both reports work offline without registration. Use `--inventory FILE` for a different inventory and `--kit FILE` when reading a specific recovery kit.
+
+Once a stable tag **containing the CLI** is published, bootstrap it on the controller using Git and GitHub CLI. Verify the full commit against the official repository before invoking its installer. Set `ACTIVE_SOURCE` to the clean v0.2.9 checkout used by the existing controller. Run as the owner of that installation.
 
 ```bash
 (
   set -eu
   umask 077
   read -r -p 'Published release tag containing the CLI: ' CLI_TAG
-  read -r -p 'Absolute path to existing v0.2.8 checkout: ' ACTIVE_SOURCE
+  read -r -p 'Absolute path to existing v0.2.9 checkout: ' ACTIVE_SOURCE
   repo=paracosm17/solo-vps
   test "$(gh api "repos/$repo/releases/tags/$CLI_TAG" --jq '.draft == false and .prerelease == false')" = true
   commit=$(gh api "repos/$repo/commits/$CLI_TAG" --jq .sha)
@@ -24,9 +52,10 @@ Once a stable tag **containing the CLI** is published, bootstrap it on the contr
   test "$(git -C "$tmp/source" rev-parse "refs/tags/$CLI_TAG^{commit}")" = "$commit"
   git -C "$tmp/source" checkout --quiet --detach "$commit"
   "$tmp/source/bin/solo-vps" install --tag "$CLI_TAG" --commit "$commit"
-  "$HOME/.local/bin/solo-vps" register --source "$ACTIVE_SOURCE" --tag v0.2.8
+  "$HOME/.local/bin/solo-vps" register --source "$ACTIVE_SOURCE" --tag v0.2.9
 )
 export PATH="$HOME/.local/bin:$PATH"
+solo-vps next
 solo-vps status
 solo-vps logs
 solo-vps update --plan
@@ -42,10 +71,10 @@ The CLI accepts a static YAML inventory with one host under `all.hosts`. `ansibl
 
 ### Pin the SSH host key
 
-To bind live observations and plan approval to a specific host key, obtain the server’s OpenSSH Ed25519 public host key and verify its `SHA256:` fingerprint through a trusted independent channel, such as the provider console. On the controller, set `ACTIVE_SOURCE` to the active v0.2.8 checkout, `HOST_KEY_FILE` to the public key file and `HOST_KEY_FINGERPRINT` to the independently verified fingerprint. For an existing registration, use the original source and controller inputs.
+To bind live observations and plan approval to a specific host key, obtain the server’s OpenSSH Ed25519 public host key and verify its `SHA256:` fingerprint through a trusted independent channel, such as the provider console. On the controller, set `ACTIVE_SOURCE` to the active v0.2.9 checkout, `HOST_KEY_FILE` to the public key file and `HOST_KEY_FINGERPRINT` to the independently verified fingerprint. For an existing registration, use the original source and controller inputs.
 
 ```bash
-solo-vps register --source "$ACTIVE_SOURCE" --tag v0.2.8 \
+solo-vps register --source "$ACTIVE_SOURCE" --tag v0.2.9 \
   --host-public-key "$HOST_KEY_FILE" --confirm-host-key "$HOST_KEY_FINGERPRINT"
 ```
 

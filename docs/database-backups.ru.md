@@ -120,10 +120,10 @@ make database-restore-exercise \
   DATABASE_RESTORE_PGPASS_FILE=/path/to/private.pgpass \
   DATABASE_RESTORE_VERIFY_QUERY='SELECT ...' \
   DATABASE_RESTORE_EXPECT='<expected-value>' \
-  DATABASE_RESTORE_CONFIRM=I_HAVE_VERIFIED_THE_DISPOSABLE_DATABASE_TARGET
+  DATABASE_RESTORE_CONFIRM=I_HAVE_VERIFIED_A_DISPOSABLE_POSTGRES_RESTORE_TARGET
 ```
 
-Используйте query, которое доказывает наличие значимых application data, а не просто способность PostgreSQL принимать connections.
+Проверьте запросом конкретные данные приложения. После успешного восстановления запишите SHA-256 проверенного архива и время проверки в [опись для переезда](move.md).
 
 ## Собственная database Coolify — отдельный ресурс
 

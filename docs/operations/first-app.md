@@ -449,7 +449,7 @@ GitHub holds the two **deployment** secrets. Coolify holds the **running applica
 | Running application has an error | Coolify → application → Logs |
 | An ENV value or secret needs changing | Coolify → application → Environment Variables |
 
-## Done: basic setup is complete
+## Done: the application is running with automatic delivery
 
 After successfully completing these steps, you have a configured VPS, Coolify and an application over HTTPS, GitHub CI/CD, dedicated deployment access, runtime variables and a place for secrets, and live application logs.
 

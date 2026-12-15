@@ -1,8 +1,29 @@
 # After basic setup
 
-The server is configured, the application opens over HTTPS and GitHub changes reach it automatically. Now add what daily operation needs: retained logs, backups, outage notifications and resource metrics.
+Your Coolify dashboard is available over HTTPS. Add a service directly or [connect GitHub delivery](first-app.md). If an application is already running, choose the tools it needs.
 
-There is no need to repeat basic parts 1 and 2. Choose the next step based on what your application already uses.
+Start by identifying where the application stores important files and data.
+
+## If the VPS disappeared today
+
+Start with the newest **data point actually restored** in isolation. Its age starts when the data was captured. A restore performed today on last week's backup still leaves a week at risk. Set the maximum hours of data you are willing to lose. Use the oldest required point across the database, files and control plane. Only count copies you can recover independently of the original host.
+
+<div data-solo-planner="recovery"></div>
+
+The checklist uses your answers in this tab. It never inspects files, sends a probe or authorizes a cutover. Without JavaScript, compare the two ages yourself and verify these three results.
+
+1. **Independent access.** Follow the [B2 path](offsite-backups.md) or [R2 alternative](../backup-storage-cloudflare-r2.md). Record the correct endpoint, bucket and paths privately. Confirm you can access the off-site copies and the separate recovery keys from a workstation with the server unavailable. A different provider alone cannot prove this.
+2. **Restorable data.** On an isolated destination, [restore](https://restic.readthedocs.io/en/stable/050_restore.html) to a fresh directory, restore the database separately and compare a record with its uploaded file. Verify that both belong to a consistent point in time. Include Coolify state and app-specific volumes in the [move inventory](../move.md).
+3. **Delivered notification.** Use a disposable endpoint for the [external monitor](external-uptime.md). Record the outage and recovery messages outside the VPS and their delay. A provider's test message alone cannot verify detection of an outage. Leave production available.
+
+## Where should history live?
+
+| Choice | Resources and behavior after loss |
+| --- | --- |
+| [Managed logs](observability.md) and [metrics](metrics.md) | Budget for Alloy on the host, upload traffic and provider retention. Check that old events remain searchable from a separate workstation. Keep the external monitor for a complete outage. |
+| Self-hosted history on the same VPS, outside the supported path | Reserve CPU and memory for ingestion and queries alongside applications. Measure daily disk growth, multiply by retained days and leave extra space for indexing and compaction. Test deletion and recovery independently. Losing the host can also remove the only history and notifier. |
+
+For a self-hosted comparison, specify [Loki retention](https://grafana.com/docs/loki/latest/operations/storage/retention/) and [Prometheus disk limits](https://prometheus.io/docs/prometheus/latest/storage/) explicitly. A measured 200 MiB per day over 14 days already represents 2,800 MiB before temporary space. Rehearse searching an old event and loading dashboards after recovery before switching.
 
 ## Understand daily operation first
 

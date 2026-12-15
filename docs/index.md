@@ -1,12 +1,19 @@
 # Solo VPS
 
-<p class="solo-home-intro" data-solo-home><strong>Set up an Ubuntu server and deploy applications from GitHub.</strong> Solo VPS configures administrator access, SSH, the firewall and Docker, then installs Coolify. The guides cover the server setup and automatic application delivery.</p>
-
-The commands configure and verify the host; the guide covers the GitHub and Coolify steps. After setup, a `git push` can update the application while its status and logs stay visible in Coolify.
+<p class="solo-home-intro" data-solo-home>Prepare one Ubuntu VPS with SSH, a firewall, Docker and Coolify. Manage your apps in the dashboard.</p>
 
 ## Start here
 
-If this is your first Solo VPS installation, complete the first two chapters in order. Then choose the operational chapters your application needs from the list below. You do not need to read the architecture or internal implementation first.
+- [New server · Quick Start](quick-start.md)
+- [Guided installation · development](setup.md)
+- [Check an existing server](operations/status-and-logs.md)
+- [Catch up on missed updates](operations/updates.md)
+- [Move while the server still works](move.md)
+- [Recover a lost server](disaster-recovery.md)
+
+Published v0.2.9 supports Ubuntu 24.04. Ubuntu 26.04, the wizard and the [operator CLI for agents](agents.md) require development source. GitHub Actions and GHCR are optional.
+
+For your first Solo VPS installation, follow Quick Start until the dashboard works over HTTPS and verification passes. You do not need to read the architecture or internal implementation first.
 
 ## Components
 
@@ -43,7 +50,7 @@ The [Quick Start](quick-start.md) explains where each command runs, what it chan
 
 ## Common tasks
 
-**Follow the guided chapters:**
+**Choose a task:**
 
 1. [Set up the VPS and Coolify](quick-start.md).
 2. [Deploy an application and enable CI/CD](operations/first-app.md).

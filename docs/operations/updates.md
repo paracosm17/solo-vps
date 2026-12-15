@@ -18,6 +18,28 @@ A source update alone leaves running containers intact. When both components nee
 
 ## 1. Find a reviewed update
 
+### Compare versions in the development CLI
+
+From the reviewed development checkout on your Linux or WSL controller, choose one command. The published v0.2.9 uses the Make commands below. Keep the development checkout separate from the clean release registered for the installation.
+
+| Question | Command | Reads |
+| --- | --- | --- |
+| What is running, what has Solo VPS checked and what did Coolify publish? | `bin/solo-vps versions` | [Registration](../command-reference.md), one host observation and GitHub Releases |
+| What if I started from an older release? | `bin/solo-vps versions --from-tag v0.2.7` | GitHub Releases only, without registration or VPS access |
+| What did I register on this controller? | `bin/solo-vps versions --offline` | Local registration, journal and checked-out release only |
+
+The report never starts an update. `Observed` shows running Coolify, Traefik and Sentinel container versions. `Registered` describes the controller source. `Reviewed` shows the latest qualified Solo VPS target and its evidence level. `Upstream` is a separate Coolify announcement. If it is newer, keep the reviewed version until a compatible Solo VPS release is published. An Ubuntu reboot request is reported separately.
+
+**Example with v0.2.9 as the destination.** Starting at v0.2.7, the published manifests describe Coolify 4.7.3 → 4.7.8 (v0.2.8) → 4.7.10 (v0.2.9). A Coolify 4.7.11 announcement adds no step. Starting at v0.2.6, the path stops before v0.2.7. That target requires 4.6.0 and the earlier release provides 4.5.3. Keep the working installation while you investigate the missing transition. Never fill the gap with an upstream installer.
+
+When a live report returns `ROUTE_FOUND`, preview **only its first step**. For the example above, run `bin/solo-vps update --plan --tag v0.2.8`. Read the exact release notes and complete the recovery preparation below. The supported changes still use the release-specific manual procedure. Verify the application, HTTPS, dashboard and Sentinel after each step. Recheck the actual versions before proceeding. A manual change can leave the CLI registration behind. Stop on drift and retain the registration and journal. This build cannot activate a new registered source.
+
+Treat an unavailable or stale host, pending work, an unverified tag, a different proxy image or missing Sentinel evidence as a stop. Traefik changes require a separate review. The container checks use reviewed x86_64 identities. On ARM64 the report shows the observed versions and withholds a personalized preview. A tag-only comparison never establishes host readiness. See [the agent guide](../agents.md) for the JSON response and bounds.
+
+**GitHub asked me to wait.** If you see `GITHUB_RATE_LIMIT`, use the UTC retry time when one is shown. The local `versions --offline` command can still check the registration. Wait for the online comparison before choosing a step. If only Coolify news is unavailable, the reviewed Solo VPS result remains visible.
+
+### Check from a published Make release
+
 From your current project directory:
 
 ```bash
@@ -160,3 +182,19 @@ make audit
 Open the Coolify dashboard and real applications; check `/healthz`, Sentinel **In Sync** and analytics delivery when enabled. Export the new checkpoints off-host. Retain old source and backups until the result is confirmed and your retention period ends.
 
 The update is complete when versions match the selected release, checks pass and applications work. Returning to the old source directory does not undo Coolify migrations. Find Docker, Ubuntu and failed-transition recovery details in [the upgrade reference](../upgrades.md).
+
+## Monitor dependencies and stage a reviewed release
+
+Run `bin/solo-vps versions --watch --json` once per poll on a workstation. No registration is needed. It compares the qualified pins from the latest published Solo VPS manifest with the published Coolify, Traefik and Sentinel releases. `MAJOR`, `MINOR` and `PATCH` describe version numbers only. Keep the pins until qualification. Incomplete or older upstream information returns 2. The command never installs a timer.
+
+The development CLI can prepare **one source checkout** after owner review. From the registered controller with live access, first run `bin/solo-vps versions`. Only when it offers a step, set `TAG` to the first proposed tag. Stop on warnings and check the recovery path. Review the following commands separately.
+
+```bash
+bin/solo-vps update --plan --tag "$TAG"
+bin/solo-vps update --prepare "$PLAN_ID" --tag "$TAG"
+bin/solo-vps update --progress --tag "$TAG" --json
+```
+
+Set `PLAN_ID` to the full ID from the preview only after approval. Preparation rechecks the installation, current host, supported transition and target commit under the controller lock. It creates a separate checkout and private marker next to the active source. It cannot activate the source or change the host. The JSON progress query reads local state and can verify a completed candidate against GitHub without SSH.
+
+`NOT_STAGED` means there is no local candidate. `SOURCE_STAGED` means the source was verified. From the root of the registered checkout use `cd "../solo-vps-$TAG"` on the same controller. Skip `make source-update-prepare` for this candidate. Continue with the release-specific checks before any change. Keep the registered source. On `STAGING_INCOMPLETE`, `CANDIDATE_CONFLICT` or lost acknowledgement preserve both directories and the marker. Inspect with the owner before doing anything else. Preparation can reuse a fully verified candidate. It never overwrites a partial one.
