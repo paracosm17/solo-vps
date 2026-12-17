@@ -88,6 +88,10 @@ Never commit or paste into issues/PRs:
 
 Read [`SECURITY.md`](SECURITY.md) before reporting a vulnerability.
 
+## Report a reproducible problem
+
+Search [existing issues](https://github.com/paracosm17/solo-vps/issues) first. For an ordinary Solo VPS defect, use the [bug template](.github/ISSUE_TEMPLATE/bug_report.md) or a local [CLI draft](docs/agents.md). Explain the expected behavior and the smallest safe reproduction on a disposable system. Include the public release or commit and generic environment. Remove identifiers and private details. Never repeat a destructive operation to generate a report. Agents need the owner's explicit permission before submitting the reviewed text.
+
 Contributions may develop and test critical automation in local/disposable environments. Do not perform production VPS mutations, destructive operations, DNS/provider writes, credential rotation, paid-resource creation, releases, or publishing as part of a contribution unless the project owner explicitly authorizes that external action.
 
 ## Dependencies

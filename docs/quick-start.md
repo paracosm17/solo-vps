@@ -1,6 +1,8 @@
 # 1. Set up the VPS and Coolify
 
-By the end of this part, you will have a configured Ubuntu VPS and a Coolify dashboard available over HTTPS. In part two, you will deploy an application and enable automatic delivery.
+Choose one path on a new Ubuntu 24.04 VPS. Use the [wizard](setup.md), give the [setup skill](agents.md) to an agent, or follow the manual Make steps on this page.
+
+This guide ends when the Coolify dashboard opens over HTTPS and the host checks pass. You can then add a self-hosted service directly in Coolify. The GitHub deployment tutorial is optional.
 
 Follow the steps in order. Each command block says where to run it: **workstation**, **VPS**, or **browser**.
 
@@ -10,12 +12,14 @@ Open **Your values for commands** at the top of the page and enter your IP, admi
 
 Prepare:
 
-- a fresh **Ubuntu 24.04 LTS** VPS with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk**; these are the minimum supported resources;
+- a fresh **Ubuntu 24.04 LTS** VPS with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk** for this release,
 - SSH access as `root` and access to the provider's recovery console;
 - inbound TCP ports **22, 80, 443** allowed by the provider;
 - a Windows PowerShell or Linux workstation with `ssh` and `scp`;
 - a domain and access to its DNS records;
-- access to the public Solo VPS repository (or a separately supplied test ZIP); you will also need the same source on your workstation in part two.
+- access to the public Solo VPS repository or a reviewed source archive.
+
+**Release scope.** Solo VPS v0.3.0 supports Ubuntu 24.04 only. The Ubuntu 26.04 LTS path still needs a clean-host replay.
 
 The setup uses one VPS. Make/Ansible run on the VPS in the steps below; Windows PowerShell handles workstation SSH/SCP. Linux examples use Bash, including in WSL on Windows.
 
@@ -62,18 +66,19 @@ apt-get install -y --no-install-recommends make git nano ca-certificates
 
 The first command refreshes package indexes; the second installs the tools needed to obtain and configure the project.
 
-Clone the public `main` branch using Git. The ZIP option is available if you have a separately supplied source archive.
+On **Ubuntu 24.04**, use tag v0.3.0. For ZIP installation, use the archive from that release.
 
 === "Git"
 
     **On the VPS as root:**
 
     ```bash
-    git clone https://github.com/paracosm17/solo-vps.git solo-vps
+    git clone --branch v0.3.0 https://github.com/paracosm17/solo-vps.git solo-vps
     cd solo-vps
+    git rev-parse HEAD
     ```
 
-    You are now in the Solo VPS directory. Continue with the configuration below.
+    Check that the last line is `51b33cff8a9afdd4c653916e7c45ba93eff80bd1`. Stop if it differs. The detached HEAD notice is expected for a tag.
 
 === "ZIP"
 
@@ -108,9 +113,9 @@ Clone the public `main` branch using Git. The ZIP option is available if you hav
     cd /root/solo-vps
     ```
 
-    This directory contains `Makefile`, `scripts` and `ansible`. Keep the same source copy on your workstation for part two.
+    This directory contains `Makefile`, `scripts` and `ansible`.
 
-Some helpers in part two run on your workstation. After the admin handoff in step 7, copy the same `~/solo-vps` source directory from the VPS to your workstation using the commands there. This preserves the exact source revision without copying a hash manually.
+If you plan to use the optional CI/CD tutorial, keep the same revision on your workstation. Step 7 includes the copy commands.
 
 ## 3. Prepare the project and edit its configuration
 
@@ -271,7 +276,7 @@ cd ~/solo-vps
 
 Run subsequent server commands here as the configured administrator.
 
-**On your workstation, in the directory where you want to keep the source for part two:**
+**Only for the CI/CD tutorial.** Skip to step 8 if you only want the dashboard. Otherwise run the following on your workstation in the directory where you want to keep the source.
 
 === "Windows PowerShell"
 
@@ -370,4 +375,8 @@ The verifier requires the pinned Coolify and Sentinel images, healthy runtime, H
 
 You have a configured administrator, secured SSH, Docker and Coolify over HTTPS.
 
-**Continue to [2. Deploy an application and enable CI/CD](operations/first-app.md).** That page contains every required step for your application, automatic delivery, environment variables and logs.
+**Base setup is complete.** Choose what to run next.
+
+- **Self-hosted service** — create or open a project in Coolify, add a service or a prebuilt Docker image, then check its domain, health and logs. Identify where it stores files and data before using it for important work.
+- **GitHub delivery** — [deploy a sample application and enable CI/CD](operations/first-app.md).
+- **Operations** — [choose the backups and monitoring you need](operations/after-basic-setup.md). Dashboard verification alone does not prove recoverability.

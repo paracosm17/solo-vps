@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# Supersede obsolete checks on one PR. Give each push its own workflow group.
+concurrency:
+  group: solo-vps-hello-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
@@ -88,6 +93,7 @@ jobs:
           file: ${{ env.APP_DIR }}/Dockerfile
           pull: true
           push: false
+          cache-from: type=gha,scope=solo-vps-app-main
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
 
@@ -136,6 +142,8 @@ jobs:
           file: ${{ env.APP_DIR }}/Dockerfile
           pull: true
           push: true
+          cache-from: type=gha,scope=solo-vps-app-main
+          cache-to: type=gha,scope=solo-vps-app-main,mode=min,ignore-error=true,timeout=2m
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
 
@@ -185,28 +193,28 @@ jobs:
           IMAGE_REF: ${{ needs.publish.outputs.image_ref }}
         run: |
           set -euo pipefail
-          container_name="solo-vps-ghcr-verify-${GITHUB_RUN_ID}"
+          container_id="$(docker create \
+            --pull never \
+            --publish 127.0.0.1:18080:8080 \
+            "${IMAGE_REF}")"
+          [[ "${container_id}" =~ ^[0-9a-f]{64}$ ]]
           cleanup() {
-            docker rm -f "${container_name}" >/dev/null 2>&1 || true
+            docker container rm --force --volumes "${container_id}" >/dev/null
           }
           trap cleanup EXIT
-
-          docker run --detach \
-            --pull never \
-            --name "${container_name}" \
-            --publish 127.0.0.1:18080:8080 \
-            "${IMAGE_REF}"
+          docker start "${container_id}" >/dev/null
 
           for attempt in {1..30}; do
-            if response="$(curl --fail --silent --show-error http://127.0.0.1:18080/healthz 2>/dev/null)" \
-              && [[ "${response}" == '{"status":"ok"}' ]]; then
+            if response="$(curl --noproxy '*' --max-time 3 --max-filesize 1024 --fail --silent \
+              --write-out '%{http_code}' http://127.0.0.1:18080/healthz)" \
+              && [[ "${response}" == '{"status":"ok"}200' ]]; then
               printf 'Immutable image healthcheck passed on attempt %s.\n' "${attempt}"
               exit 0
             fi
             sleep 1
           done
 
-          docker logs "${container_name}" || true
+          docker container inspect --format 'Container state: {{.State.Status}} · exit {{.State.ExitCode}}' "${container_id}" || true
           printf '%s\n' 'ERROR: immutable GHCR image did not satisfy /healthz contract' >&2
           exit 1
 

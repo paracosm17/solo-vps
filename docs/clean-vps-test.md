@@ -1,8 +1,10 @@
-# Clean Ubuntu 24.04 test runbook
+# Clean Ubuntu VPS test runbook
 
 > **Maintainer evidence runbook:** this document intentionally exposes lower-level onboarding/bootstrap/handoff targets so release testing can prove each boundary independently. First-time users should follow the five-command README lifecycle (`setup -> apply -> secure -> platform -> verify`) instead.
 
-This is the early-development operator runbook for the first real Solo VPS integration pass. Use a **fresh disposable Ubuntu 24.04 LTS VPS** with provider console/rescue access. The goal is evidence and bug discovery, not production rollout.
+This is the operator runbook for a disposable Solo VPS integration pass. Use a **fresh Ubuntu 26.04 LTS VPS** for the primary test or Ubuntu 24.04 LTS for the compatibility run, with provider console/rescue access. The goal is evidence and bug discovery, not production rollout.
+
+Use a source checkout that includes Ubuntu 26.04 support. Published Solo VPS v0.2.8 rejects Ubuntu 26.04 during preflight and is suitable only for the Ubuntu 24.04 compatibility run.
 
 Do not reuse a VPS that already contains Docker/Coolify/application data for this first pass.
 
@@ -22,7 +24,7 @@ Useful non-secret evidence includes Ansible task names/errors, `make doctor` out
 
 ## Phase 0 — First-run setup from a fresh root shell
 
-The default guided flow for this early-development test starts exactly where a typical VPS starts: you have a fresh Ubuntu 24.04 LTS server and an initial `root` shell. Running the Solo VPS checkout on that same VPS is supported for this test. A separate controller remains supported, but it is not required for the standard path below.
+The default guided flow starts with a fresh Ubuntu 26.04 LTS server and an initial `root` shell. Running the Solo VPS checkout on that same VPS is supported for this test. A separate controller remains supported, but it is not required for the standard path below. Use Ubuntu 24.04 when checking compatibility with published v0.2.8.
 
 ### 0.1. Put the source on the machine and install GNU Make
 
@@ -46,7 +48,7 @@ Run:
 make setup
 ```
 
-`make setup` is local and mutating. On Ubuntu 24.04 it performs these standard first-run actions:
+`make setup` is local and mutating. On Ubuntu 26.04 and Ubuntu 24.04 it performs these standard first-run actions:
 
 1. `apt-get update`;
 2. installs `python3`, `python3-yaml`, `python3-venv`, `openssh-client`, and `ca-certificates`;
@@ -158,12 +160,14 @@ Expected:
 local config/key/inventory checks  PASS
 platform capability report         PASS/INFO for optional unconfigured features
 remote preflight                    PASS
-Ubuntu                              24.04 LTS
+Ubuntu                              26.04 LTS
 initial remote identity             root
 root privilege                      direct-root
 ```
 
 Do not run `make bootstrap` until `make doctor` passes.
+
+For a separate Ubuntu 24.04 compatibility run, this line should report `24.04 LTS`.
 
 ### Updating the source checkout during the bug-fix loop
 
@@ -488,7 +492,7 @@ Command:
 Exact failed Ansible task / error:
 Expected behavior:
 Actual behavior:
-Fresh Ubuntu 24.04 image/provider:
+Target Ubuntu release/version:
 Architecture (amd64/arm64):
 Initial bootstrap SSH user:
 Managed admin user:
@@ -508,7 +512,7 @@ Never include private keys or generated `.env` values in the report.
 The first integration cycle is successful when:
 
 ```text
-fresh Ubuntu 24.04
+fresh Ubuntu 26.04 (or Ubuntu 24.04 compatibility run)
 → doctor
 → bootstrap
 → verify/audit

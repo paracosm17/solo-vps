@@ -1,6 +1,6 @@
 name = "reviewer"
 description = "Independent read-only reviewer for Solo VPS changes, focused on correctness, security, regressions, evidence, and missing meaningful tests."
-model = "gpt-6-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 developer_instructions = """

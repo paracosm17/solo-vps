@@ -1,0 +1,25 @@
+#!/usr/bin/python3 -I
+"""Launch the installed Solo VPS controller from any working directory."""
+
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+if sys.argv[1:2] == ["setup"]:
+    try:
+        import yaml
+    except ModuleNotFoundError:
+        if "--issue" in sys.argv[2:] and "--json" not in sys.argv[2:]:
+            print("## Solo VPS · setup · PREREQUISITES\n\nLocal draft. Nothing was posted.\n"
+                  "Read-only setup preflight requires python3-yaml on the VPS (exit 2).")
+        elif "--json" in sys.argv[2:]:
+            print('{"schema":"solo-vps.setup.v1","request_ok":false,"exit_code":2,'
+                  '"reason_code":"PREREQUISITES","next_action":"PREREQUISITES",'
+                  '"completed":null,"pending_phase":null,"last_verification":null,"read_only":true}')
+        else:
+            print("Install python3-yaml on the VPS before starting setup.", file=sys.stderr)
+        raise SystemExit(2)
+from scripts.solo_vps_cli import main
+
+raise SystemExit(main())

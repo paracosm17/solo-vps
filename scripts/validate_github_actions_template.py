@@ -87,7 +87,7 @@ def validate(path: Path) -> None:
     except yaml.YAMLError as exc:
         fail(f"invalid YAML: {exc}")
     root = as_mapping(data, "workflow")
-    allowed_root_keys = {"name", "on", "permissions", "env", "jobs"}
+    allowed_root_keys = {"name", "on", "permissions", "concurrency", "env", "jobs"}
     if set(root) != allowed_root_keys:
         unexpected = set(root) - allowed_root_keys
         missing = allowed_root_keys - set(root)
@@ -105,6 +105,13 @@ def validate(path: Path) -> None:
     branches = [scalar(item) for item in as_list(push.get("branches"), "on.push.branches")]
     if branches != ["main"]:
         fail("push publishing/deployment must be limited to main")
+
+    concurrency = as_mapping(root["concurrency"], "concurrency")
+    if concurrency != {
+        "group": "solo-vps-hello-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+    }:
+        fail("only superseded checks on the same pull request may be cancelled")
 
     permissions = as_mapping(root.get("permissions"), "permissions")
     if permissions != {"contents": "read"}:
@@ -140,6 +147,8 @@ def validate(path: Path) -> None:
     ):
         if job.get("runs-on") != "ubuntu-24.04":
             fail(f"jobs.{name} must use ubuntu-24.04")
+        if name != "deploy" and "concurrency" in job:
+            fail("only the deployment job can have an additional concurrency group")
 
     if migration_job.get("needs") != ["test"]:
         fail("migration-preflight must depend only on test")
@@ -240,6 +249,11 @@ def validate(path: Path) -> None:
         fail("publish build must use pull: true for fresh base-image resolution")
     if publish_build_with.get("push") != "true":
         fail("publish build must use push: true")
+    shared_cache = "type=gha,scope=solo-vps-app-main"
+    if (pr_build_with.get("cache-from") != shared_cache or "cache-to" in pr_build_with
+            or publish_build_with.get("cache-from") != shared_cache
+            or publish_build_with.get("cache-to") != shared_cache + ",mode=min,ignore-error=true,timeout=2m"):
+        fail("only main may export the bounded build cache, with read-only reuse on pull requests")
 
     for label, with_map in (("build", pr_build_with), ("publish", publish_build_with)):
         if with_map.get("context") != "${{ env.APP_DIR }}":
@@ -287,8 +301,6 @@ def validate(path: Path) -> None:
     if text.count("persist-credentials: false") != 5:
         fail("every checkout must disable persisted credentials")
 
-    verify_runs = [scalar(step.get("run")) for step in verify_steps if step.get("run") is not None]
-    verify_text = "\n".join(verify_runs)
     pull_steps = [step for step in verify_steps if 'docker pull "${IMAGE_REF}"' in scalar(step.get("run"))]
     smoke_steps = [step for step in verify_steps if "--publish 127.0.0.1:18080:8080" in scalar(step.get("run"))]
     if len(pull_steps) != 1:
@@ -300,12 +312,21 @@ def validate(path: Path) -> None:
         fail("verify-published pull must consume publish.image_ref")
     if as_mapping(smoke_steps[0].get("env"), "verify smoke.env") != expected_image_env:
         fail("verify-published smoke test must consume publish.image_ref")
-    if "--pull never" not in verify_text:
+    smoke = scalar(smoke_steps[0].get("run"))
+    if "--pull never" not in smoke:
         fail("verify-published smoke test must run the already-pulled immutable image without another pull")
-    if "http://127.0.0.1:18080/healthz" not in verify_text:
+    if "http://127.0.0.1:18080/healthz" not in smoke:
         fail("verify-published must exercise the fixture health endpoint")
-    if '{"status":"ok"}' not in verify_text:
+    if '{"status":"ok"}' not in smoke:
         fail("verify-published must assert the exact hello-app health JSON")
+    if re.search(r"\bdocker\s+(?:container\s+)?logs\b", smoke):
+        fail("verify-published must keep application logs private")
+    if not all(text in smoke for text in (
+        'container_id="$(docker create', '[[ "${container_id}" =~ ^[0-9a-f]{64}$ ]]',
+        'docker container rm --force --volumes "${container_id}"', 'trap cleanup EXIT',
+        'docker start "${container_id}"', '--max-time 3', '--max-filesize 1024',
+    )):
+        fail("verify-published must bound the probe and remove only its own container")
 
     deploy_checkouts = [step for step in deploy_steps if scalar(step.get("uses")).startswith("actions/checkout@")]
     deploy_runs = [step for step in deploy_steps if step.get("run") is not None]

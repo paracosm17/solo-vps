@@ -36,6 +36,16 @@ The core profile keeps Coolify management ports loopback-only. Public applicatio
 
 Optional retained historical application logs use non-root **Alloy** through a **restricted Docker API proxy** over a **Unix socket**. The collector does not receive the real Docker socket directly.
 
+## First installation in v0.3.0
+
+The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
+
+The [guided installation](setup.md) uses the VPS as its temporary controller. The original root checkout keeps the handoff across both sessions. The CLI checks the machine, source and release manifest, generated configuration and administrator copy. This setup record is separate from registration of a published release.
+
+The Ansible guard owns a private versioned handoff and a temporary first-install reservation in the shared target slot. It accepts only an empty slot. A synchronous transient systemd service runs each Make stage. The Coolify install uses local Ansible in that exact service, with matching installation, operation and stage identities. Administrator SSH checks still use SSH. The reservation clears only after successful service completion, unchanged ownership and stage-specific checks. A lost result blocks further writes. A manual maintenance window still excludes older or separate controllers and direct playbooks.
+
+Browser login and workstation access are operator confirmations. The wizard verifies the dashboard endpoint and runs the existing platform, host and audit checks. These results are recorded independently of the completed install. First installation cannot adopt an interrupted writer or execute an upgrade.
+
 ## System map
 
 ```text
@@ -49,7 +59,7 @@ operator workstation
   +-- git push -> GitHub Actions -> GHCR     |
                                             v
                                   +----------------------+
-                                  | Ubuntu 24.04 VPS     |
+                                  | Ubuntu 26.04 / 24.04 VPS |
                                   |                      |
                                   | Ansible-owned host   |
                                   | - users / SSH / sudo |
@@ -164,6 +174,9 @@ These design records live in the repository. **Acceptance establishes the archit
 | [`ADR-0004`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0004-external-operator-state.md) | **Accepted** | Keep per-installation controller state outside the disposable Git checkout |
 | [`ADR-0005`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0005-coolify-sentinel-trust-boundary.md) | **Accepted** | Accept mandatory Sentinel only inside the reviewed high-trust Coolify boundary after disposable runtime proof |
 | [`ADR-0006`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0006-reviewed-update-channels.md) | **Accepted** | Separate release discovery, exact-tag source preparation and reviewed Coolify runtime upgrades |
+| [`ADR-0007`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | **Accepted** | Add a stable operator CLI while preserving plan-only `make update` and existing Make entry points |
+| [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | **Accepted** | Bind update operations to a registered installation, a target reservation and the recorded source/runtime identity |
+| [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | **Accepted** | Use a versioned, privacy-filtered operation result that separates outcome, host change and observation |
 
 Change a long-lived boundary by updating/superseding the ADR first, then the user docs and implementation in the same coherent change.
 

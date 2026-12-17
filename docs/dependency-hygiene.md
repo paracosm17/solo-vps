@@ -6,7 +6,7 @@ M12 establishes a small update contract for the dependencies that already exist 
 
 | Dependency | Current policy | Update path |
 | --- | --- | --- |
-| `python:3.13.14-slim-bookworm` | exact Python patch tag, Debian variant fixed | weekly Dependabot PR for `examples/hello-app/Dockerfile` |
+| `python:3.13.18-slim-bookworm` | exact Python patch tag, Debian variant fixed | weekly Dependabot PR for `examples/hello-app/Dockerfile` |
 | `community.general` | exact collection version `13.0.1` | manual reviewed dependency change |
 | GitHub Actions in `templates/github-actions/hello-app-ci.yml` | full commit SHA pins | manual reviewed dependency change |
 | GitHub Actions in `.github/workflows/` | reviewed workflow versions | weekly Dependabot PR |
@@ -21,7 +21,7 @@ The sample application's final deployable identity is already the immutable GHCR
 For this slice the Dockerfile uses:
 
 ```dockerfile
-FROM python:3.13.14-slim-bookworm
+FROM python:3.13.18-slim-bookworm
 ```
 
 rather than a moving minor tag such as `python:3.13-slim-bookworm`. This makes Python maintenance-version changes explicit in review.

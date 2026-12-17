@@ -16,6 +16,7 @@ class RevisionError(RuntimeError):
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        fp.close()
         raise RevisionError("GitHub API redirected the request; check the repository identity")
 
 
@@ -39,6 +40,7 @@ def is_current(repository: str, commit: str, token: str, *, opener=None) -> bool
         with opener(request, timeout=15) as response:
             result = json.loads(response.read())
     except HTTPError as exc:
+        exc.close()
         raise RevisionError(f"cannot verify main revision: GitHub API HTTP {exc.code}") from exc
     except (OSError, URLError, ValueError) as exc:
         raise RevisionError("cannot verify main revision; deployment was not started") from exc

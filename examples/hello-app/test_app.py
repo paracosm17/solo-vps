@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from unittest import mock
 
-from app import APP_VERSION, create_server
+from app import APP_VERSION, create_server, healthy
 
 
 class HelloAppTest(unittest.TestCase):
@@ -33,7 +33,8 @@ class HelloAppTest(unittest.TestCase):
             with urllib.request.urlopen(request, timeout=2) as response:
                 return response.status, dict(response.headers.items()), response.read()
         except urllib.error.HTTPError as error:
-            return error.code, dict(error.headers.items()), error.read()
+            with error:
+                return error.code, dict(error.headers.items()), error.read()
 
     def test_root_contract(self) -> None:
         status, headers, body = self.request("/")
@@ -64,6 +65,20 @@ class HelloAppTest(unittest.TestCase):
         status, _, body = self.request("/healthz")
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body), {"status": "ok"})
+        self.assertTrue(healthy(self.port))
+
+    def test_container_probe_rejects_redirect_wrong_body_and_timeout(self) -> None:
+        with mock.patch("app.HTTPConnection") as client:
+            connection = client.return_value
+            response = connection.getresponse.return_value
+            for status, body in ((302, b'{"status":"ok"}'), (200, b'{"status":"ok"}!'), (200, b"")):
+                response.status = status
+                response.read.return_value = body
+                self.assertFalse(healthy())
+            connection.request.side_effect = TimeoutError()
+            self.assertFalse(healthy())
+            client.assert_called_with("127.0.0.1", 8080, timeout=2)
+            self.assertEqual(connection.close.call_count, 4)
 
     def test_head_returns_no_body(self) -> None:
         status, _, body = self.request("/healthz", method="HEAD")

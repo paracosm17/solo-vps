@@ -5,6 +5,7 @@ import io
 import json
 import unittest
 from unittest import mock
+from urllib.error import HTTPError
 
 from scripts.coolify_deploy_api import (
     CoolifyApiClient,
@@ -154,6 +155,16 @@ class CoolifyDeployApiContractTests(unittest.TestCase):
             allow_domain=True,
         )
         validate_application_state(app_state(fqdn="https://hello.example"), plan)
+
+    def test_rejected_request_closes_response_and_omits_body(self) -> None:
+        body = io.BytesIO(b"private-server-content")
+        url = "http://127.0.0.1:8000/api/v1/applications"
+        error = HTTPError(url, 403, "Forbidden", {}, body)
+        client = CoolifyApiClient("example-token", opener=mock.Mock(side_effect=error))
+        with self.assertRaisesRegex(CoolifyDeployError, "HTTP 403") as caught:
+            client.request("GET", url)
+        self.assertTrue(body.closed)
+        self.assertNotIn("private-server-content", str(caught.exception))
 
     def test_api_client_never_embeds_token_in_url_or_body(self) -> None:
         captured = {}

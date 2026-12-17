@@ -44,7 +44,6 @@ solo_vps_docker_supported_major_versions:
 solo_vps_docker_minimum_major_version: 29
 solo_vps_docker_maximum_major_version: 29
 solo_vps_docker_supported_distribution: Ubuntu
-solo_vps_docker_supported_distribution_version: "24.04"
 solo_vps_docker_supported_architectures:
   - x86_64
   - aarch64

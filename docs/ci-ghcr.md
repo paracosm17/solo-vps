@@ -16,6 +16,32 @@ GitHub Actions builds the image. Coolify pulls and runs it on the VPS. The workf
 
 The application workflow lives in `templates/github-actions/hello-app-ci.yml`. Solo VPS's own `.github/workflows/repository-ci.yml` checks this infrastructure repository; its checks and credentials are separate.
 
+## Check the example on a workstation
+
+Optional in a Solo VPS development checkout. Run `make smoke-example-app` with a local Linux Docker Engine, access to its Unix socket and a system-wide Buildx plugin. The check downloads public images with a temporary Docker configuration. It builds the sample, starts it twice on a loopback port, checks HTTP and clean shutdown, then removes the test container, image tag and builder. The shared BuildKit image may remain cached.
+
+Look for two successful starts and a final cleanup message. On failure, use the printed run name to identify any remaining resources. The check does not publish images or contact Coolify.
+
+The separate GitHub verification job requires HTTP 200 and the exact body `{"status":"ok"}` from `/healthz` on the pulled digest. Adapt this check if your app has a different response. A failed check stops delivery before deployment and omits application logs.
+
+## Estimate runner use
+
+The development template cancels obsolete checks only within the same pull request. Each push has a distinct workflow group. The separate `solo-vps-production` group still protects a running deployment. A newer waiting deployment can replace an older waiting one. See [GitHub concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+
+Use one month of comparable Linux jobs. Sum the minutes of all jobs in a run, including parallel jobs. Count every PR run, including cancelled ones. Measure the portion already spent before cancellation. The example below estimates runner time in this browser. Use your own time budget. Check [actual billing and storage](https://docs.github.com/en/billing/concepts/product-billing/github-actions) separately.
+
+<div data-solo-planner="ci"></div>
+
+Without the calculator, multiply completed runs by their average minutes, add the time spent on cancelled runs and add all `main` minutes.
+
+| Option | What to compare before adopting it |
+| --- | --- |
+| Hosted runners with PR cancellation | Record full and cancelled minutes for the same PR. A new push still builds, publishes and verifies its own digest. |
+| Hosted runners with a dependency cache | Compare cold and warm runs including transfer and storage. Cache public downloads keyed to dependency versions. Keep secrets and deployment inputs out of the [cache](https://docs.github.com/en/actions/concepts/workflows-and-actions/dependency-caching). Always verify the published digest. |
+| Separate self-hosted runner | Include compute, patching, cleanup and off-machine logs. Require an isolated [single-job runner](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#ephemeral-runners-for-autoscaling), teardown after cancellation and separation between PRs and publication. This option is outside the template. |
+
+Keep application builds off the managed VPS. The template uses GitHub-hosted runners. Changing runner ownership would require a separate architecture decision.
+
 ## Adapt the template to an existing application
 
 The starter in the runbook already contains the complete template. For an existing app, use this file mapping:
@@ -86,3 +112,7 @@ For branch protection, require checks emitted by your application workflow, such
 | Change runtime ENV | Coolify → application → Environment Variables |
 
 See [Application config and secrets](operations/application-config-and-secrets.md) for runtime configuration and [Daily operations](operations/operator-ui.md) for the operator UI.
+
+## Reuse image layers
+
+The development template imports the [GitHub Actions BuildKit cache](https://docs.docker.com/build/cache/backends/gha/) under `solo-vps-app-main`. Pull requests can read it. Only publishing from main exports final layers, with a two-minute export timeout and nonfatal export errors. Keep private build inputs out of layers. Every build still resolves its base with `pull: true` and the published image must pass verification by digest. Compare cold and warm runner times and cache storage in Actions before estimating savings.

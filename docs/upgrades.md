@@ -87,7 +87,7 @@ Keep the existing configuration and inventory, run `make setup` and `make doctor
 
 ## Docker Engine and Compose
 
-The current alpha support window is deliberately narrow: **Docker 29.x** on Ubuntu 24.04. An unreviewed **Docker 30** major is rejected — the role should **fail closed** rather than silently cross a major-version boundary.
+Release v0.3.0 supports **Docker 29.x** on Ubuntu 24.04. Ubuntu 26.04 remains a development target. An unreviewed **Docker 30** major is rejected — the role should **fail closed** rather than silently cross a major-version boundary.
 
 The Docker role uses package state `present`. Therefore **`make docker` does not upgrade an already-installed Docker Engine** merely because a newer package is available.
 
@@ -111,7 +111,9 @@ A source rollback is not a Docker package downgrade.
 
 ## Coolify
 
-For the **4.5.3 → 4.6.0** candidate, the three upstream release artifacts are byte-for-byte identical to 4.5.3, but the Coolify application and database migrations still change. Coolify 4.6 reads its version from the container image; Solo VPS removes the obsolete `COOLIFY_VERSION` entry from `.env` during install/upgrade/resume without touching secret values. API deletes now require the `delete` (or `root`) ability; do **not** grant that ability to normal deploy-only tokens. Until production verification is recorded, this is a source candidate, not production evidence.
+Use the exact origin and target below. A newer announcement can include database migrations even when all three installation files match. Start with the [version comparison](operations/updates.md) and stop at any unsupported transition. Keep the normal deployment token limited to deployment permissions. Coolify reads its version from the container image. Solo VPS removes the obsolete `COOLIFY_VERSION` entry during installation, upgrade and resume.
+
+**For maintainers.** From the development checkout, run `python3 -m scripts.review_coolify_source --help`. Supply a local copy of the official Coolify repository with both tags, their independently checked commit IDs and the newer tag. The offline report compares the current manifest target with that tag. It lists artifact hashes, migration changes and native adapter differences. Add `--json` for one machine-readable result. A successful comparison grants no installation approval. Review data changes, backups, HTTPS, API delivery and recovery on a disposable machine before changing the supported pair.
 
 **Release status: {{ solo_vps_coolify_qualification }}.** This revision reviews the patch transition shown below; realtime remains in-container Reverb. Read [the current evidence record](https://github.com/paracosm17/solo-vps/blob/main/{{ solo_vps_coolify_evidence }}) and [upstream release notes](https://github.com/coollabsio/coolify/releases/tag/v{{ solo_vps_coolify_target }}).
 
@@ -282,7 +284,7 @@ After:
 The supported update scope is:
 
 - source updates use published tags and a new checkout; installation state stays in the external data directory;
-- Docker support is intentionally limited to 29.x rather than generic package auto-upgrades;
+- Docker support for v0.3.0 is limited to 29.x on Ubuntu 24.04 rather than generic package auto-upgrades;
 - only the manifest-selected Coolify transition is represented by the current lifecycle source;
 - optional modules retain separate lifecycle contracts.
 

@@ -2,7 +2,7 @@
   <img src="docs/assets/brand/solo-vps-mark.svg" width="72" height="72" alt="">
 </p>
 <h1 align="center">Solo VPS</h1>
-<p align="center"><strong>Your apps. One VPS. Deploy from Git.</strong></p>
+<p align="center"><strong>One VPS, ready for your apps and self-hosted services.</strong></p>
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://paracosm17.github.io/solo-vps/"><img src="https://img.shields.io/badge/docs-English%20%2F%20Русский-3273dc" alt="Documentation in English and Russian"></a>
@@ -45,20 +45,23 @@ The maintained setup is **one application VPS**. The reviewed Coolify release, s
 
 | What | You need |
 | --- | --- |
-| Server | A fresh **Ubuntu 24.04 LTS** VPS; minimum **2 vCPU, 2 GiB RAM and 30 GiB free disk** |
+| Server | A fresh **Ubuntu 24.04 LTS** VPS for v0.3.0. Minimum **2 vCPU, 2 GiB RAM and 30 GiB free disk** |
 | Access | Initial root SSH access, the provider's recovery console, and inbound TCP **22, 80 and 443** |
 | Domain | A domain and access to its DNS settings |
 | Workstation | **Windows PowerShell or Linux/WSL**, with SSH and SCP |
-| Delivery | A GitHub account for the reference GitHub Actions / GHCR workflow |
+| Delivery | Optional. A GitHub account for the GitHub Actions / GHCR guide |
+
+Published Solo VPS **v0.3.0 supports Ubuntu 24.04 only**. The Ubuntu 26.04 LTS path still needs a clean-host run. See the [release limits](releases/v0.3.0.md).
 
 These resources are the installation minimum. Leave room for the applications and databases you plan to run.
 
-### Install and deploy
+### Set up the server
 
-Follow the two guides in order. They include the commands, configuration and browser steps for Windows and Linux/WSL:
+**Guided installation.** Start with the [two-session wizard](docs/setup.md). An [assisted Ubuntu 24.04 installation](reviews/2026-12-17-guided-ubuntu-24.md) reached a verified Coolify dashboard over HTTPS. The owner registered manually.
 
-1. **[Set up the VPS and Coolify](https://paracosm17.github.io/solo-vps/quick-start/)** — configure Ubuntu and administrator access, install Docker and Coolify, and open the dashboard over HTTPS.
-2. **[Deploy an application and enable CI/CD](https://paracosm17.github.io/solo-vps/operations/first-app/)** — publish a container image, deploy the sample app, connect automatic updates, and use environment variables and logs.
+**Agent installation.** [Download the skill](https://github.com/paracosm17/solo-vps/releases/download/v0.3.0/solo-vps-setup.zip) and prepare a [private file on the workstation](docs/agents.md). Give the agent only its path. Automatic registration has a browser fixture test. An end-to-end run on a fresh VPS is pending.
+
+**[Set up the VPS and Coolify](https://paracosm17.github.io/solo-vps/quick-start/)** — configure Ubuntu and administrator access, install Docker and Coolify, and open the dashboard over HTTPS.
 
 The host setup follows this sequence:
 
@@ -68,7 +71,16 @@ make setup → make apply → make secure → make platform → make verify
 
 Run each command at its place in the first guide: it includes the configuration and administrator-login check needed before SSH hardening. Make and Ansible run on the VPS during setup; workstation commands are provided for PowerShell and Linux/WSL.
 
-Basic setup ends after part two. Continue with your own application or add the operational features it needs.
+**Base setup ends at the verified Coolify dashboard.** Choose what to run next.
+
+- **Self-hosted service** — open a project in Coolify and add a service, prebuilt image or Compose stack. Plan backups for databases and uploads before storing important data.
+- **Your own code** — [Deploy an application and enable CI/CD](https://paracosm17.github.io/solo-vps/operations/first-app/) with the optional GitHub Actions and GHCR tutorial.
+
+**Using the v0.3.0 CLI?** Preview off-site backups with `bin/solo-vps backup`, check a move with `bin/solo-vps move --plan`, or compare dependencies with `bin/solo-vps versions --watch`. See the [workflow guide](docs/command-reference.md).
+
+**Already registered a server?** From the v0.3.0 checkout on the controller, run `bin/solo-vps next` for one read-only recommendation. It checks current status and the previous operation. Agents can use `bin/solo-vps next --json`.
+
+**Using an AI agent?** The [agent guide](docs/agents.md) covers the v0.3.0 CLI, JSON responses, and when to stop. See the [command reference](docs/command-reference.md) for registration.
 
 ## Documentation
 
@@ -77,6 +89,8 @@ Basic setup ends after part two. Continue with your own application or add the o
 | Manage deployments, variables and live logs | [Daily operations](https://paracosm17.github.io/solo-vps/operations/operator-ui/) |
 | Plan the next setup steps | [After basic setup](https://paracosm17.github.io/solo-vps/operations/after-basic-setup/) |
 | Back up a database or the server | [PostgreSQL](https://paracosm17.github.io/solo-vps/operations/postgresql-backups/) · [Off-site backups](https://paracosm17.github.io/solo-vps/operations/offsite-backups/) |
+| Check what would survive a move | [Offline move inventory](docs/move.md) (preview) |
+| Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v0.3.0 CLI) |
 | Add alerts, log history or metrics | [Uptime](https://paracosm17.github.io/solo-vps/operations/external-uptime/) · [Logs](https://paracosm17.github.io/solo-vps/operations/observability/) · [Metrics](https://paracosm17.github.io/solo-vps/operations/metrics/) |
 | Update or recover an installation | [How to update](https://paracosm17.github.io/solo-vps/operations/updates/) · [Lost VPS recovery](https://paracosm17.github.io/solo-vps/disaster-recovery/) |
 | Look up a command | [Command reference](https://paracosm17.github.io/solo-vps/command-reference/) |

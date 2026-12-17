@@ -120,10 +120,10 @@ make database-restore-exercise \
   DATABASE_RESTORE_PGPASS_FILE=/path/to/private.pgpass \
   DATABASE_RESTORE_VERIFY_QUERY='SELECT ...' \
   DATABASE_RESTORE_EXPECT='<expected-value>' \
-  DATABASE_RESTORE_CONFIRM=I_HAVE_VERIFIED_THE_DISPOSABLE_DATABASE_TARGET
+  DATABASE_RESTORE_CONFIRM=I_HAVE_VERIFIED_A_DISPOSABLE_POSTGRES_RESTORE_TARGET
 ```
 
-Use a query that proves meaningful application data exists, not merely that PostgreSQL accepts connections.
+Use a query that checks meaningful application data. After a successful exercise, record the tested archive's SHA-256 and verification time in the [move inventory](move.md).
 
 ## Coolify's own database is separate
 

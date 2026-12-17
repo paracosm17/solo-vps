@@ -85,3 +85,9 @@ Before deleting an old checkout:
 5. run `make doctor` before target mutation.
 
 A previous checkout is not a generic runtime rollback mechanism. See [Upgrade guide](upgrades.md).
+
+## CLI state
+
+`$SOLO_VPS_STATE_DIR/cli/installation.json` records the installation ID, selected release, and paths to source, configuration, inventory and Ansible runtime. Repeating registration with identical inputs can finish publication of the first report after an interruption. The CLI directory uses mode `0700` and files use `0600`. Private reports reside under `reports/`, with `latest` pointing to the last completed report. The CLI bundle lives independently of the active checkout under `~/.local/lib/solo-vps-cli/`. See the [registration instructions](command-reference.md).
+
+Each new Markdown report has a private JSON file in `reports/.metadata/` containing the structured result and its integrity information. The recovery journal, when present, is stored separately in `operation-journal.json`. A newer journal schema blocks planning and preserves the original file.

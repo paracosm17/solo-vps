@@ -25,6 +25,12 @@ The first public release, when the project is actually ready to publish one, sho
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## v0.3.0 limited publication
+
+For v0.3.0 only, the approved Ubuntu 24.04 exception defers the runtime evidence in prerequisites 6 and 9 below. All source, hosted and publication checks remain in force. The release notes distinguish the assisted guided run from the tag and the isolated workstation-skill tests. Independent clean replay, Ubuntu 26.04, idempotent reapplication, provider backup and recovery and the upgrade rehearsal remain open. None counts as a pass or extends to the next release.
+
+For this version, also package the tracked `skills/solo-vps-setup` directory as `solo-vps-setup.zip` using the exact release tree. Verify its member list, absence of private files, skill format and SHA-256. Attach the checksum and archive to the same GitHub Release. The standard source archives remain available.
+
 ## Publication prerequisites
 
 A public release is blocked unless all applicable checks below are true:
@@ -34,10 +40,10 @@ A public release is blocked unless all applicable checks below are true:
 3. `CHANGELOG.md` contains an entry for the exact release version and keeps an `Unreleased` section;
 4. `make validate` passes;
 5. the real M20 pinned QA layer has been installed and `make qa-static` passes;
-6. the **latest disposable clean-target core evidence** for the candidate source proves Ubuntu 24.04 bootstrap, SSH hardening, audit, and an idempotency rerun with `changed=0`; this host proof does not replace the self-repository `fast-source` prerequisite;
+6. the **latest disposable clean-target core evidence** for the candidate source proves Ubuntu 26.04 bootstrap, SSH hardening, audit, and an idempotency rerun with `changed=0`; Ubuntu 24.04 compatibility evidence is retained as a separate check. This host proof does not replace the self-repository `fast-source` prerequisite;
 7. Solo VPS has been published to its own upstream repository, and that repository's `fast-source` **required status check** exists for the default branch and **must be green** for the release commit; consumer-application checks never satisfy this prerequisite;
 8. the latest CRIT-015 external-uptime evidence proves a whole-target outage was detected from outside the VPS and both off-VPS DOWN and recovery notifications arrived; no precise delivery-time SLA is required or claimed;
-9. **CRIT-011 Coolify lifecycle evidence** proves the reviewed previous-supported → current-supported pair defined in `config/coolify-release.yml` on a disposable Ubuntu 24.04 VPS, including fresh backup prerequisites, Sentinel HTTPS readiness, preflight, exact target artifacts, post-upgrade `verify-coolify`/`verify`/`audit`, and one documented forward-resume-or-M16 recovery exercise;
+9. **CRIT-011 Coolify lifecycle evidence** proves the reviewed previous-supported → current-supported pair defined in `config/coolify-release.yml` on a disposable Ubuntu 26.04 VPS, including fresh backup prerequisites, Sentinel HTTPS readiness, preflight, exact target artifacts, post-upgrade `verify-coolify`/`verify`/`audit`, and one documented forward-resume-or-M16 recovery exercise. Ubuntu 24.04 compatibility evidence is maintained separately;
 10. the release notes preserve supported scope, known limitations and ROADMAP blockers;
 11. the exact set of Git refs/history intended for publication has been scanned for local state and private-key material, followed by an independent secret scanner such as Gitleaks before the first push;
 12. the requested tag does not already exist;

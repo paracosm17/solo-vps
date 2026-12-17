@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import configparser
+from importlib import metadata
 import pathlib
 import re
 import sys
@@ -12,8 +13,8 @@ import sys
 import yaml
 
 EXPECTED_PYTHON_PACKAGES = {
-    "ansible-core": "2.21.3",
-    "ansible-lint": "26.6.0",
+    "ansible-core": "2.21.4",
+    "ansible-lint": "26.8.0",
     "yamllint": "1.38.0",
 }
 EXPECTED_COLLECTION = {"community.general": "13.0.1"}
@@ -52,12 +53,23 @@ def parse_exact_requirements(path: pathlib.Path) -> dict[str, str]:
     return found
 
 
-def validate_requirements(path: pathlib.Path) -> None:
+def validate_requirements(path: pathlib.Path, *, installed: bool = False) -> None:
     found = parse_exact_requirements(path)
     if found != EXPECTED_PYTHON_PACKAGES:
         raise ContractError(
             f"QA dependency contract drift: expected {EXPECTED_PYTHON_PACKAGES}, found {found}"
         )
+    runtime = parse_exact_requirements(path.with_name("runtime-requirements.txt"))
+    if runtime != {"ansible-core": found["ansible-core"]}:
+        raise ContractError("runtime must contain only the same ansible-core pin as QA")
+    if installed:
+        try:
+            actual = {package: metadata.version(package) for package in found}
+        except metadata.PackageNotFoundError as exc:
+            raise ContractError(f"missing QA package: {exc}") from exc
+        if actual != found:
+            raise ContractError(f"QA package drift: expected {found}, found {actual}")
+        print(f"PASS QA Python packages: {actual}")
 
 
 def validate_collection_requirements(path: pathlib.Path) -> None:
@@ -318,6 +330,8 @@ def validate_makefile(path: pathlib.Path) -> None:
         raise ContractError("make deps must install into the persistent collection path")
 
     qa_check = recipe_block(text, "qa-check")
+    if "validate_qa_contract.py --installed" not in qa_check:
+        raise ContractError("qa-check must compare installed packages against the reviewed pins")
     if "QA_READY_MARKER" not in qa_check:
         raise ContractError("qa-check must reject partial QA bootstrap state")
     if '[ -f "$(QA_READY_MARKER)" ]' not in text:
@@ -347,9 +361,13 @@ def validate_root(root: pathlib.Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("root", nargs="?", default=".")
+    parser.add_argument("--installed", action="store_true", help="check installed QA packages against both requirements files")
     args = parser.parse_args()
     root = pathlib.Path(args.root).resolve()
     try:
+        if args.installed:
+            validate_requirements(root / "tools/qa-requirements.txt", installed=True)
+            return 0
         validate_root(root)
     except (ContractError, OSError) as exc:
         print(f"ERROR QA contract: {exc}", file=sys.stderr)

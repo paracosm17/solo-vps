@@ -1,0 +1,6 @@
+---
+- name: Require a free target or the exact first-install service
+  solo_vps_operation_guard:
+    mode: "{{ 'first_install' if lookup('ansible.builtin.env', 'SOLO_VPS_SETUP_PLATFORM') == '1' else 'gate' }}"
+  become: true
+  changed_when: false

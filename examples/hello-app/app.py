@@ -6,8 +6,10 @@ from __future__ import annotations
 import json
 import os
 import signal
+import sys
 import threading
 from http import HTTPStatus
+from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Final
 
@@ -59,6 +61,20 @@ def create_server(host: str = APP_HOST, port: int = APP_PORT) -> ThreadingHTTPSe
     return ThreadingHTTPServer((host, port), HelloHandler)
 
 
+def healthy(port: int = APP_PORT) -> bool:
+    """Check this container directly, ignoring proxy settings and redirects."""
+    connection = HTTPConnection("127.0.0.1", port, timeout=2)
+    expected = b'{"status":"ok"}'
+    try:
+        connection.request("GET", "/healthz")
+        response = connection.getresponse()
+        return response.status == HTTPStatus.OK and response.read(len(expected) + 1) == expected
+    except (OSError, HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
 def main() -> None:
     server = create_server()
 
@@ -77,4 +93,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--healthcheck"]:
+        raise SystemExit(0 if healthy() else 1)
     main()

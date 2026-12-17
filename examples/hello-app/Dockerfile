@@ -1,8 +1,9 @@
-FROM python:3.13.14-slim-bookworm
+FROM python:3.13.18-slim-bookworm
 
 WORKDIR /app
 
-COPY app.py /app/app.py
+# Keep the non-root runtime readable even when the checkout used umask 077.
+COPY --chmod=0444 app.py /app/app.py
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -11,7 +12,7 @@ USER 65532:65532
 
 EXPOSE 8080
 
-HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
-    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2).read()"]
+HEALTHCHECK --interval=10s --timeout=10s --start-period=5s --retries=3 \
+    CMD ["python", "/app/app.py", "--healthcheck"]
 
 CMD ["python", "/app/app.py"]

@@ -30,6 +30,15 @@ class DatabaseBackupRuntimeContractTests(unittest.TestCase):
             with self.assertRaises(ContractError):
                 validate(root)
 
+    def test_both_guides_use_the_disposable_restore_confirmation(self):
+        for name in ("database-backups.md", "database-backups.ru.md"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                root = self._copy_contract_files(Path(tmp))
+                path = root / "docs" / name
+                path.write_text(path.read_text().replace("DATABASE_RESTORE_CONFIRM=", "STALE_EXAMPLE="))
+                with self.assertRaises(ContractError):
+                    validate(root)
+
     def test_read_only_restore_verification_regression_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = self._copy_contract_files(Path(tmp))
@@ -52,6 +61,7 @@ class DatabaseBackupRuntimeContractTests(unittest.TestCase):
             "scripts/postgres_restore_exercise.py",
             "Makefile",
             "docs/database-backups.md",
+            "docs/database-backups.ru.md",
             "docs/contracts/database-backup-policy.yml",
         ):
             dest = root / rel

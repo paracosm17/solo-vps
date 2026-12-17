@@ -5,17 +5,20 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 if [[ ! -r /etc/os-release ]]; then
-  echo "ERROR setup: /etc/os-release is unavailable; automatic controller bootstrap supports Ubuntu 24.04." >&2
+  echo "ERROR setup: /etc/os-release is unavailable; automatic controller bootstrap supports Ubuntu 26.04 and 24.04 LTS." >&2
   exit 2
 fi
 
 # shellcheck disable=SC1091
 source /etc/os-release
-if [[ "${ID:-}" != "ubuntu" || "${VERSION_ID:-}" != "24.04" ]]; then
-  echo "ERROR setup: automatic OS prerequisite installation currently supports Ubuntu 24.04 only." >&2
-  echo "Detected: ${PRETTY_NAME:-unknown}" >&2
-  exit 2
-fi
+case "${ID:-}:${VERSION_ID:-}:${VERSION_CODENAME:-}" in
+  ubuntu:26.04:resolute|ubuntu:24.04:noble) ;;
+  *)
+    echo "ERROR setup: Ubuntu 26.04 LTS (resolute) or 24.04 LTS (noble) is required." >&2
+    echo "Detected: ${PRETTY_NAME:-unknown}" >&2
+    exit 2
+    ;;
+esac
 
 if (( EUID == 0 )); then
   APT=(apt-get)

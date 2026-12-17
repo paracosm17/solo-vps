@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -180,6 +182,14 @@ def export_kit(data_dir: Path, output: Path, *, source_revision: str) -> dict[st
 
 
 def verify_kit(path: Path) -> dict[str, object]:
+    manifest, _ = read_verified_kit(path)
+    return manifest
+
+
+def read_verified_kit(
+    path: Path, *, max_payload_bytes: int | None = None, max_members: int | None = None,
+) -> tuple[dict[str, object], dict[str, bytes]]:
+    """Return the checked manifest and its exact in-memory inputs without extraction."""
     path = path.expanduser().resolve()
     meta = path.lstat()
     if stat.S_ISLNK(meta.st_mode) or not stat.S_ISREG(meta.st_mode):
@@ -187,8 +197,24 @@ def verify_kit(path: Path) -> dict[str, object]:
     if stat.S_IMODE(meta.st_mode) & 0o077:
         raise RecoveryKitError("recovery kit must not be group/world accessible")
     contents: dict[str, bytes] = {}
-    with tarfile.open(path, "r:gz") as archive:
-        for member in archive.getmembers():
+    if max_payload_bytes is None:
+        source = tarfile.open(path, "r:gz")
+    else:
+        # Bound the complete tar stream, including headers, before parsing it.
+        with gzip.open(path, "rb") as stream:
+            raw = stream.read(max_payload_bytes + 1)
+        if len(raw) > max_payload_bytes:
+            raise RecoveryKitError("recovery-kit payload exceeds the inspection limit")
+        source = tarfile.open(fileobj=io.BytesIO(raw), mode="r:")
+    remaining = max_payload_bytes
+    with source as archive:
+        for member in archive:
+            if max_members is not None and len(contents) >= max_members:
+                raise RecoveryKitError("too many recovery-kit members for inspection")
+            if remaining is not None:
+                if not 0 <= member.size <= remaining:
+                    raise RecoveryKitError("invalid recovery-kit member size")
+                remaining -= member.size
             name = _safe_member_name(member.name)
             if not member.isfile() or member.issym() or member.islnk():
                 raise RecoveryKitError(f"recovery-kit member must be a regular file: {name}")
@@ -218,7 +244,7 @@ def verify_kit(path: Path) -> dict[str, object]:
             raise RecoveryKitError(f"recovery-kit checksum mismatch: {name}")
     if manifest.get("off_vps_copy_verified") is not False:
         raise RecoveryKitError("source-generated recovery kit must not claim off-VPS copy evidence")
-    return manifest
+    return manifest, contents
 
 
 

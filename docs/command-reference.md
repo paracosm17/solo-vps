@@ -1,8 +1,86 @@
 # Command reference
 
+## Workflows in v0.3.0
+
+Run these commands from the reviewed v0.3.0 checkout.
+
+| Task | First command | Result |
+| --- | --- | --- |
+| [Off-site backups](backups-restic.md) | `bin/solo-vps backup` | Interactive preview. Only `--run` with terminal confirmation can change the target. |
+| [Move](move.md) | `bin/solo-vps move --plan` | Repairs or an ordered private rehearsal. |
+| [Diagnosis](agents.md) | `bin/solo-vps diagnose` | Evidence and next step. Use `--brief` for a compact agent decision. |
+| [Upstream changes](operations/updates.md) | `bin/solo-vps versions --watch` | One advisory poll, independent of the host. |
+| [Staging](operations/updates.md) | `bin/solo-vps update --progress --tag "$TAG"` | Inspect a candidate after interruption. |
+
+### Refresh the launcher
+
+From a trusted v0.3.0 copy or compatible installed CLI, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
+
 Solo VPS deliberately exposes a small normal lifecycle. Start there; use subsystem targets only for diagnostics, recovery, or a reviewed advanced operation.
 
 > Run `make help` for the supported operator surface, `make help-ops` for operational commands, and `make help-all` only when you need the complete implementation catalog.
+
+## Operator CLI
+
+In a v0.3.0 checkout, add `--issue` to `setup`, `move`, `next`, `status`, `logs`, `versions` or `update --plan` for a [local Markdown draft](agents.md). This selects read-only mode and keeps the query's network requirements and exit code. Choose one output format. Combining it with `--json`, inventory creation or update approval is rejected.
+
+For a new VPS, [guided installation](setup.md) runs from the full v0.3.0 source on the server. `bin/solo-vps setup` is interactive. `setup --check` and `setup --json` only inspect the local prerequisites and handoff state. They never dispatch a change. `install` only installs a launcher.
+
+For an existing server, start with `bin/solo-vps next` on the registered Linux controller. Get one recommendation from current status and the last report without changing the server or contacting GitHub. Use `status` and `logs` for details. At exit 2 stop and review the reason with the owner.
+
+The launcher and the registered server source can differ. The example below uses the v0.3.0 CLI with an existing v0.2.9 installation.
+
+See [read-only JSON for agents](agents.md) for machine-readable queries.
+
+Use [`bin/solo-vps versions`](operations/updates.md) to compare a registered installation with published Solo VPS and Coolify releases. Use `versions --from-tag v0.2.7` to inspect published transitions without a host, or `versions --offline` to inspect the local registration without network access. Append `--json` to any of these queries. This command never approves or runs a change.
+
+Before changing servers, run [`bin/solo-vps move --init`](move.md) once on the workstation to create a private inventory. Read it with `bin/solo-vps move` or `bin/solo-vps move --json`. Both reports work offline without registration. Use `--inventory FILE` for a different inventory and `--kit FILE` when reading a specific recovery kit.
+
+Install the CLI using Git and GitHub CLI. Verify the full commit against the official repository before running the installer. Set `ACTIVE_SOURCE` to the clean v0.2.9 checkout used by the existing controller. Run as its owner.
+
+```bash
+(
+  set -eu
+  umask 077
+  CLI_TAG=v0.3.0
+  read -r -p 'Absolute path to existing v0.2.9 checkout: ' ACTIVE_SOURCE
+  repo=paracosm17/solo-vps
+  test "$(gh api "repos/$repo/releases/tags/$CLI_TAG" --jq '.draft == false and .prerelease == false')" = true
+  commit=$(gh api "repos/$repo/commits/$CLI_TAG" --jq .sha)
+  tmp=$(mktemp -d)
+  git clone --quiet --no-checkout --branch "$CLI_TAG" --depth 1 "https://github.com/$repo.git" "$tmp/source"
+  test "$(git -C "$tmp/source" rev-parse "refs/tags/$CLI_TAG^{commit}")" = "$commit"
+  git -C "$tmp/source" checkout --quiet --detach "$commit"
+  "$tmp/source/bin/solo-vps" install --tag "$CLI_TAG" --commit "$commit"
+  "$HOME/.local/bin/solo-vps" register --source "$ACTIVE_SOURCE" --tag v0.2.9
+)
+export PATH="$HOME/.local/bin:$PATH"
+solo-vps next
+solo-vps status
+solo-vps logs
+solo-vps update --plan
+```
+
+For a custom installation, pass `--config`, `--inventory`, `--playbook` (the ansible-playbook executable) and `--collections` during registration or export the corresponding Make overrides. Select a different installation with `SOLO_VPS_STATE_DIR` and use the same setting on subsequent calls. Resolve a conflict by selecting the intended source and state directory. See the [persistent layout](state-layout.md).
+
+The CLI accepts a static YAML inventory with one host under `all.hosts`. `ansible_host` and `ansible_user` must match the configured host and managed administrator. The optional settings are `ansible_connection: ssh`, `ansible_port`, and a literal `ansible_ssh_private_key_file` path. The CLI passes an isolated copy of these settings to Ansible. With ordinary SSH host verification, the operator’s SSH configuration resolves aliases. The read-only target binding uses the alias from inventory even if SSH resolves it to another trusted host.
+
+`status` and `logs` work offline from GitHub. Status separates the registered revision, managed installation marker and running container version. `UNKNOWN` indicates missing live evidence, `STALE` marks an observation older than five minutes, and `DRIFT` indicates conflicting versions. `logs` shows the latest completed Solo VPS report and its date. Planning requires access to GitHub. `update --plan --tag vX.Y.Z` selects an exact published release. An unreviewed transition, pending operation or proxy mismatch blocks the plan. Set `coolify.sentinel_url` in the private configuration before planning a Coolify version change. The existing Make planning command keeps its behavior.
+
+`status` returns 2 when the observed proxy version or digest differs from the registered release, a required observation is unavailable, or an operation is pending. If the plan shows `NO_OP`, run `solo-vps update --approve-plan <PLAN_ID>` with the same tag selection to confirm it. The CLI checks the current state again and writes the outcome to `logs`. In a terminal, `solo-vps update` prompts for the displayed ID. Source activation, platform changes and `solo-vps update --resume` are planned for a later build.
+
+### Pin the SSH host key
+
+To bind live observations and plan approval to a specific host key, obtain the server’s OpenSSH Ed25519 public host key and verify its `SHA256:` fingerprint through a trusted independent channel, such as the provider console. On the controller, set `ACTIVE_SOURCE` to the active v0.2.9 checkout, `HOST_KEY_FILE` to the public key file and `HOST_KEY_FINGERPRINT` to the independently verified fingerprint. For an existing registration, use the original source and controller inputs.
+
+```bash
+solo-vps register --source "$ACTIVE_SOURCE" --tag v0.2.9 \
+  --host-public-key "$HOST_KEY_FILE" --confirm-host-key "$HOST_KEY_FINGERPRINT"
+```
+
+The pin uses the inventory address and port by default. Use `--connect-host ADDRESS` with a real IP address or DNS name when the inventory uses an SSH alias. Use `--connect-port N` to specify a different port. Pinned SSH connects directly and bypasses the controller’s user and system SSH configuration. OpenSSH can still use its default client keys, the operator’s SSH agent and the key path specified in inventory.
+
+Run `solo-vps status` to verify the connection. Compute a fresh plan after enrolling the pin because approval now includes the key and endpoint. Registration accepts the same pin again, rejects a conflicting key or endpoint, and blocks new enrollment while a controller operation is pending. Changing an enrolled pin is planned.
 
 ## Update discovery
 

@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 from urllib.error import HTTPError
 
-from scripts.check_release_revision import RevisionError, is_current, main
+from scripts.check_release_revision import NoRedirect, RevisionError, is_current, main
 
 
 class ReleaseRevisionTests(unittest.TestCase):
@@ -20,10 +20,18 @@ class ReleaseRevisionTests(unittest.TestCase):
         self.assertFalse(is_current("example/app", "a" * 40, "test-token", opener=lambda *a, **kw: self.response("b" * 40)))
 
     def test_api_error_is_not_treated_as_stale_success_or_exposes_response_body(self):
-        error = HTTPError("https://api.github.com/", 403, "Forbidden", {}, io.BytesIO(b"private-server-content"))
+        body = io.BytesIO(b"private-server-content")
+        error = HTTPError("https://api.github.com/", 403, "Forbidden", {}, body)
         with self.assertRaises(RevisionError) as caught:
             is_current("example/app", "a" * 40, "test-token", opener=mock.Mock(side_effect=error))
+        self.assertTrue(body.closed)
         self.assertNotIn("private-server-content", str(caught.exception))
+
+    def test_refused_redirect_closes_response(self):
+        body = io.BytesIO(b"redirect")
+        with self.assertRaisesRegex(RevisionError, "redirected"):
+            NoRedirect().redirect_request(None, body, 302, "Found", {}, "https://example.org/")
+        self.assertTrue(body.closed)
 
     def test_malformed_reference_fails_closed(self):
         for data in ([], {}, {"ref": "refs/heads/other", "object": {"type": "commit", "sha": "a" * 40}}):

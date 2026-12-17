@@ -47,6 +47,9 @@
       ansible.builtin.include_role:
         name: coolify
         tasks_from: verify
+      vars:
+        solo_vps_coolify_read_only_sentinel_check: true
+        solo_vps_coolify_sentinel_expected_url: "{{ (coolify | default({})).get('sentinel_url', '') }}"
       when: solo_vps_phase.coolify.exists
 
     - name: Report completed phase checks

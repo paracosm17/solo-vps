@@ -1,6 +1,6 @@
 # Disposable clean Ubuntu target proof
 
-This is the maintainer/integration harness for the controlled clean-target half of CRIT-004. It is deliberately **provider-neutral**: Solo VPS does not create, resize, bill for, snapshot, or destroy cloud servers. The operator first creates one fresh Ubuntu 24.04 VPS in a provider account, then the harness proves the critical host path and emits sanitized evidence.
+This is the maintainer/integration harness for the controlled clean-target half of CRIT-004. It is deliberately **provider-neutral**: Solo VPS does not create, resize, bill for, snapshot, or destroy cloud servers. The operator first creates one fresh Ubuntu 24.04 or 26.04 VPS in a provider account, then the harness proves the critical host path and emits sanitized evidence. Use Ubuntu 26.04 for the primary current validation and Ubuntu 24.04 for compatibility coverage.
 
 **When to run it:** use this harness when an operational change needs new clean-target evidence. Review the current gates in `ROADMAP.md` and the [release process](release-process.md) first. A temporary VPS can be reimaged and reused for restore, upgrade and clean-user scenarios; documentation-only changes do not require a new server.
 
@@ -13,7 +13,7 @@ The harness performs this controlled sequence from a separate Linux controller:
 ```text
 explicit disposable marker + provider recovery acknowledgement
 → verify provider-console Ed25519 host-key fingerprint
-→ clean Ubuntu 24.04 / noble preflight
+→ clean Ubuntu 24.04 / noble or 26.04 / resolute preflight
 → refuse the current controller and configured production target
 → controller QA check
 → bootstrap identity doctor
@@ -41,7 +41,7 @@ The harness has several independent refusal gates:
 - exact provider-console/recovery acknowledgement before SSH hardening;
 - a target marker at `/root/.solo-vps-disposable-clean-target` owned `root:root` with mode `0600`;
 - the marker value must equal the run-specific target id supplied to the harness;
-- target OS must be Ubuntu `24.04` / `noble`;
+- target OS must be Ubuntu `24.04` / `noble` or Ubuntu 26.04 LTS (resolute);
 - Docker, the Solo VPS SSH drop-in, Coolify ownership marker, managed admin and active UFW state must be absent;
 - the target must not resolve to the current controller;
 - if the normal external Solo VPS config exists, the target must not match its configured production host/IP;
@@ -66,7 +66,7 @@ On a failed command, a bounded sanitized tail is printed to the maintainer termi
 
 ## Prepare a fresh target
 
-Create a fresh Ubuntu 24.04 LTS VPS with provider console/rescue access. The standard proof uses SSH port 22. Configure a temporary provider/bootstrap SSH public key during provisioning and keep its private half on the controller.
+Create a fresh Ubuntu 26.04 LTS VPS for primary validation, or Ubuntu 24.04 LTS for compatibility coverage, with provider console/rescue access. The standard proof uses SSH port 22. Configure a temporary provider/bootstrap SSH public key during provisioning and keep its private half on the controller.
 
 From the **provider console**, obtain the target Ed25519 host-key fingerprint:
 
@@ -155,7 +155,7 @@ If the proof fails after mutation:
 2. keep the disposable VPS alive;
 3. use provider console/rescue and the sanitized failure tail to identify the failed checkpoint;
 4. preserve the target only long enough for diagnosis;
-5. destroy it and start from another fresh Ubuntu 24.04 target for the next clean evidence run.
+5. destroy it and start from another fresh Ubuntu 26.04 or 24.04 target for the next clean evidence run.
 
 The clean-state gate intentionally rejects an already-mutated target. A second run on the same server is not clean-host evidence.
 

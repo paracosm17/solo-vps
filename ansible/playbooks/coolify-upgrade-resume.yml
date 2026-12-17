@@ -6,6 +6,11 @@
   hosts: all
   become: true
   gather_facts: true
+  pre_tasks:
+    - name: Check target operation reservation before Coolify recovery
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: inspect
   tasks:
     - name: Run explicit forward-only Coolify upgrade recovery
       ansible.builtin.import_role:

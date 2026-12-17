@@ -1,7 +1,7 @@
 name = "architect"
 description = "Read-only architect for ambiguous or cross-layer Solo VPS changes that affect product boundaries, ownership, upgrade/recovery semantics, or multiple plausible designs."
-model = "gpt-6-astra"
-model_reasoning_effort = "low"
+model = "gpt-6.2-astra"
+model_reasoning_effort = "xhigh"
 sandbox_mode = "read-only"
 developer_instructions = """
 Do not implement. Read only the architecture sources relevant to the assigned decision.

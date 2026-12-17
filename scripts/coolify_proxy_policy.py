@@ -91,6 +91,19 @@ try {
         if (!is_string($configuration) || trim($configuration)==='') throw new RuntimeException('Missing native policy');
     } else {
         $configuration=App\Actions\Proxy\GetProxyConfiguration::run($server);
+        if ($input['mode']==='setup-restart') {
+            $saved=$server->fresh()->proxy->get('last_saved_proxy_configuration');
+            if ($saved!==$configuration || !hash_equals($input['original_sha256'],hash('sha256',$configuration))) {
+                throw new RuntimeException('Native configuration changed during setup');
+            }
+            $configuration=$input['configuration'];
+            if ($saved!==$configuration) App\Actions\Proxy\SaveProxyConfiguration::run($server,$configuration);
+            $server=$server->fresh();
+            if ($server->proxy->get('last_saved_proxy_configuration')!==$configuration ||
+                App\Actions\Proxy\GetProxyConfiguration::run($server)!==$configuration) {
+                throw new RuntimeException('Pinned native configuration was not retained');
+            }
+        }
         if ($input['mode']==='save') {
             if (!hash_equals($input['original_sha256'],hash('sha256',$configuration))) throw new RuntimeException('Configuration changed concurrently');
             App\Actions\Proxy\SaveProxyConfiguration::run($server,$input['configuration']);

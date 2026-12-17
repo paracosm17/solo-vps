@@ -4,8 +4,9 @@ import pathlib
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from scripts.validate_qa_contract import ContractError, validate_root
+from scripts.validate_qa_contract import ContractError, EXPECTED_PYTHON_PACKAGES, validate_requirements, validate_root
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -25,15 +26,29 @@ class QaContractTests(unittest.TestCase):
 
     def test_rejects_floating_python_dependency(self):
         path = self.root / "tools/qa-requirements.txt"
-        path.write_text(path.read_text().replace("ansible-core==2.21.3", "ansible-core>=2.21"))
+        path.write_text(path.read_text().replace("ansible-core==", "ansible-core>="))
         with self.assertRaises(ContractError):
             validate_root(self.root)
 
     def test_rejects_ansible_core_version_drift(self):
         path = self.root / "tools/qa-requirements.txt"
-        path.write_text(path.read_text().replace("2.21.3", "2.21.2"))
+        path.write_text(path.read_text().replace(EXPECTED_PYTHON_PACKAGES["ansible-core"], "0.0.1"))
         with self.assertRaises(ContractError):
             validate_root(self.root)
+
+    def test_runtime_must_match_qa_and_stay_minimal(self):
+        path = self.root / "tools/runtime-requirements.txt"
+        original = path.read_text()
+        for invalid in ("ansible-core==0.0.1\n", original + "ansible-lint==1.0.0\n"):
+            path.write_text(invalid)
+            with self.assertRaisesRegex(ContractError, "runtime"):
+                validate_root(self.root)
+
+    def test_installed_package_drift_stops_qa(self):
+        path = self.root / "tools/qa-requirements.txt"
+        with patch("scripts.validate_qa_contract.metadata.version", return_value="0.0.1"):
+            with self.assertRaisesRegex(ContractError, "package drift"):
+                validate_requirements(path, installed=True)
 
     def test_rejects_collection_range(self):
         path = self.root / "ansible/requirements.yml"
@@ -130,16 +145,11 @@ class QaContractTests(unittest.TestCase):
 
     def test_rejects_lint_order_drift(self):
         path = self.root / "Makefile"
-        text = path.read_text()
-        text = text.replace(
-            "\t@$(QA_YAMLLINT) -c .yamllint $(QA_YAML_PATHS)\n"
-            "\t@$(QA_PYTHON) -m unittest tests.test_docker_version_templates tests.test_firewall_listener_templates tests.test_coolify_release_templates\n"
-            "\t@ANSIBLE_COLLECTIONS_PATH=\"$(abspath $(QA_COLLECTIONS_DIR))\" $(MAKE) --no-print-directory ansible-syntax",
-            "\t@$(QA_PYTHON) -m unittest tests.test_docker_version_templates tests.test_firewall_listener_templates tests.test_coolify_release_templates\n"
-            "\t@ANSIBLE_COLLECTIONS_PATH=\"$(abspath $(QA_COLLECTIONS_DIR))\" $(MAKE) --no-print-directory ansible-syntax\n"
-            "\t@$(QA_YAMLLINT) -c .yamllint $(QA_YAML_PATHS)",
-        )
-        path.write_text(text)
+        lines = path.read_text().splitlines(keepends=True)
+        lint = next(i for i, line in enumerate(lines) if line.startswith("\t@$(QA_YAMLLINT)"))
+        syntax = next(i for i, line in enumerate(lines) if "--no-print-directory ansible-syntax" in line)
+        lines[lint], lines[syntax] = lines[syntax], lines[lint]
+        path.write_text("".join(lines))
         with self.assertRaises(ContractError):
             validate_root(self.root)
 

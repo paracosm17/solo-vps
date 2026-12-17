@@ -1,12 +1,20 @@
 # Solo VPS
 
-<p class="solo-home-intro" data-solo-home><strong>Set up an Ubuntu server and deploy applications from GitHub.</strong> Solo VPS configures administrator access, SSH, the firewall and Docker, then installs Coolify. The guides cover the server setup and automatic application delivery.</p>
-
-The commands configure and verify the host; the guide covers the GitHub and Coolify steps. After setup, a `git push` can update the application while its status and logs stay visible in Coolify.
+<p class="solo-home-intro" data-solo-home>Prepare one Ubuntu VPS with SSH, a firewall, Docker and Coolify. Manage your apps in the dashboard.</p>
 
 ## Start here
 
-If this is your first Solo VPS installation, complete the first two chapters in order. Then choose the operational chapters your application needs from the list below. You do not need to read the architecture or internal implementation first.
+- [New server · Quick Start](quick-start.md)
+- [Guided installation](setup.md)
+- [Install with an agent](agents.md)
+- [Check an existing server](operations/status-and-logs.md)
+- [Catch up on missed updates](operations/updates.md)
+- [Move while the server still works](move.md)
+- [Recover a lost server](disaster-recovery.md)
+
+Release **v0.3.0** targets Ubuntu 24.04. A clean Ubuntu 26.04 run is pending. The wizard reached the dashboard with the owner present. The private-file agent setup is available for evaluation.
+
+For your first Solo VPS installation, follow Quick Start until the dashboard works over HTTPS and verification passes. You do not need to read the architecture or internal implementation first.
 
 ## Components
 
@@ -14,7 +22,7 @@ Solo VPS uses these components:
 
 | Choice | Purpose |
 | --- | --- |
-| **Ubuntu 24.04 LTS + Ansible** | A stable server base and repeatable configuration |
+| **Ubuntu 24.04 LTS + Ansible** | Server baseline for v0.3.0 |
 | **SSH hardening + UFW + security updates** | A practical host-security baseline |
 | **Docker + Coolify** | Containers plus a UI for deployments, domains, HTTPS, variables, databases and live logs |
 | **GitHub Actions + GHCR** | Test, build and deploy applications from Git pushes |
@@ -43,7 +51,7 @@ The [Quick Start](quick-start.md) explains where each command runs, what it chan
 
 ## Common tasks
 
-**Follow the guided chapters:**
+**Choose a task:**
 
 1. [Set up the VPS and Coolify](quick-start.md).
 2. [Deploy an application and enable CI/CD](operations/first-app.md).

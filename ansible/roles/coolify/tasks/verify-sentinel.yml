@@ -13,6 +13,15 @@
       {{ ('--alternative-image-id ' ~ (solo_vps_coolify_sentinel_image_id_x86_64 | quote)) if ansible_facts.architecture == 'x86_64' else '' }}
       {{ ('--alternative-image-config-id ' ~ (solo_vps_coolify_release.sentinel.image_config_id_x86_64 | quote)) if ansible_facts.architecture == 'x86_64' and solo_vps_coolify_release.sentinel.image_config_id_x86_64 is defined else '' }}
       --alternative-version {{ solo_vps_coolify_sentinel_version | quote }}
+      {% elif solo_vps_coolify_read_only_sentinel_check | default(false) | bool
+          and not (solo_vps_coolify_sentinel_verify_origin | default(false) | bool)
+          and ansible_facts.architecture == 'x86_64' and solo_vps_coolify_release.version == '4.7.10'
+          and solo_vps_coolify_sentinel_contract.version == '1.1.5'
+          and solo_vps_coolify_sentinel_expected_url | default('') | length > 0 %}
+      --alternative-image docker.io/coollabsio/sentinel:1.1.10
+      --alternative-image-id sha256:e65a3d3eed064f7431fd51695b69485fb2d1eddda514621f9178fd598654ac6c
+      --alternative-image-config-id sha256:2029ffc61d13758f7879caa56b91f7eb1e06132165528d20e7077106bc7e6df4
+      --alternative-version 1.1.10
       {% endif %}
       {{ ('--expected-push-endpoint ' ~ (solo_vps_coolify_sentinel_expected_url | quote)) if solo_vps_coolify_sentinel_expected_url | default('') | length > 0 else '' }}
     executable: /usr/bin/python3

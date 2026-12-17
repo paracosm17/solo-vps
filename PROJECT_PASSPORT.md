@@ -4,6 +4,7 @@
 > **Status:** TARGET / DESIGN BOUNDARY — this file is **not** the current implementation-status ledger.  
 > **Current supported contract:** [`README.md`](README.md).  
 > **Current development state / blockers / next action:** [`ROADMAP.md`](ROADMAP.md).  
+> **Owner ideas and open design questions:** [Product backlog](BACKLOG.md).
 > **Engineering process:** [`.agents/skills/solo-vps-project-engineer/SKILL.md`](.agents/skills/solo-vps-project-engineer/SKILL.md).
 
 Solo VPS is an opinionated open-source path from a clean Ubuntu VPS to a small, reproducible application platform for a solo developer operating it directly.
@@ -29,7 +30,9 @@ A user should be able to take a supported clean VPS and, with a small number of 
 
 The project should feel like a **small product**, not a bag of shell snippets.
 
-The normal operator workflow should converge toward:
+Base setup ends at a verified Coolify dashboard over HTTPS. The operator can then add a self-hosted service or choose the reference CI/CD guide. An authorized agent should be able to identify the next action from one bounded result, including after a partial failure.
+
+The compatible Make sequence remains available.
 
 ```text
 make setup
@@ -211,7 +214,7 @@ Optional modules may have their own safety/evidence contracts, but must not sile
 
 ### Public command surface
 
-The project should expose a small stable lifecycle:
+The operator CLI coordinates the following Make lifecycle. Keep host policy in Ansible and preserve explicit approval for access and platform changes.
 
 ```text
 make setup       # prepare controller + persistent project state
@@ -343,15 +346,15 @@ The Passport must not duplicate a changing milestone checklist. The ROADMAP must
 
 ### First-run documentation contract
 
-The detailed authoring policy for contributors and AI agents is [`.github/DOCUMENTATION.md`](.github/DOCUMENTATION.md). The base runbook consists of two consecutive pages: VPS/Coolify, then application/CI/CD/ENV/logs. Long instructions are acceptable when each action is simple and complete; mandatory detours and chat-only missing steps are not.
+The detailed authoring policy for contributors and AI agents is [`.github/DOCUMENTATION.md`](.github/DOCUMENTATION.md). The server guide must work independently. The reference deployment guide is an optional continuation.
 
-The canonical Quick Start must be one continuous, numbered journey from `apt-get update` on a fresh VPS to a working HTTPS application. It includes host setup, first Coolify registration and the exact onboarding choice, the existing localhost server, the dashboard domain, a reference GitHub application, Actions/GHCR delivery, the first deployment, a subsequent automatic deployment, basic runtime ENV/secrets handling and live logs. A reader must not have to discover the next required page or infer a missing UI action.
+The canonical Quick Start takes a fresh VPS through host setup, first Coolify registration, the exact onboarding choice, the existing localhost server, dashboard HTTPS, Sentinel and verification. The separate reference guide covers the GitHub application, Actions/GHCR delivery, the first deployment, a subsequent automatic deployment, basic runtime ENV/secrets handling and live logs. A reader must not have to discover the next required page or infer a missing UI action.
 
 Each step states where to act, gives the necessary copyable command or exact UI action, and briefly explains its purpose and visible result. Required inputs are introduced before use. Commands should work in sequence on the supported baseline; defects belong in automation fixes rather than extra manual workarounds in the main path.
 
 Second-run idempotency, repeated verify/audit commands, fault injection and release-evidence collection belong in maintainer acceptance procedures. Routine verification should run inside the public lifecycle commands wherever implemented; users should see the result without repeating those checks. Keep only essential access/data safety steps in the main path, with troubleshooting and exceptional recovery in separate task pages.
 
-The end of Quick Start links to optional advanced runtime configuration/secrets, external uptime alerts, restic/off-site storage, PostgreSQL backups and retained logs. Basic application ENV and live logs are part of the initial result; optional recovery and observability services are not prerequisites. Simplicity is an implementation and documentation requirement, not a promise that unsupported environments or external services cannot fail. Production and recovery claims must retain their stated validation scope.
+The end of Quick Start offers self-hosted services, the reference CI/CD workflow and optional operations. Dashboard readiness is independent of off-site recovery and observability. Simplicity is an implementation and documentation requirement, not a promise that unsupported environments or external services cannot fail. Production and recovery claims must retain their stated validation scope.
 
 ---
 
@@ -362,7 +365,7 @@ Evidence levels are defined in [`ROADMAP.md`](ROADMAP.md) and range from static/
 Before a public alpha is treated as a credible single-VPS platform, the project should have at minimum:
 
 - bounded source CI and real hosted repository evidence;
-- one complete fresh Ubuntu 24.04 user replay;
+- complete fresh-user replay on Ubuntu 26.04 and regression replay on Ubuntu 24.04;
 - second-run idempotency for host automation;
 - external off-site backup plus restore evidence;
 - PostgreSQL logical restore evidence for a stateful example/fixture;

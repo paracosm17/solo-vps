@@ -96,6 +96,10 @@ def validate_verify_task(root: pathlib.Path) -> None:
         "Report current host exposure evidence before enforcing it",
         "wildcard_tcp_listeners_outside_expected_edge",
         "tcp_listener_evidence",
+        "LoadState=loaded",
+        "ActiveState=active",
+        "UnitFileState=enabled",
+        "ENABLED=yes",
         "-lntp",
     ]
     for token in required:

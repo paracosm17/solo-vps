@@ -1,13 +1,53 @@
 ---
 - name: Run target preflight before explicit native proxy lifecycle
   ansible.builtin.import_playbook: preflight.yml
+  when: >-
+    (not ansible_check_mode or solo_vps_proxy_mode | default('preflight') != 'preflight') and
+    (solo_vps_proxy_mode | default('preflight') == 'preflight' or not ('' | solo_vps_proxy_source_qualified))
 
 - name: Perform only the explicitly requested proxy lifecycle
   hosts: all
   become: true
   gather_facts: false
+  pre_tasks:
+    - name: Check target operation reservation before proxy mutation
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: inspect
+      when:
+        - solo_vps_proxy_mode | default('preflight') != 'preflight'
+        - not ('' | solo_vps_proxy_source_qualified)
   tasks:
     - name: Run the checkpointed native Traefik lifecycle
       ansible.builtin.import_role:
         name: coolify
         tasks_from: proxy-upgrade
+      when: solo_vps_proxy_mode | default('preflight') == 'preflight' or not ('' | solo_vps_proxy_source_qualified)
+
+    - name: Route the explicit proxy mode through the registered controller
+      when:
+        - not ansible_check_mode
+        - solo_vps_proxy_mode | default('preflight') != 'preflight'
+        - "'' | solo_vps_proxy_source_qualified"
+      block:
+        - name: Require the one static proxy target and explicit review
+          ansible.builtin.assert:
+            that:
+              - ansible_play_hosts_all | length == 1
+              - groups['all'] | length == 1
+              - ansible_inventory_sources | length == 1
+              - solo_vps_proxy_mode in ['upgrade', 'resume', 'rollback']
+              - solo_vps_proxy_confirm | default('') == 'I_HAVE_REVIEWED_THE_PROXY_UPGRADE_PLAN'
+              - not (solo_vps_proxy_test_interrupt | default(false) | bool)
+
+        - name: Run the guarded proxy controller with the selected inventory
+          solo_vps_proxy_controller:
+            mode: "{{ solo_vps_proxy_mode }}"
+            inventory: "{{ ansible_inventory_sources | first }}"
+            confirmation: "{{ solo_vps_proxy_confirm }}"
+            checkpoint: "{{ solo_vps_proxy_checkpoint | default('') }}"
+          register: solo_vps_guarded_proxy_controller
+
+        - name: Report the guarded proxy completion evidence
+          ansible.builtin.debug:
+            msg: "{{ solo_vps_guarded_proxy_controller.evidence }}"

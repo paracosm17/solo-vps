@@ -319,6 +319,7 @@ class CoolifyApiClient:
         except HTTPError as exc:
             # Validation/error bodies can contain application settings or echoed
             # credentials. Inspect detailed errors through the authenticated UI.
+            exc.close()
             raise CoolifyDeployError(f"Coolify API {method} failed with HTTP {exc.code}; inspect Coolify logs") from exc
         except URLError as exc:
             raise CoolifyDeployError(f"Coolify API {method} failed: {exc.reason}") from exc

@@ -2,7 +2,7 @@
   <img src="docs/assets/brand/solo-vps-mark.svg" width="72" height="72" alt="">
 </p>
 <h1 align="center">Solo VPS</h1>
-<p align="center"><strong>Ваши приложения. Один VPS. Деплой из Git.</strong></p>
+<p align="center"><strong>Один VPS для ваших приложений и готовых сервисов.</strong></p>
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://paracosm17.github.io/solo-vps/ru/"><img src="https://img.shields.io/badge/docs-English%20%2F%20Русский-3273dc" alt="Документация на русском и английском"></a>
@@ -45,20 +45,23 @@ Solo VPS настраивает сервер Ubuntu для ваших прило
 
 | Что | Требования |
 | --- | --- |
-| Сервер | Чистый VPS с **Ubuntu 24.04 LTS**; минимум **2 vCPU, 2 GiB RAM и 30 GiB свободного места** |
+| Сервер | Для v0.3.0 нужен чистый VPS с **Ubuntu 24.04 LTS**. Минимум **2 vCPU, 2 GiB RAM и 30 GiB свободного места** |
 | Доступ | Первоначальный SSH-вход под root, консоль восстановления провайдера и входящие TCP-порты **22, 80 и 443** |
 | Домен | Домен и возможность редактировать DNS-записи |
 | Компьютер | **Windows PowerShell или Linux/WSL**, с SSH и SCP |
-| CI/CD | Аккаунт GitHub для предложенного workflow GitHub Actions / GHCR |
+| CI/CD | По желанию. Аккаунт GitHub нужен только для руководства по GitHub Actions и GHCR |
+
+Опубликованный Solo VPS **v0.3.0 поддерживает только Ubuntu 24.04**. Путь установки на Ubuntu 26.04 LTS ещё ждёт проверки на чистом сервере. [Границы выпуска](releases/v0.3.0.md).
 
 Это минимальные ресурсы для установки. Для приложений и баз данных потребуется дополнительный запас.
 
-### Установка и первый деплой
+### Настройка сервера
 
-Пройдите две инструкции по порядку. В них собраны команды, настройки и действия в браузере для Windows и Linux/WSL:
+**Мастер установки.** На чистом сервере начните с [двух запусков мастера](docs/setup.ru.md). [Установка с участием агента](reviews/2026-12-17-guided-ubuntu-24.md) на Ubuntu 24.04 дошла до работающей панели Coolify с HTTPS. Владельца зарегистрировал человек.
 
-1. **[Настройте VPS и Coolify](https://paracosm17.github.io/solo-vps/ru/quick-start/)** — настройте Ubuntu и доступ администратора, установите Docker и Coolify, откройте панель через HTTPS.
-2. **[Запустите приложение и подключите CI/CD](https://paracosm17.github.io/solo-vps/ru/operations/first-app/)** — опубликуйте образ, разверните учебное приложение, включите автоматические обновления и попробуйте переменные и логи.
+**Установка через агента.** [Скачайте навык](https://github.com/paracosm17/solo-vps/releases/download/v0.3.0/solo-vps-setup.zip) и заполните [приватный файл на рабочем компьютере](docs/agents.ru.md). Агенту нужен только путь. Автоматическая регистрация проверена в тестовом браузере. Сквозной запуск на чистом VPS ещё предстоит.
+
+**[Настройте VPS и Coolify](https://paracosm17.github.io/solo-vps/ru/quick-start/)** — настройте Ubuntu и доступ администратора, установите Docker и Coolify, откройте панель через HTTPS.
 
 Настройка сервера проходит в таком порядке:
 
@@ -68,7 +71,16 @@ make setup → make apply → make secure → make platform → make verify
 
 Выполняйте каждую команду в указанном месте первой инструкции: перед защитой SSH нужно заполнить конфигурацию и проверить вход под администратором. Make и Ansible во время установки работают на VPS; команды для компьютера приведены отдельно для PowerShell и Linux/WSL.
 
-После второй части базовая настройка закончена. Можно переходить к своему приложению и подключать нужные ему дополнительные возможности.
+**Базовая настройка заканчивается после проверки панели Coolify.** Выберите, что запускать дальше.
+
+- **Готовый сервис.** Откройте проект в Coolify и добавьте сервис, готовый образ или стек Compose. Заранее продумайте резервные копии баз данных и загруженных файлов.
+- **Свой код.** [Запустите приложение и подключите CI/CD](https://paracosm17.github.io/solo-vps/ru/operations/first-app/) по дополнительному руководству для GitHub Actions и GHCR.
+
+**Работаете с CLI v0.3.0?** Составьте план внешних копий с помощью `bin/solo-vps backup`, проверьте порядок переезда через `bin/solo-vps move --plan` или сравните версии зависимостей через `bin/solo-vps versions --watch`. См. [справочник команд](docs/command-reference.ru.md).
+
+**Сервер уже зарегистрирован?** В рабочей копии на контроллере выполните `bin/solo-vps next`. Команда сверит текущее состояние с прошлой операцией и предложит один шаг без изменений. Для агентов есть `bin/solo-vps next --json`.
+
+**Работаете с ИИ?** В [руководстве для агентов](docs/agents.ru.md) описаны CLI v0.3.0, ответы JSON и условия остановки. Регистрация описана в [справочнике команд](docs/command-reference.ru.md).
 
 ## Документация
 
@@ -77,6 +89,8 @@ make setup → make apply → make secure → make platform → make verify
 | Управлять деплоями, переменными и текущими логами | [Ежедневная работа](https://paracosm17.github.io/solo-vps/ru/operations/operator-ui/) |
 | Выбрать следующие шаги настройки | [После базовой настройки](https://paracosm17.github.io/solo-vps/ru/operations/after-basic-setup/) |
 | Сделать копию базы или сервера | [PostgreSQL](https://paracosm17.github.io/solo-vps/ru/operations/postgresql-backups/) · [Внешние копии](https://paracosm17.github.io/solo-vps/ru/operations/offsite-backups/) |
+| Проверить, что сохранится при переезде | [Опись для переезда](docs/move.ru.md) (предварительная версия) |
+| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v0.3.0) |
 | Добавить уведомления, историю логов или метрики | [Uptime](https://paracosm17.github.io/solo-vps/ru/operations/external-uptime/) · [Логи](https://paracosm17.github.io/solo-vps/ru/operations/observability/) · [Метрики](https://paracosm17.github.io/solo-vps/ru/operations/metrics/) |
 | Обновить или восстановить установку | [Как обновиться](https://paracosm17.github.io/solo-vps/ru/operations/updates/) · [Восстановление VPS](https://paracosm17.github.io/solo-vps/ru/disaster-recovery/) |
 | Найти нужную команду | [Справочник команд](https://paracosm17.github.io/solo-vps/ru/command-reference/) |

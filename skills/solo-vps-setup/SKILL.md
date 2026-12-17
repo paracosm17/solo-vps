@@ -1,0 +1,56 @@
+---
+name: solo-vps-setup
+description: Set up one fresh Ubuntu 24.04 amd64 VPS with Solo VPS v0.3.0 and Coolify from a private workstation file. Use for a new installation, a local configuration check, or finishing verified owner onboarding. Never use for an existing application server, migration or upgrade.
+---
+
+# Solo VPS first installation
+
+Run on the owner's trusted, single-user Linux workstation or WSL. This is an experimental installer. The guided wizard has assisted live evidence. This skill has isolated tests only.
+
+## Understand the request
+
+An explicit request to install using this file authorizes one fresh installation. It creates an administrator with passwordless sudo, disables direct root and password SSH after a fresh login proof, configures firewall and Docker, installs Coolify, claims its first owner and publishes HTTPS. It can create the requested missing Cloudflare A record if configured, reconcile the empty server’s proxy and configure Sentinel. A required restart pins the already running reviewed Traefik 3.8.2 image by digest. Unknown images stop the flow. For a review or ambiguous request run only `--check`. Do not add application workloads, migrate data, change other DNS records or run an OS upgrade.
+
+Use the bundled scripts exactly as shipped. Keep the file outside the skill and every checkout. Never read, upload, source, log or paste its contents, dump environment variables, collect browser traces or ask for secrets in chat. Only pass its absolute path. Do not run with shell tracing or Playwright debug flags.
+
+## Prepare once
+
+Use a private Linux home directory. Provide the owner with [the template](.env.example) and [field instructions](references/inputs.md) if needed. Ask for the file location only when it was omitted. Do not replace an existing file. For a new file the owner can use these commands from the skill folder.
+
+```bash
+install -d -m 700 "$HOME/.config/solo-vps"
+(umask 077 && set -C && cat .env.example > "$HOME/.config/solo-vps/owner.env")
+```
+
+Use Python 3.12 or newer, venv, OpenSSH client, Git and Linux browser libraries. Password bootstrap also requires sshpass. Use an isolated environment. Install the pinned dependency and browser as the workstation user when missing.
+
+```bash
+python3 -m venv "$HOME/.local/share/solo-vps-setup/venv"
+py="$HOME/.local/share/solo-vps-setup/venv/bin/python"
+"$py" -m pip install playwright==1.66.0
+"$py" -m playwright install chromium --only-shell
+```
+
+## Run
+
+From this skill directory set `config` to the supplied absolute path. Always run the local check first. Keep only its bounded JSON output.
+
+```bash
+py="$HOME/.local/share/solo-vps-setup/venv/bin/python"
+config="$HOME/.config/solo-vps/owner.env"
+"$py" -IB scripts/install.py --config "$config" --check
+```
+
+For `MISSING` or a field error, request just those changes **in the private file**, then check again. For a dependency error repair the local prerequisite first. After `LOCAL_INPUTS_READY` and an explicit new-install request, proceed in the same session without another questionnaire.
+
+```bash
+"$py" -IB scripts/install.py --config "$config" --apply
+```
+
+Keep the process running. The helper checks the official published tag, pins the SSH host key, uses separate login proofs, operates Coolify through a loopback tunnel and verifies TLS, Sentinel and the server. Only `DASHBOARD_READY` with exit 0 is success. Report verified steps, residual limits and the owner's dashboard address if they supplied it in chat. Otherwise refer to `https://<DASHBOARD_DOMAIN>`. Remind the owner to remove obsolete bootstrap credentials and restrict or revoke any temporary DNS token.
+
+## Stop safely
+
+- On host key, DNS, existing state, unknown screen or access errors, stop. Never override a pin, weaken SSH, clear a reservation, retry a writer, recreate an account or change a conflicting DNS record. A newly created DNS record can remain after failure.
+- After hardening, an SSH failure requires a fresh independent administrator login or the provider console. Review `sudo -n /root/solo-vps/bin/solo-vps setup --check --json` with the owner. Preserve the original sources and pending state.
+- Only after `OWNER_SESSION` and a confirmed completed platform on an empty server, use `--finish` in place of `--apply` for an authorized continuation. It authenticates the existing owner, rechecks the original identity and completes outstanding dashboard work. It never signs up another user or writes DNS. Omit bootstrap and DNS credentials when no longer needed. For any uncertain result follow the [guided recovery steps](https://paracosm17.github.io/solo-vps/setup/).

@@ -51,8 +51,9 @@ def validate(root: Path) -> None:
         'MARKER_PATH = "/root/.solo-vps-disposable-clean-target"',
         "refuse_production_or_local_target(args.target)",
         'facts.get("OS_ID") != "ubuntu"',
-        'facts.get("OS_VERSION") != "24.04"',
-        'facts.get("OS_CODENAME") != "noble"',
+        '"24.04": ("noble", "Ubuntu 24.04 LTS")',
+        '"26.04": ("resolute", "Ubuntu 26.04 LTS")',
+        'SUPPORTED_UBUNTU_RELEASES.get(facts.get("OS_VERSION", ""))',
         "DIRTY=docker-command",
         "DIRTY=coolify-marker",
         "DIRTY=managed-admin-exists",
@@ -109,7 +110,8 @@ def validate(root: Path) -> None:
 
     for needle in (
         "provider-neutral",
-        "fresh Ubuntu 24.04",
+        "fresh Ubuntu 24.04 or 26.04",
+        "Ubuntu 26.04 LTS (resolute)",
         "one-shot",
         "0600",
         "host-key fingerprint",
@@ -145,7 +147,7 @@ def main(argv: list[str]) -> int:
     except (OSError, ContractError) as exc:
         print(f"ERROR disposable clean-target contract: {exc}", file=sys.stderr)
         return 2
-    print("PASS disposable clean-target contract: explicit marked Ubuntu 24.04 target -> hardened host -> changed=0 with sanitized evidence")
+    print("PASS disposable clean-target contract: explicit marked Ubuntu 24.04/26.04 target -> hardened host -> changed=0 with sanitized evidence")
     return 0
 
 

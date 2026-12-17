@@ -1,0 +1,5 @@
+---
+- name: Refuse mutation while another or unreconciled Solo VPS operation owns the target
+  solo_vps_operation_guard:
+  become: true
+  changed_when: false

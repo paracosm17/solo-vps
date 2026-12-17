@@ -90,6 +90,10 @@ When a published English page changes, update its `.ru.md` pair in the same chan
 
 Internal release/evidence pages remain in the repository and are deliberately excluded from the public user site.
 
+## Optional browser smoke test
+
+After the strict build, run `python3 scripts/check_docs_routes.py site` from the checkout using an isolated environment with Python Playwright and its Chromium browser. The check serves the build on loopback at the Pages prefix, blocks off-site page requests, follows six home links in both languages at three screen sizes and exercises the CI and recovery worksheets. It needs no VPS or GitHub credentials. The optional browser dependency stays outside the docs build.
+
 ## Visual customization
 
 The site intentionally uses Material as an engine, not as the final visual identity. Colors, typography, navigation states, cards and code blocks are defined in `docs/stylesheets/extra.css`. The visible language control is a small override of Material's alternate-language partial at `overrides/partials/alternate.html`. `overrides/main.html` keeps Material 9.7 from issuing invalid per-page sitemap requests while `mkdocs-static-i18n` remains responsible for the localized sitemap.

@@ -36,6 +36,16 @@ Core profile оставляет management ports Coolify loopback-only. Public a
 
 Optional retained historical application logs идут из non-root **Alloy** через **restricted Docker API proxy** по **Unix socket**. Collector не получает реальный Docker socket напрямую.
 
+## Первая установка в v0.3.0
+
+В [навыке для агента](agents.md) файл владельца читает локальный скрипт на рабочем компьютере. Серверный обработчик принимает только публичные параметры и проверяет тот же журнал установки. Для применения настроек пустого прокси он сверяет и закрепляет уже запущенный образ по digest и занимает общую блокировку до подтверждения результата. Прерванная операция требует проверки. Обновление существующего сервера в этот сценарий не входит.
+
+[Мастер установки](setup.md) временно использует сам VPS как контроллер. За переход между сеансами отвечает исходная копия проекта у root. CLI сверяет машину, исходники, манифест версии, созданную конфигурацию и копию администратора. Состояние мастера хранится отдельно от регистрации опубликованного выпуска.
+
+Модуль Ansible хранит приватную запись этапов с версией формата и занимает общую блокировку на сервере только при отсутствии предыдущей операции. Каждый этап Make выполняется во временной службе systemd. Установка Coolify использует локальный Ansible внутри этой службы со сверкой идентификаторов установки, операции и этапа. Проверки входа администратора используют SSH. Модуль освобождает блокировку после успешного завершения службы, сверки владельца и проверки результата этапа. При потере результата дальнейшие изменения заблокированы. На время установки важно исключить параллельные запуски с других контроллеров и прямые вызовы playbook.
+
+Вход с компьютера и в браузере подтверждает владелец. Мастер проверяет доступность панели и запускает существующие проверки платформы и хоста, включая аудит. Результаты хранятся отдельно от факта установки. Перехватить прерванное изменение или запустить обновление через мастер нельзя.
+
 ## Карта системы
 
 ```text
@@ -49,7 +59,7 @@ operator workstation
   +-- git push -> GitHub Actions -> GHCR     |
                                             v
                                   +----------------------+
-                                  | Ubuntu 24.04 VPS     |
+                                  | Ubuntu 26.04 / 24.04 VPS |
                                   |                      |
                                   | Ansible-owned host   |
                                   | - users / SSH / sudo |
@@ -164,6 +174,9 @@ Grafana Cloud  -> optional retained historical application logs
 | [`ADR-0004`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0004-external-operator-state.md) | **Accepted** | Хранить per-installation controller state вне disposable Git checkout |
 | [`ADR-0005`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0005-coolify-sentinel-trust-boundary.md) | **Accepted** | Принимать обязательный Sentinel только внутри проверенной high-trust границы Coolify после disposable runtime proof |
 | [`ADR-0006`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0006-reviewed-update-channels.md) | **Accepted** | Разделить проверку версий, подготовку исходников по тегу и проверенное обновление Coolify |
+| [`ADR-0007`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | **Accepted** | Добавить стабильный CLI оператора, сохранив `make update` только для плана и действующие Make entry points |
+| [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | **Accepted** | Связать обновление с зарегистрированной установкой, резервацией цели и записанной идентичностью исходников/runtime |
+| [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | **Accepted** | Использовать приватный версионированный результат, который разделяет исход, изменение хоста и наблюдение |
 
 Долгоживущую boundary меняйте через update/supersede ADR, а затем согласованно обновляйте user docs и implementation.
 

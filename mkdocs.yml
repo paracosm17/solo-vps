@@ -15,6 +15,7 @@ exclude_docs: |
   release-process.md
   testing.md
   adr/*.md
+  contracts/operator-operation-v1.md
   dependency-hygiene*.md
   documentation-site*.md
   license-choice*.md
@@ -101,6 +102,7 @@ plugins:
             Overview: Обзор
             Quick Start: Быстрый старт
             1. VPS and Coolify: 1. VPS и Coolify
+            Guided installation: Мастер первоначальной установки
             2. Application and CI/CD: 2. Приложение и CI/CD
             After basic setup: После базовой настройки
             What to add next: Что добавить дальше
@@ -137,6 +139,7 @@ plugins:
             Cloudflare R2 (alternative): Cloudflare R2 (альтернатива)
             PostgreSQL backup & restore: Backup и restore PostgreSQL
             Recovery: Восстановление
+            Prepare for a move: Подготовка к переезду
             Recover from a lost VPS: Восстановление после потери VPS
             Host & security: Сервер и безопасность
             Host: Сервер
@@ -154,6 +157,7 @@ plugins:
             Upgrade Solo VPS & Coolify: Обновление Solo VPS и Coolify
             Reference: Справочник
             Command reference: Справочник команд
+            CLI for AI agents: CLI для ИИ-агентов
             Persistent state layout: Постоянное состояние
             Architecture: Архитектура
           admonition_translations:
@@ -206,6 +210,7 @@ extra_css:
 
 extra_javascript:
   - javascripts/operator-values.js
+  - javascripts/planners.js
   - javascripts/extra.js
 
 extra:
@@ -215,6 +220,7 @@ nav:
   - Start here:
       - Overview: index.md
       - 1. VPS and Coolify: quick-start.md
+      - Guided installation: setup.md
       - 2. Application and CI/CD: operations/first-app.md
   - After basic setup:
       - What to add next: operations/after-basic-setup.md
@@ -243,6 +249,7 @@ nav:
               - Cloudflare R2 (alternative): backup-storage-cloudflare-r2.md
           - PostgreSQL backup & restore: database-backups.md
       - Recovery:
+          - Prepare for a move: move.md
           - Recover from a lost VPS: disaster-recovery.md
   - Host & security:
       - Host:
@@ -265,5 +272,6 @@ nav:
           - Coolify dashboard on HTTPS: operations/coolify-dashboard-domain.md
           - Verify the platform: verification.md
       - Command reference: command-reference.md
+      - CLI for AI agents: agents.md
       - Persistent state layout: state-layout.md
       - Architecture: architecture.md

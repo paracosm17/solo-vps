@@ -8,6 +8,11 @@
   gather_facts: true
   vars_files:
     - coolify-evaluation-vars.yml
+  pre_tasks:
+    - name: Check target operation reservation before candidate mutation
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: inspect
   tasks:
     - name: Require explicit disposable-target confirmation
       ansible.builtin.assert:
