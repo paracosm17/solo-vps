@@ -99,7 +99,9 @@ def save_url(page, prefix, url, allowed):
 def dashboard_server(page, origin):
     visit(page, origin, "/")
     link = page.locator('a[href*="/server/"]').filter(has_text=re.compile(r"\bsolo-vps-01\b"))
-    link.first.wait_for()
+    # Responsive layouts include a hidden copy before the visible server card.
+    # Require a visible match but reject conflicting targets across both layouts.
+    link.filter(visible=True).first.wait_for()
     urls = {urljoin(page.url, item.get_attribute("href")) for item in link.all()}
     need(len(urls) == 1, "UNKNOWN_SERVER")
     target = urls.pop()
@@ -134,15 +136,20 @@ def sentinel(page, origin, server, url):
     if enable.is_visible():
         enable.click()
     save_url(page, "sentinelCustomUrl", url, {"", "http://coolify:8080"})
-    synced = page.get_by_text("In sync", exact=True)
-    sync = page.locator('[wire\\:click="restartSentinel"]').filter(has_text=re.compile(r"^\s*(Sync|Restart)\s*$"))
+    # Coolify repeats status labels in its navigation. Only the Sentinel
+    # overview owns this confirmation and its corresponding Sync button.
+    overview = page.locator("#server-sentinel-overview-section:visible")
+    synced = overview.get_by_text("In sync", exact=True).filter(visible=True)
+    warning = overview.get_by_text("Sentinel is out of sync", exact=True).filter(visible=True)
+    # Coolify 4.7.10 switches the same button to Restart once in sync.
+    sync = overview.locator('[wire\\:click="restartSentinel"]:visible').filter(has_text=re.compile(r"^\s*Sync\s*$"))
     attempted = False
     # Saving may have restarted Sentinel. Never restart an in-sync or starting agent.
     for i in range(36):
+        need(overview.count() <= 1, "SENTINEL_PENDING")
         if synced.is_visible():
             return
-        if (i >= 6 and not attempted and page.get_by_text("Sentinel is out of sync", exact=True).is_visible()
-                and sync.is_visible()):
+        if i >= 6 and not attempted and warning.is_visible() and sync.is_visible():
             sync.click()
             attempted = True
         page.wait_for_timeout(5000)

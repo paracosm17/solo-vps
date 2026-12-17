@@ -448,6 +448,10 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         self.check_app()
 
     def guided(self, *, replacement=False):
+        self.guided_platform()
+        self.guided_dashboard(replacement=replacement)
+
+    def guided_platform(self):
         require(self.version == "24.04", "The current Stable qualification requires Ubuntu 24.04.")
         self.guided_source()
         self.guided_stage("prepare", "APPLIED")
@@ -456,7 +460,6 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         proof.exact_admin_login(self.admin, self.hosts, "ops", GUEST, "Reconnect after hardening")
         proof.require_root_login_denied(self.initial, self.hosts, GUEST)
         self.guided_stage("platform", "PLATFORM_READY")
-        self.guided_dashboard(replacement=replacement)
 
     def guided_dashboard(self, *, replacement=False):
         self.upload()

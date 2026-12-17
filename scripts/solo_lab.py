@@ -268,6 +268,9 @@ def platform_action(root, action, profile):
         guest.guided()
     elif action == "test-wizard":
         guest.wizard()
+    elif action == "test-browser":
+        from scripts.solo_lab_browser import browser_setup
+        browser_setup(guest)
     elif action == "test-stable":
         guest.stable()
     elif action == "test-postcheck":
@@ -375,7 +378,8 @@ def main():
     parser.add_argument("action", choices=("create", "test-install", "destroy", "test-all", "test-guided",
                                            "prepare-platform", "platform", "onboard", "test-upgrade",
                                            "test-stable", "test-reboot", "test-recovery", "test-backup", "test-replay",
-                                           "test-postcheck", "test-verify", "test-stable-recovery", "test-wizard"))
+                                           "test-postcheck", "test-verify", "test-stable-recovery", "test-wizard",
+                                           "test-browser"))
     parser.add_argument("--ubuntu", choices=VERSIONS, default=VERSIONS[0])
     parser.add_argument("--profile", choices=("core", "reviewed", "full"), default="core")
     args = parser.parse_args()

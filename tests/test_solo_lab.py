@@ -13,8 +13,9 @@ from unittest.mock import Mock, patch
 
 from scripts import prove_disposable_clean_target as proof
 from scripts import solo_lab as lab
+from scripts import solo_lab_browser as browser
 from scripts import solo_lab_platform as platform
-from tests import lab_guest
+from tests import lab_guest, lab_guided
 
 
 class LabTests(unittest.TestCase):
@@ -102,6 +103,52 @@ class LabTests(unittest.TestCase):
             (self.work / "owner").write_text("new")
             self.assertNotEqual(first, proof.tree_fingerprint(self.root))
         self.assertTrue(first.startswith("tree-sha256:"))
+
+    def test_browser_requires_matching_guest_and_isolated_browser_path(self):
+        guest = Mock(version="26.04")
+        with self.assertRaisesRegex(ValueError, "24.04"):
+            browser.browser_setup(guest)
+        guest.version = "24.04"
+        with patch.dict(os.environ, PLAYWRIGHT_BROWSERS_PATH="relative"), self.assertRaisesRegex(ValueError, "certutil"):
+            browser.browser_setup(guest)
+        guest.guided_platform.assert_not_called()
+
+    def test_browser_ca_writes_only_new_profile_databases(self):
+        home = self.work / "profile"
+        home.mkdir()
+        cert = self.work / "ca.crt"
+        with patch.object(browser, "run") as execute:
+            browser.browser_trust(home, cert)
+            self.assertEqual(execute.call_count, 4)
+            for call in execute.call_args_list:
+                self.assertEqual(call.args[:2], ("certutil", "-d"))
+                database = Path(call.args[2].removeprefix("sql:"))
+                self.assertTrue(database.resolve().is_relative_to(home))
+                self.assertIn(call.args[3], ("-A", "-N"))
+            with self.assertRaises(FileExistsError):
+                browser.browser_trust(home, cert)
+            self.assertEqual(execute.call_count, 4)
+
+    def test_browser_hostname_adapter_only_resolves_the_panel_locally(self):
+        with patch.object(browser, "_lookup") as lookup:
+            browser.private_lookup(platform.PANEL, 443, type=1)
+            lookup.assert_called_once_with(lab.GUEST, 443, type=1)
+            browser.private_lookup("unrelated.test", 80)
+            lookup.assert_called_with("unrelated.test", 80)
+
+    def test_browser_fixture_cannot_configure_sentinel_for_the_skill(self):
+        with (patch.object(lab_guest, "php") as php, patch.object(lab_guest, "docker", return_value=""),
+              patch.object(lab_guest.time, "sleep"), self.assertRaisesRegex(RuntimeError, "browser-configured")):
+            lab_guest.sentinel(trust_only=True)
+        php.assert_not_called()
+
+    def test_browser_adapter_preserves_the_first_proxy_service_and_scope(self):
+        unit = ["/usr/bin/systemd-run", "--wait", "--unit=fixture", "/usr/bin/python3", "-IB"]
+        cmd = [*unit, lab_guided.SETUP, "--first-proxy"]
+        self.assertEqual(lab_guided.proxy_argv(cmd, self.token),
+                         [*unit, str(lab_guided.FIXTURE), self.token, "proxy-worker"])
+        for other in (cmd[1:], cmd[:-1], [*unit, "another.py", "--first-proxy"], [*cmd, "extra"]):
+            self.assertEqual(lab_guided.proxy_argv(other, self.token), other)
 
     def test_bad_fingerprint_on_reboot_keeps_last_good_pin(self):
         known = self.work / "known_hosts"

@@ -166,12 +166,17 @@ def get(host, path):
     return cmd("curl", "-qfsS", "--noproxy", "*", "--max-time", "6", "--cacert", CA, "https://" + host + path)
 
 
-def sentinel(*, rebind=False):
+def sentinel(*, rebind=False, trust_only=False):
     def configured():
         return docker("exec", "coolify-sentinel", "printenv", "PUSH_ENDPOINT") == "https://" + PANEL
 
     previous = docker("inspect", "--format", "{{.Id}}", "coolify-sentinel") if rebind else None
-    if rebind or not configured():
+    if trust_only:
+        # The browser must save the URL. Only attach the private DNS alias
+        # and test CA to the container started by that change.
+        need(not rebind, "unexpected Sentinel rebind")
+        wait_for("browser-configured Sentinel URL", configured, seconds=60)
+    elif rebind or not configured():
         php(r"""
 $server->settings->sentinel_custom_url='https://panel.solo.test';
 $server->settings->is_sentinel_debug_enabled=false;
@@ -407,6 +412,7 @@ if __name__ == "__main__":
                "probe": probe, "heartbeat": heartbeat, "interrupted": interrupted, "backup": backup,
                "backup-app": lambda: backup(app_only=True), "restore": restore, "database-check": database_check,
                "mismatch": mismatch, "empty": lambda: replacement("4.7.10"),
-               "restore-stable": lambda: restore("4.7.11"), "rebind": lambda: sentinel(rebind=True)}
+               "restore-stable": lambda: restore("4.7.11"), "rebind": lambda: sentinel(rebind=True),
+               "sentinel-trust": lambda: sentinel(trust_only=True)}
     for action in sys.argv[2:]:
         actions[action]()

@@ -8,6 +8,14 @@ from unittest.mock import patch
 
 SOURCE = Path("/root/solo-vps")
 FIXTURE = Path("/opt/solo-lab/tests/lab_guided.py")
+SETUP = str(SOURCE / "scripts/setup_agent.py")
+
+
+def proxy_argv(argv, token):
+    """Keep the real unit and reservation. Only its Python entry needs the private address."""
+    if argv[0] == "/usr/bin/systemd-run" and argv[-4:] == ["/usr/bin/python3", "-IB", SETUP, "--first-proxy"]:
+        return [*argv[:-2], str(FIXTURE), token, "proxy-worker"]
+    return argv
 
 
 def main():
@@ -30,10 +38,20 @@ def main():
             from scripts.solo_vps_cli import main as cli
             need(args in ([], ["--check", "--json"]), "unexpected wizard arguments")
             return cli(["setup", *args])
-        if action == "setup":
+        if action in ("setup", "proxy-worker"):
             from scripts import setup_agent
-            sys.argv = [str(SOURCE / "scripts/setup_agent.py")]
-            return setup_agent.main()
+            need(not args, "unexpected setup arguments")
+            if action == "proxy-worker":
+                sys.argv = [SETUP, "--first-proxy"]
+                return setup_agent.main()
+            sys.argv = [SETUP]
+            execute = subprocess.run
+
+            def setup_dispatch(argv, *rest, **kwargs):
+                return execute(proxy_argv(argv, token), *rest, **kwargs)
+
+            with patch.object(subprocess, "run", setup_dispatch):
+                return setup_agent.main()
 
         from scripts import operator_stable as stable
         if action in ("worker", "worker-interrupt"):
