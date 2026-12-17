@@ -4,11 +4,19 @@ from datetime import datetime, timezone
 import re
 
 from scripts import operator_release as releases
-from scripts.operator_queries import ACTIONS, status_response
+from scripts.operator_queries import ACTIONS, runtime_checks_passed, status_response
 from scripts.operator_update import make_plan, PlanError
 
 
 MAX_STEPS = 8
+# Observation only. These Docker Hub identities are deliberately outside the
+# approved upgrade manifest. See reviews/2026-12-17-traefik-382.md.
+TRAEFIK_382_INDEX = "sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968"
+TRAEFIK_382_CONFIG = "sha256:9f6c66fbd3466464626ff2f584026e83e034af24e77ba2fe3ba328eb6a07a2a5"
+SENTINEL_110_IDS = {
+    "sha256:e65a3d3eed064f7431fd51695b69485fb2d1eddda514621f9178fd598654ac6c",
+    "sha256:2029ffc61d13758f7879caa56b91f7eb1e06132165528d20e7077106bc7e6df4",
+}
 ACTIONS_BY_REASON = {
     **ACTIONS,
     "CURRENT": "NONE",
@@ -219,6 +227,31 @@ def result(doc, reason, ok=False):
     }
 
 
+def proxy_compatibility(doc, observation, active):
+    """Explain a verified running proxy without granting an upgrade origin."""
+    if (doc.get("drift") != ["traefik"] or observation.get("architecture") != "x86_64"
+            or not runtime_checks_passed(observation) or not active
+            or active["version"] != "4.7.10" or active["proxy"]["version"] != "3.7.16"):
+        return None
+    proxy = observation["runtime"]["traefik"]
+    if (proxy["observed_version"] != "3.8.2" or proxy["digest"] != TRAEFIK_382_INDEX
+            or proxy["image_id"] not in {TRAEFIK_382_INDEX, TRAEFIK_382_CONFIG}):
+        return None
+    return {"running": "3.8.2", "upgrade_pin": "3.7.16", "health": "healthy",
+            "eligibility": "NO_REVIEWED_TRANSITION"}
+
+
+def sentinel_compatibility(observation, active):
+    agent = observation.get("sentinel") or {}
+    if (active and active["version"] == "4.7.10" and active["sentinel"]["version"] == "1.1.5"
+            and observation.get("architecture") == "x86_64" and runtime_checks_passed(observation)
+            and agent.get("version") == "1.1.10" and agent.get("registry") == "docker.io"
+            and agent.get("image_id") in SENTINEL_110_IDS and agent.get("state") == "running"
+            and agent.get("health") == "healthy"):
+        return {"running": "1.1.10", "upgrade_pin": "1.1.5", "eligibility": "VERIFY_ONLY"}
+    return None
+
+
 def versions_report(*, from_tag=None, record=None, active=None, observation=None, phase=None,
                     sentinel_url=None, offline=False, now=None):
     """Read independent release channels, then check observation freshness at decision time."""
@@ -281,6 +314,14 @@ def versions_report(*, from_tag=None, record=None, active=None, observation=None
         if blocked and not (blocked == "RELEASE_UNVERIFIED" and problem == "MANIFEST_INCOMPLETE"):
             doc["steps"] = []
             doc["blocked_at"] = None
+            if blocked == "SENTINEL_MISMATCH" or (blocked == "VERSION_DRIFT" and doc["drift"] == ["traefik"]):
+                if agent := sentinel_compatibility(observation, verified):
+                    doc["sentinel_compatibility"] = agent
+            if blocked == "VERSION_DRIFT":
+                detail = proxy_compatibility(doc, observation, verified)
+                if detail:
+                    doc["proxy_compatibility"] = detail
+                    return {**result(doc, blocked), "next_action": "REVIEW_PROXY"}
             return result(doc, blocked)
     if problem:
         return result(doc, problem)
@@ -354,6 +395,12 @@ def versions_text(doc):
             lines.append(f"OS reboot   {reboot} (separate from platform updates)")
             if doc.get("drift"):
                 lines.append("Drift       " + ", ".join(doc["drift"]))
+            if detail := doc.get("proxy_compatibility"):
+                lines.append(f"Proxy       Traefik {detail['running']} is healthy. Managed updates require "
+                             f"{detail['upgrade_pin']}. Keep the running proxy until a transition is reviewed.")
+            if agent := doc.get("sentinel_compatibility"):
+                lines.append(f"Sentinel    {agent['running']} can be verified on amd64. "
+                             f"Managed updates still require {agent['upgrade_pin']}.")
         else:
             lines.append("Host not observed · installed versions unknown")
         start = doc["start"]

@@ -23,6 +23,15 @@ class FirewallContractTests(unittest.TestCase):
     def test_current_contract_passes(self) -> None:
         validate_root(self.root)
 
+    def test_boot_state_is_part_of_verification(self) -> None:
+        path = self.root / "ansible/roles/firewall/tasks/verify.yml"
+        text = path.read_text(encoding="utf-8")
+        for state in ("LoadState=loaded", "ActiveState=active", "UnitFileState=enabled", "ENABLED=yes"):
+            with self.subTest(state=state):
+                path.write_text(text.replace(state, "ignored"), encoding="utf-8")
+                with self.assertRaises(ContractError):
+                    validate_root(self.root)
+
     def test_rejects_old_allow_in_only_parser(self) -> None:
         path = self.root / "ansible/roles/firewall/defaults/main.yml"
         text = path.read_text(encoding="utf-8")

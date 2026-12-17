@@ -36,7 +36,9 @@ The core profile keeps Coolify management ports loopback-only. Public applicatio
 
 Optional retained historical application logs use non-root **Alloy** through a **restricted Docker API proxy** over a **Unix socket**. The collector does not receive the real Docker socket directly.
 
-## First installation in development
+## First installation in v0.3.0
+
+The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
 
 The [guided installation](setup.md) uses the VPS as its temporary controller. The original root checkout keeps the handoff across both sessions. The CLI checks the machine, source and release manifest, generated configuration and administrator copy. This setup record is separate from registration of a published release.
 

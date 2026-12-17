@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 import re
@@ -112,7 +113,7 @@ class FirstInstall:
                     if ticket or (state and state["pending"] is not None):
                         if (ticket and state and ticket == state["pending"]
                                 and ticket.get("operation_kind") == "setup"):
-                            for previous, stage in zip((None, *STAGES), STAGES):
+                            for previous, stage in zip((None, *STAGES), (*STAGES, "proxy")):
                                 if (previous == state["completed"] and ticket == _reservation(
                                         state["session"], stage, ticket["operation_id"])):
                                     raise PendingInstall(previous, stage, ticket["scope_id"])
@@ -125,6 +126,42 @@ class FirstInstall:
 
     def _save(self, fd, state):
         guard.write_private(fd, HISTORY, self.owner, guard.encode_json(state))
+
+    @contextmanager
+    def dashboard_change(self, previous):
+        """Reserve the first native proxy restart. Lost or failed receipts stay pending."""
+        if (previous["completed"] != "platform" or previous["pending"] is not None
+                or (previous["verification"] or {}).get("reason_code") == "OK"):
+            raise guard.GuardBusy()
+        ticket = _reservation(previous["session"], "proxy", secrets.token_hex(16))
+        pending = dict(previous, pending=ticket, verification=None)
+        with guard._reservation_directory(self.path, self.owner) as (_, fd):
+            with guard._reservation_lock(fd, self.path.name, self.owner, exclusive=True, create=False):
+                if (guard.read_reservation(fd, self.path.name, self.owner) is not None
+                        or _history(fd, self.owner) != previous):
+                    raise guard.GuardBusy()
+                self._save(fd, pending)
+                guard.write_private(fd, self.path.name, self.owner, guard.encode_json(ticket))
+            yield ticket["scope_id"]
+            with guard._reservation_lock(fd, self.path.name, self.owner, exclusive=True, create=False, wait=True):
+                if (guard.read_reservation(fd, self.path.name, self.owner) != ticket
+                        or _history(fd, self.owner) != pending):
+                    raise guard.GuardError("setup proxy reservation changed")
+                self._save(fd, dict(previous, verification=None))
+                os.unlink(self.path.name, dir_fd=fd)
+                os.fsync(fd)
+
+    def proxy_session(self):
+        """Called only by the synchronous proxy service launched from the handoff."""
+        with guard._reservation_directory(self.path, self.owner) as (_, fd):
+            with guard._reservation_lock(fd, self.path.name, self.owner):
+                ticket = guard.read_reservation(fd, self.path.name, self.owner)
+                state = _history(fd, self.owner)
+                if (not ticket or not state or state["completed"] != "platform" or state["pending"] != ticket
+                        or ticket != _reservation(state["session"], "proxy", ticket["operation_id"])
+                        or Path("/proc/self/cgroup").read_text().strip() != "0::/system.slice/" + ticket["scope_id"]):
+                    raise guard.GuardBusy()
+                return state["session"]
 
     def verified(self, previous, reason):
         if reason not in CHECKS or previous["completed"] != "platform":

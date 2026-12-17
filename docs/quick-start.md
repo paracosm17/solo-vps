@@ -1,6 +1,6 @@
 # 1. Set up the VPS and Coolify
 
-Using a full development checkout on a clean server? You can choose the [guided installation](setup.md) before starting these manual steps. The published v0.2.9 uses the Make route below.
+Choose one path on a new Ubuntu 24.04 VPS. Use the [wizard](setup.md), give the [setup skill](agents.md) to an agent, or follow the manual Make steps on this page.
 
 This guide ends when the Coolify dashboard opens over HTTPS and the host checks pass. You can then add a self-hosted service directly in Coolify. The GitHub deployment tutorial is optional.
 
@@ -12,14 +12,14 @@ Open **Your values for commands** at the top of the page and enter your IP, admi
 
 Prepare:
 
-- a fresh **Ubuntu 26.04 LTS** VPS (recommended) or **Ubuntu 24.04 LTS** VPS, with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk**; these are the minimum supported resources;
+- a fresh **Ubuntu 24.04 LTS** VPS with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk** for this release,
 - SSH access as `root` and access to the provider's recovery console;
 - inbound TCP ports **22, 80, 443** allowed by the provider;
 - a Windows PowerShell or Linux workstation with `ssh` and `scp`;
 - a domain and access to its DNS records;
 - access to the public Solo VPS repository or a reviewed source archive.
 
-**Choose your source first.** Published Solo VPS v0.2.9 supports Ubuntu 24.04 only. For 26.04 you need a reviewed development checkout or archive containing the dual-LTS changes. If you only have the published release, use Ubuntu 24.04.
+**Release scope.** Solo VPS v0.3.0 supports Ubuntu 24.04 only. The Ubuntu 26.04 LTS path still needs a clean-host replay.
 
 The setup uses one VPS. Make/Ansible run on the VPS in the steps below; Windows PowerShell handles workstation SSH/SCP. Linux examples use Bash, including in WSL on Windows.
 
@@ -66,14 +66,14 @@ apt-get install -y --no-install-recommends make git nano ca-certificates
 
 The first command refreshes package indexes; the second installs the tools needed to obtain and configure the project.
 
-For **Ubuntu 24.04**, the Git steps select the published v0.2.9 tag. On **Ubuntu 26.04** skip that block. Use a reviewed development archive as described under ZIP or an existing verified dual-LTS checkout in `/root/solo-vps`.
+On **Ubuntu 24.04**, use tag v0.3.0. For ZIP installation, use the archive from that release.
 
 === "Git"
 
     **On the VPS as root:**
 
     ```bash
-    git clone --branch v0.2.9 https://github.com/paracosm17/solo-vps.git solo-vps
+    git clone --branch v0.3.0 https://github.com/paracosm17/solo-vps.git solo-vps
     cd solo-vps
     git rev-parse HEAD
     ```

@@ -5,13 +5,14 @@
 ## Start here
 
 - [New server · Quick Start](quick-start.md)
-- [Guided installation · development](setup.md)
+- [Guided installation](setup.md)
+- [Install with an agent](agents.md)
 - [Check an existing server](operations/status-and-logs.md)
 - [Catch up on missed updates](operations/updates.md)
 - [Move while the server still works](move.md)
 - [Recover a lost server](disaster-recovery.md)
 
-Published v0.2.9 supports Ubuntu 24.04. Ubuntu 26.04, the wizard and the [operator CLI for agents](agents.md) require development source. GitHub Actions and GHCR are optional.
+Release **v0.3.0** targets Ubuntu 24.04. A clean Ubuntu 26.04 run is pending. The wizard reached the dashboard with the owner present. The private-file agent setup is available for evaluation.
 
 For your first Solo VPS installation, follow Quick Start until the dashboard works over HTTPS and verification passes. You do not need to read the architecture or internal implementation first.
 
@@ -21,7 +22,7 @@ Solo VPS uses these components:
 
 | Choice | Purpose |
 | --- | --- |
-| **Ubuntu 26.04 LTS + Ansible** | Recommended server base, with Ubuntu 24.04 LTS also supported |
+| **Ubuntu 24.04 LTS + Ansible** | Server baseline for v0.3.0 |
 | **SSH hardening + UFW + security updates** | A practical host-security baseline |
 | **Docker + Coolify** | Containers plus a UI for deployments, domains, HTTPS, variables, databases and live logs |
 | **GitHub Actions + GHCR** | Test, build and deploy applications from Git pushes |

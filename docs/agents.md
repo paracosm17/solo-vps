@@ -6,6 +6,20 @@ Run `bin/solo-vps diagnose --brief` on the registered Linux controller. The one-
 
 Stop at exit 2 and give the owner `reason_code` and `next_action`. An optional `read_argv` names one read-only query for an **installed** launcher. In a checkout use the reviewed `bin/solo-vps` path. Never pass the response to a shell. A suggested `versions` also reads GitHub. A successful check never approves a mutation.
 
+## Install from a private file
+
+The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/releases/download/v0.3.0/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. The guided wizard has assisted live evidence. Automated onboarding has been exercised in a browser fixture only. Keep the provider console open. For the assisted route use the [wizard](setup.md).
+
+1. Extract the archive on a trusted, single-user Linux or WSL workstation. Give the agent the skill directory. Check its [instructions](https://github.com/paracosm17/solo-vps/tree/v0.3.0/skills/solo-vps-setup) and the release checksum before use.
+2. Copy `.env.example` outside all repositories to `~/.config/solo-vps/owner.env` with permissions `0600`. Enter a public IPv4, a host fingerprint verified through the provider console, root password or local key path, a dedicated administrator key path, a dashboard name, owner email and unique password. Confirm recovery access. Supply a DNS-only A record or an optional zone-scoped token for a missing name. See the [field guide](https://github.com/paracosm17/solo-vps/blob/v0.3.0/skills/solo-vps-setup/references/inputs.md).
+3. Give the agent the **path only**. Example request below.
+
+> Use solo-vps-setup to install the new VPS from my private file ~/.config/solo-vps/owner.env. Check it with the helper and proceed when ready. Tell me only the names of missing fields and the final status.
+
+The helper checks local inputs, opens pinned SSH sessions, proves fresh administrator access before disabling root and password SSH, installs Coolify, registers the first owner over a loopback tunnel, configures HTTPS and Sentinel, then runs the host checks. If a restart is required, the skill pins the running Traefik 3.8.2 image by digest before applying the proxy settings. An unknown image or an interrupted write requires review. Keep ports 18000, 6001 and 6002 available on the workstation.
+
+A successful `--check` only proves local readiness. Accept `DASHBOARD_READY` and exit 0 as the final result. Never share the file in chat, shell history or a report. Remove temporary credentials after verification. If interrupted, preserve the server state. Use `--finish` only after successful owner registration on the same empty installation. It signs in to the existing account without repeating the install. If access or ownership is uncertain, stop and use the [recovery instructions](setup.md).
+
 ## Fresh server
 
 For the [guided installation](setup.md) on the VPS, append `--json` to the relevant root or administrator command. The single `solo-vps.setup.v1` response is a local read. Exit 0 means the preflight succeeded. `completed` is the last confirmed installation stage. `VERIFY_DASHBOARD` still requires browser sign-in and current checks. Leave interactive confirmations to the owner. Exit 2 means stop. For `REVIEW_OPERATION`, preserve the reservation even when `pending_phase` is unknown. Never feed a confirmation word through a pipe.
@@ -22,11 +36,11 @@ Exit 0 means `REHEARSAL_CANDIDATE` for the declared scope only. `cutover_ready` 
 
 ## Existing server
 
-Use this path for **one existing Solo VPS installation**. The operator CLI is in development. Published v0.2.9 uses Make on Ubuntu 24.04. For a fresh host follow [Quick Start](quick-start.md). `install` installs the launcher only.
+Use this path for **one existing Solo VPS installation**. In v0.3.0 the `install` subcommand installs only the launcher. For a new server use the setup options above.
 
 ## Read one answer
 
-On the Linux controller that owns the installation, run **one** command for your question from the reviewed development checkout. The command can also be invoked by absolute path. Use the existing registration and state directory. For an unregistered installation see [registration and host identity](command-reference.md). Registration writes local state and requires an explicit choice of source and target.
+On the Linux controller that owns the installation, run **one** command for your question from the reviewed v0.3.0 checkout. The command can also be invoked by absolute path. Use the existing registration and state directory. For an unregistered installation see [registration and host identity](command-reference.md). Registration writes local state and requires an explicit choice of source and target.
 
 | Question | Command | Result schema |
 | --- | --- | --- |

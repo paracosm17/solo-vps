@@ -6,12 +6,13 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-15
+## [0.3.0] - 2026-12-17
 
-**Candidate under review.** This date records preparation. The latest published release remains v0.2.9.
+**Limited release for Ubuntu 24.04.** See [validation and limits](releases/v0.3.0.md).
 
 ### Added
 
+- Experimental [workstation setup skill](skills/solo-vps-setup/SKILL.md) with a private configuration file, independent SSH login checks, first-owner browser automation and HTTPS/Sentinel verification.
 - Guided initial setup and a Linux controller CLI with status, history, private issue drafts and read-only recommendations. The controller can install a compatible published launcher by tag and refresh it from an official checkout.
 - Optional off-site backup wizard with a dry preview, explicit execution, timer guards and a restore test before daily scheduling. Application databases and uploads still need independent protection.
 - Offline move inventory with copy verification and ordered rehearsal steps for shared databases, files and immutable application images.
@@ -19,12 +20,13 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ### Changed
 
+- Restore boot activation on images that mask UFW. Verify both the live firewall and its persistent service state so the first reboot cannot silently invalidate a passing check.
 - Pin test and recovery restores to the selected full snapshot ID. Keep the reviewed Coolify integration at 4.7.10. Update controller tooling and the sample application. Add a bounded main-only cache export to the application template.
-- Document the development Ubuntu 26.04 and 24.04 paths. Keep installed v0.2.9 on the existing Make route.
+- Explain why the observed healthy Traefik 3.8.2 can serve a new installation while the upgrade manifest stays at 3.7.16. Recognize the exact observed Sentinel 1.1.10 for read-only verification on amd64. Keep automatic transitions blocked.
 
-### Before publication
+### Evidence limits
 
-- Replay setup, scheduled backup, recovery and the launcher on the supported targets. Verify hosted delivery and the exact release commit. Source staging does not activate the platform. Automatic updates, unattended retries and DNS cutover remain unavailable.
+- Assisted Ubuntu 24.04 setup reached a verified dashboard. Independent clean installation of this tag, unattended skill replay, Ubuntu 26.04, an idempotent rerun, provider-backed backup and restore, and upgrade recovery remain open. Source staging does not activate the platform. Automatic updates and migration cutover remain unavailable.
 
 ## [0.2.9] - 2026-11-29
 

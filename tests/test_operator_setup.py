@@ -341,6 +341,28 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(self.query()["reason_code"], "REVIEW_OPERATION")
             self.assertEqual(record.read_bytes(), before)
 
+    def test_first_proxy_handoff_keeps_interrupted_reservation(self):
+        self.root_done()
+        self.command(["COOLIFY", ""])
+        previous = self.fence.inspect()
+        self.assertEqual(previous["completed"], "platform")
+        with self.fence.dashboard_change(previous) as unit:
+            with self.assertRaises(guard.GuardBusy):
+                self.fence.proxy_session()
+            with patch.object(Path, "read_text", return_value="0::/system.slice/" + unit):
+                self.assertEqual(self.fence.proxy_session(), previous["session"])
+        self.assertEqual(self.fence.inspect(), previous)
+        with self.assertRaises(KeyboardInterrupt):
+            with self.fence.dashboard_change(previous):
+                raise KeyboardInterrupt()
+        self.assertTrue(self.path.exists())
+        with self.assertRaises(setup.PendingInstall) as lost:
+            self.fence.inspect()
+        self.assertEqual(lost.exception.stage, "proxy")
+        with self.assertRaises(guard.GuardBusy):
+            with self.fence.dashboard_change(previous):
+                self.fail("must not replay a lost proxy receipt")
+
     def test_verification_changes_only_history_and_records_a_later_failure(self):
         self.root_done()
         self.assertEqual(self.command(["COOLIFY", "VERIFY"])[0], 0)

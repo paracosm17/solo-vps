@@ -283,6 +283,69 @@ class VersionTests(unittest.TestCase):
             self.assertFalse(doc["request_ok"])
             self.assertEqual(doc["steps"], [])
 
+    def test_observed_proxy_is_explained_without_unlocking_updates(self):
+        self.start(9)
+        proxy = self.obs["runtime"]["traefik"]
+        for identity in (versions.TRAEFIK_382_INDEX, versions.TRAEFIK_382_CONFIG):
+            proxy.update(observed_version="3.8.2", digest=versions.TRAEFIK_382_INDEX, image_id=identity)
+            doc = self.live()
+            self.assertEqual(doc["reason_code"], "VERSION_DRIFT")
+            self.assertEqual(doc["next_action"], "REVIEW_PROXY")
+            self.assertEqual(doc["proxy_compatibility"]["eligibility"], "NO_REVIEWED_TRANSITION")
+            self.assertFalse(doc["executable"])
+            self.assertEqual((doc["exit_code"], doc["steps"]), (2, []))
+            self.assertNotIn("sha256:", json.dumps(doc))
+            self.assertIn("3.8.2 is healthy", versions.versions_text(doc))
+            self.assertNotIn("update --plan", versions.versions_text(doc))
+            with self.assertRaises(versions.PlanError) as exc:
+                versions.make_plan(self.record, self.obs, self.record["release"], self.manifest,
+                                   "https://panel.example.com", now=NOW)
+            self.assertEqual(exc.exception.reason_code, "PROXY_MISMATCH")
+
+    def test_new_sentinel_only_recognized_for_read_only_verification(self):
+        self.start(9)
+        agent = self.obs["sentinel"]
+        policy = (FIXTURES.parents[1] / "ansible/roles/coolify/tasks/verify-sentinel.yml").read_text()
+        for identity in versions.SENTINEL_110_IDS:
+            self.assertIn(identity, policy)
+            agent.update(version="1.1.10", image_id=identity)
+            doc = self.live()
+            self.assertEqual(doc["reason_code"], "SENTINEL_MISMATCH")
+            self.assertEqual(doc["sentinel_compatibility"]["eligibility"], "VERIFY_ONLY")
+            self.assertFalse(doc["executable"])
+            with patch.dict(self.obs["runtime"]["traefik"], observed_version="3.8.2",
+                            digest=versions.TRAEFIK_382_INDEX, image_id=versions.TRAEFIK_382_INDEX):
+                both = self.live()
+                self.assertEqual(both["exit_code"], 2)
+                self.assertIn("Sentinel    1.1.10", versions.versions_text(both))
+                self.assertIn("proxy_compatibility", both)
+                self.assertEqual(both["steps"], [])
+            for bad in ({"image_id": "sha256:" + "e"*64}, {"registry": "ghcr.io"},
+                        {"health": "unhealthy"}, {"version": "1.1.11"}):
+                with patch.dict(agent, bad):
+                    self.assertNotIn("sentinel_compatibility", self.live())
+
+    def test_proxy_explanation_requires_precise_evidence(self):
+        self.start(9)
+        proxy = self.obs["runtime"]["traefik"]
+        proxy.update(observed_version="3.8.2", digest=versions.TRAEFIK_382_INDEX,
+                     image_id=versions.TRAEFIK_382_INDEX)
+        for where, change in (
+            (proxy, {"image_id": "sha256:" + "0" * 64}),
+            (proxy, {"digest": "sha256:" + "0" * 64}),
+            (proxy, {"observed_version": "3.8.1"}),
+            (proxy, {"health": "unhealthy"}),
+            (self.obs, {"architecture": "aarch64"}),
+            (self.obs, {"managed_version": "4.7.8"}),
+            (self.obs, {"observed_at": "2025-01-01T00:00:00Z"}),
+            (self.obs, {"target_operation": {"state": "active"}}),
+        ):
+            with self.subTest(change=change), patch.dict(where, change):
+                doc = self.live()
+                self.assertNotIn("proxy_compatibility", doc)
+                self.assertEqual(doc["exit_code"], 2)
+                self.assertEqual(doc["steps"], [])
+
     def test_same_label_wrong_proxy_or_agent_identity_stops(self):
         proxy = self.obs["runtime"]["traefik"]
         proxy["image_id"] = "sha256:" + "a" * 64

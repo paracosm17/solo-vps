@@ -25,6 +25,12 @@ The first public release, when the project is actually ready to publish one, sho
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## v0.3.0 limited publication
+
+For v0.3.0 only, the approved Ubuntu 24.04 exception defers the runtime evidence in prerequisites 6 and 9 below. All source, hosted and publication checks remain in force. The release notes distinguish the assisted guided run from the tag and the isolated workstation-skill tests. Independent clean replay, Ubuntu 26.04, idempotent reapplication, provider backup and recovery and the upgrade rehearsal remain open. None counts as a pass or extends to the next release.
+
+For this version, also package the tracked `skills/solo-vps-setup` directory as `solo-vps-setup.zip` using the exact release tree. Verify its member list, absence of private files, skill format and SHA-256. Attach the checksum and archive to the same GitHub Release. The standard source archives remain available.
+
 ## Publication prerequisites
 
 A public release is blocked unless all applicable checks below are true:

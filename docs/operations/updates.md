@@ -4,6 +4,14 @@ Use this page when an installation already works and a new Solo VPS release or a
 
 Run every command **in Bash/WSL from the Solo VPS directory on the same controller that configured the server**. If the controller runs on the VPS, log in as the existing administrator and start in `~/solo-vps`. Keep the existing config, inventory and keys; a server reinstall is unnecessary.
 
+## Traefik 3.8.2 on a new host
+
+Coolify 4.7.10 can start Traefik 3.8.2 even though the reviewed upgrade manifest specifies 3.7.16. With an otherwise matching, healthy amd64 observation and the recognized image digest, `versions --json` includes `proxy_compatibility`. Exit 2, `VERSION_DRIFT` and `REVIEW_PROXY` mean that this running proxy has no verified transition. Leave it in place. Do not downgrade, pull a floating tag or edit the manifest to silence the check. Other identities and failed checks still require investigation.
+
+### Sentinel on Coolify 4.7.10
+
+A healthy Sentinel 1.1.10 appeared on the assisted installation after it passed with 1.1.5. The Ubuntu package update started later. On amd64, `make verify-coolify` and `make verify` accept this second image only with the expected Docker Hub identity, matching agent API version and exact configured HTTPS endpoint. Keep debug disabled. The upgrade contract remains at 1.1.5. `versions` can explain `sentinel_compatibility` with `VERIFY_ONLY` and still block an update. Check the address and **In sync** in Coolify. Never replace an image based on a matching version string alone.
+
 ## What gets updated
 
 In Coolify, select the existing local server by its current display name. New installations use `server.hostname`; custom UI names are preserved. During preflight, the old default name may still be visible; the upgrade initializes it afterward.
@@ -18,9 +26,9 @@ A source update alone leaves running containers intact. When both components nee
 
 ## 1. Find a reviewed update
 
-### Compare versions in the development CLI
+### Compare versions in the v0.3.0 CLI
 
-From the reviewed development checkout on your Linux or WSL controller, choose one command. The published v0.2.9 uses the Make commands below. Keep the development checkout separate from the clean release registered for the installation.
+Choose one command from a reviewed v0.3.0 checkout on Linux or WSL. Leave the registered source unchanged.
 
 | Question | Command | Reads |
 | --- | --- | --- |
@@ -187,7 +195,7 @@ The update is complete when versions match the selected release, checks pass and
 
 Run `bin/solo-vps versions --watch --json` once per poll on a workstation. No registration is needed. It compares the qualified pins from the latest published Solo VPS manifest with the published Coolify, Traefik and Sentinel releases. `MAJOR`, `MINOR` and `PATCH` describe version numbers only. Keep the pins until qualification. Incomplete or older upstream information returns 2. The command never installs a timer.
 
-The development CLI can prepare **one source checkout** after owner review. From the registered controller with live access, first run `bin/solo-vps versions`. Only when it offers a step, set `TAG` to the first proposed tag. Stop on warnings and check the recovery path. Review the following commands separately.
+The v0.3.0 CLI can prepare **one source checkout** after owner review. From the registered controller with live access, first run `bin/solo-vps versions`. Only when it offers a step, set `TAG` to the first proposed tag. Stop on warnings and check the recovery path. Review the following commands separately.
 
 ```bash
 bin/solo-vps update --plan --tag "$TAG"

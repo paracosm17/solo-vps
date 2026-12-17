@@ -1,8 +1,8 @@
 # Command reference
 
-## Development workflows
+## Workflows in v0.3.0
 
-Run these from the reviewed checkout. Published v0.2.9 does not include the CLI.
+Run these commands from the reviewed v0.3.0 checkout.
 
 | Task | First command | Result |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Run these from the reviewed checkout. Published v0.2.9 does not include the CLI.
 
 ### Refresh the launcher
 
-From a trusted development copy or compatible installed CLI, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
+From a trusted v0.3.0 copy or compatible installed CLI, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
 
 Solo VPS deliberately exposes a small normal lifecycle. Start there; use subsystem targets only for diagnostics, recovery, or a reviewed advanced operation.
 
@@ -22,27 +22,27 @@ Solo VPS deliberately exposes a small normal lifecycle. Start there; use subsyst
 
 ## Operator CLI
 
-In a development checkout, add `--issue` to `setup`, `move`, `next`, `status`, `logs`, `versions` or `update --plan` for a [local Markdown draft](agents.md). This selects read-only mode and keeps the query's network requirements and exit code. Choose one output format. Combining it with `--json`, inventory creation or update approval is rejected.
+In a v0.3.0 checkout, add `--issue` to `setup`, `move`, `next`, `status`, `logs`, `versions` or `update --plan` for a [local Markdown draft](agents.md). This selects read-only mode and keeps the query's network requirements and exit code. Choose one output format. Combining it with `--json`, inventory creation or update approval is rejected.
 
-For a new VPS, [guided installation](setup.md) runs from the full development source on the server. `bin/solo-vps setup` is interactive. `setup --check` and `setup --json` only inspect the local prerequisites and handoff state. They never dispatch a change. `install` only installs a launcher.
+For a new VPS, [guided installation](setup.md) runs from the full v0.3.0 source on the server. `bin/solo-vps setup` is interactive. `setup --check` and `setup --json` only inspect the local prerequisites and handoff state. They never dispatch a change. `install` only installs a launcher.
 
 For an existing server, start with `bin/solo-vps next` on the registered Linux controller. Get one recommendation from current status and the last report without changing the server or contacting GitHub. Use `status` and `logs` for details. At exit 2 stop and review the reason with the owner.
 
-The published v0.2.9 can be registered as the active source. The installer requires a published release containing `bin/solo-vps`. To exercise development code on Linux, invoke `bin/solo-vps` by absolute path in a reviewed working copy.
+The launcher and the registered server source can differ. The example below uses the v0.3.0 CLI with an existing v0.2.9 installation.
 
-See [read-only JSON for agents](agents.md) for machine-readable queries. The CLI itself is not in v0.2.9.
+See [read-only JSON for agents](agents.md) for machine-readable queries.
 
 Use [`bin/solo-vps versions`](operations/updates.md) to compare a registered installation with published Solo VPS and Coolify releases. Use `versions --from-tag v0.2.7` to inspect published transitions without a host, or `versions --offline` to inspect the local registration without network access. Append `--json` to any of these queries. This command never approves or runs a change.
 
 Before changing servers, run [`bin/solo-vps move --init`](move.md) once on the workstation to create a private inventory. Read it with `bin/solo-vps move` or `bin/solo-vps move --json`. Both reports work offline without registration. Use `--inventory FILE` for a different inventory and `--kit FILE` when reading a specific recovery kit.
 
-Once a stable tag **containing the CLI** is published, bootstrap it on the controller using Git and GitHub CLI. Verify the full commit against the official repository before invoking its installer. Set `ACTIVE_SOURCE` to the clean v0.2.9 checkout used by the existing controller. Run as the owner of that installation.
+Install the CLI using Git and GitHub CLI. Verify the full commit against the official repository before running the installer. Set `ACTIVE_SOURCE` to the clean v0.2.9 checkout used by the existing controller. Run as its owner.
 
 ```bash
 (
   set -eu
   umask 077
-  read -r -p 'Published release tag containing the CLI: ' CLI_TAG
+  CLI_TAG=v0.3.0
   read -r -p 'Absolute path to existing v0.2.9 checkout: ' ACTIVE_SOURCE
   repo=paracosm17/solo-vps
   test "$(gh api "repos/$repo/releases/tags/$CLI_TAG" --jq '.draft == false and .prerelease == false')" = true

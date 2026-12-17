@@ -74,9 +74,9 @@ class ReadmeContractTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             validate_readme(root)
 
-    def test_quick_start_rejects_missing_ubuntu_26_recommendation(self) -> None:
+    def test_quick_start_rejects_missing_ubuntu_24_target(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "docs/quick-start.md", "Ubuntu 26.04 LTS", "Ubuntu 22.04 LTS")
+        self.mutate(root, "docs/quick-start.md", "Ubuntu 24.04 LTS", "Ubuntu 22.04 LTS")
         with self.assertRaises(ContractError):
             validate_readme(root)
 
@@ -85,7 +85,7 @@ class ReadmeContractTests(unittest.TestCase):
         self.mutate(
             root,
             "README.md",
-            "Published Solo VPS **v0.2.9 supports Ubuntu 24.04 only**",
+            "Published Solo VPS **v0.3.0 supports Ubuntu 24.04 only**",
             "Published Solo VPS supports Ubuntu 26.04",
         )
         with self.assertRaises(ContractError):

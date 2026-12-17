@@ -29,6 +29,29 @@ class FirewallListenerTemplateTests(unittest.TestCase):
             "solo_vps_firewall_tcp_listeners": {"stdout": sockets},
         }).template(trust_as_template(self.expression))
 
+    def test_masked_disabled_or_nonpersistent_service_is_rejected(self):
+        from base64 import b64encode
+        tasks = self.loader.load_from_file(str(ROOT / "ansible/roles/firewall/tasks/verify.yml"))
+        checks = next(t["ansible.builtin.assert"]["that"] for t in tasks
+                      if t["name"] == "Verify the UFW host exposure baseline")
+        expressions = [check for check in checks if "solo_vps_firewall_boot" in check]
+        self.assertEqual(len(expressions), 4)
+        for load, active, enabled, flag, expected in (
+            ("loaded", "active", "enabled", "yes", True),
+            ("masked", "active", "masked", "yes", False),
+            ("loaded", "active", "disabled", "yes", False),
+            ("loaded", "inactive", "enabled", "yes", False),
+            ("loaded", "active", "enabled", "no", False),
+        ):
+            renderer = Templar(loader=self.loader, variables={
+                "solo_vps_firewall_boot": {"stdout_lines": [
+                    f"LoadState={load}", f"ActiveState={active}", f"UnitFileState={enabled}"]},
+                "solo_vps_firewall_boot_config": {
+                    "content": b64encode(f"ENABLED={flag}\n".encode()).decode()},
+            })
+            for_check = (renderer.template(trust_as_template("{{ " + expr + " }}")) for expr in expressions)
+            self.assertEqual(all(for_check), expected)
+
     def test_only_local_wildcard_addresses_are_reported(self):
         sockets = "\n".join([
             'LISTEN 0 4096 127.0.0.1:8000 0.0.0.0:* users:(("docker-proxy",pid=100,fd=8))',

@@ -73,6 +73,8 @@ class RecoveryKitTests(unittest.TestCase):
             recovery_kit.export_kit(data, output, source_revision="abc123")
             restored = root / "restored"
             restored.mkdir(mode=0o755)
+            # A private controller umask must not turn this negative fixture into a safe directory.
+            restored.chmod(0o755)
             with self.assertRaises(recovery_kit.RecoveryKitError):
                 recovery_kit.extract_kit(output, restored)
 

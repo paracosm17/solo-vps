@@ -94,6 +94,18 @@
   community.general.ufw:
     state: enabled
 
+# Some provider images mask the unit. The CLI still reports active until reboot.
+- name: Unmask the packaged UFW boot service after authorizing SSH
+  ansible.builtin.systemd_service:
+    name: ufw.service
+    masked: false
+
+- name: Start UFW and persist it across boots
+  ansible.builtin.systemd_service:
+    name: ufw.service
+    enabled: true
+    state: started
+
 - name: Drop the existing Ansible SSH control connection after UFW activation
   ansible.builtin.meta: reset_connection
 
