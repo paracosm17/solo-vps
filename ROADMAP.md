@@ -5,7 +5,7 @@
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action** · Exercise the distributed skill end to end on a disposable provider host, then rehearse recovery from a Stable backup through the public workflow. Retain the independent clean-user replay as a separate gate.
+> **Next action:** Exercise the distributed skill end to end on a disposable provider host, then rehearse recovery from a Stable backup through the public workflow. Retain the independent clean-user replay as a separate gate.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 

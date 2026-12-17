@@ -101,7 +101,7 @@ make updates-plan
 
 The first command checks GitHub Releases for **Solo VPS and Coolify**; the second shows the local plan offline. It does not separately discover upstream Traefik releases yet: find its reviewed version in Solo VPS release notes and `config/coolify-release.yml`.
 
-A Coolify notification announces an upstream release. Installing through Solo VPS first requires a published Solo VPS release that qualifies the transition. **If none exists yet, retain the working version and wait for compatibility qualification.** Editing a version number does not replace that qualification.
+A Coolify notification announces an upstream release. **Reviewed** requires a published Solo VPS release that qualifies the transition. If none exists, retain the working version and wait for compatibility qualification. Editing a version number does not replace that qualification. The experimental Stable plan above checks patches separately.
 
 Your installed checkout continues to use its reviewed version even when upstream releases a newer one. Select a published Solo VPS release whose notes support a transition from your installation. A Traefik-only compatibility release may retain the current Coolify version.
 

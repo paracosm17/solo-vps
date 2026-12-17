@@ -106,7 +106,8 @@ Example for an unregistered controller:
 ```
 
 - **Status** checks the registered source and a limited set of host facts. Inspect `freshness`, `drift`, `pending_phase`, `pending_host`, `reservation`, `checks` and `warnings`. An unknown pending list is `null`. An observation over five minutes old or in the future is stale. A skipped audit stays unverified.
-- **Plan** can succeed with `executable: false`. This build can confirm only `NO_OP`. `SOURCE_ONLY` and `COOLIFY_UPGRADE` are previews. A plan ID identifies the inputs. It grants no permission. JSON mode supports `--plan` or `--progress` and never approves an update. Only an owner-approved `--prepare` can stage source separately.
+- **Reviewed** plans can succeed with `executable: false`. This channel can confirm only `NO_OP`. `SOURCE_ONLY` and `COOLIFY_UPGRADE` are previews. A plan ID identifies the inputs. It grants no permission. JSON mode supports `--plan` or `--progress` and never approves an update. Only an owner-approved `--prepare` can stage source separately.
+- **[Stable](operations/updates.md)** uses a separate plan on the guided Ubuntu 24.04 amd64 VPS. Use `sudo bin/solo-vps update --channel stable --plan --json` for inspection. Stop on any refusal. Applying a patch requires explicit approval of that exact plan on a disposable host.
 - **History** is not the current attempt. Read `latest_completed.updated_at`, `operation_id`, `outcome`, `changes.host` and the nested `exit_code` separately. An old failure can be read successfully. `latest_completed` is null for `NO_REPORT` and `MARKDOWN_ONLY`. Use plain `logs` for the latter. A rejected confirmation can leave the previous report in place.
 
 | Next action | Operator response |
