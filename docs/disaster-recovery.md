@@ -4,7 +4,7 @@ If the original VPS is still available, [prepare for a move](move.md) first. Acc
 
 If the **old VPS is lost**, rebuild on a fresh Ubuntu LTS replacement. Release v0.3.0 targets Ubuntu 24.04 only.
 
-Use the same Ubuntu LTS release as the lost host for recovery. Cross-release restoration has not been qualified. The recorded replacement-host exercise used Ubuntu 24.04. A restore on Ubuntu 26.04 still needs its own exercise.
+Use the same Ubuntu LTS release as the lost host. Private VM tests of the development version restored the panel, a sample database and a file on separate replacements within Ubuntu 24.04 and within Ubuntu 26.04. The tests used private HTTPS. They did not cover moving between Ubuntu releases or switching public traffic. The earlier provider recovery exercise used Ubuntu 24.04.
 
 > Use the source release and Coolify version associated with the recovery backup. A patch upgrade test does not prove a complete replacement-host recovery on the current release. Verify recovery on a separate target before relying on it for important data.
 

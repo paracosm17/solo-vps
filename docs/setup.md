@@ -2,7 +2,7 @@
 
 The v0.3.0 wizard sets up one fresh VPS in two terminal sessions. The first configures Ubuntu, access and Docker. The second installs Coolify when you are ready to open the browser. The wizard asks for the public key once and fills in the external configuration and inventory.
 
-**Release scope.** An assisted Ubuntu 24.04 installation of Coolify 4.7.10 reached **Dashboard ready**. The owner registered manually. An independent replay and Ubuntu 26.04 are pending. For unattended setup start with the [agent skill](agents.md). Choose one route before installation.
+**Release scope.** An assisted Ubuntu 24.04 installation of Coolify 4.7.10 reached **Dashboard ready**. The owner registered manually. Published v0.3.0 supports Ubuntu 24.04 only. A development build reached the same point on Ubuntu 26.04 in a private VM using scripted terminal prompts and synthetic onboarding. An independent walkthrough is still pending. For unattended setup start with the [agent skill](agents.md). Choose one route before installation.
 
 ## Prepare
 
@@ -64,7 +64,7 @@ sudo -n /root/solo-vps/bin/solo-vps setup
 | You want to pause | Press Enter at a confirmation. Repeat the same command in the indicated account. A second run after installation checks the dashboard again. |
 | `EXISTING_STATE` or `EXISTING_PLATFORM` | Keep the existing data. Review the host. For a supported existing release see [registration](command-reference.md). |
 | `Setup window closed` | Keep the tunnel private. [Coolify documents a short registration window](https://coolify.io/docs/start-with-self-hosted). Only on a new instance with **no account**, after a successful platform stage and with no pending operation, the upstream remedy is to restart the Coolify container on the VPS and reload the page. The wizard never restarts it automatically. |
-| `DNS_PENDING`, `HTTPS_PENDING` or `CHECK_VERIFY_COOLIFY` | Check DNS, HTTPS and the Sentinel URL and sync. Repeat the administrator command. The platform will stay installed. |
+| `DNS_PENDING`, `HTTPS_PENDING` or `CHECK_VERIFY_COOLIFY` | Check DNS, HTTPS and the Sentinel URL and sync. For `HTTPS_PENDING`, verify the full certificate chain and trust on the VPS even if a browser connects. Repeat the administrator command. The platform will stay installed. |
 | `SOURCE_CHANGED`, `STATE_CHANGED` or a failed check | Preserve both copies. Review the original source, files and private log. Use the original account. A failed SSH check requires keeping a working session open. |
 | `REVIEW_OPERATION` | Follow the procedure below. A service may still be running. |
 

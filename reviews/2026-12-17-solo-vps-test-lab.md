@@ -2,7 +2,7 @@
 
 ## Scope
 
-The operational baseline was [fa46839](https://github.com/paracosm17/solo-vps/commit/fa468398f7e79c9337102d3f54e1f5916c40b30e). The test harness and disposable proof changes were developed during these runs. Each guest had its own KVM disk overlay, cloud-init identity, network namespace, SSH keys and systemd. The controller checked the Ed25519 fingerprint against the VM serial console. All credentials and workloads were synthetic. No production hosts, DNS records or public ports were involved.
+The operational baseline was [fa46839](https://github.com/paracosm17/solo-vps/commit/fa468398f7e79c9337102d3f54e1f5916c40b30e). The test harness and disposable proof changes were developed during these runs. Each guest had its own KVM disk overlay, cloud-init identity, network stack, SSH keys and systemd. One private TAP connected the controller to each guest in turn. QEMU user networking supplied outbound downloads. The controller checked the Ed25519 fingerprint against the VM serial console. All credentials and workloads were synthetic. No production hosts, DNS records or public ports were involved.
 
 | Canonical amd64 cloud image | SHA-256 checked against the signed manifest |
 | --- | --- |
@@ -12,6 +12,8 @@ The operational baseline was [fa46839](https://github.com/paracosm17/solo-vps/co
 ## Clean host · V3
 
 Separate clean guests on both releases passed bootstrap, a fresh workstation-key login, SSH hardening, another login, direct root denial, host verification and audit. The second bootstrap had zero changes, unreachable hosts and failures on each release. The [core runbook](../docs/disposable-clean-target.md) discards its temporary admin keys. The following scenarios use fresh overlays.
+
+The baseline and [4cae95b](https://github.com/paracosm17/solo-vps/commit/4cae95b35d8d652a5e366ad838bcc3cb6016eb31) each passed on both Ubuntu releases. Every first bootstrap reported 137 successful tasks and 25 changes. Each rerun reported 136 successful tasks and zero changes. Final verification and audit passed in all four runs. For the second pair, both proof files matched the SHA-256 recorded in the lab's per-guest results. The lab removed each proof guest after success.
 
 ## Reviewed on Ubuntu 26.04 · V3
 
@@ -34,3 +36,49 @@ The guided guest fetched the unchanged operational baseline. Stock setup returne
 4. A second verified export from 4.7.11 restored into a separate PostgreSQL container with networking disabled. User, team and migration counts matched. The temporary database was removed. A platform rerun reported zero changes and preserved the panel, database, Redis, proxy, Sentinel and workload container IDs. Stable still reported `CURRENT`.
 
 The initial post-update backup probe treated the digest after the image tag as the version. A regression test now covers both plain tags and digest-qualified image references. The export and restore checks passed on retry.
+
+## Replacement before the Stable patch · Ubuntu 24.04 · V3
+
+The original VM and its guest keys were discarded. The new 4.7.10 installation had a distinct SSH fingerprint, an empty user table and a different application key. The controller retained both encrypted exports.
+
+The old recovery plan accepted five inconsistent backup and target combinations in fixtures. The corrected plan rejected the real migrated 4.7.11 export on this older panel before mutation. The version guard covers available markers and image metadata. The dump must still come from the same verified backup.
+
+The matching 4.7.10 export restored the user, team, 531 migrations and the database-associated SSH identity. The new application key stayed current and the old key appeared in the decryption history. Registration was closed. A command issued by Coolify over localhost SSH returned the managed administrator. The lab rebuilt the TLS routes, obtained a new Sentinel report, restored the upload and loaded the separate PostgreSQL archive into an empty database. The controller compared the file digest with the original and checked all 42 rows in order.
+
+Candidate verification, panel verification, host verification and audit passed with 63, 58, 167 and 98 successful tasks. After reboot, SSH pinning, both HTTPS routes, Sentinel and workload checks passed again. Platform replay reported 86 successful tasks and zero changes, unreachable hosts or failures. A later read-only check on the same VM confirmed the Compose references, locally available service images and active panel image ID. The initial restore preceded the change to reuse cached images with `--pull never`.
+
+## Replacement after the Stable patch · Ubuntu 24.04 · V3
+
+The next guest fetched [1e80eab](https://github.com/paracosm17/solo-vps/commit/1e80eab182eb18c60abfc507ff46690aec220636). It reached `DASHBOARD_READY` on the private test network with no owner or application. After an encrypted export and plan comparison, the real Stable worker completed an uninterrupted 4.7.10 → 4.7.11 upgrade. Before recovery the panel had zero users and 535 migrations. The replacement had its own installation history and Stable receipt.
+
+The lab invoked the product recovery helper with the explicit matching version 4.7.11. The standard Make targets still select the Reviewed version. The helper checked the effective Compose model, the local image cache and the running panel before stopping services. It recreated the stack using cached images. The original owner, closed registration, localhost SSH, one team and 535 migrations were verified. The replacement key stayed active and the original key appeared in `APP_PREVIOUS_KEYS`. The fixture rebuilt the private routes and requested a new Sentinel container with the restored settings. The controller required a report later than its start time.
+
+The file digest and 42 ordered PostgreSQL rows matched. The panel, host and audit checks passed. After the reboot the controller checked the pinned host key, HTTPS endpoints, Sentinel and workload again. Reapplying the platform produced zero changes and preserved the panel, database, Redis, proxy, Sentinel and workload container IDs. The replacement's own Stable plan reported `CURRENT`.
+
+## Fresh Reviewed installation · Ubuntu 26.04 · V3
+
+A separate clean guest at `1e80eab` installed 4.7.10 directly using the controller workflow. Access checks passed before and after hardening. The native proxy started on 3.8.2. The fixture created an owner, checked registration, configured private TLS and obtained a fresh Sentinel report. Candidate verification, panel verification, host verification and audit passed with 63, 58, 167 and 98 successful tasks respectively and zero changes. After reboot the original host key, application data, HTTPS and Sentinel checks passed. Platform replay had 86 successful tasks with zero changes, unreachable hosts or failures.
+
+The test harness used the checkpoint functions directly for this controller-managed installation. It collected the control plane, application archive and original uploaded file, then verified encryption and byte-for-byte decryption off the guest before removing the disk.
+
+## Reviewed replacement · Ubuntu 26.04 · V3
+
+The replacement selected the 26.04 export despite the presence of a 24.04 export for the same Coolify version. A different guest identity and host key were required before sending any archive. The new panel had no users or sample application. The recovery helper reused the local images, preserved the fresh application key and recorded the old key in `APP_PREVIOUS_KEYS`. The drills did not separately decrypt a known application ciphertext. The owner, team and migration counts, closed registration, localhost SSH, Traefik 3.8.2, fresh Sentinel report, file digest and ordered PostgreSQL data passed.
+
+The four verification passes again reported 63, 58, 167 and 98 successful tasks. After reboot, both routes and workload checks passed. Platform replay reported 86 successful tasks with zero changes, unreachable hosts or failures. The recovery code was the same as in `1e80eab`. The separate interactive wizard fixture was added during the subsequent verification steps.
+
+## Interactive wizard · Ubuntu 26.04 · V3
+
+The interactive fixture allocated SSH terminals and answered the wizard's prompts on `4cae95b`. It paused before hardening and before final verification. Read-only JSON returned `PROVE_WORKSTATION_LOGIN` and `VERIFY_DASHBOARD`. A fresh administrator connection worked on both sides of the SSH change, and direct root login was denied. The wizard used the same guest-only address adapter as the 24.04 drill. The fixture created the owner and configured private HTTPS and Sentinel.
+
+The first dashboard check returned `HTTPS_PENDING` and the read-only next action was `RETRY_VERIFICATION`. The file and panel worked through curl. Python 3.14 and strict OpenSSL verification both rejected the temporary CA with error 92 because it lacked the key usage extension. The fixture now sets certificate signing and CRL signing usages and verifies both hostnames with `openssl verify -x509_strict`. The product's certificate checks were unchanged.
+
+After replacing the test certificates and refreshing Sentinel trust, the guest's default Python TLS context negotiated TLS 1.3. The original workload still passed. The administrator repeated only the verification stage. The terminal returned `Dashboard ready` and the JSON check returned `OPEN_DASHBOARD` with a successful verification record.
+
+A fresh guest fetched [f3e4213](https://github.com/paracosm17/solo-vps/commit/f3e4213e825c07c95462a84ffb3bd03b7735bb85). Both requested pauses, the separate administrator login, root denial, strict certificate checks for both names, fresh Sentinel report, controller HTTPS checks and first verification all passed. Terminal and JSON results agreed without any certificate repair.
+
+## Additional checks and limits
+
+The optional checks covered two tests with pinned Ansible, six PHP tests with the checksum-verified upstream SSH helper and the Docker Compose override test. The workstation setup and agent tests passed, including a separate Chromium test using synthetic forms. A temporary ZIP made from Git contained only the seven expected skill files, including `.env.example`. The skill was unchanged from v0.3.0 and still resolves that release.
+
+The application was a test file server and PostgreSQL fixture, independent of Coolify's deployment workflow. The drills used disposable credentials, local encrypted copies outside the guests and a private certificate authority. They do not establish public DNS or ACME behavior, external alert delivery, off-site provider backups, real application deployment, provider rescue, IPv6 reachability or an unaided browser walkthrough. The two release channels, the two Ubuntu releases and the old and new backup versions have separate evidence. No public release was created.
