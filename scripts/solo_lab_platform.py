@@ -236,7 +236,7 @@ class Guest:
         return run(*proof.ssh_command(self.admin, self.hosts, "ops", GUEST, command),
                    input=data, capture_output=True, timeout=120).stdout
 
-    def guided_export(self, target, key, app):
+    def panel_backup(self, target, key):
         from scripts import coolify_backup_export as exporter
 
         remote = shlex.join(["sudo", "-n", "/usr/bin/python3", "-c", exporter.LAUNCHER,
@@ -245,12 +245,17 @@ class Guest:
         command = proof.ssh_command(self.admin, self.hosts, "ops", GUEST, remote)
         exporter.export(command, Path(shutil.which("age")), key, path, exporter.payload())
         raw = run("age", "-d", "-i", key, path, capture_output=True).stdout
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as panel:
+            require(json.load(panel.extractfile("manifest.json"))["source_revision"]
+                    == (self.work / "commit").read_text(), "Unexpected backup source revision.")
+        return raw
+
+    def guided_export(self, target, key, app):
+        raw = self.panel_backup(target, key)
         result = io.BytesIO()
         with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as panel, \
                 tarfile.open(fileobj=io.BytesIO(app), mode="r:") as data, \
                 tarfile.open(fileobj=result, mode="w") as full:
-            require(json.load(panel.extractfile("manifest.json"))["source_revision"]
-                    == (self.work / "commit").read_text(), "Unexpected backup source revision.")
             for name in EXPORTS:
                 src, member = (panel, "control-plane/" + name) if name in EXPORTS[:3] else (data, name)
                 item = src.getmember(member)
@@ -345,7 +350,7 @@ class Guest:
         require(status == expected, "Unexpected guided step result.")
         print("PASS guided", status, flush=True)
 
-    def guided(self):
+    def guided(self, *, replacement=False):
         require(self.version == "24.04", "The current Stable qualification requires Ubuntu 24.04.")
         args = argparse.Namespace(target=GUEST, target_id=self.token, bootstrap_user="root", admin_user="ops",
                                   bootstrap_identity=self.initial)
@@ -381,21 +386,22 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         proof.exact_admin_login(self.admin, self.hosts, "ops", GUEST, "Reconnect after hardening")
         proof.require_root_login_denied(self.initial, self.hosts, GUEST)
         self.guided_stage("platform", "PLATFORM_READY")
-        self.guided_dashboard()
+        self.guided_dashboard(replacement=replacement)
 
-    def guided_dashboard(self):
+    def guided_dashboard(self, *, replacement=False):
         self.upload()
-        self.fixture("owner", "proxy", "route", "sentinel")
+        self.fixture("empty" if replacement else "owner", "proxy", "route", "sentinel")
         self.guided_stage("verify", "DASHBOARD_READY")
-        self.fixture("application")
         self.trust()
-        self.witness()
-        self.check_app()
+        if not replacement:
+            self.fixture("application")
+            self.witness()
+            self.check_app()
 
-    def stable_cli(self, *args, status=0):
+    def stable_cli(self, *args, status=0, interrupt=False):
         self.stamp()
         cmd = shlex.join(["sudo", "-n", "/usr/bin/python3", "-IB", "/opt/solo-lab/tests/lab_guided.py",
-                          self.token, "stable", *args])
+                          self.token, "stable-interrupt" if interrupt else "stable", *args])
         proc = subprocess.run(proof.ssh_command(self.admin, self.hosts, "ops", GUEST, cmd),
                               capture_output=True, text=True, timeout=1200)
         result = proc.stdout.strip()
@@ -414,7 +420,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         print("PASS live Stable metadata and exact patch plan", flush=True)
         self.backup("4.7.10")
         require(qualified_plan(json.loads(self.stable_cli("--plan", "--json"))) == key, "Stable plan changed.")
-        require(self.stable_cli("--approve-plan", key, status=2).startswith("CHECK_OPERATION "),
+        require(self.stable_cli("--approve-plan", key, status=2, interrupt=True).startswith("CHECK_OPERATION "),
                 "Expected an interrupted service.")
         pending = json.loads(self.stable_cli("--plan", "--json", status=2))
         require(pending["reason_code"] == "TRANSACTION_PENDING" and pending["plan_id"] == key
@@ -442,25 +448,83 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         self.transfer("sudo -n mkdir -m 0700 /opt/solo-lab/postcheck && sudo -n tar --no-same-owner "
                       "-xf - -C /opt/solo-lab/postcheck -- coolify-db.dump counts release", raw)
         self.fixture("database-check")
-        self.check_app()
+        self.stable_replay()
 
-    def recover(self, target):
+    def stable_replay(self):
+        print("LAB replay platform after Stable", flush=True)
+        identity = "sudo -n docker inspect --format '{{.Id}}' coolify coolify-db coolify-redis coolify-proxy coolify-sentinel"
+        before = self.ssh(identity)
+        log = self.ssh("cd /home/ops/solo-vps && make platform", timeout=1200)
+        recaps = list(proof.RECAP_RE.finditer(log))
+        require(recaps and all(all(int(row[key]) == 0 for key in ("changed", "unreachable", "failed"))
+                               for row in recaps), "Unexpected change after Stable.")
+        require(self.ssh(identity) == before, "A platform component was recreated after Stable.")
+        require(json.loads(self.stable_cli("--plan", "--json"))["reason_code"] == "CURRENT",
+                "Stable drift after platform replay.")
+        self.check_app()
+        print("PASS post-Stable platform replay, unchanged containers and current patch")
+
+    def read_backup(self, target, version):
         target = private(target)
         record = json.loads((target / "evidence.json").read_text())
         require(record["ubuntu"] == self.version and record["guest"] != self.token
                 and record["host_key"] != (self.work / "fingerprint").read_text()
-                and record["version"] == "4.7.10" and target.parent == private(self.root / "backups")
-                and target.name == record["guest"] + "-4.7.10", "Expected a separate, matching guest.")
-        self.upload()
+                and record["version"] == version and target.parent == private(self.root / "backups")
+                and target.name == record["guest"] + "-" + version, "Expected a separate, matching guest.")
         raw = run("age", "-d", "-i", target / "identity", target / "guest.tar.age", capture_output=True).stdout
         require(hashlib.sha256(raw).hexdigest() == record["sha256"]
-                and check_export(raw, "4.7.10") == record["digest"], "Backup changed.")
+                and check_export(raw, version) == record["digest"], "Backup changed.")
+        return record, raw
+
+    def recover(self, target):
+        record, raw = self.read_backup(target, "4.7.10")
+        self.upload()
+        newer = target.with_name(record["guest"] + "-4.7.11")
+        if newer.exists():
+            _, migrated = self.read_backup(newer, "4.7.11")
+            self.transfer("sudo -n mkdir -m 0700 /opt/solo-lab/mismatch && "
+                          "sudo -n tar --no-same-owner -xf - -C /opt/solo-lab/mismatch", migrated)
+            self.fixture("mismatch")
+        self.restore_export(record, raw)
+        self.verify()
+
+    def restore_export(self, record, raw):
+        stable = record["version"] == "4.7.11"
         self.transfer("sudo -n mkdir -m 0700 /opt/solo-lab/restore && "
                       "sudo -n tar --no-same-owner -xf - -C /opt/solo-lab/restore", raw)
-        self.fixture("restore", "proxy", "route", "sentinel", "application")
+        self.fixture("restore-stable" if stable else "restore", "proxy", "route",
+                     "rebind" if stable else "sentinel", "application")
         self.trust()
         self.witness()
         self.check_app()
         require(self.ssh("sudo -n sha256sum /opt/solo-lab/uploads/canary").split()[0] == record["digest"],
                 "Replacement file differs from the source.")
-        self.verify()
+
+    def recover_stable(self, target):
+        # Keep the replacement's own installation and receipt. Never transplant
+        # the original host's journal or overwrite its version marker.
+        self.read_backup(target, "4.7.11")
+        self.guided(replacement=True)
+        plan = qualified_plan(json.loads(self.stable_cli("--plan", "--json")))
+        self.fixture("empty")
+        folder = self.root / "backups" / (self.token + "-empty")
+        folder.mkdir(mode=0o700)
+        key = folder / "identity"
+        run("age-keygen", "-o", key, capture_output=True)
+        self.panel_backup(folder, key)
+        require(qualified_plan(json.loads(self.stable_cli("--plan", "--json"))) == plan,
+                "Replacement Stable plan changed.")
+        require(self.stable_cli("--approve-plan", plan).startswith("Coolify 4.7.11 verified."),
+                "Replacement Stable upgrade failed.")
+        print("PASS uninterrupted Stable apply on empty replacement", flush=True)
+        self.finish_stable_recovery(target)
+
+    def finish_stable_recovery(self, target):
+        plan = json.loads(self.stable_cli("--plan", "--json"))
+        require(plan["reason_code"] == "CURRENT" and plan["installed"] == "4.7.11",
+                "Replacement version does not match migrated backup.")
+        record, raw = self.read_backup(target, "4.7.11")
+        self.upload()
+        self.restore_export(record, raw)
+        self.ssh("cd /home/ops/solo-vps && make verify-coolify verify audit", timeout=1200)
+        print("PASS migrated control plane and application on separate Stable installation")

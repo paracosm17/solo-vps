@@ -32,10 +32,11 @@ def main():
             return setup_agent.main()
 
         from scripts import operator_stable as stable
-        if action == "worker":
+        if action in ("worker", "worker-interrupt"):
             mode, plan = args
             sys.argv = [str(SOURCE / "scripts/operator_stable.py"), mode, plan]
-            if mode == "apply":
+            if action == "worker-interrupt":
+                need(mode == "apply", "interrupt only a new apply")
                 # Simulate loss of this worker after promotion but before any verification.
                 # Only the real worker in the matching transient service can reach this call.
                 def interrupt(*_args, **_kwargs):
@@ -49,7 +50,7 @@ def main():
             print(json.dumps(result))
             return result["exit_code"]
 
-        need(action == "stable", "wrong fixture action")
+        need(action in ("stable", "stable-interrupt"), "wrong fixture action")
         from scripts.solo_vps_cli import main as cli
         run = subprocess.run
 
@@ -59,7 +60,8 @@ def main():
             if argv[0] == "/usr/bin/systemd-run":
                 need(argv[-3] == str(SOURCE / "scripts/operator_stable.py")
                      and argv[-2] in ("apply", "resume"), "unexpected guest worker")
-                argv = [*argv[:-3], str(FIXTURE), token, "worker", *argv[-2:]]
+                worker = "worker-interrupt" if action == "stable-interrupt" else "worker"
+                argv = [*argv[:-3], str(FIXTURE), token, worker, *argv[-2:]]
             return run(argv, *rest, **kwargs)
 
         with patch.object(subprocess, "run", dispatch):

@@ -51,7 +51,7 @@ The maintained setup is **one application VPS**. The reviewed Coolify release, s
 | Workstation | **Windows PowerShell or Linux/WSL**, with SSH and SCP |
 | Delivery | Optional. A GitHub account for the GitHub Actions / GHCR guide |
 
-Published Solo VPS **v0.3.0 supports Ubuntu 24.04 only**. The Ubuntu 26.04 LTS path still needs a clean-host run. See the [release limits](releases/v0.3.0.md).
+Published Solo VPS **v0.3.0 supports Ubuntu 24.04 only**. A development build passed [private VM checks](reviews/2026-12-17-solo-vps-test-lab.md) on Ubuntu 26.04 LTS. The [release limits](releases/v0.3.0.md) still apply.
 
 These resources are the installation minimum. Leave room for the applications and databases you plan to run.
 
@@ -82,7 +82,7 @@ Run each command at its place in the first guide: it includes the configuration 
 
 **Using an AI agent?** The [agent guide](docs/agents.md) covers the v0.3.0 CLI, JSON responses, and when to stop. See the [command reference](docs/command-reference.md) for registration.
 
-Development builds include an opt-in [Coolify Stable patch workflow](docs/operations/updates.md) for guided Ubuntu 24.04 amd64 hosts. The [4.7.10 → 4.7.11 upgrade](reviews/2026-12-17-coolify-stable-4711.md) passed on one host without applications. v0.3.0 keeps its reviewed integration.
+Development builds include an opt-in [Coolify Stable patch workflow](docs/operations/updates.md) for guided Ubuntu 24.04 amd64 hosts. The [4.7.10 → 4.7.11 upgrade](reviews/2026-12-17-coolify-stable-4711.md) passed on one host without applications. A [private lab](reviews/2026-12-17-solo-vps-test-lab.md) exercised interruption and resume with a sample workload. v0.3.0 keeps its reviewed integration.
 
 ## Documentation
 

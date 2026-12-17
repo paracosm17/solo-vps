@@ -230,6 +230,17 @@ def core(root):
     evidence(root, "test-install")
 
 
+def replacement_export(root, ubuntu, version):
+    candidates = []
+    for folder in private(root / "backups").glob("svlab-*-" + version):
+        meta = private(folder) / "evidence.json"
+        require(meta.is_file() and not meta.is_symlink(), "Missing lab export evidence.")
+        if json.loads(meta.read_bytes())["ubuntu"] == ubuntu:
+            candidates.append(folder)
+    require(len(candidates) == 1, "Use a lab with one export for this Ubuntu and Coolify version.")
+    return candidates[0]
+
+
 def platform_action(root, action, profile):
     from scripts.solo_lab_platform import Guest
 
@@ -244,8 +255,13 @@ def platform_action(root, action, profile):
         guest.reviewed()
     elif action == "test-reboot":
         guest.reboot()
+    elif action == "test-verify":
+        guest.verify()
     elif action == "test-replay":
-        guest.replay()
+        if (guest.work / "commit").exists():
+            guest.stable_replay()
+        else:
+            guest.replay()
     elif action == "test-guided":
         guest.guided()
     elif action == "test-stable":
@@ -255,10 +271,14 @@ def platform_action(root, action, profile):
     elif action == "test-backup":
         guest.upload()
         guest.backup("4.7.10")
-    elif action == "test-recovery":
-        candidates = list(private(root / "backups").glob("svlab-*-4.7.10"))
-        require(len(candidates) == 1, "Use a lab with one matching recovery export.")
-        guest.recover(candidates[0])
+    elif action in ("test-recovery", "test-stable-recovery"):
+        stable = action == "test-stable-recovery"
+        version = "4.7.11" if stable else "4.7.10"
+        target = replacement_export(root, guest.version, version)
+        if stable:
+            guest.recover_stable(target)
+        else:
+            guest.recover(target)
     else:
         raise ValueError("Unknown platform action.")
     evidence(root, action)
@@ -284,12 +304,18 @@ def suite(root, profile):
         create(root, "24.04")
         for step in ("test-guided", "test-stable", "test-reboot", "test-postcheck"):
             platform_action(root, step, profile)
-        target = root / "backups" / (owned(root).joinpath("owner").read_text() + "-4.7.10")
+        original = (owned(root) / "owner").read_text()
         destroy(root)
         create(root, "24.04")
         platform_action(root, "prepare-platform", profile)
-        Guest(root).recover(target)
+        Guest(root).recover(root / "backups" / (original + "-4.7.10"))
         evidence(root, "test-recovery")
+        for step in ("test-reboot", "test-replay"):
+            platform_action(root, step, profile)
+        destroy(root)
+        create(root, "24.04")
+        Guest(root).recover_stable(root / "backups" / (original + "-4.7.11"))
+        evidence(root, "test-stable-recovery")
         for step in ("test-reboot", "test-replay"):
             platform_action(root, step, profile)
         destroy(root)
@@ -345,7 +371,7 @@ def main():
     parser.add_argument("action", choices=("create", "test-install", "destroy", "test-all", "test-guided",
                                            "prepare-platform", "platform", "onboard", "test-upgrade",
                                            "test-stable", "test-reboot", "test-recovery", "test-backup", "test-replay",
-                                           "test-postcheck"))
+                                           "test-postcheck", "test-verify", "test-stable-recovery"))
     parser.add_argument("--ubuntu", choices=VERSIONS, default=VERSIONS[0])
     parser.add_argument("--profile", choices=("core", "reviewed", "full"), default="core")
     args = parser.parse_args()

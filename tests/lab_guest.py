@@ -158,11 +158,12 @@ def get(host, path):
     return cmd("curl", "-qfsS", "--noproxy", "*", "--max-time", "6", "--cacert", CA, "https://" + host + path)
 
 
-def sentinel():
+def sentinel(*, rebind=False):
     def configured():
         return docker("exec", "coolify-sentinel", "printenv", "PUSH_ENDPOINT") == "https://" + PANEL
 
-    if not configured():
+    previous = docker("inspect", "--format", "{{.Id}}", "coolify-sentinel") if rebind else None
+    if rebind or not configured():
         php(r"""
 $server->settings->sentinel_custom_url='https://panel.solo.test';
 $server->settings->is_sentinel_debug_enabled=false;
@@ -179,6 +180,7 @@ App\Actions\Server\StartSentinel::run($server, true, '1.1.5');
             alias = ["--alias", PANEL] if name == "coolify-proxy" else []
             docker("network", "connect", *alias, "solo-lab-tls", name)
     identity = docker("inspect", "--format", "{{.Id}}", "coolify-sentinel")
+    need(identity != previous, "Sentinel still uses pre-restore settings")
     if CA.read_text().strip() not in docker("exec", identity, "cat", "/etc/ssl/certs/ca-certificates.crt"):
         docker("exec", "-u", "0", "-i", identity, "sh", "-ec",
                "cat >> /etc/ssl/certs/ca-certificates.crt", data="\n" + CA.read_text())
@@ -270,11 +272,17 @@ def interrupted():
     print("PASS interruption before promotion, protected marker and checkpoint hashes")
 
 
+def panel_version(reference):
+    match = re.fullmatch(r"(?:docker\.io/)?coollabsio/coolify:(4\.7\.(?:8|10|11))(?:@sha256:[0-9a-f]{64})?",
+                         reference)
+    need(match, "unqualified backup source")
+    return match[1]
+
+
 def backup(*, app_only=False):
     from scripts import stable_host
     probe()
-    version = docker("inspect", "--format", "{{.Config.Image}}", "coolify").split(":")[-1].split("@")[0]
-    need(version in ("4.7.8", "4.7.10", "4.7.11"), "unqualified backup source")
+    version = panel_version(docker("inspect", "--format", "{{.Config.Image}}", "coolify"))
     folder = ROOT / ("export-" + version)
     folder.mkdir(mode=0o700)
     if not app_only:
@@ -292,13 +300,7 @@ def backup(*, app_only=False):
     print("PASS application dump and file" if app_only else "PASS verified checkpoint, application dump and file")
 
 
-def restore():
-    from scripts import coolify_instance_restore as recovery
-    staged = ROOT / "restore"
-    need((staged / "release").read_text() == "4.7.10", "matching Reviewed export required")
-    need(sql("SELECT count(*) FROM users") == "0", "replacement already has owners")
-    need(not (ROOT / "uploads").exists() and DB not in docker("ps", "-a", "--format", "{{.Names}}").splitlines(),
-         "replacement has application data")
+def unpack(staged):
     for file, digest in json.loads((staged / "checkpoint.json").read_text())["files"].items():
         need(file in {"coolify-db.dump", "control-plane.tar.gz"}, "unexpected checkpoint member")
         with (staged / file).open("rb") as stream:
@@ -306,7 +308,38 @@ def restore():
     with tarfile.open(staged / "control-plane.tar.gz") as archive:
         need(all(not m.issym() and not m.islnk() for m in archive), "unexpected archive link")
         archive.extractall(staged / "data/coolify", filter="data")
-    args = dict(archive=staged / "coolify-db.dump", recovery_root=staged, expected_version="4.7.10")
+
+
+def mismatch():
+    from scripts import coolify_instance_restore as recovery
+    staged = ROOT / "mismatch"
+    need((staged / "release").read_text() == "4.7.11", "expected a migrated export")
+    unpack(staged)
+    try:
+        recovery.build_plan(archive=staged / "coolify-db.dump", recovery_root=staged, expected_version="4.7.10")
+    except recovery.CoolifyInstanceRestoreError as exc:
+        need("does not match the expected restore version" in str(exc), "unexpected refusal")
+    else:
+        raise RuntimeError("wrong-version backup accepted")
+    print("PASS real migrated backup refused on the older replacement before mutation")
+
+
+def replacement(version):
+    ref = docker("inspect", "--format", "{{.Config.Image}}", "coolify")
+    need(panel_version(ref) == version, "replacement must run the matching Coolify release")
+    need(sql("SELECT count(*) FROM users") == "0", "replacement already has owners")
+    names = set(docker("ps", "-a", "--format", "{{.Names}}").splitlines())
+    need(not (ROOT / "uploads").exists() and not {DB, "solo-lab-app"} & names,
+         "replacement has application data")
+
+
+def restore(version="4.7.10"):
+    from scripts import coolify_instance_restore as recovery
+    staged = ROOT / "restore"
+    need((staged / "release").read_text() == version, "matching export required")
+    replacement(version)
+    unpack(staged)
+    args = dict(archive=staged / "coolify-db.dump", recovery_root=staged, expected_version=version)
     recovery.build_plan(**args)
     before_key = recovery.parse_env(recovery.DEFAULT_LIVE_ENV)["APP_KEY"]
     previous = recovery.parse_env(staged / "data/coolify/source/.env")["APP_KEY"]
@@ -321,6 +354,8 @@ def restore():
     need(after["APP_KEY"] == before_key and previous in after.get("APP_PREVIOUS_KEYS", "").split(","),
          "replacement application key or decryption history changed")
     wait_for("restored panel", lambda: docker("inspect", "--format", "{{.State.Health.Status}}", "coolify") == "healthy")
+    need(panel_version(docker("inspect", "--format", "{{.Config.Image}}", "coolify")) == version,
+         "restored panel version changed")
     need(sql("SELECT (SELECT count(*) FROM users),(SELECT count(*) FROM teams),"
              "(SELECT count(*) FROM migrations)") == (staged / "counts").read_text(), "restored rows")
     need(sql("SELECT count(*) FROM users WHERE email='owner@solo.test'") == "1", "recovered owner")
@@ -362,6 +397,8 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
     actions = {"owner": owner, "proxy": proxy, "route": route, "sentinel": sentinel, "application": application,
                "probe": probe, "heartbeat": heartbeat, "interrupted": interrupted, "backup": backup,
-               "backup-app": lambda: backup(app_only=True), "restore": restore, "database-check": database_check}
+               "backup-app": lambda: backup(app_only=True), "restore": restore, "database-check": database_check,
+               "mismatch": mismatch, "empty": lambda: replacement("4.7.10"),
+               "restore-stable": lambda: restore("4.7.11"), "rebind": lambda: sentinel(rebind=True)}
     for action in sys.argv[2:]:
         actions[action]()

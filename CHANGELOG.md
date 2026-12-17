@@ -6,9 +6,10 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ## [Unreleased]
 
+- Stop Coolify recovery before taking services offline when backup and replacement versions conflict. Check managed markers, image tags and digest pins when present. Use the replacement's local Docker socket and reuse its installed images after checking the effective Compose model and panel image ID.
 - Add a [private QEMU/KVM test lab](docs/testing.md#solo-vps-test-lab) for clean Ubuntu 24.04 and 26.04 guests, interrupted Coolify updates and replacement recovery. Disposable SSH and Ansible checks isolate the guest from inherited controller settings.
 - Allow cancellation of an unchanged Stable plan before the container switch. Refuse ambiguous container state, preserve completed proxy operations and skip automatic platform repairs after a Stable patch. A new installer can complete a CLI bundle staged by v0.3.0 for the same commit.
-- Add an opt-in Stable channel for Coolify patches on guided hosts. It requires approval of the exact plan, records a local checkpoint and supports forward resume. [4.7.10 → 4.7.11](reviews/2026-12-17-coolify-stable-4711.md) passed on Ubuntu 24.04 without workloads, including an isolated restore of the pre-update database dump. Interruption and full recovery still need a disposable host. The default reviewed channel is unchanged.
+- Add an opt-in Stable channel for Coolify patches on guided hosts. It requires approval of the exact plan, records a local checkpoint and supports forward resume. [4.7.10 → 4.7.11](reviews/2026-12-17-coolify-stable-4711.md) passed on Ubuntu 24.04 without workloads. A [separate VM](reviews/2026-12-17-solo-vps-test-lab.md) exercised interruption and resume with a sample workload. Full post-Stable recovery remains unqualified. The default Reviewed channel is unchanged.
 - Create Ansible tools with private permissions and repair historical group write access under the owner-only default data root during runtime setup.
 
 ## [0.3.0] - 2026-12-17

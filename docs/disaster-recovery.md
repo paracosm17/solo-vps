@@ -121,6 +121,10 @@ make coolify-instance-restore-plan \
 
 The archive inspector uses a local `pg_restore` when available, or the `pg_restore` in the running fresh `coolify-db` container on the replacement VPS. The actual destructive restore is intentionally safety-gated and reserved for the reviewed replacement target.
 
+**Use the same Coolify version on both sides.** The plan and apply steps check the replacement marker, the staged managed marker when present, and any `LATEST_IMAGE` entries in the staged and fresh environments. Conflicting versions, malformed image references or conflicting SHA-256 pins stop recovery before the first container stop or database change. Keep the dump and configuration from the same backup. A readable PostgreSQL dump cannot establish the Coolify version on its own. Verify older snapshots without version metadata against independent records. Never edit the marker or strip an image pin to force a match.
+
+Before stopping services, the restore compares the running panel, the local image ID and the effective Compose configuration. It uses the local Docker socket and ignores inherited Docker contexts and Compose image overrides. All Compose images must already be available locally. Recovery reuses them without pulling new tags. A tag alone cannot prove the original backup's image content. The Make targets use the checkout's Reviewed version. A newer Stable export requires a separately qualified matching installation.
+
 The supported restore keeps the **fresh** platform secrets where appropriate, restores the old Coolify instance database, restores the previous Coolify application encryption key through `APP_PREVIOUS_KEYS`, and restores the required Coolify SSH identities without authorizing every recovered key for localhost login.
 
 ## 6. Restore application PostgreSQL

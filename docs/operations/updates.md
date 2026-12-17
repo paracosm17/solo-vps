@@ -6,7 +6,7 @@ Use this page when an installation already works and a new Solo VPS release or a
 
 **Reviewed** is the default. It follows released Solo VPS integrations. The v0.3.0 release targets Coolify 4.7.10. **Stable** is an opt-in development feature for compatible patches. The published v0.3.0 launcher predates this option.
 
-The 4.7.10 → 4.7.11 update applied four database migrations on one guided Ubuntu 24.04 amd64 host without applications. Interruption, recovery of the whole instance and application traffic still need separate tests.
+The 4.7.10 → 4.7.11 update applied four database migrations on a guided Ubuntu 24.04 amd64 host without applications. In a separate private VM, the worker stopped after the switch. Solo VPS refused cancellation and resumed the same plan. The sample application's HTTPS file and PostgreSQL rows matched their original values. The VM used a private address adapter and a test CA. Full recovery of a post-Stable installation on a new VPS remains unverified.
 
 ### Try Stable on the VPS
 

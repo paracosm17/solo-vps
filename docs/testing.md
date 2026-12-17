@@ -127,9 +127,21 @@ Choose one profile per run. Do not use a production inventory, login, DNS name o
 | --- | --- |
 | `make lab-test-all` | Boot Ubuntu 26.04 and 24.04 in turn. Run CRIT-004 in each, including SSH hardening, independent login, an audit and a second bootstrap with zero changes. |
 | `make lab-test-all LAB_PROFILE=reviewed` | Run the Ubuntu 26.04 Reviewed transition with an encrypted checkpoint and test workload. Interrupt before promotion, resume, check HTTPS and Sentinel, reboot and replay the platform. |
-| `make lab-test-all LAB_PROFILE=full` | Run both previous profiles. On Ubuntu 24.04, test the guided steps, Stable interruption and resume, then restore the pre-update state onto a fresh replacement. Requires the current checkout commit to be fetchable from the official repository. |
+| `make lab-test-all LAB_PROFILE=full` | Run both previous profiles. On Ubuntu 24.04, exercise guided setup, interrupt and resume Stable, then restore the pre-update and migrated exports on two separate replacements. The current checkout commit must be fetchable from the official repository. |
 
-For step-by-step diagnosis, `make lab-create LAB_UBUNTU=26.04` creates a fresh overlay. Use `make lab-test-install` for the host proof. This proof discards the administrator keys. Destroy that guest before starting a lifecycle run. The platform sequence on a **new** 26.04 guest is `make lab-prepare-platform LAB_PROFILE=reviewed`, `make lab-onboard`, `make lab-test-upgrade`, `make lab-test-reboot` and `make lab-test-replay`. For a fresh 24.04 guest use `make lab-test-guided` then `make lab-test-stable`. For a replacement, destroy the original after checking the backup, create a clean 24.04 guest, run `make lab-prepare-platform` and `make lab-test-recovery`. The latter needs exactly one pre-update export from another guest in the same lab.
+For step-by-step diagnosis, start each row with `make lab-create LAB_UBUNTU=26.04` or `make lab-create LAB_UBUNTU=24.04`. Run the targets in order on that guest. On success, use `make lab-destroy` before the next row. Keep the original guest's verified exports outside its disk for both replacement tests.
+
+| Fresh guest | Make targets in order |
+| --- | --- |
+| Host proof on either LTS | `lab-test-install` discards its temporary admin keys. |
+| Current Reviewed installation on 26.04 | `lab-prepare-platform`, `lab-onboard`, `lab-test-verify`, `lab-test-reboot`, `lab-test-replay` |
+| Optional replacement on 26.04 | Run `lab-test-backup` on the current Reviewed installation first. On a clean replacement run `lab-prepare-platform`, `lab-test-recovery`, `lab-test-reboot`, `lab-test-replay`. |
+| Reviewed transition on 26.04 | `lab-prepare-platform LAB_PROFILE=reviewed`, `lab-onboard`, `lab-test-upgrade`, `lab-test-reboot`, `lab-test-replay` |
+| Original guided installation on 24.04 | `lab-test-guided`, `lab-test-stable`, `lab-test-reboot`, `lab-test-postcheck` |
+| Pre-update replacement on 24.04 | `lab-prepare-platform`, `lab-test-recovery`, `lab-test-reboot`, `lab-test-replay` |
+| Migrated replacement on 24.04 | `lab-test-stable-recovery`, `lab-test-reboot`, `lab-test-replay` |
+
+`lab-test-postcheck` exports the migrated panel, restores its database in network-isolated PostgreSQL and checks a platform replay. Each manual recovery target needs exactly one export for the same Ubuntu and Coolify versions from another guest. On 24.04, the first replacement must reject a paired 4.7.11 export when present before restoring 4.7.10. The second installs 4.7.10 on a clean guest without a user or application, backs it up and applies the same Stable patch. It calls the recovery helper with the matching 4.7.11 version, keeps the new installation's own receipt and requests a fresh Sentinel report. This is a lab exercise. The public Make recovery targets still use the Reviewed version.
 
 The older v0.2.8 controller rejects 26.04. The 26.04 fixture takes only its reviewed 4.7.8 manifest into a temporary archive of the current controller. The 24.04 fixture first requires the stock setup check to return `ADDRESS`. A guest-only test adapter then supplies the private address and terminates the real Stable worker once after the container switch. It never rewrites the checkout, creates synthetic installation history or changes the production address rules. A live Stable plan other than 4.7.10 → 4.7.11 stops before approval. The lab tests a sample HTTP file route and a separate PostgreSQL database. These containers are created by the fixture. Real Coolify application deployment, public DNS and ACME, independent alert delivery and provider recovery require separate evidence.
 

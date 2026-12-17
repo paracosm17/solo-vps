@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 from scripts import prove_disposable_clean_target as proof
 from scripts import solo_lab as lab
 from scripts import solo_lab_platform as platform
+from tests import lab_guest
 
 
 class LabTests(unittest.TestCase):
@@ -113,13 +114,33 @@ class LabTests(unittest.TestCase):
             proof.ssh_keyscan(lab.GUEST, "SHA256:expected", known)
         self.assertEqual(known.read_text(), "new\n")
 
+    def test_replacement_export_selects_one_matching_lts_and_patch(self):
+        backups = self.root / "backups"
+        backups.mkdir(mode=0o700)
+
+        def export(guest, version, ubuntu):
+            folder = backups / f"svlab-{guest}-{version}"
+            folder.mkdir(mode=0o700)
+            (folder / "evidence.json").write_text(json.dumps(dict(ubuntu=ubuntu)))
+            return folder
+
+        export("1" * 16, "4.7.10", "24.04")
+        export("2" * 16, "4.7.11", "26.04")
+        with self.assertRaises(ValueError):
+            lab.replacement_export(self.root, "26.04", "4.7.10")
+        target = export("3" * 16, "4.7.10", "26.04")
+        self.assertEqual(lab.replacement_export(self.root, "26.04", "4.7.10"), target)
+        export("4" * 16, "4.7.10", "26.04")
+        with self.assertRaises(ValueError):
+            lab.replacement_export(self.root, "26.04", "4.7.10")
+
     def test_origin_is_not_a_replacement(self):
         backup = self.root / "backups" / (self.token + "-4.7.10")
         backup.mkdir(parents=True, mode=0o700)
         (backup / "evidence.json").write_text(json.dumps(dict(ubuntu="24.04", guest=self.token)))
         guest = Mock(root=self.root, version="24.04", token=self.token)
         with self.assertRaises(ValueError):
-            platform.Guest.recover(guest, backup)
+            platform.Guest.read_backup(guest, backup, "4.7.10")
         guest.upload.assert_not_called()
 
     def test_stable_requires_exact_lab_candidate_before_approval(self):
@@ -130,6 +151,41 @@ class LabTests(unittest.TestCase):
                                commit="1" * 40, digest="sha256:" + "0" * 64, migrations=5, plan_id=None).items():
             with self.subTest(key=key), self.assertRaises(ValueError):
                 platform.qualified_plan({**plan, key: value})
+
+    def test_backup_version_takes_the_tag_before_the_oci_digest(self):
+        for tag in ("4.7.8", "4.7.10"):
+            self.assertEqual(lab_guest.panel_version("docker.io/coollabsio/coolify:" + tag), tag)
+        ref = "docker.io/coollabsio/coolify:4.7.11@" + platform.PATCH_IMAGE
+        self.assertEqual(lab_guest.panel_version(ref), "4.7.11")
+        for bad in (ref[:-1], ref.replace("docker.io", "registry.invalid"), ref.replace("4.7.11", "latest")):
+            with self.assertRaises(RuntimeError):
+                lab_guest.panel_version(bad)
+
+    def test_stable_recovery_does_not_restore_to_an_old_or_pending_panel(self):
+        guest = Mock()
+        for code, version in (("CURRENT", "4.7.10"), ("TRANSACTION_PENDING", "4.7.11")):
+            guest.stable_cli.return_value = json.dumps(dict(reason_code=code, installed=version))
+            with self.assertRaises(ValueError):
+                platform.Guest.finish_stable_recovery(guest, self.root)
+        guest.read_backup.assert_not_called()
+        guest.upload.assert_not_called()
+        guest.restore_export.assert_not_called()
+
+    def test_replacement_cannot_reseed_the_original_owner_or_application(self):
+        guest = Mock()
+        platform.Guest.guided_dashboard(guest, replacement=True)
+        guest.fixture.assert_called_once_with("empty", "proxy", "route", "sentinel")
+        guest.guided_stage.assert_called_once_with("verify", "DASHBOARD_READY")
+        guest.witness.assert_not_called()
+
+    def test_replacement_refuses_existing_owner_or_workload(self):
+        for count, names in (("1", ""), ("0", "solo-lab-app"), ("0", "solo-lab-db")):
+            with (self.subTest(count=count, names=names),
+                  patch.object(lab_guest, "ROOT", self.root),
+                  patch.object(lab_guest, "sql", return_value=count),
+                  patch.object(lab_guest, "docker", side_effect=["coollabsio/coolify:4.7.11", names]),
+                  self.assertRaisesRegex(RuntimeError, "owner|application data")):
+                lab_guest.replacement("4.7.11")
 
     def test_mutated_guest_cannot_rebaseline_workload(self):
         guest = Mock(work=self.work)
@@ -197,15 +253,21 @@ class LabTests(unittest.TestCase):
             for action in ("create", "core", "destroy"):
                 stack.enter_context(patch.object(lab, action, side_effect=lambda *args, name=action:
                                                  calls.append((name, *args[1:]))))
-            guests = [Mock(token=self.token) for _ in range(14)]
+            guests = [Mock(token=self.token, work=self.work) for _ in range(17)]
+            guests[-1].work = self.root
+            (self.root / "commit").touch()
             stack.enter_context(patch.object(lab, "evidence"))
             stack.enter_context(patch.object(platform, "Guest", side_effect=guests))
             lab.suite(self.root, "full")
         self.assertEqual(calls, [("create", "26.04"), ("core",), ("destroy",),
                                  ("create", "24.04"), ("core",), ("destroy",),
                                  ("create", "26.04"), ("destroy",),
-                                 ("create", "24.04"), ("destroy",), ("create", "24.04"), ("destroy",)])
+                                 ("create", "24.04"), ("destroy",), ("create", "24.04"), ("destroy",),
+                                 ("create", "24.04"), ("destroy",)])
         guests[2].reviewed.assert_called_once()
         guests[7].stable.assert_called_once()
         guests[9].postcheck.assert_called_once_with()
         guests[11].recover.assert_called_once_with(self.root / "backups" / (self.token + "-4.7.10"))
+        guests[13].replay.assert_called_once_with()
+        guests[14].recover_stable.assert_called_once_with(self.root / "backups" / (self.token + "-4.7.11"))
+        guests[16].stable_replay.assert_called_once_with()
