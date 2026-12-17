@@ -136,7 +136,7 @@ LAB_PROFILE ?= core
 export SOLO_VPS_LAB_ROOT LAB_UBUNTU LAB_PROFILE
 LAB_TARGETS := lab-create lab-test-install lab-destroy lab-test-all lab-prepare-platform lab-platform lab-onboard \
                lab-test-upgrade lab-test-reboot lab-test-recovery lab-test-stable lab-test-guided lab-test-backup \
-               lab-test-replay lab-test-postcheck lab-test-verify lab-test-stable-recovery
+               lab-test-replay lab-test-postcheck lab-test-verify lab-test-stable-recovery lab-test-wizard
 .PHONY: $(LAB_TARGETS)
 $(LAB_TARGETS): export SOLO_VPS_DATA_DIR := $(SOLO_VPS_DATA_DIR)
 $(LAB_TARGETS):

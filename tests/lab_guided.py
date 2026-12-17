@@ -26,6 +26,10 @@ def main():
         return [ip for ip in map(str, setup_host.local_addresses()) if ip == GUEST]
 
     with patch.object(setup_host, "usable_addresses", lab_addresses):
+        if action == "wizard":
+            from scripts.solo_vps_cli import main as cli
+            need(args in ([], ["--check", "--json"]), "unexpected wizard arguments")
+            return cli(["setup", *args])
         if action == "setup":
             from scripts import setup_agent
             sys.argv = [str(SOURCE / "scripts/setup_agent.py")]

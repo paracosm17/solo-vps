@@ -258,12 +258,16 @@ def platform_action(root, action, profile):
     elif action == "test-verify":
         guest.verify()
     elif action == "test-replay":
-        if (guest.work / "commit").exists():
-            guest.stable_replay()
-        else:
+        if not (guest.work / "commit").exists():
             guest.replay()
+        elif guest.version == "26.04":
+            guest.guided_replay()
+        else:
+            guest.stable_replay()
     elif action == "test-guided":
         guest.guided()
+    elif action == "test-wizard":
+        guest.wizard()
     elif action == "test-stable":
         guest.stable()
     elif action == "test-postcheck":
@@ -371,7 +375,7 @@ def main():
     parser.add_argument("action", choices=("create", "test-install", "destroy", "test-all", "test-guided",
                                            "prepare-platform", "platform", "onboard", "test-upgrade",
                                            "test-stable", "test-reboot", "test-recovery", "test-backup", "test-replay",
-                                           "test-postcheck", "test-verify", "test-stable-recovery"))
+                                           "test-postcheck", "test-verify", "test-stable-recovery", "test-wizard"))
     parser.add_argument("--ubuntu", choices=VERSIONS, default=VERSIONS[0])
     parser.add_argument("--profile", choices=("core", "reviewed", "full"), default="core")
     args = parser.parse_args()

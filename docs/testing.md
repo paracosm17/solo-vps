@@ -135,11 +135,14 @@ For step-by-step diagnosis, start each row with `make lab-create LAB_UBUNTU=26.0
 | --- | --- |
 | Host proof on either LTS | `lab-test-install` discards its temporary admin keys. |
 | Current Reviewed installation on 26.04 | `lab-prepare-platform`, `lab-onboard`, `lab-test-verify`, `lab-test-reboot`, `lab-test-replay` |
+| Interactive wizard on 26.04 | `lab-test-wizard`, `lab-test-reboot`, `lab-test-replay` |
 | Optional replacement on 26.04 | Run `lab-test-backup` on the current Reviewed installation first. On a clean replacement run `lab-prepare-platform`, `lab-test-recovery`, `lab-test-reboot`, `lab-test-replay`. |
 | Reviewed transition on 26.04 | `lab-prepare-platform LAB_PROFILE=reviewed`, `lab-onboard`, `lab-test-upgrade`, `lab-test-reboot`, `lab-test-replay` |
 | Original guided installation on 24.04 | `lab-test-guided`, `lab-test-stable`, `lab-test-reboot`, `lab-test-postcheck` |
 | Pre-update replacement on 24.04 | `lab-prepare-platform`, `lab-test-recovery`, `lab-test-reboot`, `lab-test-replay` |
 | Migrated replacement on 24.04 | `lab-test-stable-recovery`, `lab-test-reboot`, `lab-test-replay` |
+
+The optional `lab-test-wizard` needs a commit available from the official repository. It allocates a real SSH terminal, answers known prompts, and pauses before hardening SSH and before verifying the dashboard. A separate connection proves administrator access. Read-only JSON checks verify the next step after each pause. A fixture handles the first owner, TLS and Sentinel on the private network. The test exercises the interactive wizard independently of the Ubuntu 24.04 workstation skill. It does not test browser interaction.
 
 `lab-test-postcheck` exports the migrated panel, restores its database in network-isolated PostgreSQL and checks a platform replay. Each manual recovery target needs exactly one export for the same Ubuntu and Coolify versions from another guest. On 24.04, the first replacement must reject a paired 4.7.11 export when present before restoring 4.7.10. The second installs 4.7.10 on a clean guest without a user or application, backs it up and applies the same Stable patch. It calls the recovery helper with the matching 4.7.11 version, keeps the new installation's own receipt and requests a fresh Sentinel report. This is a lab exercise. The public Make recovery targets still use the Reviewed version.
 

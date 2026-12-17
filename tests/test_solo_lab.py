@@ -178,6 +178,26 @@ class LabTests(unittest.TestCase):
         guest.guided_stage.assert_called_once_with("verify", "DASHBOARD_READY")
         guest.witness.assert_not_called()
 
+    def test_wizard_waits_for_split_prompts_and_never_confirms_an_unexpected_step(self):
+        with (patch.object(platform.subprocess, "Popen") as popen,
+              patch.object(platform.select, "select", return_value=([1], [], [])),
+              patch.object(platform.os, "read") as read):
+            proc = popen.return_value.__enter__.return_value
+            proc.stdin = io.BytesIO()
+            proc.wait.return_value = 2
+            read.side_effect = [b"Welcome\r\nType INS", b"TALL to continue > ", b"Type RECOVERY > ",
+                                b"\r\nPAUSED\r\n", b""]
+            platform.wizard_dialogue(["ssh", "guest"], [("Type INSTALL ", "INSTALL"),
+                                                        ("Type RECOVERY ", "")], "PAUSED", 2)
+            self.assertEqual(proc.stdin.getvalue(), b"INSTALL\n\n")
+            self.assertEqual(popen.call_args.args[0], ["ssh", "-tt", "guest"])
+            for prompt, reply in ((b"Type SECURE > ", "INSTALL"), (b"Type INSTALL > ", "INSTALL\nSECURE")):
+                proc.stdin = io.BytesIO()
+                read.side_effect = [prompt]
+                with self.assertRaisesRegex(ValueError, "Unexpected wizard prompt"):
+                    platform.wizard_dialogue(["ssh", "guest"], [("Type INSTALL ", reply)], "PAUSED", 2)
+                self.assertEqual(proc.stdin.getvalue(), b"")
+
     def test_replacement_refuses_existing_owner_or_workload(self):
         for count, names in (("1", ""), ("0", "solo-lab-app"), ("0", "solo-lab-db")):
             with (self.subTest(count=count, names=names),

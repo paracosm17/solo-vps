@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shlex
 import shutil
 import subprocess
@@ -49,6 +50,37 @@ def qualified_plan(plan):
             and re.fullmatch("[a-f0-9]{64}", plan.get("plan_id") or ""),
             "The live upstream pair differs from the qualified pair. Stop before mutation.")
     return plan["plan_id"]
+
+
+def wizard_dialogue(ssh, prompts, expected, status=0, timeout=2400):
+    """Answer only the expected prompts on a remote PTY. Never save the transcript."""
+    deadline = time.monotonic() + timeout
+    with subprocess.Popen(["ssh", "-tt", *ssh[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT) as proc:
+        try:
+            pending = b""
+            step = 0
+            while True:
+                left = deadline - time.monotonic()
+                require(left > 0 and select.select([proc.stdout], [], [], left)[0], "Wizard timeout.")
+                chunk = os.read(proc.stdout.fileno(), 4096)
+                if not chunk:
+                    break
+                pending = (pending + chunk)[-16384:]
+                if pending.endswith(b" > "):
+                    require(step < len(prompts), "Unexpected extra wizard prompt.")
+                    prefix, reply = prompts[step]
+                    require(pending.splitlines()[-1].startswith(prefix.encode()) and not re.search(r"[\r\n]", reply),
+                            f"Unexpected wizard prompt at step {step + 1}.")
+                    proc.stdin.write((reply + "\n").encode())
+                    proc.stdin.flush()
+                    step += 1
+                    pending = b""
+            require(proc.wait(timeout=10) == status and step == len(prompts) and expected.encode() in pending,
+                    f"Wizard did not reach the expected result after {step} prompts.")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
 
 
 class Guest:
@@ -350,8 +382,7 @@ class Guest:
         require(status == expected, "Unexpected guided step result.")
         print("PASS guided", status, flush=True)
 
-    def guided(self, *, replacement=False):
-        require(self.version == "24.04", "The current Stable qualification requires Ubuntu 24.04.")
+    def guided_source(self):
         args = argparse.Namespace(target=GUEST, target_id=self.token, bootstrap_user="root", admin_user="ops",
                                   bootstrap_identity=self.initial)
         require(proof.remote_clean_preflight(args, self.hosts)["OS_VERSION"] == self.version, "Wrong guest.")
@@ -380,6 +411,43 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         for name in ("lab_guided.py", "lab_guest.py"):
             self.ssh("umask 077; cat > /opt/solo-lab/tests/" + name, initial=True,
                      stdin=(ROOT / "tests" / name).read_text())
+
+    def wizard(self):
+        require(self.version == "26.04", "The interactive lab scenario requires Ubuntu 26.04.")
+        self.guided_source()
+        public = (self.work / "automation.pub").read_text().strip()
+
+        def terminal(prompts, expected, *, root=False, pause=False):
+            self.stamp(initial=root)
+            key, user = (self.initial, "root") if root else (self.admin, "ops")
+            cmd = ("" if root else "sudo -n ") + shlex.join(
+                ["/usr/bin/python3", "-IBu", "/opt/solo-lab/tests/lab_guided.py", self.token, "wizard"])
+            ssh = proof.ssh_command(key, self.hosts, user, GUEST, cmd)
+            wizard_dialogue(ssh, prompts, "PAUSED" if pause else expected, 2 if pause else 0)
+            if pause or expected == "Dashboard ready":
+                check = json.loads(self.ssh(cmd + " --check --json", initial=root))
+                require(check["read_only"] and check["next_action"] == (
+                    expected if pause else "OPEN_DASHBOARD"), "Unexpected wizard continuation.")
+            print("PASS interactive wizard", expected, flush=True)
+
+        terminal([("Public VPS IPv4", GUEST), ("New administrator name", "ops"),
+                  ("Dashboard DNS name", PANEL), ("Paste the public line", public),
+                  ("Type INSTALL ", "INSTALL"), ("Type RECOVERY ", "")],
+                 "PROVE_WORKSTATION_LOGIN", root=True, pause=True)
+        proof.exact_admin_login(self.admin, self.hosts, "ops", GUEST, "Independent workstation login")
+        self.check()
+        terminal([("Type RECOVERY ", "RECOVERY"), ("Type SECURE ", "SECURE")],
+                 "SSH policy verified", root=True)
+        proof.exact_admin_login(self.admin, self.hosts, "ops", GUEST, "Reconnect after hardening")
+        proof.require_root_login_denied(self.initial, self.hosts, GUEST)
+        terminal([("Type COOLIFY ", "COOLIFY"), ("Type VERIFY ", "")], "VERIFY_DASHBOARD", pause=True)
+        self.onboard()
+        terminal([("Type VERIFY ", "VERIFY")], "Dashboard ready")
+        self.check_app()
+
+    def guided(self, *, replacement=False):
+        require(self.version == "24.04", "The current Stable qualification requires Ubuntu 24.04.")
+        self.guided_source()
         self.guided_stage("prepare", "APPLIED")
         proof.exact_admin_login(self.admin, self.hosts, "ops", GUEST, "Independent workstation login")
         self.guided_stage("secure", "SECURED")
@@ -451,18 +519,23 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         self.stable_replay()
 
     def stable_replay(self):
-        print("LAB replay platform after Stable", flush=True)
+        self.guided_replay()
+        require(json.loads(self.stable_cli("--plan", "--json"))["reason_code"] == "CURRENT",
+                "Stable drift after platform replay.")
+        print("PASS post-Stable platform replay, unchanged containers and current patch")
+
+    def guided_replay(self):
+        self.stamp()
+        print("LAB replay guided platform", flush=True)
         identity = "sudo -n docker inspect --format '{{.Id}}' coolify coolify-db coolify-redis coolify-proxy coolify-sentinel"
         before = self.ssh(identity)
         log = self.ssh("cd /home/ops/solo-vps && make platform", timeout=1200)
         recaps = list(proof.RECAP_RE.finditer(log))
         require(recaps and all(all(int(row[key]) == 0 for key in ("changed", "unreachable", "failed"))
-                               for row in recaps), "Unexpected change after Stable.")
-        require(self.ssh(identity) == before, "A platform component was recreated after Stable.")
-        require(json.loads(self.stable_cli("--plan", "--json"))["reason_code"] == "CURRENT",
-                "Stable drift after platform replay.")
+                               for row in recaps), "Unexpected change after guided setup.")
+        require(self.ssh(identity) == before, "A guided platform component was recreated.")
         self.check_app()
-        print("PASS post-Stable platform replay, unchanged containers and current patch")
+        print("PASS guided platform replay with zero changes and unchanged containers")
 
     def read_backup(self, target, version):
         target = private(target)
