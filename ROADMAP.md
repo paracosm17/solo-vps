@@ -1,11 +1,11 @@
 # Solo VPS — ROADMAP
 
-> **Last updated:** 2026-12-15
+> **Last updated:** 2026-12-17
 > **0.3.0 candidate in development:** Guided off-site backup, an ordered move plan, diagnostic and agent responses, upstream polling, verified source staging, launcher refresh and template caching are under review. See [owner workflows](docs/command-reference.md). Host activation stays disabled.
-> **Current phase:** v0.2.9 published. Controller paths have source-level V2 evidence. Backup execution with a real provider is pending.
+> **Current phase:** v0.2.9 published. Guided setup has V3 evidence on Ubuntu 24.04. Other controller paths retain V2 evidence. Backup execution with a real provider is pending.
 > **Current supported user contract:** [README](README.md) · [Published v0.2.9](https://github.com/paracosm17/solo-vps/tree/v0.2.9)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Replay [guided installation](docs/setup.md) on a disposable Ubuntu 26.04 VPS with the current 4.7.10 manifest, an independent workstation, a second SSH session and a browser. The clean host is pending.
+> **Next action:** Replay [guided installation](docs/setup.md) with Coolify 4.7.10 on disposable Ubuntu 26.04. Include independent SSH, browser onboarding and an idempotency rerun with `changed=0`.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
@@ -15,7 +15,7 @@ This file is intentionally short. See the [product review and acceptance scenari
 | --- | --- | --- |
 | 1 | Ask once, understand the host | DONE in development · V2 · Human status and [versioned JSON](docs/agents.md) for status, update preview and latest history. Unknown state, pending work and unavailable execution are distinct. |
 | 2 | Reach the dashboard without CI/CD | EN/RU docs DONE · V2 · [Quick Start](docs/quick-start.md) ends at verified Coolify over HTTPS. Existing 24.04 release and dual-LTS development paths are separate. A fresh user replay remains open. |
-| 3 | Guided fresh installation | IMPLEMENTED in development · V2 · [Wizard](docs/setup.md) with preflight, access confirmations, administrator handoff, dashboard checks and [read-only JSON](docs/agents.md). Live clean-host gate open on each supported LTS. |
+| 3 | Guided fresh installation | [Wizard](docs/setup.md) V3 on fresh Ubuntu 24.04 through `Dashboard ready`. Ubuntu 26.04 and an unaided user walkthrough remain open. |
 | 4 | Know what survives a move | [Offline inventory, local comparison and ordered rehearsal](docs/move.md) IMPLEMENTED in development · V2 · Rehearse one application, PostgreSQL and an upload volume on a disposable replacement with the same LTS and Coolify version before changing the recovery contract. |
 | 5 | Stay current after missing releases | [Version comparison](docs/operations/updates.md) IMPLEMENTED in development · V2 · Read published manifests, stop at the first unsupported step and preview the first transition and stage an approved source checkout separately. Live host and post-upgrade rechecks remain open. |
 | 6 | Share a reproducible problem | IMPLEMENTED in development · V2 · [Local Markdown draft](docs/agents.md) for seven queries, including setup, move and next. Publishing requires separate owner authorization. |
@@ -29,7 +29,7 @@ This file is intentionally short. See the [product review and acceptance scenari
 
 **Move evidence (2026-12-15, V2).** A [workstation exercise](reviews/2026-12-15-move-lab.ru.md) covered PostgreSQL, uploads and local restic readback. The [Docker lab](reviews/2026-12-15-docker-lab.ru.md) restored a row and its file into empty volumes. Optional `--check-copy` blocked the wrong archive and preserved the stop for missing restore evidence. External copies, successful restores and image pulls still require owner evidence. No live move or traffic switch was exercised.
 
-**Guided setup evidence (2026-12-15, V2).** Controller tests cover two sessions, capacity changes, confirmations, source drift, blocked replay, DNS and verification retry. An isolated user service exercised Make and Ansible together, child completion and reservation retention after failure. Ansible check mode refused access outside the reserved service. The privileged system service, SSH handoff and browser still need a real replay. Preserve the reservation after an unconfirmed write.
+**Guided setup evidence (2026-12-17, V3).** The [assisted Ubuntu 24.04 run](reviews/2026-12-17-guided-ubuntu-24.md) at `2e51e4a` passed the SSH handoff, HTTPS sign-in, Sentinel and all final checks. Fresh Traefik 3.8.2 differs from the reviewed 3.7.16 upgrade identity. Qualify the new proxy separately before using it for managed updates.
 
 **Read-only CLI evidence (2026-12-15, V2).** In an isolated test, registration used the official v0.2.9 checkout. With simulated Ansible responses, the actual launcher reported ready, active reservation, version drift, unavailable host and stale data in 656–802 bytes per JSON status. The published release plan returned `NO_OP`. Registration, journal and report files remained unchanged across reads. Source CI and strict EN/RU docs build passed. The optional Compose configuration test passed separately. The separate next-step exercise measured response tokens on simulated hosts.
 
@@ -116,7 +116,7 @@ CLI-11/12 remain open. [D4](reviews/2026-12-01-cli12-dynamic-network-admission-p
 | CRIT-001 backup/restore/DR | RECOVERY PASS / V3 | Clean replacement host rebuilt from off-VPS inputs; Coolify, PostgreSQL, immutable app, HTTPS, new restic snapshot and restore-test passed; optional recovery stays V3 |
 | CRIT-002 failed deploy rollback | DONE / V3 | failed immutable candidate restores the known-good image; database rollback excluded |
 | CRIT-003 workstation admin key | DONE / V3 | independent human key, sudo, root denial and hardening gate proven |
-| CRIT-004 hosted self-CI / clean target | HISTORICAL CORE V4 / HOSTED PASS | Original V4 retained separately; controlled host V3 remains bounded; exact 0.2.3 release CI/Pages passed; clean 4.7.10 wizard replay pending |
+| CRIT-004 hosted self-CI / clean target | HISTORICAL CORE V4 / HOSTED PASS | Exact 0.2.3 release CI/Pages passed. Coolify 4.7.10 wizard reached V3 on Ubuntu 24.04. Ubuntu 26.04 remains open. |
 | CRIT-005 observability confidentiality | DONE / V3 | Repository-managed non-root Alloy uses a protected Unix socket boundary |
 | CRIT-006 Quick Start complexity | CORE V4 PASS | owner completed both public chapters unaided at `0fdba7f`; first-run copy/paste feedback addressed in docs-only follow-up |
 | CRIT-007 operator help surface | DONE / V2 | bounded `help`, `help-ops`, `help-dev`, `help-all` |
@@ -150,7 +150,7 @@ The Coolify-native Custom FluentBit experiment is **rejected as the maintained d
 | M6 — Automatic Security Updates | P1 | DONE | Core V4 |
 | M7 — Docker Host | P1 | DONE | Docker 29.x, core V4 |
 | M8 — Optional Tailscale Administrative Plane | P3 | DEFERRED | post-release optional work |
-| M9 — Coolify Installation Backend | P1 | DONE / BOUNDED | Prior 4.4.0 corrected fresh-host V3 retained for unchanged host layer; current 4.7.10 wizard replay pending; original V4 separate |
+| M9 — Coolify Installation Backend | P1 | DONE / BOUNDED | Coolify 4.7.10 guided install V3 on Ubuntu 24.04. Original V4 remains separate. |
 | M10 — First End-to-End Application | P1 | DONE | Core V4 |
 | M11 — GitHub Actions + GHCR Template | P1 | CORE V4 PASS | owner deployed and updated demo using the public guide at `0fdba7f`; original source V4 retained; new single-token workflow V3, not unchanged since |
 | M12 — Dependency & Image Hygiene | P2 | DONE | V2 |
@@ -161,7 +161,7 @@ The Coolify-native Custom FluentBit experiment is **rejected as the maintained d
 | M17 — `make doctor` expansion | P2 | DONE | V2 + maintained-host use |
 | M18 — `make verify` | P2 | DONE | V2 + maintained-host use |
 | M19 — Security Audit | P2 | DONE | V3 |
-| M20 — Automated Integration Testing | P2 | CORE REPLAY PASS / PATCH V3 | Original core V4 separate; exact 0.2.3 source/hosted checks passed; fresh current-version replay remains unproven |
+| M20 — Automated Integration Testing | P2 | CORE REPLAY PASS / PATCH V3 | Original V4 and exact 0.2.3 hosted checks retained. The assisted 24.04 run leaves the 26.04 idempotency gate open. |
 | M21 — Author Shell / Ops UX | P3 | DEFERRED | post-release optional work |
 | M22 — UI-first Operational Visibility | P2 | DONE | V3 |
 | M23 — Application Error Tracking UX | P3 | DEFERRED | post-release optional work |
@@ -179,7 +179,7 @@ The Coolify-native Custom FluentBit experiment is **rejected as the maintained d
 
 Use a temporary Ubuntu 26.04 VPS for the primary path and retain separate Ubuntu 24.04 compatibility evidence. The following results were obtained on 24.04:
 
-The disposable lifecycle, whole-target outage and lost-VPS reconstruction scenarios have V3 evidence; the independent public core route and platform idempotency have V4 evidence. The changed 4.4.0 route has a separate V3 controlled fresh-host replay with corrected-source resume. An uninterrupted exact-revision browser walkthrough remains unproven; it is not inherited from the old V4 result.
+The disposable lifecycle, whole-target outage and lost-VPS reconstruction scenarios have V3 evidence. The independent public core route and platform idempotency have historical V4 evidence. The corrected 4.4.0 run and the assisted 4.7.10 wizard run each have separate V3 evidence. An unaided walkthrough of the current source remains open.
 
 The maintained product topology remains one VPS; another permanent or additional validation server is not required.
 

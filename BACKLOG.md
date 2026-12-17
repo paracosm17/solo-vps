@@ -6,8 +6,8 @@ The [delivery plan](ROADMAP.md) owns priorities and evidence. [README](README.md
 
 | ID | What the owner needs | Current scope and remaining work |
 | --- | --- | --- |
-| UX-01 | Reach the dashboard with minimal input | The [setup wizard](docs/setup.md) handles preflight and the change of administrator. Replay both LTS versions with real SSH and a browser. |
-| UX-02 | Review one update and confirm it once | [Versions and preview](docs/operations/updates.md) stop at the first missing step. A confirmed plan can [stage a separate checkout](docs/operations/updates.md). Activation requires independent recovery and interruption evidence. |
+| UX-01 | Reach the dashboard with minimal input | The [setup wizard](docs/setup.md) passed an assisted Ubuntu 24.04 walkthrough. Repeat on a clean Ubuntu 26.04 target and observe an independent user following the published instructions. |
+| UX-02 | Review one update and confirm it once | [Versions and preview](docs/operations/updates.md) stop at the first missing step. Qualify the [fresh-install proxy](reviews/2026-12-17-guided-ubuntu-24.md) for updates. A confirmed plan can stage a separate checkout. Activation requires independent recovery and interruption evidence. |
 | UX-03 | Get a useful summary without task logs | `diagnose` explains observed failures. `next` gives [one recommendation](docs/operations/status-and-logs.md) in text, JSON or a private draft. Observe an owner handling an interrupted update without hints. |
 | AI-01 | Let an authorized agent find the next step | [Agent guide](docs/agents.md) includes `diagnose --brief` and `next --json`. [Two independent readings and ten response measurements](reviews/2026-12-15-operator-next.ru.md) at V2. Repeat with live observations. |
 | AI-02 | Report a reproducible problem privately first | `--issue` prints a local draft. The owner checks the details and approves any external submission. No telemetry or automatic posting. |

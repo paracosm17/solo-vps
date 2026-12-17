@@ -57,7 +57,7 @@ These resources are the installation minimum. Leave room for the applications an
 
 ### Set up the server
 
-**Development preview.** The [guided installer](docs/setup.md) takes you from a fresh VPS to a verified dashboard. Run `/root/solo-vps/bin/solo-vps setup` from reviewed full source on the VPS. It fills in the configuration, pauses for access and browser checks, and shows the administrator command. A clean VPS replay of the wizard is pending.
+**Development preview.** The [guided installer](docs/setup.md) takes you from a fresh VPS to a verified dashboard. Run `/root/solo-vps/bin/solo-vps setup` from reviewed full source on the VPS. It fills in the configuration, pauses for access and browser checks, and shows the administrator command. An [assisted Ubuntu 24.04 installation](reviews/2026-12-17-guided-ubuntu-24.md) passed. The Ubuntu 26.04 walkthrough is pending.
 
 **[Set up the VPS and Coolify](https://paracosm17.github.io/solo-vps/quick-start/)** — configure Ubuntu and administrator access, install Docker and Coolify, and open the dashboard over HTTPS.
 

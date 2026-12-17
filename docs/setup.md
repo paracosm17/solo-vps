@@ -2,7 +2,7 @@
 
 The development wizard sets up one fresh VPS in two terminal sessions. The first configures Ubuntu, access and Docker. The second installs Coolify when you are ready to open the browser. The wizard asks for the public key once and fills in the external configuration and inventory.
 
-**Development status.** The wizard has source and simulated workflow tests. A fresh VPS replay with real SSH and browser onboarding is pending. For the published v0.2.9 on Ubuntu 24.04 follow [Quick Start](quick-start.md). Choose one route before starting.
+**Development status.** An assisted run on a fresh Ubuntu 24.04 VPS reached **Dashboard ready** with Coolify 4.7.10. An independent walkthrough and the Ubuntu 26.04 run remain open. For the published v0.2.9 on Ubuntu 24.04 follow [Quick Start](quick-start.md). Choose one route before starting.
 
 ## Prepare
 
@@ -29,9 +29,11 @@ Keep the source owned by root and read-only to other users. Keep both project co
 ```
 
 1. Choose the server IPv4 and a new administrator name. Enter just the DNS name, such as `panel.example.com`. Set the A record shown by the wizard now. Hostname defaults to `solo-vps-01` and timezone to UTC.
-2. Paste the single public line from `id_ed25519.pub`. Input is hidden. Compare the displayed fingerprint with the workstation key. Check the server and source, open the provider recovery console and type `INSTALL`.
+2. Paste the single public line from your Ed25519 `.pub` file. Input is hidden. Compare the displayed fingerprint with the workstation key. Check the server and source, open the provider recovery console and type `INSTALL`.
 3. Leave the root terminal open. Solo VPS prepares the controller, administrator, SSH keys, firewall, security updates and Docker, then verifies the baseline and prepares the administrator workspace.
 4. **In a second workstation terminal**, copy the SSH command shown by the wizard. In that new session run `sudo -n id -u`. Keep the session open. Return to root only if the result was `0`. Confirm recovery access with `RECOVERY` and the independent login with `SECURE`. The wizard disables direct root and password login and verifies the SSH transition.
+
+If you use a custom key name, add `-i ~/.ssh/my_key -o IdentitiesOnly=yes` just after `ssh` in **both** workstation commands. Replace `my_key` with the local private key filename corresponding to the public key you pasted. Keep the private key on the workstation.
 
 ## 2. Open the dashboard
 
@@ -43,11 +45,16 @@ Keep the source owned by root and read-only to other users. Keep both project co
 sudo -n /root/solo-vps/bin/solo-vps setup
 ```
 
-1. Type `COOLIFY` only when ready to register. In the browser, open [the private dashboard](http://127.0.0.1:18000) as soon as prompted. Create the owner, choose **Skip Setup** and check the existing server and proxy. Enter the password only in Coolify.
-2. Follow the prompts to set the [instance URL](operations/coolify-dashboard-domain.md). Sign in over HTTPS. Set **Sentinel → Configuration → Coolify URL** to the same URL, keep debug off, save, enable and sync.
-3. After **Sentinel In Sync**, type `VERIFY`. The wizard checks DNS, the TLS certificate and the dashboard health endpoint, then runs `verify-coolify`, `verify` and `audit`. Review any warnings in the private audit log.
+[Coolify allows ten minutes](https://coolify.io/docs/start-with-self-hosted) to register the first owner after startup. The timer starts while the wizard is still checking the platform. If you need to step away, press Enter at the `COOLIFY` prompt and repeat this step when ready.
+
+1. Type `COOLIFY`. In the browser, open [the private dashboard](http://127.0.0.1:18000) as soon as prompted. Create the owner, choose **Skip Setup** and check the existing server and proxy. Enter the password only in Coolify.
+2. Set the [instance URL](operations/coolify-dashboard-domain.md) and sign in over HTTPS. If the server shows **Proxy changes not applied**, review the saved proxy settings and use **Restart proxy** before adding workloads. Wait for **Proxy Running**. A restart briefly interrupts routed traffic.
+3. Open **Servers → solo-vps-01 → Sentinel → Configuration**. **In sync** can appear while Sentinel still uses an internal HTTP address. Check **Coolify URL** against the exact HTTPS instance URL, keep debug off and save any changes. Enable Sentinel if disabled. If needed, [sync Sentinel](https://coolify.io/docs/core/observability/monitoring/sentinel) after saving. An active agent labels this action **Restart**.
+4. After **Sentinel In Sync**, type `VERIFY`. The wizard checks DNS, the TLS certificate and the dashboard health endpoint, then runs `verify-coolify`, `verify` and `audit`. Review any warnings in the private audit log.
 
 **Dashboard ready** means these checks passed and you confirmed browser sign-in. Close the SSH tunnel. Open **New Resource** in Coolify or [set up application delivery](operations/first-app.md). [Backups and recovery](operations/after-basic-setup.md) remain separate.
+
+**Before an update**, [compare the running versions](operations/updates.md) with the release manifest. A fresh Coolify installation may start a newer Traefik than the upgrade path supports. If the proxy image differs, keep the working proxy and wait for a reviewed transition.
 
 ## Pauses and failures
 
