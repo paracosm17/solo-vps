@@ -6,6 +6,8 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ## [Unreleased]
 
+- Fix workstation setup stopping on a comment before the SSH host key, a hidden Coolify server link or repeated Sentinel labels. Keep one verified key, reject conflicting server targets and confirm status inside the Sentinel overview. Add an optional Chromium onboarding run on a private Ubuntu 24.04 guest.
+- Exercise Stable against a real Coolify deployment. Planning stopped while the job ran. The deployed Nginx container survived the 4.7.10 → 4.7.11 update, reboot and platform replay on the private guest.
 - Stop Coolify recovery before taking services offline when backup and replacement versions conflict. Check managed markers, image tags and digest pins when present. Use the replacement's local Docker socket and reuse its installed images after checking the effective Compose model and panel image ID.
 - Add a [private QEMU/KVM test lab](docs/testing.md#solo-vps-test-lab) for clean Ubuntu 24.04 and 26.04 guests, interrupted Coolify updates and replacement recovery. Disposable SSH and Ansible checks isolate the guest from inherited controller settings.
 - Allow cancellation of an unchanged Stable plan before the container switch. Refuse ambiguous container state, preserve completed proxy operations and skip automatic platform repairs after a Stable patch. A new installer can complete a CLI bundle staged by v0.3.0 for the same commit.

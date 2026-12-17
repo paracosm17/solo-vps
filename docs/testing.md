@@ -136,6 +136,7 @@ For step-by-step diagnosis, start each row with `make lab-create LAB_UBUNTU=26.0
 | Host proof on either LTS | `lab-test-install` discards its temporary admin keys. |
 | Current Reviewed installation on 26.04 | `lab-prepare-platform`, `lab-onboard`, `lab-test-verify`, `lab-test-reboot`, `lab-test-replay` |
 | Interactive wizard on 26.04 | `lab-test-wizard`, `lab-test-reboot`, `lab-test-replay` |
+| Browser onboarding on 24.04 | `lab-test-browser` with the isolated Python and Chromium installation below |
 | Optional replacement on 26.04 | Run `lab-test-backup` on the current Reviewed installation first. On a clean replacement run `lab-prepare-platform`, `lab-test-recovery`, `lab-test-reboot`, `lab-test-replay`. |
 | Reviewed transition on 26.04 | `lab-prepare-platform LAB_PROFILE=reviewed`, `lab-onboard`, `lab-test-upgrade`, `lab-test-reboot`, `lab-test-replay` |
 | Original guided installation on 24.04 | `lab-test-guided`, `lab-test-stable`, `lab-test-reboot`, `lab-test-postcheck` |
@@ -146,7 +147,21 @@ The optional `lab-test-wizard` needs a commit available from the official reposi
 
 `lab-test-postcheck` exports the migrated panel, restores its database in network-isolated PostgreSQL and checks a platform replay. Each manual recovery target needs exactly one export for the same Ubuntu and Coolify versions from another guest. On 24.04, the first replacement must reject a paired 4.7.11 export when present before restoring 4.7.10. The second installs 4.7.10 on a clean guest without a user or application, backs it up and applies the same Stable patch. It calls the recovery helper with the matching 4.7.11 version, keeps the new installation's own receipt and requests a fresh Sentinel report. This is a lab exercise. The public Make recovery targets still use the Reviewed version.
 
-The older v0.2.8 controller rejects 26.04. The 26.04 fixture takes only its reviewed 4.7.8 manifest into a temporary archive of the current controller. The 24.04 fixture first requires the stock setup check to return `ADDRESS`. A guest-only test adapter then supplies the private address and terminates the real Stable worker once after the container switch. It never rewrites the checkout, creates synthetic installation history or changes the production address rules. A live Stable plan other than 4.7.10 → 4.7.11 stops before approval. The lab tests a sample HTTP file route and a separate PostgreSQL database. These containers are created by the fixture. Real Coolify application deployment, public DNS and ACME, independent alert delivery and provider recovery require separate evidence.
+The older v0.2.8 controller rejects 26.04. The 26.04 fixture takes only its reviewed 4.7.8 manifest into a temporary archive of the current controller. The 24.04 fixture first requires the stock setup check to return `ADDRESS`. A guest-only test adapter then supplies the private address. Only the interruption test terminates the real Stable worker after the container switch. The adapter never rewrites the checkout, creates synthetic installation history or changes the production address rules. A live Stable plan other than 4.7.10 → 4.7.11 stops before approval. The automatic workload is a sample HTTP file route and a separate PostgreSQL database. The [browser deployment drill](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-12-17-solo-vps-test-lab.md) used a separate application. Public DNS and ACME, independent alert delivery and provider recovery require separate evidence.
+
+**Optional browser run.** On a fresh Ubuntu 24.04 guest, use the workstation skill's actual SSH tunnel and Chromium onboarding code. The controller needs `certutil` from `libnss3-tools`, Python venv support and the Chromium runtime libraries. Leave loopback ports 18000, 6001 and 6002 free. Prepare the browser before starting the guest. Use a commit available from the official repository.
+
+```bash
+export PLAYWRIGHT_BROWSERS_PATH="$SOLO_VPS_LAB_ROOT/chromium"
+python3 -m venv "$SOLO_VPS_LAB_ROOT/skill-browser"
+py="$SOLO_VPS_LAB_ROOT/skill-browser/bin/python"
+"$py" -m pip install PyYAML playwright==1.66.0
+"$py" -m playwright install chromium --only-shell
+make lab-create LAB_UBUNTU=24.04
+make lab-test-browser PYTHON="$py"
+```
+
+The harness uses the guided guest stages and a generated owner. It never reads an operator file. Private name resolution and the test CA are scoped to the guest, the test process and a temporary browser profile. The browser must save the Sentinel URL before the fixture can attach the private network alias and CA. The test requires a fresh Sentinel report, `DASHBOARD_READY` and working sample data. It does not test the published skill's complete `--apply` flow, DNS provider calls or application deployment. Run `make lab-destroy` after reviewing the result.
 
 **Cleanup.** Each successful profile removes its guests. A failed step keeps its VM and private logs available. Review the failure before using `make lab-destroy` to request shutdown and remove just the matching overlay, seed and guest keys. After an interrupted initial preparation, start over with a new guest. Never remove a running disk. If the VM has stopped and no further tests are needed, remove only the interface created above.
 

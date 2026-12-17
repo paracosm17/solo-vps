@@ -8,6 +8,8 @@ Use this page when an installation already works and a new Solo VPS release or a
 
 The 4.7.10 → 4.7.11 update applied four database migrations on a guided Ubuntu 24.04 amd64 host without applications. In a separate private VM, the worker stopped after the switch. Solo VPS refused cancellation and resumed the same plan. The sample application's HTTPS file and PostgreSQL rows matched their original values. The VM used a private address adapter and a test CA. The lab restored the pre-update and migrated backups on separate guests running the corresponding Coolify versions. The 4.7.11 drill called the restore helper directly. Public routing and a full provider recovery remain unverified for this patch.
 
+If the plan returns `DEPLOYMENTS_ACTIVE`, let queued and running jobs finish. Pause new deployments and request a fresh plan. In a private Ubuntu 24.04 test, Stable stopped during a Coolify deployment. After it finished, the deployed Nginx container kept the same ID, image and HTTP response across the patch, reboot and platform replay.
+
 ### Try Stable on the VPS
 
 Use a trusted, independently verified checkout that contains this feature on the **guided Ubuntu 24.04 amd64 VPS itself**. Keep the original wizard directory. Run as its administrator. Stable reads the protected installation history directly and needs no workstation registration. The wizard must have reached Dashboard ready with the 4.7.10 integration.

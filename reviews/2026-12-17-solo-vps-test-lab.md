@@ -77,8 +77,34 @@ After replacing the test certificates and refreshing Sentinel trust, the guest's
 
 A fresh guest fetched [f3e4213](https://github.com/paracosm17/solo-vps/commit/f3e4213e825c07c95462a84ffb3bd03b7735bb85). Both requested pauses, the separate administrator login, root denial, strict certificate checks for both names, fresh Sentinel report, controller HTTPS checks and first verification all passed. Terminal and JSON results agreed without any certificate repair.
 
+The controller observed the guest reboot and verified the original SSH host key, both HTTPS routes, a new Sentinel report, the file and all 42 ordered rows. Reapplying the platform made zero changes and preserved the control-plane and workload container IDs.
+
+## Workstation SSH and browser onboarding · Ubuntu 24.04 · V3
+
+A fresh guest fetched [99464f7](https://github.com/paracosm17/solo-vps/commit/99464f790b6b1d8925240c8a868eb5a53eb60dbd). The controller used the skill's SSH transport and Chromium code with generated inputs. Three issues surfaced outside the original synthetic form tests.
+
+1. OpenSSH 10.2p1 returned a comment and one Ed25519 key on standard output. The original helper stopped with `HOST_KEY` even though the key matched the serial console. The corrected parser ignored the comment. Tests still reject extra keys, malformed data, other hosts, other algorithms and a wrong fingerprint.
+2. Chromium registered the first owner through the private tunnel. Coolify 4.7.10 rendered two links to the same server. The first was hidden. The corrected helper waited for a visible link and checked that both targets agreed. It signed in to the existing account, saved the URL and signed in again in a new HTTPS context.
+3. The Sentinel page repeated its status in three places. The corrected helper checks the visible Sentinel overview. It can request one sync after a persistent warning. The fixture separately tested delayed rendering and a misleading navigation label. A guest check confirmed the HTTPS push endpoint before the lab supplied private certificate trust and a network alias. A new Sentinel report, browser confirmation and the guided `DASHBOARD_READY` check passed.
+
+This first run resumed on the same VM after corrections. It did not repeat registration. The skill changes and a dedicated browser lab target are in [3e6ccc1](https://github.com/paracosm17/solo-vps/commit/3e6ccc15dcd8bffa17c4154c608484141fdaa061).
+
+A separate clean 24.04 guest fetched `3e6ccc1` for `make lab-test-browser`. The controller pinned the SSH host key to the serial console. Chromium registered the first owner through the tunnel, saved the panel URL, verified HTTPS and signed in again. The fixture attached the private network alias and CA only after the browser configured the Sentinel endpoint. The skill returned `SENTINEL_IN_SYNC`, and the guest confirmed a report newer than the container start. The test did not require the conditional proxy restart in the browser flow.
+
+The first attempt on this clean guest reached `DASHBOARD_READY` with no operator intervention. The sample file, PostgreSQL rows and controller HTTPS checks passed. The per-guest result recorded `test-browser` and the same clean source commit.
+
+## Deployment followed by Stable · Ubuntu 24.04 · V3
+
+The same guest ran a separate, one-off deployment drill in addition to the HTTPS file and PostgreSQL fixtures. A fixture created a project and Docker Image application using Coolify's native models. It selected the digest of a public Nginx image. An authenticated Chromium session opened that application's page and clicked **Deploy**. Coolify created the deployment job and started the container.
+
+- During the job, the Stable preview returned `DEPLOYMENTS_ACTIVE`. The job progressed from `in_progress` to `finished`. The controller and guest received the same Nginx page through the private HTTP route. The running image ID matched the pinned image. The container had Coolify's management label and no direct host port mapping.
+- A fresh plan after deployment offered 4.7.10 → 4.7.11. The encrypted off-guest backup passed readback and the plan ID stayed the same. The uninterrupted update completed and reported `CURRENT`. Panel verification, host verification and audit passed.
+- The controller verified the same managed container ID, image and response digest after the patch, reboot and platform replay. The separate HTTPS file and 42 database rows also matched. The post-patch encrypted export passed readback and the migrated control-plane database restored into isolated PostgreSQL. The platform replay had zero changes. A fresh Chromium context signed in over HTTPS to Coolify 4.7.11 and confirmed the same server and Sentinel status.
+
+The job observation proves a refusal during an active deployment. It does not guarantee that another deployment cannot start after approval. No continuous availability claim follows from the before and after checks.
+
 ## Additional checks and limits
 
-The optional checks covered two tests with pinned Ansible, six PHP tests with the checksum-verified upstream SSH helper and the Docker Compose override test. The workstation setup and agent tests passed, including a separate Chromium test using synthetic forms. A temporary ZIP made from Git contained only the seven expected skill files, including `.env.example`. The skill was unchanged from v0.3.0 and still resolves that release.
+The optional checks covered two tests with pinned Ansible, six PHP tests with the checksum-verified upstream SSH helper and the Docker Compose override test. A temporary ZIP from `3e6ccc1` contained exactly the seven expected skill files, including `.env.example`. All 17 agent and Chromium fixture tests passed against the extracted skill. It still resolves v0.3.0. The published ZIP has not changed.
 
-The application was a test file server and PostgreSQL fixture, independent of Coolify's deployment workflow. The drills used disposable credentials, local encrypted copies outside the guests and a private certificate authority. They do not establish public DNS or ACME behavior, external alert delivery, off-site provider backups, real application deployment, provider rescue, IPv6 reachability or an unaided browser walkthrough. The two release channels, the two Ubuntu releases and the old and new backup versions have separate evidence. No public release was created.
+These drills used disposable credentials, local encrypted copies outside the guests and a private certificate authority. They do not establish public DNS or ACME behavior, external alert delivery, off-site provider backups, the GitHub Actions/GHCR application pipeline, provider rescue, IPv6 reachability or an unaided browser walkthrough. The guided guest adapter and browser test do not exercise the complete workstation `--apply` route from a private file. The two release channels, the two Ubuntu releases and the old and new backup versions have separate evidence. No public release was created.

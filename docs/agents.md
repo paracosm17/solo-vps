@@ -8,7 +8,9 @@ Stop at exit 2 and give the owner `reason_code` and `next_action`. An optional `
 
 ## Install from a private file
 
-The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/releases/download/v0.3.0/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. The guided wizard has assisted live evidence. Automated onboarding has been exercised in a browser fixture only. Keep the provider console open. For the assisted route use the [wizard](setup.md).
+The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/releases/download/v0.3.0/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. For the published release we recommend the [wizard](setup.md). Keep the provider console open.
+
+**Known limits of the v0.3.0 ZIP.** An OpenSSH banner can cause `HOST_KEY`. Duplicate links or status labels in Coolify can interrupt onboarding after registration. Never skip the fingerprint check or repeat registration. Check the actual owner and server state before continuing. The development skill handles these cases in a private VM with Chromium and Coolify 4.7.10. The test used a private address, test DNS mapping and a private CA. The published archive is unchanged.
 
 1. Extract the archive on a trusted, single-user Linux or WSL workstation. Give the agent the skill directory. Check its [instructions](https://github.com/paracosm17/solo-vps/tree/v0.3.0/skills/solo-vps-setup) and the release checksum before use.
 2. Copy `.env.example` outside all repositories to `~/.config/solo-vps/owner.env` with permissions `0600`. Enter a public IPv4, a host fingerprint verified through the provider console, root password or local key path, a dedicated administrator key path, a dashboard name, owner email and unique password. Confirm recovery access. Supply a DNS-only A record or an optional zone-scoped token for a missing name. See the [field guide](https://github.com/paracosm17/solo-vps/blob/v0.3.0/skills/solo-vps-setup/references/inputs.md).

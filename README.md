@@ -59,7 +59,7 @@ These resources are the installation minimum. Leave room for the applications an
 
 **Guided installation.** Start with the [two-session wizard](docs/setup.md). An [assisted Ubuntu 24.04 installation](reviews/2026-12-17-guided-ubuntu-24.md) reached a verified Coolify dashboard over HTTPS. The owner registered manually.
 
-**Agent installation.** [Download the skill](https://github.com/paracosm17/solo-vps/releases/download/v0.3.0/solo-vps-setup.zip) and prepare a [private file on the workstation](docs/agents.md). Give the agent only its path. Automatic registration has a browser fixture test. An end-to-end run on a fresh VPS is pending.
+**Agent installation.** Give the agent only the path to your [private workstation file](docs/agents.md). The [v0.3.0 skill](https://github.com/paracosm17/solo-vps/releases/download/v0.3.0/solo-vps-setup.zip) can stop on an OpenSSH banner or repeated Coolify controls. The fixes are in development. Use the [guided installation](docs/setup.md) for the published release.
 
 **[Set up the VPS and Coolify](https://paracosm17.github.io/solo-vps/quick-start/)** — configure Ubuntu and administrator access, install Docker and Coolify, and open the dashboard over HTTPS.
 
@@ -82,7 +82,7 @@ Run each command at its place in the first guide: it includes the configuration 
 
 **Using an AI agent?** The [agent guide](docs/agents.md) covers the v0.3.0 CLI, JSON responses, and when to stop. See the [command reference](docs/command-reference.md) for registration.
 
-Development builds include an opt-in [Coolify Stable patch workflow](docs/operations/updates.md) for guided Ubuntu 24.04 amd64 hosts. The [4.7.10 → 4.7.11 upgrade](reviews/2026-12-17-coolify-stable-4711.md) passed on one host without applications. A [private lab](reviews/2026-12-17-solo-vps-test-lab.md) exercised interruption and resume with a sample workload. v0.3.0 keeps its reviewed integration.
+Development builds include an opt-in [Coolify Stable patch workflow](docs/operations/updates.md) for guided Ubuntu 24.04 amd64 hosts. The [4.7.10 → 4.7.11 upgrade](reviews/2026-12-17-coolify-stable-4711.md) passed on one host without applications. The [private lab](reviews/2026-12-17-solo-vps-test-lab.md) covered interruption and resume. In a separate run Stable refused to plan an update during deployment, then preserved the deployed application across the update and reboot. v0.3.0 keeps its reviewed integration.
 
 ## Documentation
 
