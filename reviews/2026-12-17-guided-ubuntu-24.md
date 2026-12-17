@@ -31,4 +31,13 @@ Only the read-only amd64 checks for Coolify 4.7.10 accept this alternative with 
 
 The first reboot activated the security kernel. A new key login, HTTPS, the Docker version and the six platform containers were verified. The aggregate check then detected inactive UFW. The systemd unit was masked despite a persistent enable flag and correct saved rules. Only the intended SSH and web ports listened on wildcard addresses. With an independent SSH session open, the operator verified both rule sets, unmasked and enabled the packaged service and confirmed fresh access. With the additional boot checks, verification passed 166 tasks and audit passed 98, both with zero changes. The repair used the equivalent system commands directly. The updated Ansible activation tasks still need a clean installation replay.
 
-A second controlled reboot confirmed automatic UFW startup, independent key access, no failed systemd units, the same Docker and platform images, a healthy proxy and the reviewed Sentinel endpoint. An external client verified TLS and HTTP 200 on both the login page and the health endpoint. Neither reboot affected an application workload.
+A second controlled reboot confirmed automatic UFW startup, independent key access, no failed systemd units, the same Docker and platform images, a healthy proxy and the reviewed Sentinel endpoint. An external client verified TLS and HTTP 200 on both the login page and the health endpoint. Coolify reported `in_sync` after startup. Neither reboot affected an application workload.
+
+| Read-only check after the second boot | OK | Changed | Unreachable | Failed |
+| --- | ---: | ---: | ---: | ---: |
+| `verify-ssh` | 41 | 0 | 0 | 0 |
+| `verify-coolify` | 57 | 0 | 0 | 0 |
+| `verify` | 166 | 0 | 0 | 0 |
+| `audit` | 98 | 0 | 0 | 0 |
+
+These results cover the existing installation and the updated verification files. They do not establish a clean replay of the release, a provider-backed restore or an application migration.
