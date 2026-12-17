@@ -48,6 +48,11 @@ class HostedCiContractTests(unittest.TestCase):
     def test_current_contract_is_valid(self) -> None:
         validate_root(self.root)
 
+    def test_rejects_missing_documentation_language_check(self) -> None:
+        self.remove_ci_fast_source_gate("validate-docs-i18n")
+        with self.assertRaisesRegex(ContractError, "validate-docs-i18n"):
+            validate_root(self.root)
+
     def test_rejects_missing_runner_temp_state_boundary(self) -> None:
         self.mutate(
             ".github/workflows/repository-ci.yml",
