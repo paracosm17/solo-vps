@@ -6,6 +6,12 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-17
+
+- Fix false `VERSION_DRIFT` after a verified Stable patch on guided Ubuntu 24.04 amd64. `status` and `next` recognize a protected record that matches the running Coolify image and compatible components. Successful Stable status adds `"channel":"stable"` to JSON and shows the Reviewed baseline in text.
+- Report interrupted Stable work as pending and distinguish health failures from image mismatches. Reviewed planning, release pins and host update behavior remain unchanged.
+- Update the [setup skill](skills/solo-vps-setup/SKILL.md) and EN/RU instructions for v0.4.1. See [release scope and limitations](releases/v0.4.1.md).
+
 ## [0.4.0] - 2026-12-17
 
 **Coolify Stable and the Ubuntu Test Lab.** See [validation and known limits](releases/v0.4.0.md). The updated [setup skill](skills/solo-vps-setup/SKILL.md) selects v0.4.0 on Ubuntu 24.04 amd64. The guided wizard supports both Ubuntu 26.04 LTS and 24.04 LTS.

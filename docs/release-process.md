@@ -25,6 +25,10 @@ The first public release, when the project is actually ready to publish one, sho
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## v0.4.1 status maintenance
+
+Review the delta from v0.4.0 for operational equivalence. The new operation guard input is used only in observation mode. Host installation, mutation gates, Reviewed and Stable workers, upgrade pins and recovery procedures remain unchanged. Retain the earlier V3 evidence for those operations at its original scope. Validate the new read-only path separately with a pinned Ansible fixture and a registered Ubuntu 24.04 amd64 installation after Stable. Verify the packaged skill against the new tag. Keep the outstanding provider and recovery scenarios in the release notes.
+
 ## v0.4.0 publication with controlled VM evidence
 
 For v0.4.0 only, the owner accepted the [private Ubuntu Test Lab](https://github.com/paracosm17/solo-vps/blob/v0.4.0/reviews/2026-12-17-solo-vps-test-lab.md) for prerequisites 6 and 9. Those V3 runs cover development revisions on private amd64 guests. The Reviewed transition used the current controller with an older manifest. Public routing, a fresh provider replay and an independent user walkthrough remain open. Retain the earlier CRIT-015 evidence separately. All source, hosted and publication checks still apply.
