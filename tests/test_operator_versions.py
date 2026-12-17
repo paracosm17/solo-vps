@@ -321,6 +321,11 @@ class VersionTests(unittest.TestCase):
                 self.assertEqual(status()["reason_code"], "CHECKS_INCOMPLETE")
                 self.assertEqual(status()["drift"], [])
                 self.assertNotIn("channel", status())
+        with patch.dict(runtime, observation="UNKNOWN", state="exited", observed_coolify=None), \
+                patch.dict(self.obs, stable="invalid"):
+            self.assertEqual(status()["reason_code"], "OBSERVATION_UNAVAILABLE")
+            self.assertEqual(status()["drift"], [])
+            self.assertNotIn("channel", status())
         self.assertEqual(status(now=NOW + timedelta(days=1))["reason_code"], "STALE_OBSERVATION")
         with patch.dict(self.obs, pending=["coolify_upgrade"]):
             self.assertEqual(status()["reason_code"], "PENDING_OPERATION")

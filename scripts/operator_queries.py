@@ -215,6 +215,10 @@ def status_response(release, manifest, result, phase, *, now=None, allow_stable=
         # Compatibility requires healthy components. A health failure alone
         # cannot establish an image mismatch.
         drift = stable_component_drift(manifest, result, proxy_drift) if healthy else []
+    elif allow_stable and not known and "stable" in result:
+        # Without a running panel the receipt cannot be compared. Report the
+        # missing observation before drawing conclusions about the proxy.
+        drift = []
     else:
         drift = []
         if known and (
