@@ -27,7 +27,11 @@ Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## v0.4.1 status maintenance
 
-Review the delta from v0.4.0 for operational equivalence. The new operation guard input is used only in observation mode. Host installation, mutation gates, Reviewed and Stable workers, upgrade pins and recovery procedures remain unchanged. Retain the earlier V3 evidence for those operations at its original scope. Validate the new read-only path separately with a pinned Ansible fixture and a registered Ubuntu 24.04 amd64 installation after Stable. Verify the packaged skill against the new tag. Keep the outstanding provider and recovery scenarios in the release notes.
+Prerequisites 6 and 9 have fresh V3 runs for the candidate host code at `3574e01`. Two disposable amd64 guests passed bootstrap, independent administrator logins before and after SSH hardening, root login denial, verification and audit. On both Ubuntu 26.04 and 24.04 the first bootstrap reported 25 changes and the second reported zero. Neither run had a failed or unreachable task.
+
+A third Ubuntu 26.04 guest used the 4.7.8 integration from v0.2.8 with the candidate controller. The Reviewed 4.7.8 → 4.7.10 rehearsal covered an encrypted backup and byte comparison, preflight, interruption before promotion, checkpoint verification, forward resume, `verify-coolify`, `verify`, audit and a reboot. The lab verified TLS, fresh Sentinel data, the test file and PostgreSQL data. The lab used a private network and test CA.
+
+The new guard input applies only to observations. The follow-up at `efbe1ff` adjusts how a missing observation is displayed and tests that case. The host tasks and workers match the tested revision. The registered Stable check ran separately on Ubuntu 24.04 with the patched controller. Verify the [skill and release assets](https://github.com/paracosm17/solo-vps/releases/tag/v0.4.1) against the published commit. Keep public provider and recovery exercises separate.
 
 ## v0.4.0 publication with controlled VM evidence
 
