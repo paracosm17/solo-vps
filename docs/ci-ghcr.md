@@ -18,7 +18,7 @@ The application workflow lives in `templates/github-actions/hello-app-ci.yml`. S
 
 ## Check the example on a workstation
 
-Optional in a Solo VPS development checkout. Run `make smoke-example-app` with a local Linux Docker Engine, access to its Unix socket and a system-wide Buildx plugin. The check downloads public images with a temporary Docker configuration. It builds the sample, starts it twice on a loopback port, checks HTTP and clean shutdown, then removes the test container, image tag and builder. The shared BuildKit image may remain cached.
+Optional in the Solo VPS v0.4.0 checkout. Run `make smoke-example-app` with a local Linux Docker Engine, access to its Unix socket and a system-wide Buildx plugin. The check downloads public images with a temporary Docker configuration. It builds the sample, starts it twice on a loopback port, checks HTTP and clean shutdown, then removes the test container, image tag and builder. The shared BuildKit image may remain cached.
 
 Look for two successful starts and a final cleanup message. On failure, use the printed run name to identify any remaining resources. The check does not publish images or contact Coolify.
 
@@ -26,7 +26,7 @@ The separate GitHub verification job requires HTTP 200 and the exact body `{"sta
 
 ## Estimate runner use
 
-The development template cancels obsolete checks only within the same pull request. Each push has a distinct workflow group. The separate `solo-vps-production` group still protects a running deployment. A newer waiting deployment can replace an older waiting one. See [GitHub concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+The v0.4.0 template cancels obsolete checks only within the same pull request. Each push has a distinct workflow group. The separate `solo-vps-production` group still protects a running deployment. A newer waiting deployment can replace an older waiting one. See [GitHub concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
 
 Use one month of comparable Linux jobs. Sum the minutes of all jobs in a run, including parallel jobs. Count every PR run, including cancelled ones. Measure the portion already spent before cancellation. The example below estimates runner time in this browser. Use your own time budget. Check [actual billing and storage](https://docs.github.com/en/billing/concepts/product-billing/github-actions) separately.
 
@@ -115,4 +115,4 @@ See [Application config and secrets](operations/application-config-and-secrets.m
 
 ## Reuse image layers
 
-The development template imports the [GitHub Actions BuildKit cache](https://docs.docker.com/build/cache/backends/gha/) under `solo-vps-app-main`. Pull requests can read it. Only publishing from main exports final layers, with a two-minute export timeout and nonfatal export errors. Keep private build inputs out of layers. Every build still resolves its base with `pull: true` and the published image must pass verification by digest. Compare cold and warm runner times and cache storage in Actions before estimating savings.
+The v0.4.0 template imports the [GitHub Actions BuildKit cache](https://docs.docker.com/build/cache/backends/gha/) under `solo-vps-app-main`. Pull requests can read it. Only publishing from main exports final layers, with a two-minute export timeout and nonfatal export errors. Keep private build inputs out of layers. Every build still resolves its base with `pull: true` and the published image must pass verification by digest. Compare cold and warm runner times and cache storage in Actions before estimating savings.

@@ -112,7 +112,7 @@ def validate_readme(root: Path) -> None:
 
     # Detailed first-install actions belong to the canonical tutorial, not README.
     for phrase in (
-        "fresh **Ubuntu 24.04 LTS** VPS",
+        "fresh **Ubuntu 26.04 LTS** (recommended) or **Ubuntu 24.04 LTS** VPS",
         "provider's recovery console",
         "SERVER_IP",
         "ADMIN_USER",
@@ -138,7 +138,7 @@ def validate_readme(root: Path) -> None:
     for phrase in (
         "Ubuntu 26.04 LTS",
         "Ubuntu 24.04 LTS",
-        "Published Solo VPS **v0.3.0 supports Ubuntu 24.04 only**",
+        "setup skill and Coolify Stable require Ubuntu 24.04 amd64",
         "2 vCPU, 2 GiB RAM and 30 GiB free disk",
         "one application VPS",
         "Backups and monitoring are optional",

@@ -2,9 +2,9 @@
 
 If the original VPS is still available, [prepare for a move](move.md) first. Account for uploads, database copies, images and the last successful restore of each resource while you can still correct gaps.
 
-If the **old VPS is lost**, rebuild on a fresh Ubuntu LTS replacement. Release v0.3.0 targets Ubuntu 24.04 only.
+If the **old VPS is lost**, rebuild on a clean replacement with the same Ubuntu LTS release and the Coolify version recorded in the backup.
 
-Use the same Ubuntu LTS release as the lost host. Private VM tests of the development version restored the panel, a sample database and a file on separate replacements within Ubuntu 24.04 and within Ubuntu 26.04. The tests used private HTTPS. They did not cover moving between Ubuntu releases or switching public traffic. The earlier provider recovery exercise used Ubuntu 24.04.
+Private VM tests restored the panel, a sample database and a file on separate replacements within Ubuntu 24.04 and within Ubuntu 26.04. The tests used private HTTPS. They did not cover moving between Ubuntu releases or switching public traffic. The earlier provider recovery exercise used Ubuntu 24.04.
 
 > Use the source release and Coolify version associated with the recovery backup. A patch upgrade test does not prove a complete replacement-host recovery on the current release. Verify recovery on a separate target before relying on it for important data.
 
@@ -68,7 +68,7 @@ The kit may contain config, SOPS public policy/ciphertext, and small controller 
 
 ## 2. Prepare the replacement VPS
 
-Provision a clean replacement on the same Ubuntu LTS release as the lost host. Use Ubuntu 24.04 for v0.3.0 and obtain the reviewed Solo VPS source revision.
+Provision a clean replacement on the same Ubuntu LTS release as the lost VPS (26.04 or 24.04). Obtain the reviewed Solo VPS source revision.
 
 Extract the verified recovery inputs into the external Solo VPS data root without overwriting existing files:
 

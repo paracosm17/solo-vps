@@ -65,8 +65,10 @@ class ReadmeContractTests(unittest.TestCase):
         quick_start = (ROOT / "docs/quick-start.md").read_text(encoding="utf-8")
         self.assertIn("Ubuntu 26.04 LTS", readme)
         self.assertIn("Ubuntu 24.04 LTS", readme)
+        self.assertLess(readme.index("Ubuntu 26.04 LTS"), readme.index("Ubuntu 24.04 LTS"))
         self.assertIn("Ubuntu 26.04 LTS", quick_start)
         self.assertIn("Ubuntu 24.04 LTS", quick_start)
+        self.assertLess(quick_start.index("Ubuntu 26.04 LTS"), quick_start.index("Ubuntu 24.04 LTS"))
 
     def test_missing_minimum_resources_is_rejected(self) -> None:
         root = self.make_fixture()
@@ -80,13 +82,13 @@ class ReadmeContractTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             validate_readme(root)
 
-    def test_readme_rejects_missing_published_release_limit(self) -> None:
+    def test_readme_rejects_missing_experimental_scope(self) -> None:
         root = self.make_fixture()
         self.mutate(
             root,
             "README.md",
-            "Published Solo VPS **v0.3.0 supports Ubuntu 24.04 only**",
-            "Published Solo VPS supports Ubuntu 26.04",
+            "setup skill and Coolify Stable require Ubuntu 24.04 amd64",
+            "setup skill and Coolify Stable support both releases",
         )
         with self.assertRaises(ContractError):
             validate_readme(root)

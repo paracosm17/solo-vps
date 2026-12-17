@@ -87,7 +87,7 @@ Keep the existing configuration and inventory, run `make setup` and `make doctor
 
 ## Docker Engine and Compose
 
-Release v0.3.0 supports **Docker 29.x** on Ubuntu 24.04. Ubuntu 26.04 remains a development target. An unreviewed **Docker 30** major is rejected — the role should **fail closed** rather than silently cross a major-version boundary.
+Release v0.4.0 supports **Docker 29.x** on Ubuntu 26.04 and 24.04. The role stops if only an unreviewed **Docker 30** is available.
 
 The Docker role uses package state `present`. Therefore **`make docker` does not upgrade an already-installed Docker Engine** merely because a newer package is available.
 
@@ -284,7 +284,7 @@ After:
 The supported update scope is:
 
 - source updates use published tags and a new checkout; installation state stays in the external data directory;
-- Docker support for v0.3.0 is limited to 29.x on Ubuntu 24.04 rather than generic package auto-upgrades;
+- Docker support for v0.4.0 covers 29.x on Ubuntu 26.04 and 24.04 without automatic major upgrades,
 - only the manifest-selected Coolify transition is represented by the current lifecycle source;
 - optional modules retain separate lifecycle contracts.
 

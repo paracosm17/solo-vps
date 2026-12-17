@@ -12,7 +12,7 @@
 - [Move while the server still works](move.md)
 - [Recover a lost server](disaster-recovery.md)
 
-Release **v0.3.0** targets Ubuntu 24.04. A clean Ubuntu 26.04 run is pending. The wizard reached the dashboard with the owner present. The private-file agent setup is available for evaluation.
+In **v0.4.0** the wizard supports Ubuntu 26.04 LTS and 24.04 LTS. Private VM checks covered repeat runs and same-release recovery. The experimental [setup skill](agents.md) and [Coolify Stable](operations/updates.md) require Ubuntu 24.04 amd64.
 
 For your first Solo VPS installation, follow Quick Start until the dashboard works over HTTPS and verification passes. You do not need to read the architecture or internal implementation first.
 
@@ -22,7 +22,7 @@ Solo VPS uses these components:
 
 | Choice | Purpose |
 | --- | --- |
-| **Ubuntu 24.04 LTS + Ansible** | Server baseline for v0.3.0 |
+| **Ubuntu 26.04 / 24.04 LTS + Ansible** | Server baseline for v0.4.0 |
 | **SSH hardening + UFW + security updates** | A practical host-security baseline |
 | **Docker + Coolify** | Containers plus a UI for deployments, domains, HTTPS, variables, databases and live logs |
 | **GitHub Actions + GHCR** | Test, build and deploy applications from Git pushes |

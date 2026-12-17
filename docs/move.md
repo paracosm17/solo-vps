@@ -1,12 +1,12 @@
 # Prepare for a move
 
-**v0.3.0 preview.** Before giving up the original VPS, find out which data would be missing on its replacement. A working dashboard backup can coexist with a missing uploads directory.
+**v0.4.0 preview.** Before giving up the original VPS, find out which data would be missing on its replacement. A working dashboard backup can coexist with a missing uploads directory.
 
 Use the same Ubuntu LTS, Coolify version and Solo VPS source revision for the rehearsal. Keep the original server running. This offline report covers the resources you declare. It cannot discover extra mounts, retrieve backups, start a restore, move traffic or approve cutover. For a lost server use [disaster recovery](disaster-recovery.md).
 
 ## 1. Describe the applications
 
-On the **Linux workstation or WSL**, open the reviewed v0.3.0 checkout with system Python 3.11+ and PyYAML. Use your regular account. No registration or connection to a VPS is required.
+On the **Linux workstation or WSL**, open the reviewed v0.4.0 checkout with system Python 3.11+ and PyYAML. Use your regular account. No registration or connection to a VPS is required.
 
 ```bash
 bin/solo-vps move --init

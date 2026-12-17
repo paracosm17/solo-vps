@@ -6,6 +6,10 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
+**Coolify Stable and the Ubuntu Test Lab.** See [validation and known limits](releases/v0.4.0.md). The updated [setup skill](skills/solo-vps-setup/SKILL.md) selects v0.4.0 on Ubuntu 24.04 amd64. The guided wizard supports both Ubuntu 26.04 LTS and 24.04 LTS.
+
 - Fix workstation setup stopping on a comment before the SSH host key, a hidden Coolify server link or repeated Sentinel labels. Keep one verified key, reject conflicting server targets and confirm status inside the Sentinel overview. Add an optional Chromium onboarding run on a private Ubuntu 24.04 guest.
 - Exercise Stable against a real Coolify deployment. Planning stopped while the job ran. The deployed Nginx container survived the 4.7.10 → 4.7.11 update, reboot and platform replay on the private guest.
 - Stop Coolify recovery before taking services offline when backup and replacement versions conflict. Check managed markers, image tags and digest pins when present. Use the replacement's local Docker socket and reuse its installed images after checking the effective Compose model and panel image ID.

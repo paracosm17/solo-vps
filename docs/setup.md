@@ -1,21 +1,21 @@
 # Guided installation
 
-The v0.3.0 wizard sets up one fresh VPS in two terminal sessions. The first configures Ubuntu, access and Docker. The second installs Coolify when you are ready to open the browser. The wizard asks for the public key once and fills in the external configuration and inventory.
+The v0.4.0 wizard sets up one fresh VPS in two terminal sessions. The first configures Ubuntu, access and Docker. The second installs Coolify when you are ready to open the browser. The wizard asks for the public key once and fills in the external configuration and inventory.
 
-**Release scope.** An assisted Ubuntu 24.04 installation of Coolify 4.7.10 reached **Dashboard ready**. The owner registered manually. Published v0.3.0 supports Ubuntu 24.04 only. A development build reached the same point on Ubuntu 26.04 in a private VM using scripted terminal prompts and synthetic onboarding. An independent walkthrough is still pending. For unattended setup start with the [agent skill](agents.md). Choose one route before installation.
+**Validation scope.** An assisted Ubuntu 24.04 installation of Coolify 4.7.10 reached **Dashboard ready**. The owner registered manually. A private Ubuntu 26.04 VM reached the same point with scripted terminal responses and synthetic onboarding. An independent walkthrough remains open. The experimental [agent skill](agents.md) requires Ubuntu 24.04 amd64. Choose one route before installation.
 
 ## Prepare
 
-- Use a fresh Ubuntu 24.04 LTS server with systemd, cgroup v2, 2 vCPU, 2 GiB RAM and **30 GiB free on /**. Leave extra space for packages and tools. Keep the provider recovery console available and allow TCP 22, 80 and 443.
+- Use a fresh Ubuntu 26.04 LTS or 24.04 LTS server with systemd, cgroup v2, 2 vCPU, 2 GiB RAM and **30 GiB free on /**. Leave extra space for packages and tools. Keep the provider recovery console available and allow TCP 22, 80 and 443.
 - Use a public IPv4 assigned directly to this server, a dashboard name you control and one unproxied A record. The wizard checks the addresses resolved on the VPS. Hosts behind NAT, multiple addresses for this name, AAAA records and DNS proxies are outside this guided path.
 - Prepare the workstation Ed25519 public key as shown in [Quick Start](quick-start.md). Keep its private key on the workstation. Reserve this setup window for one operator.
-- On the VPS as root, place the **reviewed full source for v0.3.0** in an empty `/root/solo-vps`. Use a clean checkout from the official repository at the reviewed commit, or a reviewed source archive. Check the archive digest against your trusted copy before extraction. The launcher bundle alone lacks the roles and Makefile. The wizard checks local source continuity. It cannot establish the origin of an archive.
+- On the VPS as root, place the **reviewed full source for v0.4.0** in an empty `/root/solo-vps`. Use a clean checkout from the official repository at the reviewed commit, or a reviewed source archive. Check the archive digest against your trusted copy before extraction. The launcher bundle alone lacks the roles and Makefile. The wizard checks local source continuity. It cannot establish the origin of an archive.
 
 On a fresh VPS run these commands as root. Skip the clone if you have already installed the reviewed full source.
 
 ```bash
 apt-get update && apt-get install -y --no-install-recommends make git python3 python3-yaml sudo ca-certificates openssh-client iproute2
-git clone --branch v0.3.0 --single-branch https://github.com/paracosm17/solo-vps.git /root/solo-vps
+git clone --branch v0.4.0 --single-branch https://github.com/paracosm17/solo-vps.git /root/solo-vps
 chmod u+x /root/solo-vps/bin/solo-vps
 ```
 

@@ -141,6 +141,19 @@ class ConfigTests(unittest.TestCase):
                     transport.host_pin(self.cfg, self.file.parent)
                 self.assertEqual(target.read_bytes(), line + b"\n")
 
+    def test_skill_release_matches_public_downloads(self):
+        root = SKILL.parents[1]
+        tag = transport.TAG
+        self.assertIn(f"## [{tag.removeprefix('v')}] - ", (root / "CHANGELOG.md").read_text())
+        self.assertIn(f"Solo VPS {tag} ", (SKILL / "SKILL.md").read_text())
+        url = f"{transport.UPSTREAM.removesuffix('.git')}/releases/download/{tag}/{SKILL.name}.zip"
+        for suffix in (".md", ".ru.md"):
+            with self.subTest(language=suffix):
+                self.assertIn(f"]({url})", (root / f"README{suffix}").read_text())
+                guide = (root / "docs" / f"agents{suffix}").read_text()
+                self.assertIn(f"]({url})", guide)
+                self.assertIn(f"]({url}.sha256)", guide)
+
     def test_stable_release_required(self):
         tag = transport.TAG
         release = dict(tag_name=tag, published_at="published", draft=False, prerelease=False,

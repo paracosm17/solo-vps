@@ -1,12 +1,12 @@
 # Command reference
 
-In the development version, run `sudo bin/solo-vps update --channel stable --plan` on the guided Ubuntu 24.04 amd64 VPS. Add `--json` for a read-only report. Applying requires confirmation. For a pending plan, replace `--plan` with `--resume PLAN_ID` to continue or `--cancel-plan PLAN_ID` to abandon an untouched plan before switching. [Check the phase and recovery requirements](operations/updates.md) first.
+In v0.4.0, run `sudo bin/solo-vps update --channel stable --plan` on the guided Ubuntu 24.04 amd64 VPS. Add `--json` for a read-only report. Applying requires confirmation. For a pending plan, replace `--plan` with `--resume PLAN_ID` to continue or `--cancel-plan PLAN_ID` to abandon an untouched plan before switching. [Check the phase and recovery requirements](operations/updates.md) first.
 
-**Launcher compatibility.** v0.3.0 predates Stable. Use a trusted full development checkout for this experiment. If an older installer fetches a future Stable-capable release and the next Stable query reports `INCOMPLETE_CONTROLLER`, repeat `install --fetch` with the updated CLI and the same verified tag and commit. The updated installer switches to a complete bundle in a separate directory. Keep the original wizard checkout.
+**Launcher compatibility.** v0.3.0 predates Stable. Use a verified full v0.4.0 checkout for this experiment. If an older installer fetches v0.4.0 and the next Stable query reports `INCOMPLETE_CONTROLLER`, repeat `install --fetch` with the updated CLI and the same verified tag and commit. The updated installer switches to a complete bundle in a separate directory. Keep the original wizard checkout.
 
-## Workflows in v0.3.0
+## Workflows in v0.4.0
 
-Run these commands from the reviewed v0.3.0 checkout.
+Run these commands from the reviewed v0.4.0 checkout.
 
 | Task | First command | Result |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Run these commands from the reviewed v0.3.0 checkout.
 
 ### Refresh the launcher
 
-From a trusted v0.3.0 copy or compatible installed CLI, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
+From a trusted v0.4.0 copy or compatible installed CLI, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
 
 Solo VPS deliberately exposes a small normal lifecycle. Start there; use subsystem targets only for diagnostics, recovery, or a reviewed advanced operation.
 
@@ -26,13 +26,13 @@ Solo VPS deliberately exposes a small normal lifecycle. Start there; use subsyst
 
 ## Operator CLI
 
-In a v0.3.0 checkout, add `--issue` to `setup`, `move`, `next`, `status`, `logs`, `versions` or `update --plan` for a [local Markdown draft](agents.md). This selects read-only mode and keeps the query's network requirements and exit code. Choose one output format. Combining it with `--json`, inventory creation or update approval is rejected.
+In a v0.4.0 checkout, add `--issue` to `setup`, `move`, `next`, `status`, `logs`, `versions` or `update --plan` for a [local Markdown draft](agents.md). This selects read-only mode and keeps the query's network requirements and exit code. Choose one output format. Combining it with `--json`, inventory creation or update approval is rejected.
 
-For a new VPS, [guided installation](setup.md) runs from the full v0.3.0 source on the server. `bin/solo-vps setup` is interactive. `setup --check` and `setup --json` only inspect the local prerequisites and handoff state. They never dispatch a change. `install` only installs a launcher.
+For a new VPS, [guided installation](setup.md) runs from the full v0.4.0 source on the server. `bin/solo-vps setup` is interactive. `setup --check` and `setup --json` only inspect the local prerequisites and handoff state. They never dispatch a change. `install` only installs a launcher.
 
 For an existing server, start with `bin/solo-vps next` on the registered Linux controller. Get one recommendation from current status and the last report without changing the server or contacting GitHub. Use `status` and `logs` for details. At exit 2 stop and review the reason with the owner.
 
-The launcher and the registered server source can differ. The example below uses the v0.3.0 CLI with an existing v0.2.9 installation.
+The launcher and the registered server source can differ. The example below uses the v0.4.0 CLI with an existing v0.2.9 installation.
 
 See [read-only JSON for agents](agents.md) for machine-readable queries.
 
@@ -46,7 +46,7 @@ Install the CLI using Git and GitHub CLI. Verify the full commit against the off
 (
   set -eu
   umask 077
-  CLI_TAG=v0.3.0
+  CLI_TAG=v0.4.0
   read -r -p 'Absolute path to existing v0.2.9 checkout: ' ACTIVE_SOURCE
   repo=paracosm17/solo-vps
   test "$(gh api "repos/$repo/releases/tags/$CLI_TAG" --jq '.draft == false and .prerelease == false')" = true

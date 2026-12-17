@@ -8,12 +8,12 @@ Stop at exit 2 and give the owner `reason_code` and `next_action`. An optional `
 
 ## Install from a private file
 
-The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/releases/download/v0.3.0/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. For the published release we recommend the [wizard](setup.md). Keep the provider console open.
+The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/releases/download/v0.4.0/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. On Ubuntu 26.04 use the [wizard](setup.md). Keep the provider console open.
 
-**Known limits of the v0.3.0 ZIP.** An OpenSSH banner can cause `HOST_KEY`. Duplicate links or status labels in Coolify can interrupt onboarding after registration. Never skip the fingerprint check or repeat registration. Check the actual owner and server state before continuing. The development skill handles these cases in a private VM with Chromium and Coolify 4.7.10. The test used a private address, test DNS mapping and a private CA. The published archive is unchanged.
+**What changed in v0.4.0.** The skill handles OpenSSH comments, a hidden server link and repeated Sentinel labels. On `HOST_KEY` stop and verify the fingerprint in the provider console. Check the existing owner after registration and never sign up twice. Chromium onboarding with Coolify 4.7.10 ran in a private VM with test DNS and a private CA. An end-to-end `--apply` with public DNS is still unverified.
 
-1. Extract the archive on a trusted, single-user Linux or WSL workstation. Give the agent the skill directory. Check its [instructions](https://github.com/paracosm17/solo-vps/tree/v0.3.0/skills/solo-vps-setup) and the release checksum before use.
-2. Copy `.env.example` outside all repositories to `~/.config/solo-vps/owner.env` with permissions `0600`. Enter a public IPv4, a host fingerprint verified through the provider console, root password or local key path, a dedicated administrator key path, a dashboard name, owner email and unique password. Confirm recovery access. Supply a DNS-only A record or an optional zone-scoped token for a missing name. See the [field guide](https://github.com/paracosm17/solo-vps/blob/v0.3.0/skills/solo-vps-setup/references/inputs.md).
+1. Save the ZIP and its [SHA-256 file](https://github.com/paracosm17/solo-vps/releases/download/v0.4.0/solo-vps-setup.zip.sha256) together on a trusted, single-user Linux or WSL workstation. Run `sha256sum -c solo-vps-setup.zip.sha256`. Only after `OK`, extract the archive, review its [instructions](https://github.com/paracosm17/solo-vps/tree/v0.4.0/skills/solo-vps-setup) and give the skill directory to the agent.
+2. Copy `.env.example` outside all repositories to `~/.config/solo-vps/owner.env` with permissions `0600`. Enter a public IPv4, a host fingerprint verified through the provider console, root password or local key path, a dedicated administrator key path, a dashboard name, owner email and unique password. Confirm recovery access. Supply a DNS-only A record or an optional zone-scoped token for a missing name. See the [field guide](https://github.com/paracosm17/solo-vps/blob/v0.4.0/skills/solo-vps-setup/references/inputs.md).
 3. Give the agent the **path only**. Example request below.
 
 > Use solo-vps-setup to install the new VPS from my private file ~/.config/solo-vps/owner.env. Check it with the helper and proceed when ready. Tell me only the names of missing fields and the final status.
@@ -38,11 +38,11 @@ Exit 0 means `REHEARSAL_CANDIDATE` for the declared scope only. `cutover_ready` 
 
 ## Existing server
 
-Use this path for **one existing Solo VPS installation**. In v0.3.0 the `install` subcommand installs only the launcher. For a new server use the setup options above.
+Use this path for **one existing Solo VPS installation**. In v0.4.0 the `install` subcommand installs only the launcher. For a new server use the setup options above.
 
 ## Read one answer
 
-On the Linux controller that owns the installation, run **one** command for your question from the reviewed v0.3.0 checkout. The command can also be invoked by absolute path. Use the existing registration and state directory. For an unregistered installation see [registration and host identity](command-reference.md). Registration writes local state and requires an explicit choice of source and target.
+On the Linux controller that owns the installation, run **one** command for your question from the reviewed v0.4.0 checkout. The command can also be invoked by absolute path. Use the existing registration and state directory. For an unregistered installation see [registration and host identity](command-reference.md). Registration writes local state and requires an explicit choice of source and target.
 
 | Question | Command | Result schema |
 | --- | --- | --- |

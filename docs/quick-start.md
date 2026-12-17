@@ -1,6 +1,6 @@
 # 1. Set up the VPS and Coolify
 
-Choose one path on a new Ubuntu 24.04 VPS. Use the [wizard](setup.md), give the [setup skill](agents.md) to an agent, or follow the manual Make steps on this page.
+On a new VPS, use the [wizard](setup.md) or follow the manual Make steps on this page. On Ubuntu 24.04 amd64 you can also try the experimental [setup skill](agents.md).
 
 This guide ends when the Coolify dashboard opens over HTTPS and the host checks pass. You can then add a self-hosted service directly in Coolify. The GitHub deployment tutorial is optional.
 
@@ -12,14 +12,14 @@ Open **Your values for commands** at the top of the page and enter your IP, admi
 
 Prepare:
 
-- a fresh **Ubuntu 24.04 LTS** VPS with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk** for this release,
+- a fresh **Ubuntu 26.04 LTS** (recommended) or **Ubuntu 24.04 LTS** VPS with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk** for this release,
 - SSH access as `root` and access to the provider's recovery console;
 - inbound TCP ports **22, 80, 443** allowed by the provider;
 - a Windows PowerShell or Linux workstation with `ssh` and `scp`;
 - a domain and access to its DNS records;
 - access to the public Solo VPS repository or a reviewed source archive.
 
-**Release scope.** Solo VPS v0.3.0 supports Ubuntu 24.04 only. The Ubuntu 26.04 LTS path still needs a clean-host replay.
+**Validation scope.** The v0.4.0 lab covered clean installation and repeat runs on private amd64 VMs for both Ubuntu releases. Public DNS and certificate issuance were outside the lab.
 
 The setup uses one VPS. Make/Ansible run on the VPS in the steps below; Windows PowerShell handles workstation SSH/SCP. Linux examples use Bash, including in WSL on Windows.
 
@@ -66,23 +66,23 @@ apt-get install -y --no-install-recommends make git nano ca-certificates
 
 The first command refreshes package indexes; the second installs the tools needed to obtain and configure the project.
 
-On **Ubuntu 24.04**, use tag v0.3.0. For ZIP installation, use the archive from that release.
+Use [Solo VPS v0.4.0](https://github.com/paracosm17/solo-vps/releases/tag/v0.4.0) on either Ubuntu release. Choose Git or ZIP.
 
 === "Git"
 
     **On the VPS as root:**
 
     ```bash
-    git clone --branch v0.3.0 https://github.com/paracosm17/solo-vps.git solo-vps
+    git clone --branch v0.4.0 https://github.com/paracosm17/solo-vps.git solo-vps
     cd solo-vps
     git rev-parse HEAD
     ```
 
-    Check that the last line is `51b33cff8a9afdd4c653916e7c45ba93eff80bd1`. Stop if it differs. The detached HEAD notice is expected for a tag.
+    Compare all 40 characters on the last line with the commit SHA in the [release notes](https://github.com/paracosm17/solo-vps/releases/tag/v0.4.0). Stop if they differ. A detached HEAD notice is expected for a tag.
 
 === "ZIP"
 
-    For the current test, use the supplied `solo-vps.zip` with the project files directly at the archive root. GitHub's automatically generated source ZIP has a wrapper directory and does not match these commands; use the Git path for the public release.
+    On the workstation save the [v0.4.0 source archive](https://github.com/paracosm17/solo-vps/archive/refs/tags/v0.4.0.zip) as `solo-vps.zip`. It contains a `solo-vps-0.4.0` directory. The separate `solo-vps-setup.zip` contains only the agent skill.
 
     **On the VPS as root:**
 
@@ -109,11 +109,13 @@ On **Ubuntu 24.04**, use tag v0.3.0. For ZIP installation, use the archive from 
     **Return to the VPS terminal as root:**
 
     ```bash
-    unzip -q solo-vps.zip -d /root/solo-vps
-    cd /root/solo-vps
+    test ! -e /root/solo-vps && test ! -e /root/solo-vps-0.4.0 &&
+    unzip -q /root/solo-vps.zip -d /root &&
+    mv -T /root/solo-vps-0.4.0 /root/solo-vps &&
+    cd /root/solo-vps && ls Makefile scripts ansible
     ```
 
-    This directory contains `Makefile`, `scripts` and `ansible`.
+    Stop on any error. Confirm you are in `/root/solo-vps` and can see `Makefile`, `scripts` and `ansible`.
 
 If you plan to use the optional CI/CD tutorial, keep the same revision on your workstation. Step 7 includes the copy commands.
 

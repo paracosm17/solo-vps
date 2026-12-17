@@ -25,6 +25,12 @@ The first public release, when the project is actually ready to publish one, sho
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## v0.4.0 publication with controlled VM evidence
+
+For v0.4.0 only, the owner accepted the [private Ubuntu Test Lab](https://github.com/paracosm17/solo-vps/blob/v0.4.0/reviews/2026-12-17-solo-vps-test-lab.md) for prerequisites 6 and 9. Those V3 runs cover development revisions on private amd64 guests. The Reviewed transition used the current controller with an older manifest. Public routing, a fresh provider replay and an independent user walkthrough remain open. Retain the earlier CRIT-015 evidence separately. All source, hosted and publication checks still apply.
+
+Package the seven tracked files under `skills/solo-vps-setup` from the release tree. Check extracted contents, metadata, tests and the Ubuntu 24.04 amd64 scope. Attach `solo-vps-setup.zip` and `solo-vps-setup.zip.sha256` to the same release, include the full release commit in the notes, then verify both downloads and the skill's tag resolution. List the limits of Stable recovery and unattended installation.
+
 ## v0.3.0 limited publication
 
 For v0.3.0 only, the approved Ubuntu 24.04 exception defers the runtime evidence in prerequisites 6 and 9 below. All source, hosted and publication checks remain in force. The release notes distinguish the assisted guided run from the tag and the isolated workstation-skill tests. Independent clean replay, Ubuntu 26.04, idempotent reapplication, provider backup and recovery and the upgrade rehearsal remain open. None counts as a pass or extends to the next release.
