@@ -82,6 +82,8 @@ Run each command at its place in the first guide: it includes the configuration 
 
 **Using an AI agent?** The [agent guide](docs/agents.md) covers the v0.3.0 CLI, JSON responses, and when to stop. See the [command reference](docs/command-reference.md) for registration.
 
+Development builds include an opt-in [Coolify Stable patch workflow](docs/operations/updates.md) for guided Ubuntu 24.04 amd64 hosts. The [4.7.10 → 4.7.11 upgrade](reviews/2026-12-17-coolify-stable-4711.md) passed on one host without applications. v0.3.0 keeps its reviewed integration.
+
 ## Documentation
 
 | Task | Guide |

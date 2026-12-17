@@ -2,6 +2,20 @@
 - name: Validate Coolify integration contract inputs
   ansible.builtin.import_tasks: assert-config.yml
 
+- name: Read the committed local Stable patch for read-only verification
+  solo_vps_stable_receipt:
+    base: "{{ solo_vps_coolify_release.version }}"
+    artifacts: "{{ solo_vps_coolify_release.artifacts }}"
+  register: solo_vps_stable_receipt
+  when: solo_vps_coolify_read_only_sentinel_check | default(false) | bool
+
+- name: Select the locally verified image without granting reviewed release qualification
+  ansible.builtin.set_fact:
+    solo_vps_coolify_version: "{{ solo_vps_stable_receipt.selected.version }}"
+    solo_vps_coolify_expected_image: >-
+      docker.io/coollabsio/coolify:{{ solo_vps_stable_receipt.selected.version }}@{{ solo_vps_stable_receipt.selected.digest }}
+  when: solo_vps_stable_receipt.selected | default({}) | length > 0
+
 - name: Inspect the Solo VPS Coolify ownership marker
   ansible.builtin.stat:
     path: "{{ solo_vps_coolify_managed_marker }}"
@@ -25,7 +39,7 @@
   ansible.builtin.assert:
     that:
       - "'managed_by=solo-vps' in (solo_vps_coolify_marker_raw.content | b64decode)"
-      - "('coolify_version=' ~ solo_vps_coolify_version) in (solo_vps_coolify_marker_raw.content | b64decode)"
+      - "('coolify_version=' ~ solo_vps_coolify_version) in (solo_vps_coolify_marker_raw.content | b64decode).splitlines()"
       - "('localhost_user=' ~ admin.user) in (solo_vps_coolify_marker_raw.content | b64decode)"
     fail_msg: >-
       The managed marker does not match this project pin/admin identity. Use the
@@ -58,8 +72,7 @@
       Coolify non-root ancestor access drifted at {{ solo_vps_coolify_data_parent }}.
       The generic host-owned data parent must remain root:root with execute-only
       traversal for non-root identities; the child /data/coolify boundary narrows
-      traversal to admin.user. Run `make coolify` to reconcile managed
-      integration state; `make verify-coolify` is read-only.
+      traversal to admin.user. {{ solo_vps_coolify_access_repair_hint }}
 
 - name: Inspect the Coolify data-root traversal boundary
   ansible.builtin.stat:
@@ -77,8 +90,7 @@
     fail_msg: >-
       Coolify non-root traversal access drifted at {{ solo_vps_coolify_data_root }}.
       The data root must keep UID 9999 ownership plus traverse-only access for
-      admin.user's primary group. Run `make coolify` to reconcile managed
-      integration state; `make verify-coolify` is read-only.
+      admin.user's primary group. {{ solo_vps_coolify_access_repair_hint }}
 
 - name: Inspect Coolify non-root resource namespace roots
   ansible.builtin.stat:
@@ -98,8 +110,8 @@
       Coolify non-root resource namespace access drifted at {{ item.item }}.
       Namespace parents must stay UID 9999-owned with execute-only traversal for
       admin.user's primary group so upstream-created admin-owned child workdirs
-      remain reachable without listing or write access to the parent. Run
-      `make coolify` to reconcile; `make verify-coolify` is read-only.
+      remain reachable without listing or write access to the parent.
+      {{ solo_vps_coolify_access_repair_hint }}
   loop: "{{ solo_vps_coolify_resource_root_states.results }}"
   loop_control:
     label: "{{ item.item }}"
@@ -145,8 +157,7 @@
       Coolify backup-root access drifted. Pinned Coolify writes database backup
       files through the configured non-root SSH identity, so /data/coolify/backups
       must remain UID 9999-owned, private from unrelated users, and write+traverse
-      accessible to admin.user's primary group. Run `make coolify` to reconcile;
-      `make verify-coolify` is read-only.
+      accessible to admin.user's primary group. {{ solo_vps_coolify_access_repair_hint }}
 
 - name: Prove admin.user can write and traverse but cannot list the Coolify backup root
   ansible.builtin.command:
@@ -173,8 +184,8 @@
       - item.rc == item.item.expected_rc
     fail_msg: >-
       admin.user does not have the expected private backup-root access at
-      /data/coolify/backups. Run `make coolify` to reconcile the managed boundary
-      before retrying a Coolify database backup.
+      /data/coolify/backups. Restore access before retrying a Coolify database backup.
+      {{ solo_vps_coolify_access_repair_hint }}
   loop: "{{ solo_vps_coolify_backup_root_access_probes.results }}"
   loop_control:
     label: "{{ item.item.flag }}"
@@ -196,8 +207,7 @@
       Coolify proxy working-directory access drifted. Pinned Coolify v4.1.2
       deliberately chowns /data/coolify paths created by its non-root `mkdir -p`
       control path to the configured server user, so the proxy directory must be
-      owned by admin.user instead of being forced back to UID 9999. Run `make coolify`
-      to reconcile; `make verify-coolify` is read-only.
+      owned by admin.user. {{ solo_vps_coolify_access_repair_hint }}
 
 - name: Prove admin.user can enter the Coolify proxy working directory
   ansible.builtin.command:

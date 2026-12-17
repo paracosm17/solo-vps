@@ -5,7 +5,7 @@
 > **Current phase:** Guided setup has V3 evidence on Ubuntu 24.04. The [workstation skill](skills/solo-vps-setup/SKILL.md) has V2 fixture evidence. Backup execution with a real provider is pending.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Run the private-file skill end to end on a disposable Ubuntu 24.04 amd64 VPS. Then replay clean Ubuntu 26.04, verify a second run with `changed=0` and rehearse upgrade and recovery on separate hosts.
+> **Next action:** On a disposable guided Ubuntu 24.04 amd64 host with a sample workload, interrupt and resume a Stable patch. Verify the application route and restore the complete control plane separately.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
@@ -17,13 +17,13 @@ This file is intentionally short. See the [product review and acceptance scenari
 | 2 | Reach the dashboard without CI/CD | EN/RU docs DONE · V2 · [Quick Start](docs/quick-start.md) ends at verified Coolify over HTTPS. The v0.3.0 release is limited to Ubuntu 24.04. A fresh user replay remains open. |
 | 3 | Guided fresh installation | [Wizard](docs/setup.md) V3 on fresh Ubuntu 24.04 through `Dashboard ready`. [Agent setup](docs/agents.md) V2 on synthetic forms. Ubuntu 26.04 and an unaided user walkthrough remain open. |
 | 4 | Know what survives a move | [Offline inventory, local comparison and ordered rehearsal](docs/move.md) IMPLEMENTED · V2 · Rehearse one application, PostgreSQL and an upload volume on a disposable replacement with the same LTS and Coolify version before changing the recovery contract. |
-| 5 | Stay current after missing releases | [Version comparison](docs/operations/updates.md) IMPLEMENTED · V2 · Read published manifests, stop at the first unsupported step and preview the first transition and stage an approved source checkout separately. Live host and post-upgrade rechecks remain open. |
+| 5 | Stay current after missing releases | [Version comparison](docs/operations/updates.md) V2 for source staging, skipped patches and interrupted Stable workers with simulated containers. [One uninterrupted 4.7.10 → 4.7.11 update](reviews/2026-12-17-coolify-stable-4711.md) reached V3 without applications. |
 | 6 | Share a reproducible problem | IMPLEMENTED · V2 · [Local Markdown draft](docs/agents.md) for seven queries, including setup, move and next. Publishing requires separate owner authorization. |
 | 7 | Decide what to do after an interruption | IMPLEMENTED · V2 · [One read-only answer](docs/agents.md) compares the host and the last report. [Ten cases and agent exercise](reviews/2026-12-15-operator-next.ru.md). Diagnostics and a compact agent decision added. Owner replay pending. |
 | 8 | Reach the right guide and estimate costs | IMPLEMENTED · V2 · Six start routes, [CI budget](docs/ci-ghcr.md) and [recovery worksheet](docs/operations/after-basic-setup.md) exercised in EN/RU browsers. PR cancellation needs hosted confirmation. |
-| Parallel | Review Coolify releases | [4.7.10 → 4.7.11](reviews/2026-12-15-coolify-4711-source.ru.md) source and amd64 image review V1, offline tooling V2. Four migrations and 19 experimental adapter differences. Keep 4.7.10 until independent qualification. |
+| Parallel | Review Coolify releases | [4.7.10 → 4.7.11](reviews/2026-12-15-coolify-4711-source.ru.md) source and amd64 image review V1, offline tooling V2. Keep Reviewed at 4.7.10 pending separate qualification. |
 | Parallel | Separate maintenance work | [Six local patches](reviews/2026-12-15-maintenance.ru.md) replayed from v0.2.9 · V2. [Example container](reviews/2026-12-15-docker-lab.ru.md) built and restarted on Docker 28 and 29 in isolation · V3 for the example. Hosted CI, GHCR and Pages checks remain open. |
-| Parallel | One confirmed manual update | BLOCKED · First qualify one exact transition and failure recovery. Scheduled updates remain deferred. |
+| Parallel | One confirmed manual update | [Stable 4.7.10 → 4.7.11](reviews/2026-12-17-coolify-stable-4711.md) V3 on Ubuntu 24.04 without applications. Encrypted export, isolated database restore, apply, verification and repeat plan passed. Resume remains V2. |
 
 **Version evidence (2026-12-15, V2).** GitHub and clean v0.2.7/v0.2.9 checkouts confirmed the two-step 4.7.3 → 4.7.8 → 4.7.10 path and the gap after 4.5.3. Upstream 4.7.11 remained advisory. With simulated host responses, the CLI preserved registration and history. A local Ansible fixture checked Sentinel and the Ubuntu reboot marker. No real VPS update was attempted.
 
@@ -96,6 +96,7 @@ CLI-11/12 remain open. [D4](reviews/2026-12-01-cli12-dynamic-network-admission-p
 
 ## 3. Release gates
 
+- Keep Stable experimental on `main`. Defer the next tag until separate VPS checks cover clean Ubuntu 26.04 installation and rerun, the Reviewed 4.7.8 → 4.7.10 transition with recovery, and interrupted Stable on Ubuntu 24.04 with a sample application and full replacement recovery.
 - The [limited v0.3.0 publication](docs/release-process.md) defers the clean-host and lifecycle replays in prerequisites 6 and 9. Confirm installed launcher behavior after publication. Registered host comparisons still need separate live evidence.
 - Repeat affected clean-host scenarios before extending support. Keep the [original V4 replay](reviews/2026-09-28-clean-user-replay.md) distinct from later controlled tests.
 - Require hosted CI, Pages, exact-source history and archive checks including independent secret scanning, release dry-run and review before tagging a new release.

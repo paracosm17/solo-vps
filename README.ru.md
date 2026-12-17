@@ -82,6 +82,8 @@ make setup → make apply → make secure → make platform → make verify
 
 **Работаете с ИИ?** В [руководстве для агентов](docs/agents.ru.md) описаны CLI v0.3.0, ответы JSON и условия остановки. Регистрация описана в [справочнике команд](docs/command-reference.ru.md).
 
+В разработке доступен [канал исправлений Coolify Stable](docs/operations/updates.ru.md) для серверов Ubuntu 24.04 amd64, настроенных мастером. [Обновление 4.7.10 → 4.7.11](reviews/2026-12-17-coolify-stable-4711.md) прошло на одном сервере без приложений. В v0.3.0 сохранена проверенная интеграция.
+
 ## Документация
 
 | Задача | Инструкция |

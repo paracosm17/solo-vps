@@ -1,4 +1,8 @@
 ---
+solo_vps_coolify_access_repair_hint: >-
+  {{ 'Stable requires manual review of ownership and permissions. Preserve the receipt and run make verify-coolify after repair.'
+     if solo_vps_stable_receipt.selected | default({}) | length > 0
+     else 'Run make coolify to reconcile managed access. Use make verify-coolify for a read-only check.' }}
 # Release data is shared by Ansible, Python helpers and generated documentation.
 solo_vps_coolify_release: >-
   {{ lookup('ansible.builtin.file',

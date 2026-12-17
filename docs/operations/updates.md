@@ -2,7 +2,49 @@
 
 Use this page when an installation already works and a new Solo VPS release or a Coolify/Traefik update notification appears.
 
-Run every command **in Bash/WSL from the Solo VPS directory on the same controller that configured the server**. If the controller runs on the VPS, log in as the existing administrator and start in `~/solo-vps`. Keep the existing config, inventory and keys; a server reinstall is unnecessary.
+## Choose the channel
+
+**Reviewed** is the default. It follows released Solo VPS integrations. The v0.3.0 release targets Coolify 4.7.10. **Stable** is an opt-in development feature for compatible patches. The published v0.3.0 launcher predates this option.
+
+The 4.7.10 → 4.7.11 update applied four database migrations on one guided Ubuntu 24.04 amd64 host without applications. Interruption, recovery of the whole instance and application traffic still need separate tests.
+
+### Try Stable on the VPS
+
+Use a trusted, independently verified checkout that contains this feature on the **guided Ubuntu 24.04 amd64 VPS itself**. Keep the original wizard directory. Run as its administrator. Stable reads the protected installation history directly and needs no workstation registration. The wizard must have reached Dashboard ready with the 4.7.10 integration.
+
+```bash
+sudo bin/solo-vps update --channel stable --plan
+```
+
+The read-only plan shows the installed and target versions, new database migration count, image digest and plan ID. Agents can add `--json` or use `sudo bin/solo-vps versions --channel stable --json`. `CURRENT` means the host is current. `STABLE_PATCH` identifies an upstream patch outside Solo VPS release qualification. A refusal returns exit 2. Never treat a blocked query as an approval.
+
+The [Coolify Updates page](https://coolify.io/docs/core/instance-management/update) and this command read the same Stable feed. Leave automatic upgrades disabled. **Avoid Upgrade now on a managed VPS.** The [upstream script](https://github.com/coollabsio/coolify/blob/v4.7.10/scripts/upgrade.sh) can replace Compose files and omit the Solo VPS loopback override. Solo VPS keeps the three checked files, verifies GitHub history and Docker Hub content, and recreates only the Coolify service. Existing recognized healthy Traefik and Sentinel images stay in place. A new minor version, changed installation files, an unknown image or a changed migration needs integration review.
+
+**Experimental write path.** Run this experiment only on a disposable installation. Stop deployments, CI triggers and other maintainers for the entire window. Make and verify an independent [encrypted backup](coolify-backups.md), including the credentials needed for recovery. Record application health. The local checkpoint covers the panel database, source configuration and SSH material. Keep separate copies of proxy state, application data and uploads.
+
+```bash
+sudo bin/solo-vps update --channel stable
+```
+
+Review the release link and enter the displayed target version to approve this exact plan. An authorized agent can use `--approve-plan PLAN_ID` in place of the prompt. The worker repeats the checks, pulls by digest, verifies the image revision, inspects the database dump and preserves a protected transaction. The panel can be briefly unavailable. Success requires the new image, migrations, private ports, HTTPS and a fresh Sentinel report. Recheck application URLs separately and run `make verify-coolify` from the **Stable-aware checkout** as the administrator with the existing inventory. The original v0.3.0 verifier retains its older pins.
+
+Repeat the plan after the update. Expect `CURRENT`, the installed version as the target and zero new migrations. Use `--json` only for read-only queries. Omit it when approving or resuming a plan.
+
+After an interruption run the plan again. For `TRANSACTION_PENDING`, check the reported phase, protect the checkpoint under `/var/lib/solo-vps/checkpoints`, and use the same sources. Once the worker has stopped and the state is understood, resume forward with `sudo bin/solo-vps update --channel stable --resume PLAN_ID`. If the unused image was removed during the interruption, the worker can fetch the same digest and verify its identity again. A completed recreation proceeds to verification. With `RECONCILE_CONTAINER`, unknown ownership or a damaged checkpoint, stop for manual inspection. Preserve the checkpoint and all markers. Read the [limits of recovery](../upgrades.md#rollback-and-recovery) before deciding how to proceed. Changing a version string cannot undo a database migration.
+
+**Cancel before switching.** If a pull failed and you want to abandon the plan, first read its ID and phase with `--plan`. Use the original checkout and the exact ID.
+
+```bash
+sudo bin/solo-vps update --channel stable --cancel-plan PLAN_ID
+```
+
+Cancellation is available only in `reserved`, `pulled` or `checkpoint` while the switch marker is absent. The worker must be gone and the original container, environment and managed version must still match. The command retains checkpoints. After `PLAN_CANCELLED`, request a fresh plan. If cancellation is refused, preserve the journal and inspect the reason. Once switching starts, use forward recovery. Never remove the lock or delete a container to unblock an update.
+
+**Operating after Stable.** Use this checkout for subsequent Stable plans and verification. With a valid Stable receipt, `make platform` verifies Coolify and skips permission and proxy repairs. Review any drift manually. The original wizard is for first installation. Its `setup --check` can report `STATE_CHANGED` against its original pin. Keep its history. Automatic return to Reviewed and complete recovery of a post-Stable backup on another VPS remain unqualified. Keep the verified pre-update export and record the exact installed version. Avoid Reviewed upgrade, resume and restore commands on a Stable installation.
+
+### Reviewed workflow
+
+Run the remaining commands in Bash or WSL from the existing Solo VPS controller. Preserve config, inventory and keys. On a VPS controller start in `~/solo-vps` as the administrator. If registration rejects group-writable Ansible tools from an old wizard, use `make runtime-tools` in the updated trusted checkout. It removes group write from specific paths owned by the current user in the private default layout. Review custom or shared paths separately.
 
 ## Traefik 3.8.2 on a new host
 

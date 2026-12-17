@@ -34,7 +34,8 @@
           - not solo_vps_phase.coolify_data.exists or solo_vps_phase.coolify.exists
         fail_msg: >-
           Coolify is incomplete or unmanaged. For an interrupted Solo VPS install,
-          rerun make platform. For an upgrade, inspect make coolify-upgrade-preflight
+          rerun make platform. For a Stable patch inspect sudo bin/solo-vps update
+          --channel stable --plan on the VPS. For Reviewed inspect make coolify-upgrade-preflight
           and the documented coolify-upgrade-resume path. Do not delete runtime data.
 
     - name: Verify the effective SSH policy after hardening

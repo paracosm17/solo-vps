@@ -31,12 +31,40 @@
       ansible.builtin.assert:
         that:
           - not solo_vps_coolify_active_upgrade.stat.exists
-        fail_msg: "An upgrade transaction is unfinished. Inspect it and use make coolify-upgrade-resume; do not run installation over it."
+        fail_msg: >-
+          Unfinished upgrade. Inspect the original channel. For Stable run
+          sudo bin/solo-vps update --channel stable --plan. For Reviewed inspect
+          make coolify-upgrade-resume. Keep the transaction markers.
 
     - name: Inspect the Solo VPS interrupted-install marker
       ansible.builtin.stat:
         path: "{{ solo_vps_coolify_pending_marker }}"
       register: solo_vps_coolify_install_pending_marker
+
+    - name: Check the installed Stable receipt before any reconciliation
+      solo_vps_stable_receipt:
+        base: "{{ solo_vps_coolify_release.version }}"
+        artifacts: "{{ solo_vps_coolify_release.artifacts }}"
+      register: solo_vps_platform_patch
+
+    - name: Refuse conflicting installation history before changing the host
+      ansible.builtin.assert:
+        that:
+          - solo_vps_coolify_install_marker.stat.exists
+          - not solo_vps_coolify_install_pending_marker.stat.exists
+        fail_msg: "Stable history conflicts with installation markers. Inspect the Stable plan before continuing."
+      when: solo_vps_platform_patch.selected | length > 0
+
+    - name: Require the installed marker to match its channel before reconciliation
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/grep
+          - -Fx
+          - "coolify_version={{ solo_vps_platform_patch.selected.version | default(solo_vps_coolify_version) }}"
+          - "{{ solo_vps_coolify_managed_marker }}"
+      changed_when: false
+      check_mode: false
+      when: solo_vps_coolify_install_marker.stat.exists
 
     - name: Recover a known interrupted Solo VPS first install
       ansible.builtin.import_role:
@@ -66,16 +94,21 @@
       ansible.builtin.import_role:
         name: coolify
         tasks_from: reconcile-runtime-access
+      when: solo_vps_platform_patch.selected | length == 0
 
     - name: Reconcile existing Coolify proxy publications
       ansible.builtin.import_role:
         name: coolify
         tasks_from: reconcile-proxy
+      when: solo_vps_platform_patch.selected | length == 0
 
     - name: Verify the managed Coolify installation
       ansible.builtin.import_role:
         name: coolify
         tasks_from: verify
+      vars:
+        solo_vps_coolify_read_only_sentinel_check: "{{ solo_vps_platform_patch.selected | length > 0 }}"
+        solo_vps_coolify_sentinel_expected_url: "{{ (coolify | default({})).get('sentinel_url', '') }}"
       when: solo_vps_coolify_install_marker.stat.exists
 
     - name: Report the fresh-install dashboard and Sentinel onboarding stage
@@ -90,3 +123,4 @@
       ansible.builtin.file:
         path: "{{ solo_vps_coolify_pending_marker }}"
         state: absent
+      when: solo_vps_platform_patch.selected | length == 0

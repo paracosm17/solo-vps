@@ -40,9 +40,10 @@
       - not solo_vps_coolify_upgrade_pending_marker_state.exists
     fail_msg: >-
       Coolify lifecycle preflight requires a completed Solo VPS-managed install and no
-      pending install/upgrade transaction. If .solo-vps-upgrading exists, use the
-      explicit make coolify-upgrade-resume path or restore from the reviewed pre-upgrade
-      recovery inputs; do not delete transaction markers manually.
+      pending install/upgrade transaction. If .solo-vps-upgrading exists, check
+      the original channel. For Stable inspect sudo bin/solo-vps update --channel
+      stable --plan. For Reviewed inspect make coolify-upgrade-resume and the
+      pre-upgrade recovery inputs. Keep the transaction markers.
 
 - name: Read the managed Coolify version without exposing runtime secrets
   ansible.builtin.command:

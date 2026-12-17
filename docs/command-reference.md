@@ -1,5 +1,9 @@
 # Command reference
 
+In the development version, run `sudo bin/solo-vps update --channel stable --plan` on the guided Ubuntu 24.04 amd64 VPS. Add `--json` for a read-only report. Applying requires confirmation. For a pending plan, replace `--plan` with `--resume PLAN_ID` to continue or `--cancel-plan PLAN_ID` to abandon an untouched plan before switching. [Check the phase and recovery requirements](operations/updates.md) first.
+
+**Launcher compatibility.** v0.3.0 predates Stable. Use a trusted full development checkout for this experiment. If an older installer fetches a future Stable-capable release and the next Stable query reports `INCOMPLETE_CONTROLLER`, repeat `install --fetch` with the updated CLI and the same verified tag and commit. The updated installer switches to a complete bundle in a separate directory. Keep the original wizard checkout.
+
 ## Workflows in v0.3.0
 
 Run these commands from the reviewed v0.3.0 checkout.
