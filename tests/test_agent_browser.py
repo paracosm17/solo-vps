@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import threading
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs
 
 from tests.test_agent_setup import config, example, install, onboarding
@@ -26,14 +27,24 @@ class Fixture(BaseHTTPRequestHandler):
             html = '<button wire:click="skipBoarding" onclick="location.href=\'/\'">Skip Setup</button>'
         elif self.path in ("/settings", SERVER + "/sentinel"):
             setting = "fqdn" if self.path == "/settings" else "sentinelCustomUrl"
+            state = getattr(self.server, "state", "In sync")
+            hidden = "hidden" if getattr(self.server, "delayed", False) else ""
+            action = "Restart" if state == "In sync" else "Sync"
             html = f"""<input id="{setting}-one" oninput="bar.className='is-dirty'">
             <div id="bar"><button onclick="localStorage.setItem('{setting}', field.value);bar.className=''">
             Save changes</button></div><script>
             const field = document.querySelector('input');
             field.value = localStorage.getItem('{setting}') || '';
-            </script><div>In sync</div>"""
+            window.syncs = 0;
+            </script><nav><span>In sync</span><span hidden>In sync</span>
+            <button wire:click="restartSentinel" onclick="window.syncs+=100">Sync</button></nav>
+            <section {hidden} id="server-sentinel-overview-section">
+            <span hidden>In sync</span><span id="report">{state}</span>
+            <button wire:click="restartSentinel" onclick="window.syncs++">{action}</button></section>"""
         else:
-            html = f'<a href="{SERVER}">solo-vps-01</a>'
+            mobile = "/server/other" if getattr(self.server, "conflict", False) else SERVER
+            html = (f'<a hidden href="{mobile}">solo-vps-01</a>'
+                    f'<a href="{SERVER}">solo-vps-01</a>')
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
@@ -63,6 +74,10 @@ class BrowserTests(unittest.TestCase):
                     with onboarding.private_page(browser, origin) as page:
                         onboarding.sign_in(page, origin, cfg, register=True)
                         self.assertEqual(onboarding.dashboard_server(page, origin), SERVER)
+                        server.conflict = True
+                        with self.assertRaisesRegex(config.Stop, "UNKNOWN_SERVER"):
+                            onboarding.dashboard_server(page, origin)
+                        server.conflict = False
                         onboarding.visit(page, origin, "/settings")
                         onboarding.save_url(page, "fqdn", url, {""})
                         with self.assertRaisesRegex(config.Stop, "EXISTING_URL"):
@@ -70,6 +85,25 @@ class BrowserTests(unittest.TestCase):
                     with onboarding.private_page(browser, origin) as page:
                         onboarding.sign_in(page, origin, cfg)
                         onboarding.sentinel(page, origin, SERVER, url)
+                        self.assertEqual(page.evaluate("window.syncs"), 0)
+                        server.state = "Waiting for first report"
+                        with patch.object(page, "wait_for_timeout"), self.assertRaisesRegex(config.Stop, "SENTINEL_PENDING"):
+                            onboarding.sentinel(page, origin, SERVER, url)
+                        self.assertEqual(page.evaluate("window.syncs"), 0)
+                        server.state, server.delayed = "Sentinel is out of sync", True
+                        ticks = []
+
+                        def poll(ms):
+                            ticks.append(ms)
+                            if len(ticks) == 1:
+                                page.evaluate("document.querySelector('section').hidden = false")
+                            if len(ticks) == 10:
+                                page.evaluate("report.textContent = 'In sync'")
+
+                        with patch.object(page, "wait_for_timeout", side_effect=poll):
+                            onboarding.sentinel(page, origin, SERVER, url)
+                        self.assertEqual(ticks, [5000] * 10)
+                        self.assertEqual(page.evaluate("window.syncs"), 1)
                         self.assertTrue(page.evaluate("""async () => {
                             try { await fetch('/redirect', {method: 'POST', body: 'test=fixture'}); }
                             catch { return true; }

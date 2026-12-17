@@ -123,6 +123,37 @@ class ConfigTests(unittest.TestCase):
             self.cfg["VPS_HOST_KEY_SHA256"] = "SHA256:" + base64.b64encode(hashlib.sha256(raw).digest()).decode()[:-1]
             self.assertEqual(transport.host_pin(self.cfg, self.file.parent).read_bytes().strip(), line)
 
+    def test_keyscan_stdout_comment_never_becomes_a_pin(self):
+        raw = b"synthetic-public-host-key"
+        host = self.cfg["VPS_IP"].encode()
+        banner = b"# " + host + b":22 SSH-2.0-OpenSSH_test\r\n"
+        line = host + b" ssh-ed25519 " + base64.b64encode(raw)
+        with patch.object(transport, "run", return_value=banner + line + b"\n") as scan:
+            with self.assertRaisesRegex(config.Stop, "HOST_KEY_MISMATCH"):
+                transport.host_pin(self.cfg, self.file.parent)
+            self.cfg["VPS_HOST_KEY_SHA256"] = "SHA256:" + base64.b64encode(hashlib.sha256(raw).digest()).decode().rstrip("=")
+            target = transport.host_pin(self.cfg, self.file.parent)
+            self.assertEqual(target.read_bytes(), line + b"\n")
+            for bad in (b"", line + b"\n" + line, b"unexpected\n" + line,
+                        line.replace(host, b"other"), line.replace(b"ed25519", b"rsa"), line + b"!"):
+                scan.return_value = banner + bad
+                with self.assertRaisesRegex(config.Stop, "^HOST_KEY$"):
+                    transport.host_pin(self.cfg, self.file.parent)
+                self.assertEqual(target.read_bytes(), line + b"\n")
+
+    def test_skill_release_matches_public_downloads(self):
+        root = SKILL.parents[1]
+        tag = transport.TAG
+        self.assertIn(f"## [{tag.removeprefix('v')}] - ", (root / "CHANGELOG.md").read_text())
+        self.assertIn(f"Solo VPS {tag} ", (SKILL / "SKILL.md").read_text())
+        url = f"{transport.UPSTREAM.removesuffix('.git')}/releases/download/{tag}/{SKILL.name}.zip"
+        for suffix in (".md", ".ru.md"):
+            with self.subTest(language=suffix):
+                self.assertIn(f"]({url})", (root / f"README{suffix}").read_text())
+                guide = (root / "docs" / f"agents{suffix}").read_text()
+                self.assertIn(f"]({url})", guide)
+                self.assertIn(f"]({url}.sha256)", guide)
+
     def test_stable_release_required(self):
         tag = transport.TAG
         release = dict(tag_name=tag, published_at="published", draft=False, prerelease=False,

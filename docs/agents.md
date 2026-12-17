@@ -8,10 +8,12 @@ Stop at exit 2 and give the owner `reason_code` and `next_action`. An optional `
 
 ## Install from a private file
 
-The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/releases/download/v0.3.0/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. The guided wizard has assisted live evidence. Automated onboarding has been exercised in a browser fixture only. Keep the provider console open. For the assisted route use the [wizard](setup.md).
+The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/releases/download/v0.4.0/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. On Ubuntu 26.04 use the [wizard](setup.md). Keep the provider console open.
 
-1. Extract the archive on a trusted, single-user Linux or WSL workstation. Give the agent the skill directory. Check its [instructions](https://github.com/paracosm17/solo-vps/tree/v0.3.0/skills/solo-vps-setup) and the release checksum before use.
-2. Copy `.env.example` outside all repositories to `~/.config/solo-vps/owner.env` with permissions `0600`. Enter a public IPv4, a host fingerprint verified through the provider console, root password or local key path, a dedicated administrator key path, a dashboard name, owner email and unique password. Confirm recovery access. Supply a DNS-only A record or an optional zone-scoped token for a missing name. See the [field guide](https://github.com/paracosm17/solo-vps/blob/v0.3.0/skills/solo-vps-setup/references/inputs.md).
+**What changed in v0.4.0.** The skill handles OpenSSH comments, a hidden server link and repeated Sentinel labels. On `HOST_KEY` stop and verify the fingerprint in the provider console. Check the existing owner after registration and never sign up twice. Chromium onboarding with Coolify 4.7.10 ran in a private VM with test DNS and a private CA. An end-to-end `--apply` with public DNS is still unverified.
+
+1. Save the ZIP and its [SHA-256 file](https://github.com/paracosm17/solo-vps/releases/download/v0.4.0/solo-vps-setup.zip.sha256) together on a trusted, single-user Linux or WSL workstation. Run `sha256sum -c solo-vps-setup.zip.sha256`. Only after `OK`, extract the archive, review its [instructions](https://github.com/paracosm17/solo-vps/tree/v0.4.0/skills/solo-vps-setup) and give the skill directory to the agent.
+2. Copy `.env.example` outside all repositories to `~/.config/solo-vps/owner.env` with permissions `0600`. Enter a public IPv4, a host fingerprint verified through the provider console, root password or local key path, a dedicated administrator key path, a dashboard name, owner email and unique password. Confirm recovery access. Supply a DNS-only A record or an optional zone-scoped token for a missing name. See the [field guide](https://github.com/paracosm17/solo-vps/blob/v0.4.0/skills/solo-vps-setup/references/inputs.md).
 3. Give the agent the **path only**. Example request below.
 
 > Use solo-vps-setup to install the new VPS from my private file ~/.config/solo-vps/owner.env. Check it with the helper and proceed when ready. Tell me only the names of missing fields and the final status.
@@ -36,11 +38,11 @@ Exit 0 means `REHEARSAL_CANDIDATE` for the declared scope only. `cutover_ready` 
 
 ## Existing server
 
-Use this path for **one existing Solo VPS installation**. In v0.3.0 the `install` subcommand installs only the launcher. For a new server use the setup options above.
+Use this path for **one existing Solo VPS installation**. In v0.4.0 the `install` subcommand installs only the launcher. For a new server use the setup options above.
 
 ## Read one answer
 
-On the Linux controller that owns the installation, run **one** command for your question from the reviewed v0.3.0 checkout. The command can also be invoked by absolute path. Use the existing registration and state directory. For an unregistered installation see [registration and host identity](command-reference.md). Registration writes local state and requires an explicit choice of source and target.
+On the Linux controller that owns the installation, run **one** command for your question from the reviewed v0.4.0 checkout. The command can also be invoked by absolute path. Use the existing registration and state directory. For an unregistered installation see [registration and host identity](command-reference.md). Registration writes local state and requires an explicit choice of source and target.
 
 | Question | Command | Result schema |
 | --- | --- | --- |
@@ -104,7 +106,8 @@ Example for an unregistered controller:
 ```
 
 - **Status** checks the registered source and a limited set of host facts. Inspect `freshness`, `drift`, `pending_phase`, `pending_host`, `reservation`, `checks` and `warnings`. An unknown pending list is `null`. An observation over five minutes old or in the future is stale. A skipped audit stays unverified.
-- **Plan** can succeed with `executable: false`. This build can confirm only `NO_OP`. `SOURCE_ONLY` and `COOLIFY_UPGRADE` are previews. A plan ID identifies the inputs. It grants no permission. JSON mode supports `--plan` or `--progress` and never approves an update. Only an owner-approved `--prepare` can stage source separately.
+- **Reviewed** plans can succeed with `executable: false`. This channel can confirm only `NO_OP`. `SOURCE_ONLY` and `COOLIFY_UPGRADE` are previews. A plan ID identifies the inputs. It grants no permission. JSON mode supports `--plan` or `--progress` and never approves an update. Only an owner-approved `--prepare` can stage source separately.
+- **[Stable](operations/updates.md)** uses a separate plan on the guided Ubuntu 24.04 amd64 VPS. Use `sudo bin/solo-vps update --channel stable --plan --json` for inspection. Stop on any refusal. Applying a patch requires explicit approval of that exact plan on a disposable host.
 - **History** is not the current attempt. Read `latest_completed.updated_at`, `operation_id`, `outcome`, `changes.host` and the nested `exit_code` separately. An old failure can be read successfully. `latest_completed` is null for `NO_REPORT` and `MARKDOWN_ONLY`. Use plain `logs` for the latter. A rejected confirmation can leave the previous report in place.
 
 | Next action | Operator response |

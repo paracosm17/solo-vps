@@ -2,9 +2,9 @@
 
 If the original VPS is still available, [prepare for a move](move.md) first. Account for uploads, database copies, images and the last successful restore of each resource while you can still correct gaps.
 
-If the **old VPS is lost**, rebuild on a fresh Ubuntu LTS replacement. Release v0.3.0 targets Ubuntu 24.04 only.
+If the **old VPS is lost**, rebuild on a fresh Ubuntu LTS replacement. Match the lost host's Ubuntu release and the Coolify version recorded in the backup.
 
-Use the same Ubuntu LTS release as the lost host for recovery. Cross-release restoration has not been qualified. The recorded replacement-host exercise used Ubuntu 24.04. A restore on Ubuntu 26.04 still needs its own exercise.
+Private VM tests restored the panel, a sample database and a file on separate replacements within Ubuntu 24.04 and within Ubuntu 26.04. The tests used private HTTPS. They did not cover moving between Ubuntu releases or switching public traffic. The earlier provider recovery exercise used Ubuntu 24.04.
 
 > Use the source release and Coolify version associated with the recovery backup. A patch upgrade test does not prove a complete replacement-host recovery on the current release. Verify recovery on a separate target before relying on it for important data.
 
@@ -68,7 +68,7 @@ The kit may contain config, SOPS public policy/ciphertext, and small controller 
 
 ## 2. Prepare the replacement VPS
 
-Provision a clean replacement on the same Ubuntu LTS release as the lost host. Use Ubuntu 24.04 for v0.3.0 and obtain the reviewed Solo VPS source revision.
+Provision a clean replacement on the same Ubuntu LTS release as the lost VPS (26.04 or 24.04). Obtain the reviewed Solo VPS source revision.
 
 Extract the verified recovery inputs into the external Solo VPS data root without overwriting existing files:
 
@@ -120,6 +120,10 @@ make coolify-instance-restore-plan \
 ```
 
 The archive inspector uses a local `pg_restore` when available, or the `pg_restore` in the running fresh `coolify-db` container on the replacement VPS. The actual destructive restore is intentionally safety-gated and reserved for the reviewed replacement target.
+
+**Use the same Coolify version on both sides.** The plan and apply steps check the replacement marker, the staged managed marker when present, and any `LATEST_IMAGE` entries in the staged and fresh environments. Conflicting versions, malformed image references or conflicting SHA-256 pins stop recovery before the first container stop or database change. Keep the dump and configuration from the same backup. A readable PostgreSQL dump cannot establish the Coolify version on its own. Verify older snapshots without version metadata against independent records. Never edit the marker or strip an image pin to force a match.
+
+Before stopping services, the restore compares the running panel, the local image ID and the effective Compose configuration. It uses the local Docker socket and ignores inherited Docker contexts and Compose image overrides. All Compose images must already be available locally. Recovery reuses them without pulling new tags. A tag alone cannot prove the original backup's image content. The Make targets use the checkout's Reviewed version. A newer Stable export requires a separately qualified matching installation.
 
 The supported restore keeps the **fresh** platform secrets where appropriate, restores the old Coolify instance database, restores the previous Coolify application encryption key through `APP_PREVIOUS_KEYS`, and restores the required Coolify SSH identities without authorizing every recovered key for localhost login.
 

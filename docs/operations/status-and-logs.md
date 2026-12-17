@@ -4,7 +4,7 @@ Use these commands when Coolify or your normal observability UI is unavailable a
 
 ## What needs attention now
 
-In the v0.3.0 checkout on your [registered Linux controller](../command-reference.md), run `bin/solo-vps next`. Read current checks and history separately. For `AUDIT_FAILED`, repeat verification only. For `OPERATION_UNRESOLVED`, preserve the journal and reservation until the operation is reconciled. See [other responses](../agents.md). For v0.2.9 use the Make commands below.
+In the v0.4.0 checkout on your [registered Linux controller](../command-reference.md), run `bin/solo-vps next`. Read current checks and history separately. For `AUDIT_FAILED`, repeat verification only. For `OPERATION_UNRESOLVED`, preserve the journal and reservation until the operation is reconciled. See [other responses](../agents.md). For v0.2.9 use the Make commands below.
 
 ## Quick host status
 

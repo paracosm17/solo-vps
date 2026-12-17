@@ -1,0 +1,353 @@
+"""Offline controller tests. No virtualization, network, SSH or Docker required."""
+from contextlib import ExitStack
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from scripts import prove_disposable_clean_target as proof
+from scripts import solo_lab as lab
+from scripts import solo_lab_browser as browser
+from scripts import solo_lab_platform as platform
+from tests import lab_guest, lab_guided
+
+
+class LabTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        self.token = "svlab-0123456789abcdef"
+        self.work = self.root / "current"
+        self.work.mkdir(mode=0o700)
+        (self.work / "owner").write_text(self.token)
+        self.record = self.root / ".guest"
+        info = self.work.stat()
+        self.record.write_text(f"{info.st_dev}:{info.st_ino}:{self.token}")
+
+    def test_rejects_other_vm_before_power_or_delete(self):
+        (self.work / "owner").write_text("svlab-0011223344556677")
+        with patch.object(lab, "monitor") as monitor, self.assertRaises(ValueError):
+            lab.destroy(self.root)
+        monitor.assert_not_called()
+        self.assertTrue(self.work.exists())
+
+    def test_refuses_replaced_directory_even_with_copied_owner(self):
+        self.work.rename(self.root / "previous")
+        self.work.mkdir(mode=0o700)
+        (self.work / "owner").write_text(self.token)
+        with self.assertRaises(ValueError):
+            lab.destroy(self.root)
+        self.assertTrue(self.work.exists())
+
+    def test_refuses_symbolic_link_and_running_pid(self):
+        (self.work / "qemu.pid").write_text(str(os.getpid()))
+        with self.assertRaises(ValueError):
+            lab.destroy(self.root)
+        self.work.rename(self.root / "other")
+        self.work.symlink_to(self.root / "other")
+        with self.assertRaises(ValueError):
+            lab.destroy(self.root)
+        self.assertTrue(self.work.is_symlink())
+
+    def test_stopped_vm_teardown_preserves_siblings(self):
+        (self.work / "qemu.pid").write_text("9999999999")
+        (self.root / "other").touch()
+        lab.destroy(self.root)
+        self.assertFalse(self.work.exists())
+        self.assertFalse(self.record.exists())
+        self.assertTrue((self.root / "other").exists())
+
+    def test_no_overwrite_or_foreign_command_interpolation(self):
+        with patch.object(lab, "network") as net, self.assertRaises(ValueError):
+            lab.create(self.root, "26.04")
+        net.assert_not_called()
+        old = os.umask(0o077)
+        self.addCleanup(os.umask, old)
+        for name in ("", "relative", str(self.root / "x$y"), str(self.root / "x;z"), str(lab.ROOT)):
+            with self.subTest(name=name), patch.dict(os.environ, SOLO_VPS_LAB_ROOT=name), \
+                    patch.object(os, "geteuid", return_value=1000), self.assertRaises(ValueError):
+                with lab.lab():
+                    self.fail("entered invalid directory")
+
+    def test_transport_does_not_inherit_host_access(self):
+        bad = dict(CONFIG="elsewhere", INVENTORY="elsewhere", ANSIBLE_SSH_EXECUTABLE="elsewhere",
+                   SSH_AUTH_SOCK="elsewhere", MAKEFLAGS="INVENTORY=elsewhere", MAKEFILES="/other",
+                   MFLAGS="bad", MAKEOVERRIDES="bad", ANSIBLE_CONFIG="elsewhere",
+                   ANSIBLE_SSH_ARGS="-o ForwardAgent=yes", ANSIBLE_PRIVATE_KEY_FILE="/other")
+        with patch.dict(os.environ, bad):
+            env = proof.make_env(self.work, self.root, self.work / "key", self.work / "hosts")
+        self.assertEqual(env["INVENTORY"], str(self.root))
+        self.assertEqual(env["CONFIG"], str(self.work))
+        self.assertEqual(env["ANSIBLE_PRIVATE_KEY_FILE"], str(self.work / "key"))
+        self.assertFalse(set(bad).difference(("INVENTORY", "CONFIG", "ANSIBLE_SSH_ARGS",
+                                             "ANSIBLE_PRIVATE_KEY_FILE")).intersection(env))
+        args = proof.ssh_command(self.work / "key", self.work / "hosts", "ops", lab.GUEST, "true")
+        for required in ("-F /dev/null", "IdentityAgent=none", "ControlPath=none", "ForwardAgent=no",
+                         "StrictHostKeyChecking=yes", "GlobalKnownHostsFile=/dev/null"):
+            self.assertIn(required, " ".join(args))
+            self.assertIn(required, env["ANSIBLE_SSH_ARGS"] + " " + env["ANSIBLE_SSH_COMMON_ARGS"])
+
+    def test_dirty_tree_has_own_identity(self):
+        (self.root / ".git").mkdir()
+        head = subprocess.CompletedProcess([], 0, stdout="0" * 40)
+        dirty = subprocess.CompletedProcess([], 0, stdout=b" M changed")
+        with patch.object(subprocess, "run", side_effect=[head, dirty, head, dirty]):
+            first = proof.tree_fingerprint(self.root)
+            (self.work / "owner").write_text("new")
+            self.assertNotEqual(first, proof.tree_fingerprint(self.root))
+        self.assertTrue(first.startswith("tree-sha256:"))
+
+    def test_browser_requires_matching_guest_and_isolated_browser_path(self):
+        guest = Mock(version="26.04")
+        with self.assertRaisesRegex(ValueError, "24.04"):
+            browser.browser_setup(guest)
+        guest.version = "24.04"
+        with patch.dict(os.environ, PLAYWRIGHT_BROWSERS_PATH="relative"), self.assertRaisesRegex(ValueError, "certutil"):
+            browser.browser_setup(guest)
+        guest.guided_platform.assert_not_called()
+
+    def test_browser_ca_writes_only_new_profile_databases(self):
+        home = self.work / "profile"
+        home.mkdir()
+        cert = self.work / "ca.crt"
+        with patch.object(browser, "run") as execute:
+            browser.browser_trust(home, cert)
+            self.assertEqual(execute.call_count, 4)
+            for call in execute.call_args_list:
+                self.assertEqual(call.args[:2], ("certutil", "-d"))
+                database = Path(call.args[2].removeprefix("sql:"))
+                self.assertTrue(database.resolve().is_relative_to(home))
+                self.assertIn(call.args[3], ("-A", "-N"))
+            with self.assertRaises(FileExistsError):
+                browser.browser_trust(home, cert)
+            self.assertEqual(execute.call_count, 4)
+
+    def test_browser_hostname_adapter_only_resolves_the_panel_locally(self):
+        with patch.object(browser, "_lookup") as lookup:
+            browser.private_lookup(platform.PANEL, 443, type=1)
+            lookup.assert_called_once_with(lab.GUEST, 443, type=1)
+            browser.private_lookup("unrelated.test", 80)
+            lookup.assert_called_with("unrelated.test", 80)
+
+    def test_browser_fixture_cannot_configure_sentinel_for_the_skill(self):
+        with (patch.object(lab_guest, "php") as php, patch.object(lab_guest, "docker", return_value=""),
+              patch.object(lab_guest.time, "sleep"), self.assertRaisesRegex(RuntimeError, "browser-configured")):
+            lab_guest.sentinel(trust_only=True)
+        php.assert_not_called()
+
+    def test_browser_adapter_preserves_the_first_proxy_service_and_scope(self):
+        unit = ["/usr/bin/systemd-run", "--wait", "--unit=fixture", "/usr/bin/python3", "-IB"]
+        cmd = [*unit, lab_guided.SETUP, "--first-proxy"]
+        self.assertEqual(lab_guided.proxy_argv(cmd, self.token),
+                         [*unit, str(lab_guided.FIXTURE), self.token, "proxy-worker"])
+        for other in (cmd[1:], cmd[:-1], [*unit, "another.py", "--first-proxy"], [*cmd, "extra"]):
+            self.assertEqual(lab_guided.proxy_argv(other, self.token), other)
+
+    def test_bad_fingerprint_on_reboot_keeps_last_good_pin(self):
+        known = self.work / "known_hosts"
+        known.write_text("original")
+        with patch.object(proof, "run_capture", side_effect=["new", "256 SHA256:different"]), \
+                self.assertRaises(proof.ProofError):
+            proof.ssh_keyscan(lab.GUEST, "SHA256:expected", known)
+        self.assertEqual(known.read_text(), "original")
+        with patch.object(proof, "run_capture", side_effect=["new", "256 SHA256:expected"]):
+            proof.ssh_keyscan(lab.GUEST, "SHA256:expected", known)
+        self.assertEqual(known.read_text(), "new\n")
+
+    def test_replacement_export_selects_one_matching_lts_and_patch(self):
+        backups = self.root / "backups"
+        backups.mkdir(mode=0o700)
+
+        def export(guest, version, ubuntu):
+            folder = backups / f"svlab-{guest}-{version}"
+            folder.mkdir(mode=0o700)
+            (folder / "evidence.json").write_text(json.dumps(dict(ubuntu=ubuntu)))
+            return folder
+
+        export("1" * 16, "4.7.10", "24.04")
+        export("2" * 16, "4.7.11", "26.04")
+        with self.assertRaises(ValueError):
+            lab.replacement_export(self.root, "26.04", "4.7.10")
+        target = export("3" * 16, "4.7.10", "26.04")
+        self.assertEqual(lab.replacement_export(self.root, "26.04", "4.7.10"), target)
+        export("4" * 16, "4.7.10", "26.04")
+        with self.assertRaises(ValueError):
+            lab.replacement_export(self.root, "26.04", "4.7.10")
+
+    def test_origin_is_not_a_replacement(self):
+        backup = self.root / "backups" / (self.token + "-4.7.10")
+        backup.mkdir(parents=True, mode=0o700)
+        (backup / "evidence.json").write_text(json.dumps(dict(ubuntu="24.04", guest=self.token)))
+        guest = Mock(root=self.root, version="24.04", token=self.token)
+        with self.assertRaises(ValueError):
+            platform.Guest.read_backup(guest, backup, "4.7.10")
+        guest.upload.assert_not_called()
+
+    def test_stable_requires_exact_lab_candidate_before_approval(self):
+        plan = dict(reason_code="STABLE_PATCH", installed="4.7.10", target="4.7.11",
+                    commit=platform.PATCH_COMMIT, digest=platform.PATCH_IMAGE, migrations=4, plan_id="a" * 64)
+        self.assertEqual(platform.qualified_plan(plan), plan["plan_id"])
+        for key, value in dict(reason_code="CURRENT", target="4.7.12", installed="4.7.9",
+                               commit="1" * 40, digest="sha256:" + "0" * 64, migrations=5, plan_id=None).items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                platform.qualified_plan({**plan, key: value})
+
+    def test_backup_version_takes_the_tag_before_the_oci_digest(self):
+        for tag in ("4.7.8", "4.7.10"):
+            self.assertEqual(lab_guest.panel_version("docker.io/coollabsio/coolify:" + tag), tag)
+        ref = "docker.io/coollabsio/coolify:4.7.11@" + platform.PATCH_IMAGE
+        self.assertEqual(lab_guest.panel_version(ref), "4.7.11")
+        for bad in (ref[:-1], ref.replace("docker.io", "registry.invalid"), ref.replace("4.7.11", "latest")):
+            with self.assertRaises(RuntimeError):
+                lab_guest.panel_version(bad)
+
+    def test_stable_recovery_does_not_restore_to_an_old_or_pending_panel(self):
+        guest = Mock()
+        for code, version in (("CURRENT", "4.7.10"), ("TRANSACTION_PENDING", "4.7.11")):
+            guest.stable_cli.return_value = json.dumps(dict(reason_code=code, installed=version))
+            with self.assertRaises(ValueError):
+                platform.Guest.finish_stable_recovery(guest, self.root)
+        guest.read_backup.assert_not_called()
+        guest.upload.assert_not_called()
+        guest.restore_export.assert_not_called()
+
+    def test_replacement_cannot_reseed_the_original_owner_or_application(self):
+        guest = Mock()
+        platform.Guest.guided_dashboard(guest, replacement=True)
+        guest.fixture.assert_called_once_with("empty", "proxy", "route", "sentinel")
+        guest.guided_stage.assert_called_once_with("verify", "DASHBOARD_READY")
+        guest.witness.assert_not_called()
+
+    def test_wizard_waits_for_split_prompts_and_never_confirms_an_unexpected_step(self):
+        with (patch.object(platform.subprocess, "Popen") as popen,
+              patch.object(platform.select, "select", return_value=([1], [], [])),
+              patch.object(platform.os, "read") as read):
+            proc = popen.return_value.__enter__.return_value
+            proc.stdin = io.BytesIO()
+            proc.wait.return_value = 2
+            read.side_effect = [b"Welcome\r\nType INS", b"TALL to continue > ", b"Type RECOVERY > ",
+                                b"\r\nPAUSED\r\n", b""]
+            platform.wizard_dialogue(["ssh", "guest"], [("Type INSTALL ", "INSTALL"),
+                                                        ("Type RECOVERY ", "")], "PAUSED", 2)
+            self.assertEqual(proc.stdin.getvalue(), b"INSTALL\n\n")
+            self.assertEqual(popen.call_args.args[0], ["ssh", "-tt", "guest"])
+            for prompt, reply in ((b"Type SECURE > ", "INSTALL"), (b"Type INSTALL > ", "INSTALL\nSECURE")):
+                proc.stdin = io.BytesIO()
+                read.side_effect = [prompt]
+                with self.assertRaisesRegex(ValueError, "Unexpected wizard prompt"):
+                    platform.wizard_dialogue(["ssh", "guest"], [("Type INSTALL ", reply)], "PAUSED", 2)
+                self.assertEqual(proc.stdin.getvalue(), b"")
+
+    def test_private_tls_chain_passes_strict_verification_for_both_routes(self):
+        ca = self.root / "ca.crt"
+        with patch.object(lab_guest, "ROOT", self.root), patch.object(lab_guest, "CA", ca):
+            cert, key = lab_guest.server_certificate(self.work)
+            self.assertTrue(key.is_file())
+            self.assertFalse((self.root / "issuer.key").exists())
+            for host in (lab_guest.PANEL, lab_guest.APP):
+                subprocess.run(["openssl", "verify", "-x509_strict", "-purpose", "sslserver",
+                                "-CAfile", ca, "-verify_hostname", host, cert], capture_output=True, check=True)
+            original = cert.read_bytes()
+            lab_guest.server_certificate(self.work)
+            self.assertEqual(cert.read_bytes(), original)
+
+    def test_replacement_refuses_existing_owner_or_workload(self):
+        for count, names in (("1", ""), ("0", "solo-lab-app"), ("0", "solo-lab-db")):
+            with (self.subTest(count=count, names=names),
+                  patch.object(lab_guest, "ROOT", self.root),
+                  patch.object(lab_guest, "sql", return_value=count),
+                  patch.object(lab_guest, "docker", side_effect=["coollabsio/coolify:4.7.11", names]),
+                  self.assertRaisesRegex(RuntimeError, "owner|application data")):
+                lab_guest.replacement("4.7.11")
+
+    def test_mutated_guest_cannot_rebaseline_workload(self):
+        guest = Mock(work=self.work)
+        guest.app_state.return_value = dict(file="1" * 64, containers=["2" * 64, "3" * 64])
+        platform.Guest.witness(guest)
+        for field, value in (("file", "4" * 64), ("containers", ["5" * 64, "3" * 64])):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                guest.app_state.return_value = dict(file="1" * 64, containers=["2" * 64, "3" * 64])
+                guest.app_state.return_value[field] = value
+                platform.Guest.witness(guest)
+                platform.Guest.check_app(guest)
+        guest.get.assert_not_called()
+
+    def test_core_provenance_retains_scope_and_hash_without_identifiers(self):
+        (self.work / "version").write_text("26.04")
+        (self.work / "image-sha256").write_text("0" * 64)
+        with patch.object(proof, "tree_fingerprint", return_value="git:" + "a" * 40):
+            lab.evidence(self.root, "boot")
+            result = self.root / "results" / self.token
+            (result / "clean-target-evidence.json").write_text("{}")
+            lab.evidence(self.root, "test-install")
+        raw = (result / "lab.jsonl").read_text()
+        self.assertNotIn(self.token, raw)
+        self.assertNotIn(lab.GUEST, raw)
+        self.assertNotIn(str(self.root), raw)
+        boot, core = map(json.loads, raw.splitlines())
+        self.assertEqual(boot["guest"], "QEMU/KVM")
+        self.assertEqual(core["core_sha256"], hashlib.sha256(b"{}").hexdigest())
+
+    def test_export_rejects_mismatch_duplicates_and_tampering(self):
+        files = {"release": b"4.7.10", "counts": b"1|1|42", "canary": b"random",
+                 "app.dump": b"PGDMP", "coolify-db.dump": b"PGDMP", "control-plane.tar.gz": b"fixture"}
+        hashes = {n: hashlib.sha256(files[n]).hexdigest() for n in platform.EXPORTS[:2]}
+        files["checkpoint.json"] = json.dumps({"files": hashes}).encode()
+
+        def archive(extra=None):
+            stream = io.BytesIO()
+            with tarfile.open(fileobj=stream, mode="w") as tar:
+                for name, data in list(files.items()) + (extra or []):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    tar.addfile(info, io.BytesIO(data))
+            return stream.getvalue()
+
+        self.assertEqual(platform.check_export(archive(), "4.7.10"), hashlib.sha256(b"random").hexdigest())
+        with self.assertRaises(ValueError):
+            platform.check_export(archive(), "4.7.8")
+        for name in ("release", "../extra"):
+            with self.assertRaises(ValueError):
+                platform.check_export(archive([(name, b"x")]), "4.7.10")
+        files["coolify-db.dump"] += b"x"
+        with self.assertRaises(ValueError):
+            platform.check_export(archive(), "4.7.10")
+
+    def test_failed_core_never_advances_to_another_guest(self):
+        with patch.object(lab, "create") as create, patch.object(lab, "destroy") as destroy, \
+                patch.object(lab, "core", side_effect=ValueError("failed")), self.assertRaises(ValueError):
+            lab.suite(self.root, "full")
+        create.assert_called_once_with(self.root, "26.04")
+        destroy.assert_not_called()
+
+    def test_full_matrix_is_serial_and_restores_to_new_guest(self):
+        calls = []
+        with ExitStack() as stack:
+            for action in ("create", "core", "destroy"):
+                stack.enter_context(patch.object(lab, action, side_effect=lambda *args, name=action:
+                                                 calls.append((name, *args[1:]))))
+            guests = [Mock(token=self.token, work=self.work) for _ in range(17)]
+            guests[-1].work = self.root
+            (self.root / "commit").touch()
+            stack.enter_context(patch.object(lab, "evidence"))
+            stack.enter_context(patch.object(platform, "Guest", side_effect=guests))
+            lab.suite(self.root, "full")
+        self.assertEqual(calls, [("create", "26.04"), ("core",), ("destroy",),
+                                 ("create", "24.04"), ("core",), ("destroy",),
+                                 ("create", "26.04"), ("destroy",),
+                                 ("create", "24.04"), ("destroy",), ("create", "24.04"), ("destroy",),
+                                 ("create", "24.04"), ("destroy",)])
+        guests[2].reviewed.assert_called_once()
+        guests[7].stable.assert_called_once()
+        guests[9].postcheck.assert_called_once_with()
+        guests[11].recover.assert_called_once_with(self.root / "backups" / (self.token + "-4.7.10"))
+        guests[13].replay.assert_called_once_with()
+        guests[14].recover_stable.assert_called_once_with(self.root / "backups" / (self.token + "-4.7.11"))
+        guests[16].stable_replay.assert_called_once_with()

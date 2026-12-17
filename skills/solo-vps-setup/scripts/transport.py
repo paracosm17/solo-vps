@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 from contextlib import contextmanager
 import hashlib
 from http.client import HTTPSConnection
@@ -15,7 +16,7 @@ import time
 
 from owner_config import Stop, identity, need
 
-TAG = "v0.3.0"
+TAG = "v0.4.0"
 UPSTREAM = "https://github.com/paracosm17/solo-vps.git"
 ROOT = "/root/solo-vps"
 LAUNCH = "/usr/bin/python3 -IB /root/solo-vps/scripts/setup_agent.py"
@@ -58,11 +59,16 @@ def release_commit():
 
 def host_pin(cfg, directory):
     host = cfg["VPS_IP"]
-    rows = run(["ssh-keyscan", "-T", "10", "-t", "ed25519", host], "HOST_KEY").splitlines()
+    # Some OpenSSH clients include a banner comment on stdout before the key.
+    scan = run(["ssh-keyscan", "-T", "10", "-t", "ed25519", host], "HOST_KEY")
+    rows = [row for row in scan.splitlines() if row.strip() and not row.startswith(b"#")]
     need(len(rows) == 1, "HOST_KEY")
     parts = rows[0].split()
     need(len(parts) == 3 and parts[:2] == [host.encode(), b"ssh-ed25519"], "HOST_KEY")
-    raw = base64.b64decode(parts[2], validate=True)
+    try:
+        raw = base64.b64decode(parts[2], validate=True)
+    except binascii.Error:
+        raise Stop("HOST_KEY") from None
     pin = "SHA256:" + base64.b64encode(hashlib.sha256(raw).digest()).decode().rstrip("=")
     need(pin == cfg["VPS_HOST_KEY_SHA256"], "HOST_KEY_MISMATCH")
     target = directory / "known_hosts"

@@ -1,6 +1,6 @@
 # 1. Настройте VPS и Coolify
 
-Для чистого сервера с Ubuntu 24.04 выберите один способ установки. Можно пройти [мастер](setup.md), поручить установку [агенту](agents.md) или выполнить команды Make на этой странице.
+На чистом VPS выберите [мастер](setup.md) или команды Make на этой странице. Для Ubuntu 24.04 amd64 есть ещё один вариант — экспериментальный [навык для агента](agents.md).
 
 Эта инструкция заканчивается, когда панель Coolify открывается по HTTPS и проверки сервера пройдены. После этого можно добавить готовый сервис прямо в Coolify. Деплой из GitHub подключается по желанию.
 
@@ -12,14 +12,14 @@
 
 Подготовьте:
 
-- чистый VPS с **Ubuntu 24.04 LTS**, минимум **2 vCPU, 2 GiB RAM и 30 GiB свободного места**,
+- чистый VPS с **Ubuntu 26.04 LTS** (рекомендуется) или **Ubuntu 24.04 LTS**, минимум **2 vCPU, 2 GiB RAM и 30 GiB свободного места**,
 - SSH-доступ под `root` и доступ к консоли восстановления у провайдера;
 - разрешённые у провайдера входящие TCP-порты **22, 80, 443**;
 - компьютер с Windows PowerShell или Linux, командами `ssh` и `scp`;
 - домен и доступ к его DNS-записям;
 - доступ к публичному репозиторию Solo VPS или проверенный архив с исходниками.
 
-**Границы выпуска v0.3.0.** Поддерживается только Ubuntu 24.04. Код для Ubuntu 26.04 LTS ещё требует проверки на чистом VPS.
+**Границы проверки.** В v0.4.0 чистую установку и повторный запуск проверили на частных виртуальных машинах amd64 с обоими выпусками Ubuntu. Публичные DNS и выдачу сертификатов на этом стенде не проверяли.
 
 Установка рассчитана на один VPS. В следующих шагах Make/Ansible запускаются на VPS, а Windows PowerShell служит для SSH/SCP с компьютера. Примеры Linux рассчитаны на Bash, в том числе в WSL на Windows.
 
@@ -66,23 +66,23 @@ apt-get install -y --no-install-recommends make git nano ca-certificates
 
 Первая команда обновляет список пакетов. Вторая устанавливает инструменты для загрузки и настройки проекта.
 
-На **Ubuntu 24.04** используйте тег v0.3.0. Для ZIP возьмите архив этого же выпуска.
+Для обоих выпусков Ubuntu используйте [Solo VPS v0.4.0](https://github.com/paracosm17/solo-vps/releases/tag/v0.4.0). Выберите Git или ZIP.
 
 === "Git"
 
     **На VPS под root:**
 
     ```bash
-    git clone --branch v0.3.0 https://github.com/paracosm17/solo-vps.git solo-vps
+    git clone --branch v0.4.0 https://github.com/paracosm17/solo-vps.git solo-vps
     cd solo-vps
     git rev-parse HEAD
     ```
 
-    Последняя строка должна быть `51b33cff8a9afdd4c653916e7c45ba93eff80bd1`. При несовпадении остановитесь. При выборе тега Git может сообщить о detached HEAD. Это ожидаемо.
+    Сверьте все 40 символов последней строки с SHA коммита в [описании выпуска](https://github.com/paracosm17/solo-vps/releases/tag/v0.4.0). При несовпадении остановитесь. Сообщение о detached HEAD при выборе тега ожидаемо.
 
 === "ZIP"
 
-    Для текущего тестирования используйте полученный `solo-vps.zip`, в котором файлы проекта лежат прямо в корне архива. Автоматический source ZIP GitHub содержит вложенный каталог и не подходит для этих команд; для публичного релиза используйте путь Git.
+    На рабочем компьютере сохраните [архив исходников v0.4.0](https://github.com/paracosm17/solo-vps/archive/refs/tags/v0.4.0.zip) как `solo-vps.zip`. В нём есть каталог `solo-vps-0.4.0`. Отдельный архив `solo-vps-setup.zip` содержит только навык агента.
 
     **На VPS под root:**
 
@@ -109,11 +109,13 @@ apt-get install -y --no-install-recommends make git nano ca-certificates
     **Вернитесь в терминал VPS под root:**
 
     ```bash
-    unzip -q solo-vps.zip -d /root/solo-vps
-    cd /root/solo-vps
+    test ! -e /root/solo-vps && test ! -e /root/solo-vps-0.4.0 &&
+    unzip -q /root/solo-vps.zip -d /root &&
+    mv -T /root/solo-vps-0.4.0 /root/solo-vps &&
+    cd /root/solo-vps && ls Makefile scripts ansible
     ```
 
-    В этом каталоге находятся `Makefile`, `scripts` и `ansible`.
+    При любой ошибке остановитесь. Проверьте, что вы в `/root/solo-vps` и видите `Makefile`, `scripts` и `ansible`.
 
 Если планируете подключить CI/CD по второй инструкции, сохраните на компьютере ту же версию исходников. Команды копирования есть в шаге 7.
 

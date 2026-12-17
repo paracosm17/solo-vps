@@ -158,6 +158,7 @@ def validate_makefile(root: pathlib.Path) -> None:
     required_source_checks = (
         "validate-platform-lifecycle",
         "test-platform-lifecycle",
+        "validate-docs-i18n",
         "validate-documentation-governance",
         "test-documentation-governance",
         "validate-operator-surface",

@@ -15,6 +15,7 @@ except ModuleNotFoundError:
 
 import argparse
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import pwd
@@ -143,13 +144,35 @@ def _read_managed_marker(path: Path, expected_version: str) -> str:
     for line in path.read_text(encoding="utf-8").splitlines():
         if "=" in line:
             key, value = line.split("=", 1)
+            if key.strip() in values:
+                raise CoolifyInstanceRestoreError("duplicate field in Coolify version marker")
             values[key.strip()] = value.strip()
     if values.get("managed_by") != "solo-vps" or values.get("coolify_version") != expected_version:
-        raise CoolifyInstanceRestoreError("fresh Coolify marker does not match this Solo VPS pin")
+        raise CoolifyInstanceRestoreError("Coolify marker does not match the expected restore version")
     admin = values.get("localhost_user", "")
     if not admin:
         raise CoolifyInstanceRestoreError("managed marker has no localhost_user")
     return admin
+
+
+def _check_restore_versions(staged: Path, recovered: dict[str, str], current: dict[str, str], expected: str) -> None:
+    """Reject contradictory source evidence before any stop, pg_restore or key change."""
+    marker = staged / "data/coolify/.solo-vps-managed"
+    if os.path.lexists(marker):
+        _read_managed_marker(marker, expected)
+    # Legacy filesystem snapshots may predate the managed image field. The
+    # database dump alone cannot establish a version for those snapshots.
+    digests = set()
+    for env in (recovered, current):
+        if "LATEST_IMAGE" not in env:
+            continue
+        match = re.fullmatch(re.escape(expected) + r"(?:@(sha256:[0-9a-f]{64}))?", env["LATEST_IMAGE"])
+        if not match:
+            raise CoolifyInstanceRestoreError("Coolify image does not match the expected restore version")
+        if match[1]:
+            digests.add(match[1])
+    if len(digests) > 1:
+        raise CoolifyInstanceRestoreError("Coolify image digests differ between backup and replacement")
 
 
 def _require_target_marker(path: Path, target_id: str) -> None:
@@ -244,6 +267,7 @@ def build_plan(
         raise CoolifyInstanceRestoreError("recovered Coolify environment is missing APP_KEY")
     keys = _key_files(_recovered_keys(recovery_root))
     current = parse_env(live_env)
+    _check_restore_versions(recovery_root, old_env, current, expected_version)
     db_user = current.get("DB_USERNAME", "")
     db_name = current.get("DB_DATABASE", "coolify")
     if not db_user or not db_name:
@@ -387,6 +411,46 @@ def restore_keys(
     return len(old_keys)
 
 
+def _replacement_runner(run: Runner) -> Runner:
+    """Bind all recovery commands to the machine with the checked root marker."""
+    def local(command, **kwargs):
+        if command[0] == "/usr/bin/docker":
+            command = [command[0], "--host", "unix:///var/run/docker.sock", *command[1:]]
+            # Compose gives shell variables precedence over an explicit --env-file.
+            kwargs["env"] = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8", "HOME": "/root",
+                             "DOCKER_HOST": "unix:///var/run/docker.sock"}
+        return run(command, **kwargs)
+    return local
+
+
+def _verify_replacement_image(compose: list[str], env: dict[str, str], version: str, runner: Runner) -> None:
+    rendered = _run([*compose, "config", "--format", "json"], runner=runner, timeout=120)
+    try:
+        services = json.loads(rendered.stdout)["services"]
+        configured = services["coolify"]["image"]
+    except (ValueError, TypeError, KeyError) as exc:
+        raise CoolifyInstanceRestoreError("cannot identify the replacement Compose image") from exc
+    running = _run(["/usr/bin/docker", "inspect", "--format", "{{.Config.Image}}", "coolify"],
+                   runner=runner, timeout=60)
+    images = {registry + "/coollabsio/coolify:" + env.get("LATEST_IMAGE", version)
+              for registry in ("docker.io", "ghcr.io") if env.get("REGISTRY_URL", registry) == registry}
+    if not isinstance(configured, str) or configured not in images or running.stdout.strip() != configured:
+        raise CoolifyInstanceRestoreError("running or configured Coolify image differs from the replacement")
+    # The replacement is already running. Recovery must reuse its local images,
+    # even when a registry tag has moved since the installation.
+    for service in services.values():
+        ref = service.get("image") if isinstance(service, dict) else None
+        if not isinstance(ref, str) or not ref or ref.startswith("-"):
+            raise CoolifyInstanceRestoreError("missing replacement Compose image")
+        cached = _run(["/usr/bin/docker", "image", "inspect", "--format", "{{.Id}}", ref],
+                      runner=runner, timeout=60)
+        if ref == configured:
+            active = _run(["/usr/bin/docker", "inspect", "--format", "{{.Image}}", "coolify"],
+                          runner=runner, timeout=60)
+            if not cached.stdout.strip() or cached.stdout.strip() != active.stdout.strip():
+                raise CoolifyInstanceRestoreError("local Coolify image differs from the running container")
+
+
 def apply_restore(
     *,
     archive: Path,
@@ -415,7 +479,12 @@ def apply_restore(
     old_key = parse_env(_recovered_env(recovery_root))["APP_KEY"]
     for compose in COMPOSE_FILES:
         require_regular(compose, "fresh pinned Coolify Compose file")
+    runner = _replacement_runner(runner)
     docker = "/usr/bin/docker"
+    compose_command = [docker, "compose", "--env-file", str(live_env)]
+    for compose in COMPOSE_FILES:
+        compose_command.extend(["-f", str(compose)])
+    _verify_replacement_image(compose_command, parse_env(live_env), expected_version, runner)
     _run([docker, "inspect", "coolify-db"], runner=runner, timeout=60)
     # Stop only front/control containers; the database must stay available for pg_restore.
     for container in ("coolify", "coolify-redis", "coolify-realtime", "coolify-proxy"):
@@ -457,11 +526,8 @@ def apply_restore(
         localhost_key_uuid,
         runner=runner,
     )
-    compose_command = [docker, "compose", "--env-file", str(live_env)]
-    for compose in COMPOSE_FILES:
-        compose_command.extend(["-f", str(compose)])
     _run([*compose_command, "config", "--quiet"], runner=runner, timeout=120)
-    _run([*compose_command, "up", "-d", "--pull", "always", "--remove-orphans", "--force-recreate"], runner=runner, timeout=1800)
+    _run([*compose_command, "up", "-d", "--pull", "never", "--remove-orphans", "--force-recreate"], runner=runner, timeout=1800)
     return RestorePlan(
         admin_user=plan.admin_user,
         db_user=plan.db_user,

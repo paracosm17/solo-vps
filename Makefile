@@ -131,6 +131,17 @@ DISPOSABLE_TARGET_ADMIN_USER ?= ops
 DISPOSABLE_TARGET_CONFIRM ?=
 DISPOSABLE_TARGET_PROVIDER_RECOVERY_CONFIRM ?=
 DISPOSABLE_TARGET_EVIDENCE_DIR ?= $(SOLO_VPS_EVIDENCE_DIR)/disposable-clean-target/$(DISPOSABLE_TARGET_ID)
+LAB_UBUNTU ?= 26.04
+LAB_PROFILE ?= core
+export SOLO_VPS_LAB_ROOT LAB_UBUNTU LAB_PROFILE
+LAB_TARGETS := lab-create lab-test-install lab-destroy lab-test-all lab-prepare-platform lab-platform lab-onboard \
+               lab-test-upgrade lab-test-reboot lab-test-recovery lab-test-stable lab-test-guided lab-test-backup \
+               lab-test-replay lab-test-postcheck lab-test-verify lab-test-stable-recovery lab-test-wizard lab-test-browser
+.PHONY: $(LAB_TARGETS)
+$(LAB_TARGETS): export SOLO_VPS_DATA_DIR := $(SOLO_VPS_DATA_DIR)
+$(LAB_TARGETS):
+	@$(PYTHON) -B -m scripts.solo_lab $(@:lab-%=%) --ubuntu "$$LAB_UBUNTU" --profile "$$LAB_PROFILE"
+
 UPTIME_HEALTH_URL ?=
 UPTIME_INTERVAL_SECONDS ?= 300
 UPTIME_TIMEOUT_SECONDS ?= 10
@@ -673,6 +684,7 @@ validate-disposable-clean-target: ## Validate the CRIT-004 provider-neutral disp
 
 test-disposable-clean-target: ## Run local positive/negative tests for the disposable clean-target safety/evidence contract
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_disposable_clean_target tests.test_disposable_clean_target_contract
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_solo_lab
 
 prove-disposable-clean-target: validate-disposable-clean-target test-disposable-clean-target
 	@test -n "$(DISPOSABLE_TARGET_HOST)" || { printf '%s\n' 'ERROR: DISPOSABLE_TARGET_HOST is required.' >&2; exit 2; }
@@ -690,7 +702,7 @@ prove-disposable-clean-target: validate-disposable-clean-target test-disposable-
 		--provider-recovery-confirm "$(DISPOSABLE_TARGET_PROVIDER_RECOVERY_CONFIRM)" \
 		--evidence-dir "$(DISPOSABLE_TARGET_EVIDENCE_DIR)"
 
-ci-fast-source: test-operator-cli validate-ai-coding validate-platform-lifecycle test-platform-lifecycle validate-documentation-governance test-documentation-governance validate-operator-surface test-operator-surface validate-application-migration-contract test-application-migration-contract validate-hosted-ci-contract test-hosted-ci-contract validate-disposable-clean-target test-disposable-clean-target validate-disaster-recovery test-disaster-recovery validate-backup-runtime test-backup-runtime validate-metrics-credentials test-metrics-credentials validate-metrics-runtime test-metrics-runtime validate-backup-policy test-backup-policy validate-database-backup-contract test-database-backup-contract validate-database-backup-runtime test-database-backup-runtime validate-state-layout test-state-layout validate-yaml validate-onboarding-contract test-onboarding-contract validate-coolify-contract test-coolify-install-backend validate-ci-template test-ci-template test-coolify-deploy-api validate-public-product-hygiene test-public-product-hygiene validate-qa-contract test-qa-contract validate-readme-contract test-readme-contract validate-architecture-docs test-architecture-docs validate-release-process test-release-process validate-external-uptime test-external-uptime ## Run the bounded source-only part of the public hosted CI gate
+ci-fast-source: test-operator-cli validate-ai-coding validate-platform-lifecycle test-platform-lifecycle validate-docs-i18n validate-documentation-governance test-documentation-governance validate-operator-surface test-operator-surface validate-application-migration-contract test-application-migration-contract validate-hosted-ci-contract test-hosted-ci-contract validate-disposable-clean-target test-disposable-clean-target validate-disaster-recovery test-disaster-recovery validate-backup-runtime test-backup-runtime validate-metrics-credentials test-metrics-credentials validate-metrics-runtime test-metrics-runtime validate-backup-policy test-backup-policy validate-database-backup-contract test-database-backup-contract validate-database-backup-runtime test-database-backup-runtime validate-state-layout test-state-layout validate-yaml validate-onboarding-contract test-onboarding-contract validate-coolify-contract test-coolify-install-backend validate-ci-template test-ci-template test-coolify-deploy-api validate-public-product-hygiene test-public-product-hygiene validate-qa-contract test-qa-contract validate-readme-contract test-readme-contract validate-architecture-docs test-architecture-docs validate-release-process test-release-process validate-external-uptime test-external-uptime ## Run the bounded source-only part of the public hosted CI gate
 
 ci-fast-source: test-source-update-prepare test-updates-check test-doc-command-values test-coolify-backup-export
 
