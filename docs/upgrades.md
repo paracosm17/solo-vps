@@ -87,7 +87,7 @@ Keep the existing configuration and inventory, run `make setup` and `make doctor
 
 ## Docker Engine and Compose
 
-Release v0.4.0 supports **Docker 29.x** on Ubuntu 26.04 and 24.04. The role stops if only an unreviewed **Docker 30** is available.
+Release v0.4.0 supports **Docker 29.x** on Ubuntu 26.04 and 24.04. If only an unreviewed **Docker 30** is available, the role must **fail closed** and stop before installation.
 
 The Docker role uses package state `present`. Therefore **`make docker` does not upgrade an already-installed Docker Engine** merely because a newer package is available.
 
