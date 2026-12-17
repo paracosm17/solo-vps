@@ -167,7 +167,35 @@ def runtime_checks_passed(result):
     )
 
 
-def status_response(release, manifest, result, phase, *, now=None):
+def stable_panel(release, manifest, result):
+    """The callback already matched the protected receipt to the running image."""
+    observed = result["runtime"]["observed_coolify"]
+    return bool(
+        manifest and manifest.get("version") == release["coolify_version"] == "4.7.10"
+        and result.get("stable") == "verified" and result.get("architecture") == "x86_64"
+        and result["managed_version"] == observed and observed and re.fullmatch(r"4\.7\.[1-9][0-9]{1,5}", observed)
+        and int(observed.split(".")[-1]) > 10 and runtime_checks_passed(result)
+    )
+
+
+def stable_component_drift(manifest, result, proxy_drift):
+    """Keep the same observation-only exceptions as versions, never an upgrade origin."""
+    from scripts.operator_versions import image_ids, matches_agent, proxy_compatibility, sentinel_compatibility
+
+    drift = []
+    if proxy_drift:
+        if not proxy_compatibility({"drift": ["traefik"]}, result, manifest):
+            drift.append("traefik")
+    elif result["runtime"]["traefik"]["image_id"] not in image_ids(manifest["proxy"]):
+        drift.append("traefik")
+    agent = result.get("sentinel")
+    if not (agent and agent["state"] == "running" and agent["health"] == "healthy"
+            and (matches_agent(agent, manifest["sentinel"]) or sentinel_compatibility(result, manifest))):
+        drift.append("sentinel")
+    return drift
+
+
+def status_response(release, manifest, result, phase, *, now=None, allow_stable=False):
     """Project only validated observation fields. Unknown host state is never an empty list."""
     runtime = result["runtime"]
     proxy = runtime.get("traefik", {})
@@ -177,17 +205,23 @@ def status_response(release, manifest, result, phase, *, now=None):
     fresh = bool(observed_at and observation_fresh(observed_at, now=now))
     reservation = result.get("target_operation", {}).get("state", "unknown")
     checks = result.get("checks", {})
-    drift = []
-    if known and (
-        runtime["observed_coolify"] != release["coolify_version"]
-        or result["managed_version"] != runtime["observed_coolify"]
-    ):
-        drift.append("coolify")
-    if expected and proxy.get("digest") and proxy.get("observed_version") and (
+    proxy_drift = expected and proxy.get("digest") and proxy.get("observed_version") and (
         proxy["observed_version"] != expected["version"]
         or proxy["digest"] != expected["image"].partition("@")[2]
-    ):
-        drift.append("traefik")
+    )
+    stable = allow_stable and known and stable_panel(release, manifest, result)
+    if stable:
+        drift = stable_component_drift(manifest, result, proxy_drift)
+    else:
+        drift = []
+        if known and (
+            runtime["observed_coolify"] != release["coolify_version"]
+            or result["managed_version"] != runtime["observed_coolify"]
+            or (allow_stable and "stable" in result)
+        ):
+            drift.append("coolify")
+        if proxy_drift:
+            drift.append("traefik")
 
     blocker = operation_blocker(phase is not None, result)
     if blocker:
@@ -207,6 +241,7 @@ def status_response(release, manifest, result, phase, *, now=None):
 
     return {
         **response("status", reason, ok=reason == "OK"),
+        **({"channel": "stable"} if stable and reason == "OK" else {}),
         "source": {"tag": release["tag"], "commit": release["commit"], "verified": bool(manifest)},
         "observed_at": observed_at,
         "freshness": ("FRESH" if fresh else "STALE") if known else "UNKNOWN",
@@ -238,10 +273,14 @@ def status_text(doc):
         f"Status: {state} · {doc['freshness']} · {doc['observed_at'] or 'UNKNOWN'}",
         f"Source: {source['tag']} {source['commit']} ({'verified' if source['verified'] else 'unverified'})",
     ]
+    label = "expected"
+    if doc.get("channel") == "stable":
+        lines.append("Stable: installed patch and running images match the protected record.")
+        label = "Reviewed baseline"
     for name in ("Coolify", "Traefik"):
         item = doc[name.lower()]
         lines.append(
-            f"{name}: {item['observed'] or 'UNKNOWN'} ({item['health']}) · expected {item['expected'] or 'UNKNOWN'}"
+            f"{name}: {item['observed'] or 'UNKNOWN'} ({item['health']}) · {label} {item['expected'] or 'UNKNOWN'}"
         )
     if doc["drift"]:
         lines.append(f"DRIFT: {', '.join(doc['drift'])} · managed Coolify {doc['coolify']['managed'] or 'UNKNOWN'}")

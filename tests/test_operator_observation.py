@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -70,6 +71,9 @@ class OperatorObservationTests(unittest.TestCase):
         return source, config, inventory, executable, collections
 
     def test_invalid_reservation_type_and_unreadable_output_are_observation_errors(self):
+        with self.assertRaises(ObservationError):
+            parse_observation(dict(self.payload, sentinel=dict(self.payload["coolify"], registry="docker.io"),
+                                   architecture="x86_64", reboot_required=False, stable={"receipt": "private"}))
         with self.assertRaises(ObservationError):
             parse_observation({**self.payload, "target_operation": {"state": []}})
         with tempfile.TemporaryDirectory() as directory:
@@ -249,10 +253,14 @@ class OperatorObservationTests(unittest.TestCase):
                 f'DEFAULT_PATH = "{root / "operation-guard/reservation.json"}"',
             )
             module_text = module_text.replace("owner_uid: int = 0", f"owner_uid: int = {os.geteuid()}")
+            module_text = module_text.replace("platform.freedesktop_os_release()",
+                                              '{"ID": "ubuntu", "VERSION_ID": "24.04"}')
+            module_text = module_text.replace('Path("/etc/machine-id").read_bytes()', 'b"test-machine"')
             (library / "solo_vps_operation_guard.py").write_text(module_text)
             module_utils = source / "ansible/module_utils"
             module_utils.mkdir(mode=0o700)
-            shutil.copy(source_root / "ansible/module_utils/solo_vps_guard.py", module_utils)
+            for name in ("guard", "setup", "stable"):
+                shutil.copy(source_root / f"ansible/module_utils/solo_vps_{name}.py", module_utils)
             (source / "ansible/ansible.cfg").write_text("[defaults]\nlibrary = library\nmodule_utils = module_utils\n")
             shutil.copy(
                 source_root / "ansible/callback_plugins/solo_vps_result.py",
@@ -313,6 +321,50 @@ class OperatorObservationTests(unittest.TestCase):
             self.assertTrue(result["reboot_required"])
             self.assertIn(result["architecture"], ("x86_64", "aarch64", "other"))
             (root / "reboot-required").unlink()
+
+            base = {"version": "4.7.10", "artifacts": {"compose": "sha256:" + "f" * 64},
+                    "manifest_sha256": "c" * 64}
+
+            def probe():
+                return observe(source, config, inventory, runtime, collections, stable_base=base)
+
+            self.assertNotIn("stable", probe())
+            guard = root / "operation-guard"
+            guard.mkdir(mode=0o700)
+            (guard / ".reservation.json.lock").touch(mode=0o600)
+            session = {"installation_id": "d" * 32, "identity": {
+                "coolify": base["version"], "manifest": base["manifest_sha256"], "ubuntu": "24.04",
+                "machine": hashlib.sha256(b"test-machine").hexdigest()}}
+            history = {"schema_version": 1, "session": session, "completed": "platform", "pending": None,
+                       "verification": {"reason_code": "OK", "checked_at": "2026-12-17T00:00:00Z"}}
+            receipt = {"schema": 1, "version": "4.7.11", "digest": "sha256:" + "9" * 64,
+                       "image_id": "sha256:" + "a" * 64, "commit": "3" * 40, "plan_id": "4" * 64,
+                       "installation": session["installation_id"], "artifacts": base["artifacts"],
+                       "checkpoint": "private-checkpoint"}
+
+            def private(name, value):
+                (guard / name).write_text(json.dumps(value))
+                (guard / name).chmod(0o600)
+
+            private("setup.json", history)
+            private("stable.json", receipt)
+            docker.write_text(docker.read_text().replace("4.7.8", "4.7.11@" + receipt["digest"]))
+            (root / "managed-marker").write_text("managed_by=solo-vps\ncoolify_version=4.7.11\n")
+            before = {p: p.read_bytes() for p in guard.iterdir()}
+            verified = probe()
+            self.assertEqual(verified["stable"], "verified")
+            self.assertEqual(before, {p: p.read_bytes() for p in guard.iterdir()})
+            for field in ("installation", "checkpoint", "plan_id", "digest"):
+                self.assertNotIn(receipt[field], json.dumps(verified))
+            for key, bad in (("digest", "sha256:" + "8" * 64), ("image_id", "sha256:" + "7" * 64),
+                             ("installation", "a" * 32), ("artifacts", {}), ("schema", True)):
+                with self.subTest(field=key):
+                    private("stable.json", dict(receipt, **{key: bad}))
+                    self.assertEqual(probe()["stable"], "invalid")
+            private("stable.json", receipt)
+            private("stable-job.json", {})
+            self.assertEqual(probe()["stable"], "invalid")
+            self.assertNotIn("stable", observe(source, config, inventory, runtime, collections))
 
             docker.write_text(
                 "#!/bin/sh\n"

@@ -34,10 +34,12 @@ class CallbackModule(CallbackBase):
         super().__init__()
         self.observations = {}
         self.target_operation_states = {}
+        self.stable_identities = {}
 
     def v2_runner_on_ok(self, result):
         if result._task.name == "Read sanitized target operation reservation":
             state = result._result.get("state")
+            self.stable_identities[result._host.get_name()] = result._result.get("stable")
             self.target_operation_states[result._host.get_name()] = (
                 state if state in OPERATION_STATES else "unknown"
             )
@@ -49,6 +51,9 @@ class CallbackModule(CallbackBase):
         except (json.JSONDecodeError, TypeError):
             return
         host = result._host.get_name()
+        if not isinstance(payload, dict):
+            return
+        digest = payload.pop("coolify_digest", None)
         state = self.target_operation_states.get(host, "unknown")
         payload["target_operation"] = {"state": state}
         checks = payload.get("checks")
@@ -60,6 +65,18 @@ class CallbackModule(CallbackBase):
             warnings.append("A target operation is active or its reservation could not be verified.")
         observation = self._project(payload)
         if observation is not None:
+            # Join the two tasks for this host only. No receipt data leaves the callback.
+            identity = self.stable_identities.get(host)
+            if identity is not None:
+                panel = observation["coolify"]
+                matched = (
+                    isinstance(digest, str) and IMAGE_ID.fullmatch(digest)
+                    and panel["version"] and panel["version"] == observation["managed_version"]
+                    and panel["image_id"] and identity == {
+                        "version": panel["version"], "digest": digest, "image_id": panel["image_id"],
+                    }
+                )
+                observation["stable"] = "verified" if matched else "invalid"
             self.observations[host] = observation
 
     @staticmethod

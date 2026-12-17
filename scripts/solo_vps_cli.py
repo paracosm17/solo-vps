@@ -29,7 +29,7 @@ from scripts.operator_release import GitHubRateLimit, ReleaseError, registered_m
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def observe_registered(record):
+def observe_registered(record, *, stable_base=None):
     pin = record.get("ssh_host_pin")
     target = target_settings(record, ssh_host_pin=pin)
     if target.binding != record["target_binding"]:
@@ -37,6 +37,8 @@ def observe_registered(record):
     # A separate directory keeps the original inventory's host_vars and group_vars out of Ansible.
     with tempfile.TemporaryDirectory(prefix="solo-vps-inventory-", dir="/tmp") as directory:
         transport = {"ssh_args": pinned_ssh_args(pin, Path(directory))} if pin is not None else {}
+        if stable_base is not None:
+            transport["stable_base"] = stable_base
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".yml", dir=directory) as inventory:
             inventory.write(target.inventory)
             inventory.flush()
@@ -59,8 +61,14 @@ def registered_observation(record):
         manifest = registered_manifest(owned_path(Path(record["source"]), directory=True), release)
     except (ReleaseError, InstallationError):
         manifest = None
+    # Only status and its read-only consumers ask about Stable. Reviewed plans
+    # continue to observe the host against the original registration.
+    base = None
+    if manifest and manifest.get("version") == "4.7.10":
+        base = {"version": manifest["version"], "artifacts": manifest["artifacts"],
+                "manifest_sha256": release["manifest_sha256"]}
     try:
-        result, _ = observe_registered(record)
+        result, _ = observe_registered(record, stable_base=base)
     except ObservationError:
         result = unavailable_observation("Target observation could not be started.")
     return manifest, result
@@ -68,7 +76,7 @@ def registered_observation(record):
 
 def status(directory, record):
     manifest, result = registered_observation(record)
-    return status_response(record["release"], manifest, result, journal_phase(directory, record))
+    return status_response(record["release"], manifest, result, journal_phase(directory, record), allow_stable=True)
 
 
 def journal_phase(directory, record):
@@ -215,7 +223,7 @@ def next_step(directory, record, *, explain=False):
     phase = journal_phase(directory, record)
     if phase:
         return {**response("next", "PENDING_OPERATION"), "pending_phase": phase}
-    current = status_response(record["release"], manifest, result, phase)
+    current = status_response(record["release"], manifest, result, phase, allow_stable=True)
     decision = next_response(current, history, runtime_ok=runtime_checks_passed(result))
     return diagnosis(decision, current) if explain else decision
 

@@ -7,6 +7,7 @@
     - name: Read sanitized target operation reservation
       solo_vps_operation_guard:
         mode: observe
+        stable_base: "{{ solo_vps_status_base | default(omit) }}"
       changed_when: false
 
     - name: Read and sanitize managed markers and running platform containers
@@ -168,6 +169,10 @@
 
             observation = {
                 "schema_version": 1,
+                "coolify_digest": (
+                    coolify[0].partition("@")[2] if coolify_version and coolify[0].startswith("docker.io/")
+                    else None
+                ),
                 "managed": managed,
                 "managed_version": managed_version,
                 "reboot_required": reboot_required,

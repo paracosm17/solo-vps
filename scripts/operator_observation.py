@@ -219,7 +219,8 @@ def parse_observation(payload: Any) -> dict[str, Any]:
         "warnings",
     }
     extended = required | {"sentinel", "reboot_required", "architecture"}
-    if not isinstance(payload, dict) or set(payload) not in (required, extended) or payload.get("schema_version") != 1:
+    if (not isinstance(payload, dict) or set(payload) not in (required, extended, extended | {"stable"})
+            or payload.get("schema_version") != 1):
         raise ObservationError("unsupported or malformed target observation")
 
     observed_at = payload["observed_at"]
@@ -267,6 +268,10 @@ def parse_observation(payload: Any) -> dict[str, Any]:
             raise ObservationError("unexpected target architecture")
         additional = {"sentinel": {**sentinel, "registry": registry}, "reboot_required": reboot,
                       "architecture": payload["architecture"]}
+        if "stable" in payload:
+            if payload["stable"] not in ("verified", "invalid"):
+                raise ObservationError("unexpected Stable observation")
+            additional["stable"] = payload["stable"]
 
     checks = payload["checks"]
     check_fields = {"passed", "failed", "skipped"}
@@ -337,6 +342,7 @@ def observe(
     timeout: int = 30,
     *,
     ssh_args: str | None = None,
+    stable_base: dict | None = None,
 ) -> dict[str, Any]:
     """Return current host state without printing or retaining raw Ansible output."""
 
@@ -389,7 +395,10 @@ def observe(
             agent_info = None
         if agent_info and stat.S_ISSOCK(agent_info.st_mode) and agent_info.st_uid == os.geteuid():
             environment["SSH_AUTH_SOCK"] = agent
-    command = [str(ansible_playbook), "--inventory", str(inventory), str(playbook)]
+    command = [str(ansible_playbook), "--inventory", str(inventory)]
+    if stable_base is not None:
+        command.extend(["--extra-vars", json.dumps({"solo_vps_status_base": stable_base})])
+    command.append(str(playbook))
     try:
         completed = subprocess.run(
             command,
