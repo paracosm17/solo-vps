@@ -17,7 +17,7 @@ This file is intentionally short. See the [product review and acceptance scenari
 | 2 | Reach the dashboard without CI/CD | EN/RU docs DONE · V2 · [Quick Start](docs/quick-start.md) ends at verified Coolify over HTTPS. The v0.3.0 release is limited to Ubuntu 24.04. A fresh user replay remains open. |
 | 3 | Guided fresh installation | [Wizard](docs/setup.md) V3 on fresh Ubuntu 24.04 through `Dashboard ready`. [Agent setup](docs/agents.md) V2 on synthetic forms. Ubuntu 26.04 and an unaided user walkthrough remain open. |
 | 4 | Know what survives a move | [Offline inventory, local comparison and ordered rehearsal](docs/move.md) IMPLEMENTED · V2 · Rehearse one application, PostgreSQL and an upload volume on a disposable replacement with the same LTS and Coolify version before changing the recovery contract. |
-| 5 | Stay current after missing releases | [Version comparison](docs/operations/updates.md) V2 for reviewed source staging and skipped patches. Stable rechecked one live 4.7.10 → 4.7.11 transition at V3. |
+| 5 | Stay current after missing releases | [Version comparison](docs/operations/updates.md) V2 for source staging, skipped patches and interrupted Stable workers with simulated containers. [One uninterrupted 4.7.10 → 4.7.11 update](reviews/2026-12-17-coolify-stable-4711.md) reached V3 without applications. |
 | 6 | Share a reproducible problem | IMPLEMENTED · V2 · [Local Markdown draft](docs/agents.md) for seven queries, including setup, move and next. Publishing requires separate owner authorization. |
 | 7 | Decide what to do after an interruption | IMPLEMENTED · V2 · [One read-only answer](docs/agents.md) compares the host and the last report. [Ten cases and agent exercise](reviews/2026-12-15-operator-next.ru.md). Diagnostics and a compact agent decision added. Owner replay pending. |
 | 8 | Reach the right guide and estimate costs | IMPLEMENTED · V2 · Six start routes, [CI budget](docs/ci-ghcr.md) and [recovery worksheet](docs/operations/after-basic-setup.md) exercised in EN/RU browsers. PR cancellation needs hosted confirmation. |
@@ -96,6 +96,7 @@ CLI-11/12 remain open. [D4](reviews/2026-12-01-cli12-dynamic-network-admission-p
 
 ## 3. Release gates
 
+- Keep Stable experimental on `main`. Defer the next tag until separate VPS checks cover clean Ubuntu 26.04 installation and rerun, the Reviewed 4.7.8 → 4.7.10 transition with recovery, and interrupted Stable on Ubuntu 24.04 with a sample application and full replacement recovery.
 - The [limited v0.3.0 publication](docs/release-process.md) defers the clean-host and lifecycle replays in prerequisites 6 and 9. Confirm installed launcher behavior after publication. Registered host comparisons still need separate live evidence.
 - Repeat affected clean-host scenarios before extending support. Keep the [original V4 replay](reviews/2026-09-28-clean-user-replay.md) distinct from later controlled tests.
 - Require hosted CI, Pages, exact-source history and archive checks including independent secret scanning, release dry-run and review before tagging a new release.

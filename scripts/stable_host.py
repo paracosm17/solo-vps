@@ -104,6 +104,20 @@ def health(row):
     return state["Running"] and state.get("Health", {}).get("Status") == "healthy"
 
 
+def panel():
+    """Do not run native checks inside a missing, created or stopped panel."""
+    try:
+        row, = json.loads(docker("container", "inspect", "coolify"))
+        state = row["State"]
+        require(row["Name"] == "/coolify" and state["Running"] is True
+                and state["Status"] == "running" and re.fullmatch(r"[a-f0-9]{64}", row["Id"])
+                and row["Config"]["Labels"]["com.docker.compose.service"] == "coolify",
+                "RECONCILE_CONTAINER")
+        return row
+    except (Blocked, KeyError, ValueError, TypeError, subprocess.TimeoutExpired):
+        raise Blocked("RECONCILE_CONTAINER") from None
+
+
 def check_queue(since=None):
     # Only aggregate booleans leave PostgreSQL. No passwords or deployment names.
     query = """SELECT (SELECT count(*) FROM instance_settings WHERE update_channel='stable'
@@ -144,8 +158,10 @@ def check_edge(admin):
     run("/usr/bin/python3", "-IB", str(ROOT / "scripts/coolify_proxy_policy.py"), "--admin-user", admin)
 
 
-def identify(session):
-    require(platform.machine() == "x86_64" and session["identity"]["ubuntu"] == "24.04"
+def check_identity(session):
+    release = platform.freedesktop_os_release()
+    require(release.get("ID") == "ubuntu" and release.get("VERSION_ID") == "24.04"
+            and platform.machine() == "x86_64" and session["identity"]["ubuntu"] == "24.04"
             and session["identity"]["machine"] == setup_host.digest(Path("/etc/machine-id").read_bytes())
             and session["host"] in setup_host.usable_addresses()
             and setup_host.valid_domain(session["domain"])
@@ -154,6 +170,20 @@ def identify(session):
             "INTEGRATION_REVIEW")
     require(all(path.is_dir() and not path.is_symlink() for path in (DATA.parent, DATA, SOURCE))
             and not os.path.lexists(DATA / ".solo-vps-installing"), "UNMANAGED_HOST")
+
+
+def check_untouched(session, origin):
+    """Cancellation needs local identity even when patch prerequisites are unavailable."""
+    check_identity(session)
+    row = panel()
+    require(row["Id"] == origin["container_id"] and row["Image"] == origin["image_id"]
+            and row["Config"]["Image"] == "docker.io/coollabsio/coolify:" + origin["tag"]
+            and private(MARKER, 0) == marker(session["admin"], origin["version"])
+            and setup_host.digest(private(ENV, 9999)) == origin["environment"], "CANCEL_UNSAFE")
+
+
+def identify(session):
+    check_identity(session)
     require(json.loads(Path("/etc/docker/daemon.json").read_bytes()) == ENGINE
             and docker("version", "--format", "{{.Server.Version}}").startswith("29."), "DOCKER_DRIFT")
     require(shutil.disk_usage(DATA).free > 3 * 1024**3, "DISK")
@@ -167,6 +197,7 @@ def identify(session):
     require(not override.is_symlink() and override.read_bytes() == template.read_bytes(), "OVERRIDE_DRIFT")
     require(not any(os.path.lexists(SOURCE / f"docker-compose.{key}.yml")
                     for key in ("custom", "postgres-upgrade")), "CUSTOM_COMPOSE")
+    panel()
     check_edge(session["admin"])
     return base
 
@@ -208,7 +239,7 @@ def runtime(session, expected, image_id=None, *, after_start=False):
                     "-w", "%{http_code}", "http://127.0.0.1:" + endpoint) == "200", "UNHEALTHY")
     setup_host.check_dashboard(session["domain"], session["host"])
     check_queue(row["State"]["StartedAt"] if after_start else None)
-    return row["Image"]
+    return row
 
 
 def inspect(session, receipt):
@@ -224,9 +255,10 @@ def inspect(session, receipt):
     data = private(ENV, 9999)
     environment(data, tag, tag)
     commit = receipt["commit"] if receipt else BASE_COMMIT
-    found = runtime(session, image(current, digest), image_id)
-    inspect_image(found, commit, digest or BASE_DIGEST)
-    return {"version": current, "commit": commit, "image_id": found, "tag": tag, "environment": setup_host.digest(data),
+    row = runtime(session, image(current, digest), image_id)
+    inspect_image(row["Image"], commit, digest or BASE_DIGEST)
+    return {"version": current, "commit": commit, "image_id": row["Image"], "container_id": row["Id"],
+            "tag": tag, "environment": setup_host.digest(data),
             "components": components(session, base)}
 
 
@@ -245,11 +277,30 @@ def pull(target):
     return inspect_image(ref, target["commit"], target["digest"])
 
 
+def ensure_image(target, expected):
+    """A paused job may have lost its unused local image to Docker cleanup."""
+    ref = image(target["version"], target["digest"])
+    try:
+        actual = inspect_image(ref, target["commit"], target["digest"])
+    except Blocked as exc:
+        if str(exc) != "HOST_COMMAND_FAILED":
+            raise
+        actual = pull(target)  # Never resolve a new tag, digest or commit on resume.
+    require(actual == expected, "IMAGE_DRIFT")
+
+
 def prepare_checkpoint():
     return checkpoint(DATA, CHECKPOINTS).name
 
 
 def verify_checkpoint(name):
+    try:
+        _verify_checkpoint(name)
+    except (Blocked, OSError, ValueError, KeyError, TypeError):
+        raise Blocked("CHECKPOINT_INVALID") from None
+
+
+def _verify_checkpoint(name):
     require(re.fullmatch(r"coolify-[a-zA-Z0-9_-]{6,64}", name), "CHECKPOINT_INVALID")
     folder = CHECKPOINTS / name
     for path in (CHECKPOINTS, folder):
@@ -278,23 +329,28 @@ def promote(session, plan, target_id):
     tag = ref.split(":", 1)[1]
     data = private(ENV, 9999)
     require(setup_host.digest(environment(data, tag, old["tag"])) == old["environment"], "ENV_DRIFT")
-    try:
-        actual = docker("inspect", "--format", "{{.Image}}", "coolify")
-    except Blocked:
-        raise Blocked("RECONCILE_CONTAINER") from None
-    if actual == target_id:
+    actual = panel()
+    if actual["Image"] == target_id:
         require(exact_env(data, b"LATEST_IMAGE") == tag, "ENV_DRIFT")
-        return  # A lost reply must not repeat a successful recreation.
-    require(actual == old["image_id"], "IMAGE_DRIFT")
+        require(actual["Config"]["Image"] == ref and actual["Id"] != old["container_id"],
+                "RECONCILE_CONTAINER")
+        return actual["Id"]  # A lost reply must not repeat a successful recreation.
+    require(actual["Image"] == old["image_id"], "IMAGE_DRIFT")
+    require(actual["Id"] == old["container_id"] and health(actual), "RECONCILE_CONTAINER")
     require(private(MARKER, 0) == marker(session["admin"], old["version"]), "MARKER_DRIFT")
     validate_compose(ref, preview=True)
-    require(inspect_image(ref, target["commit"], target["digest"]) == target_id, "IMAGE_DRIFT")
+    ensure_image(target, target_id)
     check_queue()
     if exact_env(data, b"LATEST_IMAGE") != tag:
         atomic(ENV, environment(data, old["tag"], tag), 9999)
     validate_compose(ref)
     check_queue()
+    require(panel()["Id"] == old["container_id"], "RECONCILE_CONTAINER")
     compose("up", "-d", "--no-deps", "--pull", "never", "--wait", "--wait-timeout", "300", "coolify")
+    started = panel()
+    require(started["Image"] == target_id and started["Config"]["Image"] == ref
+            and started["Id"] != old["container_id"], "RECONCILE_CONTAINER")
+    return started["Id"]
 
 
 def validate_compose(ref, *, preview=False):
@@ -306,12 +362,13 @@ def validate_compose(ref, *, preview=False):
         PORTS[str(p["target"])+"/tcp"] == str(p["published"]) for p in mappings), "COMPOSE_DRIFT")
 
 
-def verify(session, plan, target_id):
+def verify(session, plan, target_id, container_id):
     target = plan["target"]
     ref = image(target["version"], target["digest"])
     for attempt in range(36):
         try:
-            runtime(session, ref, target_id, after_start=True)
+            row = runtime(session, ref, target_id, after_start=True)
+            require(row["Id"] == container_id, "RECONCILE_CONTAINER")
             check_migrations(target)
             break
         except (Blocked, setup_host.Stop) as exc:
@@ -329,4 +386,5 @@ def verify(session, plan, target_id):
                                   marker(session["admin"], target["version"])), "MARKER_DRIFT")
     validate_compose(ref)
     require(inspect_image(ref, target["commit"], target["digest"]) == target_id, "IMAGE_DRIFT")
+    require(panel()["Id"] == container_id, "RECONCILE_CONTAINER")
     atomic(MARKER, marker(session["admin"], target["version"]))

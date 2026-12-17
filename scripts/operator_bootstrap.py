@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import re
 import tempfile
 
 from scripts.operator_installation import InstallationError, installation_lock, owned_path
@@ -94,11 +95,13 @@ def install(source: Path, tag: str, commit: str | None = None) -> Path:
         elif binary.exists():
             raise InstallationError("another command already owns ~/.local/bin/solo-vps")
         if current.is_symlink():
-            if current.readlink().name != str(current.readlink()) or len(current.readlink().name) != 40:
+            if not re.fullmatch(r"(?:v2-)?[0-9a-f]{40}", str(current.readlink())):
                 raise InstallationError("unrecognized installed CLI pointer")
         elif current.exists():
             raise InstallationError("unrecognized installed CLI pointer")
-        target = root / release["commit"]
+        # v0.3.0 may already have installed this exact commit with its smaller
+        # bundle. Stage the new layout independently and switch one symlink.
+        target = root / (("" if bundle == BUNDLE else "v2-") + release["commit"])
         owned_path(target, missing=True, directory=True)
         with tempfile.TemporaryDirectory(prefix=".install-", dir=root) as temporary:
             stage = Path(temporary)

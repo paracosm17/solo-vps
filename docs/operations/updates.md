@@ -20,7 +20,7 @@ The read-only plan shows the installed and target versions, new database migrati
 
 The [Coolify Updates page](https://coolify.io/docs/core/instance-management/update) and this command read the same Stable feed. Leave automatic upgrades disabled. **Avoid Upgrade now on a managed VPS.** The [upstream script](https://github.com/coollabsio/coolify/blob/v4.7.10/scripts/upgrade.sh) can replace Compose files and omit the Solo VPS loopback override. Solo VPS keeps the three checked files, verifies GitHub history and Docker Hub content, and recreates only the Coolify service. Existing recognized healthy Traefik and Sentinel images stay in place. A new minor version, changed installation files, an unknown image or a changed migration needs integration review.
 
-**Experimental write path.** Test on a disposable installation first. Stop deployments, CI triggers and other maintainers for the entire window. Make and verify an independent [encrypted backup](coolify-backups.md), including the credentials needed for recovery. Record application health. The local checkpoint covers the panel database, source configuration and SSH material. Keep separate copies of proxy state, application data and uploads.
+**Experimental write path.** Run this experiment only on a disposable installation. Stop deployments, CI triggers and other maintainers for the entire window. Make and verify an independent [encrypted backup](coolify-backups.md), including the credentials needed for recovery. Record application health. The local checkpoint covers the panel database, source configuration and SSH material. Keep separate copies of proxy state, application data and uploads.
 
 ```bash
 sudo bin/solo-vps update --channel stable
@@ -30,7 +30,17 @@ Review the release link and enter the displayed target version to approve this e
 
 Repeat the plan after the update. Expect `CURRENT`, the installed version as the target and zero new migrations. Use `--json` only for read-only queries. Omit it when approving or resuming a plan.
 
-After an interruption run the plan again. For `TRANSACTION_PENDING`, check the reported phase, protect the checkpoint under `/var/lib/solo-vps/checkpoints`, and use the same sources. Once the worker has stopped and the state is understood, resume forward with `sudo bin/solo-vps update --channel stable --resume PLAN_ID`. A completed recreation proceeds to verification. With `RECONCILE_CONTAINER`, unknown ownership or a damaged checkpoint, stop and inspect container state and the [recovery procedure](../upgrades.md). Keep all markers. Changing a version string cannot undo a database migration.
+After an interruption run the plan again. For `TRANSACTION_PENDING`, check the reported phase, protect the checkpoint under `/var/lib/solo-vps/checkpoints`, and use the same sources. Once the worker has stopped and the state is understood, resume forward with `sudo bin/solo-vps update --channel stable --resume PLAN_ID`. If the unused image was removed during the interruption, the worker can fetch the same digest and verify its identity again. A completed recreation proceeds to verification. With `RECONCILE_CONTAINER`, unknown ownership or a damaged checkpoint, stop for manual inspection. Preserve the checkpoint and all markers. Read the [limits of recovery](../upgrades.md#rollback-and-recovery) before deciding how to proceed. Changing a version string cannot undo a database migration.
+
+**Cancel before switching.** If a pull failed and you want to abandon the plan, first read its ID and phase with `--plan`. Use the original checkout and the exact ID.
+
+```bash
+sudo bin/solo-vps update --channel stable --cancel-plan PLAN_ID
+```
+
+Cancellation is available only in `reserved`, `pulled` or `checkpoint` while the switch marker is absent. The worker must be gone and the original container, environment and managed version must still match. The command retains checkpoints. After `PLAN_CANCELLED`, request a fresh plan. If cancellation is refused, preserve the journal and inspect the reason. Once switching starts, use forward recovery. Never remove the lock or delete a container to unblock an update.
+
+**Operating after Stable.** Use this checkout for subsequent Stable plans and verification. With a valid Stable receipt, `make platform` verifies Coolify and skips permission and proxy repairs. Review any drift manually. The original wizard is for first installation. Its `setup --check` can report `STATE_CHANGED` against its original pin. Keep its history. Automatic return to Reviewed and complete recovery of a post-Stable backup on another VPS remain unqualified. Keep the verified pre-update export and record the exact installed version. Avoid Reviewed upgrade, resume and restore commands on a Stable installation.
 
 ### Reviewed workflow
 

@@ -33,5 +33,8 @@
         and (solo_vps_proxy_verify_raw.stdout | from_json).healthy)
     fail_msg: >-
       The Coolify proxy must be healthy with only public TCP 80/443.
-      Run make platform to repair port publications. If deliberately stopped, start it from Coolify and retry.
+      {{ 'Stable requires manual review of proxy publications. Keep the receipt.'
+         if solo_vps_stable_receipt.selected | default({}) | length > 0
+         else 'Run make platform to repair port publications.' }}
+      If deliberately stopped, start it from Coolify and retry.
       UDP 443 and host port 8080 are not part of the core profile.

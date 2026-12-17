@@ -37,11 +37,11 @@ def unit(key):
     return f"solo-vps-platform-{key}.service"
 
 
-def ticket(session, key):
+def ticket(session, key, generation=1, predecessor=None):
     return guard.validate_reservation({
         "schema_version": 2, "operation_kind": "platform", "state": "active",
         "installation_id": session["installation_id"], "operation_id": key,
-        "request_sha256": "sha256:" + key, "generation": 1, "predecessor_sha256": None,
+        "request_sha256": "sha256:" + key, "generation": generation, "predecessor_sha256": predecessor,
         "scope_id": unit(key),
     })
 
@@ -58,11 +58,26 @@ class Lease:
                 and (history["verification"] or {}).get("reason_code") == "OK"):
             raise guard.GuardError()
         self.session = history["session"]
-        self.operation = guard.read_reservation(fd, path.name, owner)
+        record = guard.read_reservation(fd, path.name, owner)
         self.job = self.read(JOB)
         self.active = self.read(ACTIVE)
-        if self.operation and (not self.job or self.operation != ticket(self.session, self.job["id"])):
+        # A verified proxy release is a durable proof, not a live worker. Restore
+        # that exact record when the temporary platform reservation ends.
+        self.operation = record if record and record["state"] == "active" else None
+        released = record if not self.operation else None
+        self.previous = self.job.get("predecessor") if self.job else released
+        if not self.operation and self.previous != released:
+            raise guard.GuardError()
+        if self.operation and (not self.job or self.operation != self.claim(self.job["id"])):
             raise guard.GuardBusy()
+
+    def claim(self, key):
+        if self.previous is None:
+            return ticket(self.session, key)
+        # A workstation registration has its own ID. Only a verified *terminal*
+        # record can be parked. The new active ticket belongs to the wizard.
+        digest = guard.predecessor_digest(self.fd, self.previous, self.owner)
+        return ticket(self.session, key, self.previous["generation"] + 1, digest)
 
     def read(self, name):
         data = guard.read_private_json(self.fd, name, self.owner)
@@ -78,12 +93,14 @@ class Lease:
     def begin(self, key, job):
         if self.job or self.operation or job["id"] != key:
             raise guard.GuardBusy()
+        self.claim(key)  # Validate ownership and proof before writing a job.
+        job = dict(job, predecessor=self.previous)
         self.write(JOB, job)
         self.job = job
         self.reserve(key)
 
     def reserve(self, key):
-        claim = ticket(self.session, key)
+        claim = self.claim(key)
         if not self.job or self.job["id"] != key or self.operation not in (None, claim):
             raise guard.GuardBusy()
         if not self.operation:
@@ -96,12 +113,27 @@ class Lease:
 
     def finish(self, key, empty):
         if not (self.writable and self.job and self.job["phase"] == "verified"
-                and self.job["id"] == key and self.operation == ticket(self.session, key)
+                and self.job["id"] == key and self.operation == self.claim(key)
                 and self.read(ACTIVE) == self.job["receipt"] and empty(unit(key)) is True):
             raise guard.GuardBusy()
-        for name in (self.path.name, JOB):
-            os.unlink(name, dir_fd=self.fd)
-            os.fsync(self.fd)
+        self._release()
+
+    def cancel(self, key, empty):
+        if not (self.writable and self.job and self.job["id"] == key
+                and self.job["phase"] in ("reserved", "pulled", "checkpoint")
+                and self.operation in (None, self.claim(key)) and empty(unit(key)) is True):
+            raise guard.GuardBusy()
+        self._release()
+
+    def _release(self):
+        if self.operation:
+            if self.previous is None:
+                os.unlink(self.path.name, dir_fd=self.fd)
+                os.fsync(self.fd)
+            else:
+                self.write(self.path.name, self.previous)
+        os.unlink(JOB, dir_fd=self.fd)
+        os.fsync(self.fd)
 
 
 @contextmanager

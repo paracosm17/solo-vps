@@ -351,6 +351,7 @@ def main(argv=None):
     mode.add_argument("--plan", action="store_true", help="inspect the update without making changes")
     mode.add_argument("--approve-plan", metavar="PLAN_ID", help="confirm the exact plan for the selected channel")
     mode.add_argument("--resume", metavar="PLAN_ID", help="resume a pending Stable patch forward")
+    mode.add_argument("--cancel-plan", metavar="PLAN_ID", help="cancel a stopped Stable job before switching")
     mode.add_argument("--prepare", metavar="PLAN_ID", help="stage verified source only, requires --tag")
     mode.add_argument("--progress", action="store_true", help="inspect staged source without a VPS, requires --tag")
     update.add_argument("--tag", help="plan for an exact stable release (default: latest)")
@@ -364,7 +365,8 @@ def main(argv=None):
     if args.command in ("versions", "update") and args.channel == "stable":
         if (args.issue or (args.command == "versions" and (args.watch or args.offline or args.from_tag is not None))
                 or (args.command == "update" and (args.prepare is not None or args.progress or args.tag is not None
-                    or (args.json and not args.plan) or args.approve_plan == "" or args.resume == ""))):
+                    or (args.json and not args.plan) or args.approve_plan == "" or args.resume == ""
+                    or args.cancel_plan == ""))):
             parser.error("Stable uses the local guided VPS. JSON requires a read-only query.")
         # A launcher fetched by an older installer can lack the extra Stable files.
         try:
@@ -375,14 +377,14 @@ def main(argv=None):
                       '"reason_code":"INCOMPLETE_CONTROLLER","next_action":"CHECK_CONTROLLER"}')
             else:
                 print("Stable tools unavailable. Use bin/solo-vps from a trusted Stable-aware checkout "
-                      "on the guided VPS with python3-yaml installed.")
+                      "on the guided VPS with python3-yaml installed, or rerun install --fetch from the updated CLI.")
             return 2
 
         if args.command == "versions":
-            args.plan, args.approve_plan, args.resume = True, None, None
+            args.plan, args.approve_plan, args.resume, args.cancel_plan = True, None, None, None
         return operator_stable.command(args)
-    if args.command == "update" and args.resume is not None:
-        parser.error("resume requires --channel stable")
+    if args.command == "update" and (args.resume is not None or args.cancel_plan is not None):
+        parser.error("resume and cancel-plan require --channel stable")
     if args.command == "update" and (args.prepare is not None or args.progress):
         if args.issue or not args.tag or (args.prepare is not None and args.json):
             parser.error("staging needs --tag, JSON is read-only")

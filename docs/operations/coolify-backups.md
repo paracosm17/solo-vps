@@ -4,6 +4,8 @@ These commands back up the **Coolify control plane**: its PostgreSQL dump, sourc
 
 **Application databases and volumes are separate.** Keep [PostgreSQL backups](postgresql-backups.md) and [off-site data backups](offsite-backups.md). Docker images, access logs, historical checkpoints and workstation identities are excluded. Pause deployments/upgrades/settings changes during capture; database and files are not captured atomically. These archives have no automatic full-VPS restore or database downgrade command.
 
+For an experimental [Stable update](updates.md), keep a verified pre-update export. The archive excludes the host's Stable journal and receipt. Record the exact version separately. Restoring an isolated database dump only tests that dump. Complete post-Stable instance recovery on a matching replacement host remains unverified.
+
 ## Choose where the file should be created
 
 | Command | Runs on | Result |

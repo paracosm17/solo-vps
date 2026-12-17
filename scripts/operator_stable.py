@@ -38,6 +38,7 @@ ADVICE = {
     "MIGRATIONS_PENDING": "Check database migrations before resuming verification.",
     "CHECKPOINT_INVALID": "Inspect the retained checkpoint and recovery copy. Preserve the transaction.",
     "CANCELLED": "No update was requested.",
+    "CANCEL_UNSAFE": "Keep the transaction. Only an unchanged installation before switching can cancel.",
     "INTEGRATION_REVIEW": "This change needs a new Solo VPS integration.",
     "ARTIFACT_REVIEW": "The upstream installation files changed. Wait for compatibility review.",
 }
@@ -73,7 +74,8 @@ def plan(lease):
     if target["version"] != observed["version"]:
         host.validate_compose(host.image(target["version"], target["digest"]), preview=True)
     return {"origin": observed, "target": target, "session": fingerprint(lease.session),
-            "controller": controller(), "previous": fingerprint(lease.active)}
+            "controller": controller(), "previous": fingerprint(lease.active),
+            "predecessor": fingerprint(lease.previous)}
 
 
 def preview():
@@ -92,10 +94,19 @@ def preview():
                   next_action="NONE" if same else "REVIEW_STABLE_PATCH")
 
 
-def boundary(session, job):
+def check_plan(lease, job):
+    session = lease.session
     doc = job["plan"]
     require(job["id"] == fingerprint(doc) and doc["session"] == fingerprint(session)
-            and doc["controller"] == controller(), "PLAN_CHANGED")
+            and doc["controller"] == controller() and doc["predecessor"] == fingerprint(lease.previous),
+            "PLAN_CHANGED")
+    if job["phase"] in ("reserved", "pulled", "checkpoint", "switching"):
+        require(doc["previous"] == fingerprint(lease.active), "PLAN_CHANGED")
+
+
+def boundary(lease, job):
+    check_plan(lease, job)
+    session, doc = lease.session, job["plan"]
     base = host.identify(session)
     require(host.components(session, base) == doc["origin"]["components"], "COMPONENT_CHANGED")
 
@@ -105,7 +116,7 @@ def run_job(lease, key, resume):
     session = lease.session
     if resume:
         require(lease.job and lease.job["id"] == key, "RESUME_MISMATCH")
-        boundary(session, lease.job)
+        boundary(lease, lease.job)
         lease.reserve(key)
     else:
         doc = plan(lease)
@@ -114,7 +125,8 @@ def run_job(lease, key, resume):
         lease.begin(key, {"id": key, "phase": "reserved", "plan": doc})
     doc = lease.job["plan"]
     target = doc["target"]
-    boundary(session, lease.job)
+    if not resume:
+        boundary(lease, lease.job)
     if lease.job["phase"] == "reserved":
         require(host.inspect(session, lease.active) == doc["origin"], "PLAN_CHANGED")
         image_id = host.pull(target)
@@ -128,14 +140,16 @@ def run_job(lease, key, resume):
     marker = ("managed_by=solo-vps\nstable_plan=" + key + "\n").encode()
     if lease.job["phase"] == "checkpoint":
         if not os.path.lexists(host.PENDING):
+            host.ensure_image(target, lease.job["image_id"])
+            require(host.inspect(session, lease.active) == doc["origin"], "PLAN_CHANGED")
             host.atomic(host.PENDING, marker)
         lease.advance("switching")
     if lease.job["phase"] != "verified" or os.path.lexists(host.PENDING):
         require(host.private(host.PENDING, 0) == marker, "TRANSACTION_MISMATCH")
     if lease.job["phase"] == "switching":
-        host.promote(session, doc, lease.job["image_id"])
-        lease.advance("verifying")
-    host.verify(session, doc, lease.job["image_id"])
+        container_id = host.promote(session, doc, lease.job["image_id"])
+        lease.advance("verifying", container_id=container_id)
+    host.verify(session, doc, lease.job["image_id"], lease.job["container_id"])
     receipt = {"schema": 1, "installation": session["installation_id"], "plan_id": key,
                "version": target["version"], "digest": target["digest"], "commit": target["commit"],
                "image_id": lease.job["image_id"], "checkpoint": lease.job["checkpoint"],
@@ -161,6 +175,21 @@ def scope_empty(unit):
     group = Path("/sys/fs/cgroup/system.slice") / unit
     return (state.returncode in (0, 4) and state.stdout.strip() == "not-found"
             and not os.path.lexists(group) and group.parent.is_dir())
+
+
+def cancel(key):
+    """Release only an untouched pre-switch job after its worker is gone."""
+    require(reservation.PLAN.fullmatch(key), "INVALID_PLAN")
+    require(scope_empty(reservation.unit(key)), "OPERATION_ACTIVE")
+    with reservation.lease(write=True) as lease:
+        job = lease.job
+        require(job and job["id"] == key and job["phase"] in ("reserved", "pulled", "checkpoint")
+                and not os.path.lexists(host.PENDING), "CANCEL_UNSAFE")
+        check_plan(lease, job)
+        host.check_untouched(lease.session, job["plan"]["origin"])
+        require(not os.path.lexists(host.PENDING), "CANCEL_UNSAFE")
+        lease.cancel(key, scope_empty)
+    return result("PLAN_CANCELLED", True, plan_id=key)
 
 
 def dispatch(key, resume):
@@ -206,6 +235,8 @@ def safe(call):
 
 def invoke(args):
     require(os.geteuid() == 0, "ON_VPS_ROOT_REQUIRED")
+    if args.cancel_plan:
+        return cancel(args.cancel_plan)
     if args.resume or args.approve_plan:
         return dispatch(args.resume or args.approve_plan, bool(args.resume))
     doc = preview()
@@ -230,6 +261,8 @@ def summary(doc):
         return f"Coolify {doc['installed']} is current on Stable."
     if doc["reason_code"] == "UPDATED":
         return f"Coolify {doc['target']} verified. Local checkpoint {doc['checkpoint']}."
+    if doc["reason_code"] == "PLAN_CANCELLED":
+        return "Cancelled before switching. Existing checkpoints were retained. Request a fresh plan."
     if doc["reason_code"] == "TRANSACTION_PENDING" and "phase" in doc:
         return f"Pending {doc['phase']}. Review before resuming plan {doc['plan_id']}."
     code = doc["reason_code"]

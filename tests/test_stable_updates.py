@@ -3,12 +3,15 @@ import contextlib
 import hashlib
 import io
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+
+import yaml
 
 from scripts import runtime_access
 from scripts import operator_bootstrap
@@ -23,6 +26,7 @@ TARGET = {"version": "4.7.11", "commit": "b"*40, "digest": DIGEST,
           "artifacts": {"docker-compose.yml": DIGEST}, "migrations": 4}
 SESSION = {"admin": "admin", "installation_id": "c"*32, "identity": {"coolify": "4.7.10"}}
 OBSERVED = {"version": "4.7.10", "commit": stable.BASE_COMMIT, "image_id": stable.BASE_DIGEST,
+            "container_id": "d"*64,
             "components": {"proxy": "3.8.2", "sentinel": "1.1.10"}}
 BASE_ENV = b"# LATEST_IMAGE=4.7.10\nLATEST_IMAGE=4.7.10\nAUTOUPDATE=false\nREGISTRY_URL=docker.io\n"
 
@@ -123,6 +127,67 @@ class Discovery(unittest.TestCase):
 
 
 class Boundaries(unittest.TestCase):
+    def test_platform_checks_receipt_before_reconciling_and_skips_mutations(self):
+        playbook = yaml.safe_load((stable.ROOT / "ansible/playbooks/coolify.yml").read_bytes())
+        tasks = playbook[-1]["tasks"]
+        receipt, = [i for i, task in enumerate(tasks) if "solo_vps_stable_receipt" in task]
+        roles = {task["ansible.builtin.import_role"]["tasks_from"]: i for i, task in enumerate(tasks)
+                 if "ansible.builtin.import_role" in task}
+        for role in ("resume-install", "readiness", "install", "reconcile-runtime-access", "reconcile-proxy"):
+            self.assertLess(receipt, roles[role])
+        cleanup, = [task for task in tasks if "ansible.builtin.file" in task]
+        for task in (tasks[roles["reconcile-runtime-access"]], tasks[roles["reconcile-proxy"]], cleanup):
+            self.assertEqual(task["when"], "solo_vps_platform_patch.selected | length == 0")
+        verify = tasks[roles["verify"]]
+        self.assertIn("solo_vps_platform_patch.selected | length > 0",
+                      verify["vars"]["solo_vps_coolify_read_only_sentinel_check"])
+
+    def test_missing_checkpoint_reports_the_recovery_boundary(self):
+        with tempfile.TemporaryDirectory() as home, patch.object(host, "CHECKPOINTS", Path(home) / "missing"):
+            with self.assertRaisesRegex(stable.Blocked, "CHECKPOINT_INVALID"):
+                host.verify_checkpoint("coolify-fixture")
+
+    def test_pruned_image_can_only_be_reloaded_by_the_original_identity(self):
+        ref = host.image(TARGET["version"], TARGET["digest"])
+        with patch.object(host, "docker") as docker, patch.object(host, "inspect_image") as inspect:
+            inspect.side_effect = [stable.Blocked("HOST_COMMAND_FAILED"), DIGEST]
+            host.ensure_image(TARGET, DIGEST)
+            docker.assert_called_once_with("pull", ref, timeout=600)
+            inspect.assert_called_with(ref, TARGET["commit"], TARGET["digest"])
+            inspect.side_effect = [stable.Blocked("HOST_COMMAND_FAILED"), stable.BASE_DIGEST]
+            with self.assertRaisesRegex(stable.Blocked, "IMAGE_DRIFT"):
+                host.ensure_image(TARGET, DIGEST)
+            docker.reset_mock()
+            inspect.side_effect = stable.Blocked("IMAGE_REVISION")
+            with self.assertRaisesRegex(stable.Blocked, "IMAGE_REVISION"):
+                host.ensure_image(TARGET, DIGEST)
+            docker.assert_not_called()
+
+    def test_reinstall_repairs_legacy_bundle_for_the_same_commit(self):
+        sha = "a"*40
+
+        def blobs(source, commit, names):
+            self.assertEqual(commit, sha)
+            return {name: (source / name).read_bytes() for name in names}
+
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home), \
+                patch.object(operator_bootstrap, "verify_release", return_value={"commit": sha}), \
+                patch.object(operator_bootstrap, "read_blobs", side_effect=blobs):
+            with patch.object(operator_bootstrap, "STABLE_FILES", ()):
+                binary = operator_bootstrap.install(stable.ROOT, "v0.4.0")
+                old = binary.resolve().parents[1]
+            self.assertFalse((old / "scripts/operator_stable.py").exists())
+            for _ in range(2):
+                self.assertEqual(operator_bootstrap.install(stable.ROOT, "v0.4.0"), binary)
+                new = binary.resolve().parents[1]
+                self.assertNotEqual(new, old)
+                self.assertTrue(all((new / file).is_file() for file in op.SOURCE_FILES))
+                self.assertTrue((old / "bin/solo-vps").is_file())
+            (new / "scripts/operator_stable.py").write_text("modified")
+            with self.assertRaises(operator_bootstrap.InstallationError):
+                operator_bootstrap.install(stable.ROOT, "v0.4.0")
+            self.assertEqual(binary.resolve().parents[1], new)
+
     def test_older_installer_missing_stable_bundle_fails_with_actionable_json(self):
         with tempfile.TemporaryDirectory() as source:
             tree = Path(source)
@@ -175,6 +240,10 @@ class Boundaries(unittest.TestCase):
                 self.assertEqual(json.loads(out.getvalue())["reason_code"], "CURRENT")
                 write.assert_not_called()
         for args in (["update", "--channel", "stable", "--approve-plan", "x", "--json"],
+                     ["update", "--cancel-plan", "x"],
+                     ["update", "--channel", "stable", "--cancel-plan", ""],
+                     ["update", "--channel", "stable", "--cancel-plan", "x", "--json"],
+                     ["update", "--channel", "stable", "--cancel-plan", "x", "--resume", "x"],
                      ["update", "--channel", "stable", "--tag", "v0.3.0"],
                      ["update", "--resume", "x"], ["versions", "--channel", "stable", "--watch"]):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
@@ -217,14 +286,131 @@ class Transaction(unittest.TestCase):
         stack.enter_context(patch.object(op, "candidate", return_value=TARGET))
         stack.enter_context(patch.object(host, "validate_compose"))
         for name, value in (("inspect", OBSERVED), ("identify", {}), ("components", OBSERVED["components"]),
-                            ("pull", DIGEST), ("prepare_checkpoint", "coolify-fixture"), ("verify_checkpoint", None),
-                            ("promote", None), ("verify", None)):
+                            ("pull", DIGEST), ("ensure_image", None), ("prepare_checkpoint", "coolify-fixture"),
+                            ("verify_checkpoint", None),
+                            ("promote", "e"*64), ("verify", None)):
             setattr(self, name, stack.enter_context(patch.object(host, name, return_value=value)))
         with self.open() as current:
             self.key = stable.fingerprint(op.plan(current))
 
     def open(self):
         return lease.lease(write=True, path=self.path, owner=self.uid)
+
+    def test_never_adopt_active_proxy_and_preserve_verified_workstation_proof(self):
+        from tests.test_proxy_operation import ProxyOperationTests
+        original = self.path.with_name("setup.json").read_bytes()
+        for owner in ("f"*32, SESSION["installation_id"]):
+            case = ProxyOperationTests()
+            self.addCleanup(case.doCleanups)
+            case.setUp()
+            self.assertEqual(case.action("submit", installation=owner)["state"], "pending")
+            self.path = case.reservation
+            with lease.guard._reservation_directory(self.path, self.uid) as (_, fd):
+                lease.guard.write_private(fd, "setup.json", self.uid, original)
+            with self.assertRaises(lease.guard.GuardBusy), self.open():
+                self.fail("active proxy writer admitted")
+            case.complete_worker()
+            self.assertEqual(case.action("release", installation=owner)["state"], "released")
+            before = self.path.read_bytes()
+            with self.open() as current:
+                key = stable.fingerprint(op.plan(current))
+                op.run_job(current, key, False)
+                self.assertEqual(current.operation["generation"], 2)
+                self.assertEqual(current.operation["installation_id"], SESSION["installation_id"])
+                current.finish(key, lambda _: True)
+            self.assertEqual(self.path.read_bytes(), before)
+            self.assertEqual(lease.guard.read_state(self.path, self.uid), "released")
+            case.system.worker_path.with_name("operation.json").unlink()
+            with self.assertRaises(lease.guard.GuardError), self.open():
+                self.fail("unproven release admitted")
+
+    def test_cancel_requires_unchanged_origin_exact_plan_no_marker_and_empty_scope(self):
+        self.pull.side_effect = stable.Blocked("IMAGE_REVISION")
+        with self.open() as current, self.assertRaisesRegex(stable.Blocked, "IMAGE_REVISION"):
+            op.run_job(current, self.key, False)
+        real = lease.lease
+        with patch.object(lease, "lease", side_effect=lambda **kw: real(path=self.path, owner=self.uid, **kw)), \
+                patch.object(op, "scope_empty", return_value=False) as empty, \
+                patch.object(host, "check_untouched") as untouched:
+            with self.assertRaisesRegex(stable.Blocked, "OPERATION_ACTIVE"):
+                op.cancel(self.key)
+            empty.return_value = True
+            with self.assertRaisesRegex(stable.Blocked, "CANCEL_UNSAFE"):
+                op.cancel("f"*64)
+            host.PENDING.write_text("other")
+            with self.assertRaisesRegex(stable.Blocked, "CANCEL_UNSAFE"):
+                op.cancel(self.key)
+            host.PENDING.unlink()
+            untouched.side_effect = stable.Blocked("CANCEL_UNSAFE")
+            with self.assertRaisesRegex(stable.Blocked, "CANCEL_UNSAFE"):
+                op.cancel(self.key)
+            untouched.side_effect = None
+            self.inspect.side_effect = self.identify.side_effect = stable.Blocked("DISK")
+            empty.side_effect = [True, False]
+            with self.assertRaises(lease.guard.GuardBusy):
+                op.cancel(self.key)
+            empty.side_effect = None
+            self.assertTrue(self.path.exists())
+            self.assertEqual(op.cancel(self.key)["reason_code"], "PLAN_CANCELLED")
+            untouched.assert_called_with(SESSION, OBSERVED)
+        self.inspect.side_effect = self.identify.side_effect = None
+        with self.open() as current:
+            self.assertEqual(stable.fingerprint(op.plan(current)), self.key)
+        self.promote.assert_not_called()
+
+    def test_never_cancel_after_switch_even_if_marker_missing(self):
+        self.verify.side_effect = stable.Blocked("MIGRATIONS_PENDING")
+        with self.open() as current, self.assertRaises(stable.Blocked):
+            op.run_job(current, self.key, False)
+        host.PENDING.unlink()
+        real = lease.lease
+        with patch.object(lease, "lease", side_effect=lambda **kw: real(path=self.path, owner=self.uid, **kw)), \
+                patch.object(op, "scope_empty", return_value=True), self.assertRaisesRegex(stable.Blocked, "CANCEL_UNSAFE"):
+            op.cancel(self.key)
+        with self.open() as current:
+            self.assertEqual(current.job["phase"], "verifying")
+
+    @unittest.skipUnless("fork" in multiprocessing.get_all_start_methods(), "requires POSIX fork")
+    def test_worker_exit_at_each_persisted_boundary(self):
+        # Real process death drops the lock without unwinding context managers.
+        write = lease.Lease.write
+        created = self.root / "created"
+
+        def promote(*args):
+            if not created.exists():
+                created.write_text("once")
+                if point == "recreated":
+                    os._exit(73)
+            return "e"*64
+
+        def interrupt(current, name, doc):
+            write(current, name, doc)
+            if (name == lease.JOB and doc["phase"] == point) or (name == lease.ACTIVE and point == "receipt"):
+                os._exit(73)
+
+        def worker():
+            with self.open() as current, patch.object(lease.Lease, "write", interrupt):
+                op.run_job(current, self.key, False)
+
+        self.promote.side_effect = promote
+        for point in ("reserved", "pulled", "checkpoint", "switching", "recreated", "verifying", "receipt", "verified"):
+            with self.subTest(point=point):
+                child = multiprocessing.get_context("fork").Process(target=worker)
+                child.start()
+                child.join(10)
+                if child.is_alive():
+                    child.kill()
+                    child.join()
+                self.assertEqual(child.exitcode, 73)
+                with self.open() as current:
+                    self.assertEqual(op.run_job(current, self.key, True)["reason_code"], "VERIFIED")
+                    current.finish(self.key, lambda _: True)
+                self.assertEqual(created.read_text(), "once")
+                self.assertFalse(host.PENDING.exists())
+                self.assertFalse(self.path.exists())
+                self.assertFalse(self.path.with_name(lease.JOB).exists())
+                self.path.with_name(lease.ACTIVE).unlink()
+                created.unlink()
 
     def test_interrupted_verification_resumes_forward_once(self):
         self.verify.side_effect = stable.Blocked("UNHEALTHY")
@@ -268,6 +454,21 @@ class Transaction(unittest.TestCase):
         with self.open() as current:
             self.assertEqual(current.job["phase"], "checkpoint")
             self.assertEqual(current.operation["state"], "active")
+
+    def test_image_unavailable_after_checkpoint_stays_before_switch(self):
+        self.ensure_image.side_effect = stable.Blocked("HOST_COMMAND_FAILED")
+        with self.open() as current, self.assertRaisesRegex(stable.Blocked, "HOST_COMMAND_FAILED"):
+            op.run_job(current, self.key, False)
+        self.assertFalse(host.PENDING.exists())
+        self.promote.assert_not_called()
+        self.ensure_image.side_effect = None
+        with self.open() as current:
+            self.assertEqual(current.job["phase"], "checkpoint")
+            op.run_job(current, self.key, True)
+            current.finish(self.key, lambda _: True)
+        self.prepare_checkpoint.assert_called_once()
+        self.ensure_image.assert_called_with(TARGET, DIGEST)
+        self.promote.assert_called_once()
 
     def test_no_concurrent_writer(self):
         with self.open(), self.assertRaises(lease.guard.GuardBusy), self.open():
@@ -320,6 +521,9 @@ class ComposeLifecycle(unittest.TestCase):
         self.current_env = BASE_ENV
         self.starts = 0
         self.live = stable.BASE_DIGEST
+        self.container_id = OBSERVED["container_id"]
+        self.state = "running"
+        self.service = "coolify"
         self.plan = {"origin": dict(OBSERVED, tag="4.7.10", environment=host.setup_host.digest(BASE_ENV)),
                      "target": dict(TARGET, required_migrations=["new_file"])}
         ctx = contextlib.ExitStack()
@@ -330,7 +534,7 @@ class ComposeLifecycle(unittest.TestCase):
         ctx.enter_context(patch.object(host, "docker", side_effect=self.docker))
         ctx.enter_context(patch.object(host, "inspect_image", return_value=DIGEST))
         ctx.enter_context(patch.object(host, "compose", side_effect=self.compose))
-        ctx.enter_context(patch.object(host, "runtime", return_value=DIGEST))
+        ctx.enter_context(patch.object(host, "runtime", side_effect=lambda *a, **kw: {"Id": self.container_id}))
         ctx.enter_context(patch.object(host, "check_queue"))
         ctx.enter_context(patch.object(host, "identify", return_value={}))
         ctx.enter_context(patch.object(host, "components", return_value=OBSERVED["components"]))
@@ -347,8 +551,14 @@ class ComposeLifecycle(unittest.TestCase):
             self.current_marker = data
 
     def docker(self, *args):
-        if args[0] == "inspect":
-            return self.live
+        if args == ("container", "inspect", "coolify"):
+            if self.state == "missing":
+                raise stable.Blocked("HOST_COMMAND_FAILED")
+            return json.dumps([{"Id": self.container_id, "Name": "/coolify", "Image": self.live,
+                                "State": {"Status": self.state, "Running": self.state == "running",
+                                          "Health": {"Status": "healthy"}},
+                                "Config": {"Image": self.ref if self.live == DIGEST else host.image("4.7.10"),
+                                           "Labels": {"com.docker.compose.service": self.service}}}])
         self.assertIn("SELECT migration FROM migrations", args[4])
         return "new_file"
 
@@ -360,6 +570,7 @@ class ComposeLifecycle(unittest.TestCase):
         self.assertIn("--no-deps", args)
         self.assertIn("never", args)
         self.live = DIGEST
+        self.container_id = "e"*64
         self.starts += 1
 
     def test_promote_then_lost_reply_and_recheck(self):
@@ -367,11 +578,49 @@ class ComposeLifecycle(unittest.TestCase):
             host.promote(SESSION, self.plan, DIGEST)
         self.assertEqual(self.starts, 1)
         self.assertEqual(self.current_marker, host.marker("admin", "4.7.10"))
-        host.verify(SESSION, self.plan, DIGEST)
+        host.verify(SESSION, self.plan, DIGEST, self.container_id)
         self.assertEqual(self.current_marker, host.marker("admin", "4.7.11"))
         self.current_env = BASE_ENV
         with self.assertRaisesRegex(stable.Blocked, "ENV_DRIFT"):
-            host.verify(SESSION, self.plan, DIGEST)
+            host.verify(SESSION, self.plan, DIGEST, self.container_id)
+
+    def test_missing_stopped_or_foreign_panel_is_never_recreated(self):
+        for self.state in ("missing", "created", "exited", "restarting"):
+            with self.subTest(state=self.state), self.assertRaisesRegex(stable.Blocked, "RECONCILE_CONTAINER"):
+                host.promote(SESSION, self.plan, DIGEST)
+        self.state = "running"
+        self.service = "other"
+        with self.assertRaisesRegex(stable.Blocked, "RECONCILE_CONTAINER"):
+            host.promote(SESSION, self.plan, DIGEST)
+        self.service = "coolify"
+        self.container_id = "f"*64
+        with self.assertRaisesRegex(stable.Blocked, "RECONCILE_CONTAINER"):
+            host.promote(SESSION, self.plan, DIGEST)
+        self.assertEqual(self.starts, 0)
+        self.assertEqual(self.current_env, BASE_ENV)
+
+    def test_cancellation_proves_original_container_marker_and_env_locally(self):
+        origin = self.plan["origin"]
+        with patch.object(host, "check_identity") as identity, patch.object(host, "check_edge") as network:
+            host.check_untouched(SESSION, origin)
+            for name, value in (("container_id", "e"*64), ("tag", "4.7.9"), ("version", "4.7.9"),
+                                ("environment", "b"*64), ("image_id", DIGEST)):
+                with self.subTest(name=name), self.assertRaisesRegex(stable.Blocked, "CANCEL_UNSAFE"):
+                    host.check_untouched(SESSION, dict(origin, **{name: value}))
+            identity.assert_called_with(SESSION)
+            network.assert_not_called()
+
+    def test_partial_switch_and_replacement_cannot_commit(self):
+        started = host.promote(SESSION, self.plan, DIGEST)
+        self.state = "created"
+        with self.assertRaisesRegex(stable.Blocked, "RECONCILE_CONTAINER"):
+            host.promote(SESSION, self.plan, DIGEST)
+        self.state = "running"
+        self.container_id = "f"*64
+        with self.assertRaisesRegex(stable.Blocked, "RECONCILE_CONTAINER"):
+            host.verify(SESSION, self.plan, DIGEST, started)
+        self.assertEqual(self.current_marker, host.marker("admin", "4.7.10"))
+        self.assertEqual(self.starts, 1)
 
     def test_never_change_env_on_unexpected_compose_ports(self):
         self.model["ports"][1]["host_ip"] = "0.0.0.0"

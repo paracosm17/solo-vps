@@ -11,6 +11,12 @@
 5. External HTTPS checks passed for the health and login pages. An existing browser session opened the dashboard at v4.7.11. The server showed **Ready** and Sentinel showed **In sync** with a fresh report.
 6. `make verify-coolify`, `make verify` and `make audit` completed with zero changes, failures or unreachable hosts. A fresh Stable plan returned `CURRENT`, zero new migrations and no plan to apply.
 
+## Subsequent changes · V2
+
+After the live run, [offline tests](../tests/test_stable_updates.py) exercised real file locks and child process exit after each of the six journal phases, a simulated container recreation and receipt publication. Each restart used the original plan. The tests also cover cancellation before switching, refusal on incomplete containers, preservation of a released proxy record and repair of an incomplete launcher bundle. Container, database and service-manager operations in these fixtures are simulated. The V3 observation above applies to the original commit.
+
+Separate offline checks used Docker Compose to render the proxy model and age to encrypt and decrypt a synthetic export. Corrupt ciphertext, an invalid member hash and attempts to overwrite an existing export were rejected. These checks used disposable data and no VPS.
+
 ## Limits
 
 The database restore exercised the encrypted export before the upgrade. Full instance recovery, interrupted update and forward resume, a fresh 4.7.11 installation, application traffic, deployments, skipped patches and Ubuntu 26.04 still require separate runtime evidence. No production workload or proxy upgrade was part of this check.
