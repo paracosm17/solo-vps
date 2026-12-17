@@ -91,6 +91,62 @@ The retained artifact is sanitized evidence JSON outside the source checkout. Ta
 
 This proof is V3 host-core evidence only. Coolify, application delivery, backup/restore and observability credential flows remain separate evidence layers, and it **does not satisfy the deferred self-repository `fast-source` proof**. The full maintainer procedure is in `docs/disposable-clean-target.md`.
 
+## Solo VPS Test Lab
+
+Use this maintainer harness on an isolated x86-64 Linux workstation. It runs **one disposable QEMU/KVM guest at a time**. The maintained application topology remains one VPS. Use a trusted source checkout with Git history including `v0.2.8`. Run as a regular user with access to `/dev/kvm`. Allow four virtual CPUs, 6 GiB of guest RAM, 50 GiB of sparse guest disk plus room for two base images and backups. Keep the Linux session alive throughout the run.
+
+The controller needs Python 3.12 or newer, PyYAML, OpenSSH, Git, GNU Make, curl, iproute2, QEMU system x86, qemu-utils, cloud-image-utils, gpgv and the Ubuntu cloud image keyring. The update profiles also need age and age-keygen. Use an isolated controller directory and install [the pinned QA toolchain](#bootstrap-the-qa-environment). The example uses a private directory outside the checkout. Retain its path in the same shell.
+
+```bash
+umask 077
+export SOLO_VPS_LAB_ROOT="$(mktemp -d /tmp/solo-lab.XXXXXXXX)"
+export SOLO_VPS_DATA_DIR="$SOLO_VPS_LAB_ROOT/control"
+make qa-tools qa-check
+```
+
+The test network uses a dedicated, unbridged Linux TAP on a fixed private /30 and a second QEMU user-mode NIC for outbound downloads. It has no port forwarding into the VM. Check for subnet conflicts with the LAN, VPN and other local routes first. Use an isolated network if the guest must be unable to reach other destinations. Never attach the TAP to a production bridge. The following is the entire privileged network setup. It stops on an existing device or conflicting route. Record the interface index to avoid removing an unrelated TAP later.
+
+```bash
+(
+    set -eu
+    test ! -e /sys/class/net/svlab0
+    test -z "$(ip -4 route show match 192.168.247.0/30 | grep -v '^default ' || true)"
+    test -z "$(ip -4 route show root 192.168.247.0/30)"
+    sudo ip tuntap add dev svlab0 mode tap user "$(id -u)"
+    cat /sys/class/net/svlab0/ifindex > "$SOLO_VPS_LAB_ROOT/tap-index"
+    sudo ip link set dev svlab0 alias solo-vps-disposable-lab
+    sudo ip addr add 192.168.247.1/30 dev svlab0
+    sudo sysctl -q -w net.ipv4.conf.svlab0.forwarding=0
+    sudo ip link set dev svlab0 up
+)
+```
+
+Choose one profile per run. Do not use a production inventory, login, DNS name or age identity. The lab generates its own keys. Each fresh image must pass Ubuntu's signed checksum verification. The controller matches the SSH host key to the guest's serial console and checks its disposable identity before provisioning.
+
+| Command | Coverage |
+| --- | --- |
+| `make lab-test-all` | Boot Ubuntu 26.04 and 24.04 in turn. Run CRIT-004 in each, including SSH hardening, independent login, an audit and a second bootstrap with zero changes. |
+| `make lab-test-all LAB_PROFILE=reviewed` | Run the Ubuntu 26.04 Reviewed transition with an encrypted checkpoint and test workload. Interrupt before promotion, resume, check HTTPS and Sentinel, reboot and replay the platform. |
+| `make lab-test-all LAB_PROFILE=full` | Run both previous profiles. On Ubuntu 24.04, test the guided steps, Stable interruption and resume, then restore the pre-update state onto a fresh replacement. Requires the current checkout commit to be fetchable from the official repository. |
+
+For step-by-step diagnosis, `make lab-create LAB_UBUNTU=26.04` creates a fresh overlay. Use `make lab-test-install` for the host proof. This proof discards the administrator keys. Destroy that guest before starting a lifecycle run. The platform sequence on a **new** 26.04 guest is `make lab-prepare-platform LAB_PROFILE=reviewed`, `make lab-onboard`, `make lab-test-upgrade`, `make lab-test-reboot` and `make lab-test-replay`. For a fresh 24.04 guest use `make lab-test-guided` then `make lab-test-stable`. For a replacement, destroy the original after checking the backup, create a clean 24.04 guest, run `make lab-prepare-platform` and `make lab-test-recovery`. The latter needs exactly one pre-update export from another guest in the same lab.
+
+The older v0.2.8 controller rejects 26.04. The 26.04 fixture takes only its reviewed 4.7.8 manifest into a temporary archive of the current controller. The 24.04 fixture first requires the stock setup check to return `ADDRESS`. A guest-only test adapter then supplies the private address and terminates the real Stable worker once after the container switch. It never rewrites the checkout, creates synthetic installation history or changes the production address rules. A live Stable plan other than 4.7.10 → 4.7.11 stops before approval. The lab tests a sample HTTP file route and a separate PostgreSQL database. These containers are created by the fixture. Real Coolify application deployment, public DNS and ACME, independent alert delivery and provider recovery require separate evidence.
+
+**Cleanup.** Each successful profile removes its guests. A failed step keeps its VM and private logs available. Review the failure before using `make lab-destroy` to request shutdown and remove just the matching overlay, seed and guest keys. After an interrupted initial preparation, start over with a new guest. Never remove a running disk. If the VM has stopped and no further tests are needed, remove only the interface created above.
+
+```bash
+(
+    set -eu
+    test ! -e "$SOLO_VPS_LAB_ROOT/current"
+    test "$(cat "$SOLO_VPS_LAB_ROOT/tap-index")" = "$(cat /sys/class/net/svlab0/ifindex)"
+    test "$(cat /sys/class/net/svlab0/ifalias)" = solo-vps-disposable-lab
+    sudo ip tuntap del dev svlab0 mode tap
+)
+```
+
+The private lab directory retains the verified image cache, toolchain, per-guest results and any encrypted test exports with disposable identities. Review `results/*/lab.jsonl` alongside the core evidence. The private TAP probes observe guest availability from the controller. They do not prove that an external monitor delivered alerts. Keep only sanitized summaries. Delete the dedicated temporary directory after checking its ownership and contents, including its backup keys. Do not upload the directory, disk images, console output or raw logs.
+
 ## Verify the installed toolchain
 
 ```bash

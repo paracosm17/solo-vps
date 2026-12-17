@@ -48,6 +48,9 @@ SSH_KEY_PREFIXES = (
     "ecdsa-sha2-nistp384",
     "ecdsa-sha2-nistp521",
 )
+SSH_ISOLATION = ("-F", "/dev/null", "-o", "GlobalKnownHostsFile=/dev/null", "-o", "IdentityAgent=none",
+                 "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes",
+                 "-o", "ControlMaster=no", "-o", "ControlPath=none")
 
 
 class ProofError(RuntimeError):
@@ -216,25 +219,30 @@ def ssh_keyscan(target: str, expected_fingerprint: str, known_hosts: Path) -> No
     lines = [line for line in scan.splitlines() if line and not line.startswith("#")]
     if not lines:
         raise ProofError("ssh-keyscan returned no Ed25519 host key")
-    known_hosts.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    known_hosts.chmod(0o600)
-    fingerprint_output = run_capture(
-        "verify disposable target host-key fingerprint",
-        ["ssh-keygen", "-lf", str(known_hosts), "-E", "sha256"],
-        timeout=30,
-    )
-    observed = {
-        fields[1]
-        for fields in (line.split() for line in fingerprint_output.splitlines())
-        if len(fields) >= 2
-    }
-    if observed != {expected_fingerprint}:
-        raise ProofError("disposable target Ed25519 host-key fingerprint does not match the provider-console value")
+    # A failed recheck must leave the last known good pin in place.
+    with tempfile.TemporaryDirectory(dir=known_hosts.parent) as tmp:
+        candidate = Path(tmp) / "hosts"
+        candidate.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        candidate.chmod(0o600)
+        fingerprint_output = run_capture(
+            "verify disposable target host-key fingerprint",
+            ["ssh-keygen", "-lf", str(candidate), "-E", "sha256"],
+            timeout=30,
+        )
+        observed = {
+            fields[1]
+            for fields in (line.split() for line in fingerprint_output.splitlines())
+            if len(fields) >= 2
+        }
+        if observed != {expected_fingerprint}:
+            raise ProofError("disposable target Ed25519 host-key fingerprint does not match the provider-console value")
+        candidate.replace(known_hosts)
 
 
 def ssh_command(identity: Path, known_hosts: Path, user: str, target: str, remote: str) -> list[str]:
     return [
         "ssh",
+        *SSH_ISOLATION,
         "-i",
         str(identity),
         "-o",
@@ -332,11 +340,16 @@ def write_test_config(root: Path, config: Path, inventory: Path, args: argparse.
 
 
 def make_env(config: Path, inventory: Path, identity: Path, known_hosts: Path) -> dict[str, str]:
-    env = os.environ.copy()
+    # A parent Make invocation can pass its own inventory and private keys via
+    # MAKEFLAGS, taking precedence over this proof's environment assignments.
+    env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "LANG", "LC_ALL", "XDG_DATA_HOME",
+                                      "SOLO_VPS_DATA_DIR", "SOLO_VPS_TOOLCHAIN_DIR") if k in os.environ}
     env.update(
         {
             "CONFIG": str(config),
             "INVENTORY": str(inventory),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "ANSIBLE_SSH_ARGS": " ".join(SSH_ISOLATION),
             "ANSIBLE_PRIVATE_KEY_FILE": str(identity),
             "ANSIBLE_SSH_COMMON_ARGS": (
                 f"-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "
@@ -389,7 +402,9 @@ def tree_fingerprint(root: Path) -> str:
     git = shutil.which("git")
     if git and (root / ".git").exists():
         proc = subprocess.run([git, "rev-parse", "HEAD"], cwd=root, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
-        if proc.returncode == 0 and re.fullmatch(r"[0-9a-f]{40,64}\n?", proc.stdout):
+        status = subprocess.run([git, "status", "--porcelain"], cwd=root, capture_output=True)
+        if (proc.returncode == status.returncode == 0 and not status.stdout
+                and re.fullmatch(r"[0-9a-f]{40,64}\n?", proc.stdout)):
             return f"git:{proc.stdout.strip()}"
     digest = hashlib.sha256()
     excluded_parts = {".git", ".venv", "__pycache__", ".pytest_cache"}
@@ -397,7 +412,10 @@ def tree_fingerprint(root: Path) -> str:
         rel = path.relative_to(root).as_posix().encode("utf-8")
         digest.update(len(rel).to_bytes(4, "big"))
         digest.update(rel)
-        digest.update(path.read_bytes())
+        if path.is_symlink():
+            raise ProofError("a source fingerprint must not follow symbolic links")
+        digest.update(bytes([bool(path.stat().st_mode & 0o111)]))
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
     return f"tree-sha256:{digest.hexdigest()}"
 
 

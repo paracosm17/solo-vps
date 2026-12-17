@@ -6,6 +6,8 @@ This is the maintainer/integration harness for the controlled clean-target half 
 
 The target is **one-shot**. Do not point this command at an existing production/staging host and do not reuse a target that already contains Docker, Coolify, an active UFW policy, the managed admin, or Solo VPS host state.
 
+For private host testing, the [Solo VPS Test Lab](testing.md#solo-vps-test-lab) can supply a local KVM guest and a serial console. Keep the VM provenance with each result. Independent public DNS, external notification and provider recovery checks have separate release requirements.
+
 ## What the proof covers
 
 The harness performs this controlled sequence from a separate Linux controller:

@@ -131,6 +131,17 @@ DISPOSABLE_TARGET_ADMIN_USER ?= ops
 DISPOSABLE_TARGET_CONFIRM ?=
 DISPOSABLE_TARGET_PROVIDER_RECOVERY_CONFIRM ?=
 DISPOSABLE_TARGET_EVIDENCE_DIR ?= $(SOLO_VPS_EVIDENCE_DIR)/disposable-clean-target/$(DISPOSABLE_TARGET_ID)
+LAB_UBUNTU ?= 26.04
+LAB_PROFILE ?= core
+export SOLO_VPS_LAB_ROOT LAB_UBUNTU LAB_PROFILE
+LAB_TARGETS := lab-create lab-test-install lab-destroy lab-test-all lab-prepare-platform lab-platform lab-onboard \
+               lab-test-upgrade lab-test-reboot lab-test-recovery lab-test-stable lab-test-guided lab-test-backup \
+               lab-test-replay lab-test-postcheck
+.PHONY: $(LAB_TARGETS)
+$(LAB_TARGETS): export SOLO_VPS_DATA_DIR := $(SOLO_VPS_DATA_DIR)
+$(LAB_TARGETS):
+	@$(PYTHON) -B -m scripts.solo_lab $(@:lab-%=%) --ubuntu "$$LAB_UBUNTU" --profile "$$LAB_PROFILE"
+
 UPTIME_HEALTH_URL ?=
 UPTIME_INTERVAL_SECONDS ?= 300
 UPTIME_TIMEOUT_SECONDS ?= 10
@@ -673,6 +684,7 @@ validate-disposable-clean-target: ## Validate the CRIT-004 provider-neutral disp
 
 test-disposable-clean-target: ## Run local positive/negative tests for the disposable clean-target safety/evidence contract
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_disposable_clean_target tests.test_disposable_clean_target_contract
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_solo_lab
 
 prove-disposable-clean-target: validate-disposable-clean-target test-disposable-clean-target
 	@test -n "$(DISPOSABLE_TARGET_HOST)" || { printf '%s\n' 'ERROR: DISPOSABLE_TARGET_HOST is required.' >&2; exit 2; }
