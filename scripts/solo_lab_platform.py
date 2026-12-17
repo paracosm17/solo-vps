@@ -76,8 +76,10 @@ def wizard_dialogue(ssh, prompts, expected, status=0, timeout=2400):
                     proc.stdin.flush()
                     step += 1
                     pending = b""
+            reason = re.search(rb"(?m)^(HTTPS_PENDING|DNS_PENDING|CHECK_[A-Z_]+|REVIEW_OPERATION|PAUSED)  ", pending)
+            hint = reason[1].decode() if reason else "check the private guest state"
             require(proc.wait(timeout=10) == status and step == len(prompts) and expected.encode() in pending,
-                    f"Wizard did not reach the expected result after {step} prompts.")
+                    f"Wizard did not reach the expected result after {step} prompts ({hint}).")
         finally:
             if proc.poll() is None:
                 proc.kill()

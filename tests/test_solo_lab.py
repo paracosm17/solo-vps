@@ -198,6 +198,19 @@ class LabTests(unittest.TestCase):
                     platform.wizard_dialogue(["ssh", "guest"], [("Type INSTALL ", reply)], "PAUSED", 2)
                 self.assertEqual(proc.stdin.getvalue(), b"")
 
+    def test_private_tls_chain_passes_strict_verification_for_both_routes(self):
+        ca = self.root / "ca.crt"
+        with patch.object(lab_guest, "ROOT", self.root), patch.object(lab_guest, "CA", ca):
+            cert, key = lab_guest.server_certificate(self.work)
+            self.assertTrue(key.is_file())
+            self.assertFalse((self.root / "issuer.key").exists())
+            for host in (lab_guest.PANEL, lab_guest.APP):
+                subprocess.run(["openssl", "verify", "-x509_strict", "-purpose", "sslserver",
+                                "-CAfile", ca, "-verify_hostname", host, cert], capture_output=True, check=True)
+            original = cert.read_bytes()
+            lab_guest.server_certificate(self.work)
+            self.assertEqual(cert.read_bytes(), original)
+
     def test_replacement_refuses_existing_owner_or_workload(self):
         for count, names in (("1", ""), ("0", "solo-lab-app"), ("0", "solo-lab-db")):
             with (self.subTest(count=count, names=names),

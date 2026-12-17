@@ -114,13 +114,11 @@ def wait_for(label, check, seconds=180):
     raise RuntimeError(label + " timeout")
 
 
-def route():
-    folder = Path("/data/coolify/proxy/dynamic")
-    certs = folder / "certs"
-    certs.mkdir(mode=0o750, parents=True, exist_ok=True)
-    cert, key = certs / "lab.crt", certs / "lab.key"
+def server_certificate(certs):
+    cert, key = certs / "server.crt", certs / "server.key"
     if not all(p.is_file() for p in (CA, cert, key, ROOT / "cert-ready")):
         cmd("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3",
+            "-addext", "keyUsage=critical,keyCertSign,cRLSign",
             "-subj", "/CN=Temporary Solo Lab CA", "-keyout", ROOT / "issuer.key", "-out", CA)
         cmd("openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=" + PANEL,
             "-keyout", key, "-out", ROOT / "cert.csr")
@@ -128,8 +126,18 @@ def route():
         cmd("openssl", "x509", "-req", "-in", ROOT / "cert.csr", "-CA", CA, "-CAkey", ROOT / "issuer.key",
             "-CAcreateserial", "-days", "2", "-extfile", ROOT / "names", "-out", cert)
         (ROOT / "issuer.key").unlink()
-        cmd("openssl", "verify", "-CAfile", CA, "-verify_hostname", PANEL, cert)
         (ROOT / "cert-ready").touch()
+    for host in (PANEL, APP):
+        cmd("openssl", "verify", "-x509_strict", "-purpose", "sslserver", "-CAfile", CA,
+            "-verify_hostname", host, cert)
+    return cert, key
+
+
+def route():
+    folder = Path("/data/coolify/proxy/dynamic")
+    certs = folder / "certs"
+    certs.mkdir(mode=0o750, parents=True, exist_ok=True)
+    cert, key = server_certificate(certs)
     for path in (certs, cert, key):
         shutil.chown(path, user=9999, group="ops")
         path.chmod(0o750 if path == certs else 0o640)
@@ -146,12 +154,12 @@ def route():
                         "service": name, "tls": {}}
         services[name] = {"loadBalancer": {"servers": [{"url": f"http://{backend}:8080"}]}}
     model = {"http": {"routers": routes, "services": services}, "tls": {"certificates": [{
-        "certFile": "/traefik/dynamic/certs/lab.crt", "keyFile": "/traefik/dynamic/certs/lab.key"}]}}
+        "certFile": "/traefik/dynamic/certs/" + cert.name, "keyFile": "/traefik/dynamic/certs/" + key.name}]}}
     config = folder / "solo-lab.yml"
     config.write_text(json.dumps(model))
     config.chmod(0o644)
     wait_for("dashboard TLS", lambda: bool(get(PANEL, "/api/health")))
-    print("PASS private TLS health")
+    print("PASS strict certificate verification for both names and private TLS health")
 
 
 def get(host, path):
@@ -363,7 +371,7 @@ def restore(version="4.7.10"):
 if (App\Models\InstanceSettings::get()->is_registration_enabled) exit(3);
 if (trim(instant_remote_process(['id -un'], $server, true, true, 20, true)) !== 'ops') exit(4);
 """)
-    print("PASS matching-version panel restore, owner, decryption and fresh localhost SSH")
+    print("PASS matching-version panel restore, owner, application key history and fresh localhost SSH")
 
 
 def database_check():
