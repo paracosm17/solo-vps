@@ -6,6 +6,8 @@ Use this page when an installation already works and a new Solo VPS release or a
 
 **Reviewed** is the default. It follows released Solo VPS integrations. The v0.3.0 release targets Coolify 4.7.10. **Stable** is an opt-in development feature for compatible patches. The published v0.3.0 launcher predates this option.
 
+The 4.7.10 → 4.7.11 update applied four database migrations on one guided Ubuntu 24.04 amd64 host without applications. Interruption, recovery of the whole instance and application traffic still need separate tests.
+
 ### Try Stable on the VPS
 
 Use a trusted, independently verified checkout that contains this feature on the **guided Ubuntu 24.04 amd64 VPS itself**. Keep the original wizard directory. Run as its administrator. Stable reads the protected installation history directly and needs no workstation registration. The wizard must have reached Dashboard ready with the 4.7.10 integration.
@@ -25,6 +27,8 @@ sudo bin/solo-vps update --channel stable
 ```
 
 Review the release link and enter the displayed target version to approve this exact plan. An authorized agent can use `--approve-plan PLAN_ID` in place of the prompt. The worker repeats the checks, pulls by digest, verifies the image revision, inspects the database dump and preserves a protected transaction. The panel can be briefly unavailable. Success requires the new image, migrations, private ports, HTTPS and a fresh Sentinel report. Recheck application URLs separately and run `make verify-coolify` from the **Stable-aware checkout** as the administrator with the existing inventory. The original v0.3.0 verifier retains its older pins.
+
+Repeat the plan after the update. Expect `CURRENT`, the installed version as the target and zero new migrations. Use `--json` only for read-only queries. Omit it when approving or resuming a plan.
 
 After an interruption run the plan again. For `TRANSACTION_PENDING`, check the reported phase, protect the checkpoint under `/var/lib/solo-vps/checkpoints`, and use the same sources. Once the worker has stopped and the state is understood, resume forward with `sudo bin/solo-vps update --channel stable --resume PLAN_ID`. A completed recreation proceeds to verification. With `RECONCILE_CONTAINER`, unknown ownership or a damaged checkpoint, stop and inspect container state and the [recovery procedure](../upgrades.md). Keep all markers. Changing a version string cannot undo a database migration.
 
