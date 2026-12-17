@@ -2,7 +2,7 @@
 
 If the original VPS is still available, [prepare for a move](move.md) first. Account for uploads, database copies, images and the last successful restore of each resource while you can still correct gaps.
 
-If the **old VPS is lost**, rebuild on a clean replacement with the same Ubuntu LTS release and the Coolify version recorded in the backup.
+If the **old VPS is lost**, rebuild on a fresh Ubuntu LTS replacement. Match the lost host's Ubuntu release and the Coolify version recorded in the backup.
 
 Private VM tests restored the panel, a sample database and a file on separate replacements within Ubuntu 24.04 and within Ubuntu 26.04. The tests used private HTTPS. They did not cover moving between Ubuntu releases or switching public traffic. The earlier provider recovery exercise used Ubuntu 24.04.
 
