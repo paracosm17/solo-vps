@@ -352,6 +352,32 @@ class OperatorCliTests(unittest.TestCase):
         self.assertEqual(doc["schema"], "solo-vps." + ("plan" if args[0] == "update" else args[0]) + ".v1")
         return doc
 
+    def test_only_status_and_next_request_the_verified_stable_base(self):
+        manifest, release, _, obs = matching_release_fixture(ROOT / "tests/fixtures/operator-plan-v029.yml")
+        with patch.dict(RELEASE, release):
+            record = self.registered()
+        obs.update(stable="verified", architecture="x86_64", managed_version="4.7.11",
+                   observed_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                   sentinel={"version": "1.1.5", "registry": "docker.io", "state": "running",
+                             "health": "healthy", "image_id": manifest["sentinel"]["image_id_x86_64"]})
+        obs["runtime"]["observed_coolify"] = "4.7.11"
+        expected = {"version": "4.7.10", "artifacts": manifest["artifacts"],
+                    "manifest_sha256": release["manifest_sha256"]}
+        with patch.object(cli, "registered_manifest", return_value=manifest), \
+                patch.object(cli, "observe", return_value=obs) as probe, \
+                patch("scripts.operator_release.target_release", return_value=(release, manifest)):
+            self.assertEqual(self.read_json("status")["channel"], "stable")
+            self.assertEqual(probe.call_args.kwargs["stable_base"], expected)
+            self.assertEqual(self.read_json("next")["current"]["coolify"], "4.7.11")
+            self.assertEqual(probe.call_args.kwargs["stable_base"], expected)
+            with self.assertRaises(cli.PlanError):
+                cli.update_plan(self.file.parent, record, release["tag"], for_staging=True)
+            self.assertNotIn("stable_base", probe.call_args.kwargs)
+            with patch.object(cli, "registered_manifest", side_effect=cli.ReleaseError("bad source")):
+                self.assertEqual(self.read_json("status", code=2)["reason_code"], "RELEASE_UNVERIFIED")
+                self.assertNotIn("stable_base", probe.call_args.kwargs)
+        self.assertEqual(json.loads(self.file.read_bytes()), record)
+
     def test_next_one_observation_no_writes_and_no_release_lookup(self):
         with patch.object(cli, "observe_registered") as observe:
             self.assertFalse(self.read_json("next", code=2)["executable"])

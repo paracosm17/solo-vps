@@ -51,7 +51,7 @@ The maintained setup is **one application VPS**. The reviewed Coolify release, s
 | Workstation | **Windows PowerShell or Linux/WSL**, with SSH and SCP |
 | Delivery | Optional. A GitHub account for the GitHub Actions / GHCR guide |
 
-In [v0.4.0](releases/v0.4.0.md) the base installation and wizard support both Ubuntu releases. [Private VM checks](reviews/2026-12-17-solo-vps-test-lab.md) ran on amd64. The experimental **setup skill and Coolify Stable require Ubuntu 24.04 amd64**.
+In [v0.4.1](releases/v0.4.1.md) the base installation and wizard support both Ubuntu releases. [Private VM checks](reviews/2026-12-17-solo-vps-test-lab.md) ran on amd64. The experimental **setup skill and Coolify Stable require Ubuntu 24.04 amd64**.
 
 These resources are the installation minimum. Leave room for the applications and databases you plan to run.
 
@@ -59,7 +59,7 @@ These resources are the installation minimum. Leave room for the applications an
 
 **Guided installation.** Start with the [two-session wizard](docs/setup.md). An [assisted Ubuntu 24.04 installation](reviews/2026-12-17-guided-ubuntu-24.md) reached a verified Coolify dashboard over HTTPS. The owner registered manually.
 
-**Agent installation.** [Download the v0.4.0 skill](https://github.com/paracosm17/solo-vps/releases/download/v0.4.0/solo-vps-setup.zip), then [verify the archive and prepare a private file](docs/agents.md). Give the agent only the file path. A full `--apply` with public DNS remains unverified.
+**Agent installation.** [Download the v0.4.1 skill](https://github.com/paracosm17/solo-vps/releases/download/v0.4.1/solo-vps-setup.zip), then [verify the archive and prepare a private file](docs/agents.md). Give the agent only the file path. A full `--apply` with public DNS remains unverified.
 
 **[Set up the VPS and Coolify](https://paracosm17.github.io/solo-vps/quick-start/)** — configure Ubuntu and administrator access, install Docker and Coolify, and open the dashboard over HTTPS.
 
@@ -76,13 +76,15 @@ Run each command at its place in the first guide: it includes the configuration 
 - **Self-hosted service** — open a project in Coolify and add a service, prebuilt image or Compose stack. Plan backups for databases and uploads before storing important data.
 - **Your own code** — [Deploy an application and enable CI/CD](https://paracosm17.github.io/solo-vps/operations/first-app/) with the optional GitHub Actions and GHCR tutorial.
 
-**Using the v0.4.0 CLI?** Preview off-site backups with `bin/solo-vps backup`, check a move with `bin/solo-vps move --plan`, or compare dependencies with `bin/solo-vps versions --watch`. See the [workflow guide](docs/command-reference.md).
+**Using the v0.4.1 CLI?** Preview off-site backups with `bin/solo-vps backup`, check a move with `bin/solo-vps move --plan`, or compare dependencies with `bin/solo-vps versions --watch`. See the [workflow guide](docs/command-reference.md).
 
-**Already registered a server?** From the v0.4.0 checkout on the controller, run `bin/solo-vps next` for one read-only recommendation. It checks current status and the previous operation. Agents can use `bin/solo-vps next --json`.
+**Already registered a server?** From the v0.4.1 checkout on the controller, run `bin/solo-vps next` for one read-only recommendation. It checks current status and the previous operation. Agents can use `bin/solo-vps next --json`.
 
-**Using an AI agent?** The [agent guide](docs/agents.md) covers the v0.4.0 CLI, JSON responses, and when to stop. See the [command reference](docs/command-reference.md) for registration.
+**Using an AI agent?** The [agent guide](docs/agents.md) covers the v0.4.1 CLI, JSON responses, and when to stop. See the [command reference](docs/command-reference.md) for registration.
 
 **Reviewed** installs Coolify 4.7.10 by default. [Coolify Stable](docs/operations/updates.md) checks for compatible patches on wizard installations. The [4.7.11 update](reviews/2026-12-17-coolify-stable-4711.md) passed on one empty host. The [lab](reviews/2026-12-17-solo-vps-test-lab.md) exercised forward resume and preserved a sample deployment. Apply Stable only on disposable hosts.
+
+After a Stable update, `solo-vps status` checks the running Coolify image against the installation record. [Read the result](docs/operations/status-and-logs.md).
 
 ## Documentation
 
@@ -92,7 +94,7 @@ Run each command at its place in the first guide: it includes the configuration 
 | Plan the next setup steps | [After basic setup](https://paracosm17.github.io/solo-vps/operations/after-basic-setup/) |
 | Back up a database or the server | [PostgreSQL](https://paracosm17.github.io/solo-vps/operations/postgresql-backups/) · [Off-site backups](https://paracosm17.github.io/solo-vps/operations/offsite-backups/) |
 | Check what would survive a move | [Offline move inventory](docs/move.md) (preview) |
-| Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v0.4.0 CLI) |
+| Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v0.4.1 CLI) |
 | Add alerts, log history or metrics | [Uptime](https://paracosm17.github.io/solo-vps/operations/external-uptime/) · [Logs](https://paracosm17.github.io/solo-vps/operations/observability/) · [Metrics](https://paracosm17.github.io/solo-vps/operations/metrics/) |
 | Update or recover an installation | [How to update](https://paracosm17.github.io/solo-vps/operations/updates/) · [Lost VPS recovery](https://paracosm17.github.io/solo-vps/disaster-recovery/) |
 | Look up a command | [Command reference](https://paracosm17.github.io/solo-vps/command-reference/) |

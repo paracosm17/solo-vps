@@ -1,6 +1,6 @@
 # Back up Solo VPS with restic
 
-## Guided setup in v0.4.0
+## Guided setup in v0.4.1
 
 Preview on your controller from a full reviewed checkout. Run `bin/solo-vps backup` for questions or specify the choices directly.
 

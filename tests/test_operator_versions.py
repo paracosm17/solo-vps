@@ -283,6 +283,57 @@ class VersionTests(unittest.TestCase):
             self.assertFalse(doc["request_ok"])
             self.assertEqual(doc["steps"], [])
 
+    def test_stable_status_is_not_a_reviewed_upgrade_origin(self):
+        self.start(9)
+        runtime = self.obs["runtime"]
+        self.obs.update(stable="verified", managed_version="4.7.11")
+        runtime.update(observed_coolify="4.7.11")
+
+        def status(**kwargs):
+            return cli.status_response(self.record["release"], self.manifest, self.obs, None,
+                                       allow_stable=True, now=kwargs.get("now", NOW))
+
+        self.assertEqual(status()["reason_code"], "OK")
+        proxy, agent = runtime["traefik"], self.obs["sentinel"]
+        proxy.update(observed_version="3.8.2", digest=versions.TRAEFIK_382_INDEX,
+                     image_id=versions.TRAEFIK_382_CONFIG)
+        agent.update(version="1.1.10", image_id=sorted(versions.SENTINEL_110_IDS)[0])
+        doc = status()
+        self.assertEqual((doc["channel"], doc["drift"], doc["exit_code"]), ("stable", [], 0))
+        self.assertEqual((doc["coolify"]["expected"], doc["traefik"]["expected"]), ("4.7.10", "3.7.16"))
+        self.assertIn("Reviewed baseline 4.7.10", cli.status_text(doc))
+        self.assertNotIn("sha256:", json.dumps(doc))
+        self.assertEqual(self.live()["reason_code"], "VERSION_DRIFT")
+        with self.assertRaises(versions.PlanError):
+            versions.make_plan(self.record, self.obs, self.record["release"], self.manifest,
+                               "https://panel.example.com", now=NOW)
+        for group, change in (
+            (self.obs, {"stable": "invalid"}), (self.obs, {"architecture": "aarch64"}),
+            (self.obs, {"managed_version": "4.7.10"}), (agent, {"image_id": "sha256:" + "f" * 64}),
+            (proxy, {"digest": "sha256:" + "d" * 64}), (proxy, {"image_id": "sha256:" + "a" * 64}),
+            (proxy, {"observed_version": "3.8.3"}),
+        ):
+            with self.subTest(change=change), patch.dict(group, change):
+                self.assertEqual(status()["reason_code"], "VERSION_DRIFT")
+                self.assertNotIn("channel", status())
+        for group in (runtime, proxy, agent):
+            with patch.dict(group, health="unhealthy"):
+                self.assertEqual(status()["reason_code"], "CHECKS_INCOMPLETE")
+                self.assertEqual(status()["drift"], [])
+                self.assertNotIn("channel", status())
+        with patch.dict(runtime, observation="UNKNOWN", state="exited", observed_coolify=None), \
+                patch.dict(self.obs, stable="invalid"):
+            self.assertEqual(status()["reason_code"], "OBSERVATION_UNAVAILABLE")
+            self.assertEqual(status()["drift"], [])
+            self.assertNotIn("channel", status())
+        self.assertEqual(status(now=NOW + timedelta(days=1))["reason_code"], "STALE_OBSERVATION")
+        with patch.dict(self.obs, pending=["coolify_upgrade"]):
+            self.assertEqual(status()["reason_code"], "PENDING_OPERATION")
+        with patch.dict(self.obs, target_operation={"state": "active"}):
+            self.assertEqual(status()["reason_code"], "TARGET_ACTIVE")
+        del self.obs["stable"]
+        self.assertEqual(status()["drift"], ["coolify", "traefik"])
+
     def test_observed_proxy_is_explained_without_unlocking_updates(self):
         self.start(9)
         proxy = self.obs["runtime"]["traefik"]
