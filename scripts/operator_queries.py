@@ -174,7 +174,7 @@ def stable_panel(release, manifest, result):
         manifest and manifest.get("version") == release["coolify_version"] == "4.7.10"
         and result.get("stable") == "verified" and result.get("architecture") == "x86_64"
         and result["managed_version"] == observed and observed and re.fullmatch(r"4\.7\.[1-9][0-9]{1,5}", observed)
-        and int(observed.split(".")[-1]) > 10 and runtime_checks_passed(result)
+        and int(observed.split(".")[-1]) > 10
     )
 
 
@@ -188,9 +188,7 @@ def stable_component_drift(manifest, result, proxy_drift):
             drift.append("traefik")
     elif result["runtime"]["traefik"]["image_id"] not in image_ids(manifest["proxy"]):
         drift.append("traefik")
-    agent = result.get("sentinel")
-    if not (agent and agent["state"] == "running" and agent["health"] == "healthy"
-            and (matches_agent(agent, manifest["sentinel"]) or sentinel_compatibility(result, manifest))):
+    if not (matches_agent(result["sentinel"], manifest["sentinel"]) or sentinel_compatibility(result, manifest)):
         drift.append("sentinel")
     return drift
 
@@ -210,8 +208,13 @@ def status_response(release, manifest, result, phase, *, now=None, allow_stable=
         or proxy["digest"] != expected["image"].partition("@")[2]
     )
     stable = allow_stable and known and stable_panel(release, manifest, result)
+    healthy = runtime_checks_passed(result)
     if stable:
-        drift = stable_component_drift(manifest, result, proxy_drift)
+        agent = result.get("sentinel") or {}
+        healthy = healthy and agent.get("state") == "running" and agent.get("health") == "healthy"
+        # Compatibility requires healthy components. A health failure alone
+        # cannot establish an image mismatch.
+        drift = stable_component_drift(manifest, result, proxy_drift) if healthy else []
     else:
         drift = []
         if known and (
@@ -234,7 +237,7 @@ def status_response(release, manifest, result, phase, *, now=None, allow_stable=
         reason = "RELEASE_UNVERIFIED"
     elif drift:
         reason = "VERSION_DRIFT"
-    elif not runtime_checks_passed(result):
+    elif not healthy:
         reason = "CHECKS_INCOMPLETE"
     else:
         reason = "OK"
@@ -275,7 +278,7 @@ def status_text(doc):
     ]
     label = "expected"
     if doc.get("channel") == "stable":
-        lines.append("Stable: installed patch and running images match the protected record.")
+        lines.append("Stable: running Coolify image matches the protected record.")
         label = "Reviewed baseline"
     for name in ("Coolify", "Traefik"):
         item = doc[name.lower()]

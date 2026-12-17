@@ -362,8 +362,14 @@ class OperatorObservationTests(unittest.TestCase):
                     private("stable.json", dict(receipt, **{key: bad}))
                     self.assertEqual(probe()["stable"], "invalid")
             private("stable.json", receipt)
-            private("stable-job.json", {})
+            private("setup.json", dict(history, session=dict(session, identity=dict(session["identity"], machine="0" * 64))))
             self.assertEqual(probe()["stable"], "invalid")
+            private("setup.json", history)
+            private("stable-job.json", {"phase": "reserved", "id": "4" * 64, "predecessor": None})
+            interrupted = probe()
+            self.assertEqual(interrupted["target_operation"], {"state": "empty"})
+            self.assertEqual(interrupted["pending"], ["coolify_upgrade"])
+            self.assertNotIn("stable", interrupted)
             self.assertNotIn("stable", observe(source, config, inventory, runtime, collections))
 
             docker.write_text(

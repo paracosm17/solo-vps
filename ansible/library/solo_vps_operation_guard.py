@@ -40,10 +40,12 @@ def stable_identity(base, path: str = DEFAULT_PATH, *, owner_uid: int = 0):
         else:
             return None
         with stable.lease(path=reservation, owner=owner_uid) as lease:
+            # A crash can leave the job on disk before reservation or after release.
+            if lease.operation or lease.job is not None:
+                return "pending"
             identity = lease.session["identity"]
             os_info = platform.freedesktop_os_release()
-            if (lease.operation or lease.job is not None or not lease.active
-                    or type(lease.active["schema"]) is not int
+            if (not lease.active or type(lease.active["schema"]) is not int
                     or os_info.get("ID") != "ubuntu" or os_info.get("VERSION_ID") != "24.04"
                     or identity["ubuntu"] != "24.04" or identity["manifest"] != base["manifest_sha256"]
                     or identity["machine"] != hashlib.sha256(Path("/etc/machine-id").read_bytes()).hexdigest()):

@@ -67,7 +67,9 @@ class CallbackModule(CallbackBase):
         if observation is not None:
             # Join the two tasks for this host only. No receipt data leaves the callback.
             identity = self.stable_identities.get(host)
-            if identity is not None:
+            if identity == "pending":
+                observation["pending"] = sorted(set(observation["pending"]) | {"coolify_upgrade"})
+            elif identity is not None:
                 panel = observation["coolify"]
                 matched = (
                     isinstance(digest, str) and IMAGE_ID.fullmatch(digest)

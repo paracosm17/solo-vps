@@ -309,13 +309,17 @@ class VersionTests(unittest.TestCase):
                                "https://panel.example.com", now=NOW)
         for group, change in (
             (self.obs, {"stable": "invalid"}), (self.obs, {"architecture": "aarch64"}),
-            (self.obs, {"managed_version": "4.7.10"}), (self.obs, {"sentinel": None}),
-            (runtime, {"health": "unhealthy"}), (agent, {"image_id": "sha256:" + "f" * 64}),
+            (self.obs, {"managed_version": "4.7.10"}), (agent, {"image_id": "sha256:" + "f" * 64}),
             (proxy, {"digest": "sha256:" + "d" * 64}), (proxy, {"image_id": "sha256:" + "a" * 64}),
-            (proxy, {"observed_version": "3.8.3"}), (agent, {"health": "starting"}),
+            (proxy, {"observed_version": "3.8.3"}),
         ):
             with self.subTest(change=change), patch.dict(group, change):
                 self.assertEqual(status()["reason_code"], "VERSION_DRIFT")
+                self.assertNotIn("channel", status())
+        for group in (runtime, proxy, agent):
+            with patch.dict(group, health="unhealthy"):
+                self.assertEqual(status()["reason_code"], "CHECKS_INCOMPLETE")
+                self.assertEqual(status()["drift"], [])
                 self.assertNotIn("channel", status())
         self.assertEqual(status(now=NOW + timedelta(days=1))["reason_code"], "STALE_OBSERVATION")
         with patch.dict(self.obs, pending=["coolify_upgrade"]):
