@@ -5,7 +5,7 @@
 > **Current phase:** Guided setup has V3 evidence on Ubuntu 24.04. The [workstation skill](skills/solo-vps-setup/SKILL.md) has V2 fixture evidence. Backup execution with a real provider is pending.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Run the private-file skill end to end on a disposable Ubuntu 24.04 amd64 VPS. Then replay clean Ubuntu 26.04, verify a second run with `changed=0` and rehearse upgrade and recovery on separate hosts.
+> **Next action:** Exercise the opt-in Coolify Stable 4.7.10 → 4.7.11 transaction on a disposable guided Ubuntu 24.04 amd64 host. Interrupt it, resume, verify application routes and independently restore the checkpoint. Then replay private-file setup and the pending Ubuntu 26.04 checks.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
@@ -23,7 +23,7 @@ This file is intentionally short. See the [product review and acceptance scenari
 | 8 | Reach the right guide and estimate costs | IMPLEMENTED · V2 · Six start routes, [CI budget](docs/ci-ghcr.md) and [recovery worksheet](docs/operations/after-basic-setup.md) exercised in EN/RU browsers. PR cancellation needs hosted confirmation. |
 | Parallel | Review Coolify releases | [4.7.10 → 4.7.11](reviews/2026-12-15-coolify-4711-source.ru.md) source and amd64 image review V1, offline tooling V2. Four migrations and 19 experimental adapter differences. Keep 4.7.10 until independent qualification. |
 | Parallel | Separate maintenance work | [Six local patches](reviews/2026-12-15-maintenance.ru.md) replayed from v0.2.9 · V2. [Example container](reviews/2026-12-15-docker-lab.ru.md) built and restarted on Docker 28 and 29 in isolation · V3 for the example. Hosted CI, GHCR and Pages checks remain open. |
-| Parallel | One confirmed manual update | BLOCKED · First qualify one exact transition and failure recovery. Scheduled updates remain deferred. |
+| Parallel | One confirmed manual update | [Stable patch path](docs/operations/updates.md) implemented. Live read-only plan V3, transaction fixtures V2. Apply, recovery and restore pending on a disposable VPS. Scheduled updates remain deferred. |
 
 **Version evidence (2026-12-15, V2).** GitHub and clean v0.2.7/v0.2.9 checkouts confirmed the two-step 4.7.3 → 4.7.8 → 4.7.10 path and the gap after 4.5.3. Upstream 4.7.11 remained advisory. With simulated host responses, the CLI preserved registration and history. A local Ansible fixture checked Sentinel and the Ubuntu reboot marker. No real VPS update was attempted.
 

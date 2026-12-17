@@ -6,6 +6,9 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ## [Unreleased]
 
+- Add an opt-in, guided-host Stable channel for Coolify patches with an exact approval, a local checkpoint, a shared reservation, forward resume and separate verification of the running patch. The default reviewed channel is unchanged. The live plan has Ubuntu 24.04 evidence. Application of the patch and recovery still need a disposable host.
+- Create Ansible tools with private permissions and repair historical group write access under the owner-only default data root during runtime setup.
+
 ## [0.3.0] - 2026-12-17
 
 **Limited release for Ubuntu 24.04.** See [validation and limits](releases/v0.3.0.md).

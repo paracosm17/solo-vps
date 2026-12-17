@@ -337,15 +337,20 @@ def main(argv=None):
     explain.add_argument("--json", action="store_true", help="emit one structured explanation")
     explain.add_argument("--brief", action="store_true", help="emit a bounded agent decision as JSON")
     versions_parser = commands.add_parser("versions", help="compare the host, reviewed releases and Coolify upstream")
+    versions_parser.add_argument("--channel", choices=("reviewed", "stable"), default="reviewed",
+                                 help="stable checks the guided installation locally on the VPS")
     source_mode = versions_parser.add_mutually_exclusive_group()
     source_mode.add_argument("--watch", action="store_true", help="poll three upstreams once against reviewed pins")
     source_mode.add_argument("--from-tag", metavar="TAG", help="compare published releases without contacting a VPS")
     source_mode.add_argument("--offline", action="store_true", help="read only the verified registration, without network")
     history = commands.add_parser("logs", help="read the last completed report (history only)")
-    update = commands.add_parser("update", help="plan a reviewed source or platform update")
+    update = commands.add_parser("update", help="plan a reviewed update or opt in to a Coolify Stable patch")
+    update.add_argument("--channel", choices=("reviewed", "stable"), default="reviewed",
+                        help="opt in to verified upstream patch discovery on this guided VPS")
     mode = update.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true", help="inspect the update without making changes")
-    mode.add_argument("--approve-plan", metavar="PLAN_ID", help="confirm an exact reviewed plan")
+    mode.add_argument("--approve-plan", metavar="PLAN_ID", help="confirm the exact plan for the selected channel")
+    mode.add_argument("--resume", metavar="PLAN_ID", help="resume a pending Stable patch forward")
     mode.add_argument("--prepare", metavar="PLAN_ID", help="stage verified source only, requires --tag")
     mode.add_argument("--progress", action="store_true", help="inspect staged source without a VPS, requires --tag")
     update.add_argument("--tag", help="plan for an exact stable release (default: latest)")
@@ -356,6 +361,28 @@ def main(argv=None):
                             + (" (--plan or --progress)" if command is update else ""))
         output.add_argument("--issue", action="store_true", help="print a read-only Markdown draft without posting" + suffix)
     args = parser.parse_args(argv)
+    if args.command in ("versions", "update") and args.channel == "stable":
+        if (args.issue or (args.command == "versions" and (args.watch or args.offline or args.from_tag is not None))
+                or (args.command == "update" and (args.prepare is not None or args.progress or args.tag is not None
+                    or (args.json and not args.plan) or args.approve_plan == "" or args.resume == ""))):
+            parser.error("Stable uses the local guided VPS. JSON requires a read-only query.")
+        # A launcher fetched by an older installer can lack the extra Stable files.
+        try:
+            from scripts import operator_stable
+        except ImportError:
+            if args.json:
+                print('{"schema":"solo-vps.stable.v1","channel":"stable","request_ok":false,"exit_code":2,'
+                      '"reason_code":"INCOMPLETE_CONTROLLER","next_action":"CHECK_CONTROLLER"}')
+            else:
+                print("Stable tools unavailable. Use bin/solo-vps from a trusted Stable-aware checkout "
+                      "on the guided VPS with python3-yaml installed.")
+            return 2
+
+        if args.command == "versions":
+            args.plan, args.approve_plan, args.resume = True, None, None
+        return operator_stable.command(args)
+    if args.command == "update" and args.resume is not None:
+        parser.error("resume requires --channel stable")
     if args.command == "update" and (args.prepare is not None or args.progress):
         if args.issue or not args.tag or (args.prepare is not None and args.json):
             parser.error("staging needs --tag, JSON is read-only")

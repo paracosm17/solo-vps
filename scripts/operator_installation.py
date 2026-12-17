@@ -252,7 +252,10 @@ def load(directory: Path) -> dict:
     owned_path(directory, missing=True, directory=True)
     path = directory / "installation.json"
     if not os.path.lexists(path):
-        raise RegistrationRequired("installation not registered; run solo-vps register --help for existing installations")
+        raise RegistrationRequired(
+            "installation not registered. Run solo-vps register --help for a released checkout. "
+            "On a guided VPS use sudo bin/solo-vps update --channel stable --plan to inspect upstream patches."
+        )
     owned_path(path)
     if stat.S_IMODE(directory.stat().st_mode) != 0o700 or stat.S_IMODE(path.stat().st_mode) != 0o600:
         raise InstallationError("CLI registration requires private state permissions (0700/0600)")

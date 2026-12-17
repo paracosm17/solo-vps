@@ -2,6 +2,20 @@
 - name: Validate Coolify integration contract inputs
   ansible.builtin.import_tasks: assert-config.yml
 
+- name: Read the committed local Stable patch for read-only verification
+  solo_vps_stable_receipt:
+    base: "{{ solo_vps_coolify_release.version }}"
+    artifacts: "{{ solo_vps_coolify_release.artifacts }}"
+  register: solo_vps_stable_receipt
+  when: solo_vps_coolify_read_only_sentinel_check | default(false) | bool
+
+- name: Select the locally verified image without granting reviewed release qualification
+  ansible.builtin.set_fact:
+    solo_vps_coolify_version: "{{ solo_vps_stable_receipt.selected.version }}"
+    solo_vps_coolify_expected_image: >-
+      docker.io/coollabsio/coolify:{{ solo_vps_stable_receipt.selected.version }}@{{ solo_vps_stable_receipt.selected.digest }}
+  when: solo_vps_stable_receipt.selected | default({}) | length > 0
+
 - name: Inspect the Solo VPS Coolify ownership marker
   ansible.builtin.stat:
     path: "{{ solo_vps_coolify_managed_marker }}"
@@ -25,7 +39,7 @@
   ansible.builtin.assert:
     that:
       - "'managed_by=solo-vps' in (solo_vps_coolify_marker_raw.content | b64decode)"
-      - "('coolify_version=' ~ solo_vps_coolify_version) in (solo_vps_coolify_marker_raw.content | b64decode)"
+      - "('coolify_version=' ~ solo_vps_coolify_version) in (solo_vps_coolify_marker_raw.content | b64decode).splitlines()"
       - "('localhost_user=' ~ admin.user) in (solo_vps_coolify_marker_raw.content | b64decode)"
     fail_msg: >-
       The managed marker does not match this project pin/admin identity. Use the

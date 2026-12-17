@@ -1,5 +1,7 @@
 # Command reference
 
+In the development version, run `sudo bin/solo-vps update --channel stable --plan` on the guided VPS. Applying requires confirmation. See [Stable and forward resume](operations/updates.md).
+
 ## Workflows in v0.3.0
 
 Run these commands from the reviewed v0.3.0 checkout.

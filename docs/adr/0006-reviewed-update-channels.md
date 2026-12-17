@@ -38,3 +38,9 @@ Docker platform-config identity; both reviewed representations are explicit.
 Operators update Solo VPS source when a newer reviewed integration is needed, and update Coolify as a separate explicit action. The checkout cannot verify arbitrary future Coolify versions. This preserves one host owner and one application platform owner.
 
 The disposable `4.3.21 → 4.4.0` transition passed V3 qualification: interruption/resume, checkpoint database restore, no-op rerun, private ports, working Reverb/terminal, Sentinel delivery, unchanged Docker/SSH identity, one-token immutable app delivery/rollback and reboot. See [the runtime record](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-10-07-coolify-440-runtime.md). Fresh installation, production migration and release publication remain separate gates and owner actions.
+
+## Amendment of 17 December 2026
+
+Guided single-host installations gain a separate experimental Stable channel. The default plan keeps the reviewed manifest. Stable takes the target from Coolify's published data, independently checks GitHub and Docker Hub and accepts only patches in the same series with three unchanged deployment files and an append-only migration history. The owner approves new migrations. Metadata checks grant no V5 qualification.
+
+Controller and executor share the guided VPS and its completed installation history. The Ansible utility owns the shared reservation and private journal. A transient systemd service changes only the panel image. Forward recovery requires the same plan and an empty prior scope. A successful local receipt is separate from the release manifest, workstation registration and guided source. Changes to Traefik, Sentinel and the Coolify minor series require independent review.

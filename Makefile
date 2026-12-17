@@ -575,6 +575,7 @@ validate-operator-surface: ## Validate the CRIT-006/CRIT-007 primary lifecycle/h
 
 .PHONY: test-operator-cli
 test-operator-cli: ## Run offline registration, reports, observation, executor and update planning tests
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_stable_updates
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_setup tests.test_agent_setup tests.test_operator_move tests.test_operator_versions tests.test_operator_next tests.test_operator_workflows
 	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(ANSIBLE_PLAYBOOK)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_operator_executor tests.test_proxy_operation tests.test_proxy_operation_entry tests.test_proxy_operation_controller tests.test_proxy_completion_adapter tests.test_proxy_docker_outcome tests.test_proxy_native_batch tests.test_proxy_native_php tests.test_runtime_environment tests.test_prepare_source_update
 
@@ -714,9 +715,9 @@ runtime-tools: controller-check ## Install/reuse the pinned Ansible runtime with
 qa-tools: controller-check ## Install the additional pinned developer/release QA tools
 	@$(PYTHON) -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else "ERROR: Python 3.12+ is required for the pinned controller toolchain.")'
 	@rm -f "$(QA_READY_MARKER)"
-	@$(PYTHON) -m venv $(QA_VENV)
-	@$(QA_PYTHON) -m pip install --disable-pip-version-check --no-cache-dir -r tools/qa-requirements.txt
-	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_ANSIBLE_GALAXY) collection install -r ansible/requirements.yml -p "$(abspath $(QA_COLLECTIONS_DIR))"
+	@umask 077; $(PYTHON) -m venv $(QA_VENV)
+	@umask 077; $(QA_PYTHON) -m pip install --disable-pip-version-check --no-cache-dir -r tools/qa-requirements.txt
+	@umask 077; ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_ANSIBLE_GALAXY) collection install -r ansible/requirements.yml -p "$(abspath $(QA_COLLECTIONS_DIR))"
 	@touch "$(QA_READY_MARKER)"
 
 qa-check: ## Verify exact persistent QA tool and Ansible collection versions without network access

@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# The controller rejects group-writable Ansible executables and ancestors.
+# A login shell on Ubuntu may inherit 0002 even for a private home directory.
+umask 077
 
 PYTHON_BIN="$1"
 RUNTIME_VENV="$2"
 COLLECTIONS_DIR="$3"
+"$PYTHON_BIN" -IB scripts/runtime_access.py "$RUNTIME_VENV" "$COLLECTIONS_DIR"
 
 # Retain the existing venv location for installed controllers. Developer tools
 # may share it, but normal setup does not install or require them.

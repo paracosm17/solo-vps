@@ -40,6 +40,18 @@ BUNDLE = (
     "ansible/playbooks/operator-status.yml",
     "ansible/callback_plugins/solo_vps_result.py",
 )
+STABLE_FILES = (
+    "scripts/operator_stable.py",
+    "scripts/stable_release.py",
+    "scripts/stable_host.py",
+    "scripts/coolify_upgrade_checkpoint.py",
+    "scripts/coolify_proxy_policy.py",
+    "scripts/inspect_coolify_proxy.py",
+    "scripts/inspect_coolify_sentinel.py",
+    "config/coolify-release.yml",
+    "ansible/roles/coolify/templates/docker-compose.solo-vps.yml.j2",
+    "ansible/module_utils/solo_vps_stable.py",
+)
 
 
 def fetch_install(tag: str | None, commit: str | None) -> Path:
@@ -64,10 +76,11 @@ def fetch_install(tag: str | None, commit: str | None) -> Path:
 def install(source: Path, tag: str, commit: str | None = None) -> Path:
     release = verify_release(source, tag, commit)
     try:
-        files = read_blobs(source, release["commit"], BUNDLE)
+        bundle = BUNDLE if tag in ("v0.3.0", "0.3.0") else BUNDLE + STABLE_FILES
+        files = read_blobs(source, release["commit"], bundle)
     except ReleaseError as exc:
         raise InstallationError("this release does not provide a verifiable compatible CLI bundle") from exc
-    if set(files) != set(BUNDLE):
+    if set(files) != set(bundle):
         raise InstallationError("the CLI bundle is incomplete")
     root = Path.home() / ".local/lib/solo-vps-cli"
     binary = Path.home() / ".local/bin/solo-vps"
