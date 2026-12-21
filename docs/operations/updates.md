@@ -50,13 +50,13 @@ Run the remaining commands in Bash or WSL from the existing Solo VPS controller.
 
 ## Status after Stable
 
-If the dashboard survived a cold move and Stable returns `RECOVERY_REQUIRED`, follow the [management recovery guide](../move.md#recover-management-after-a-cold-move). A verified recovered installation uses the same planner and worker. Stable accepts the matching Docker Hub Traefik 3.8.3 image for observation on amd64. This does not authorize a proxy upgrade or change first-install pins.
+If the dashboard survived a cold move and Stable returns `RECOVERY_REQUIRED`, follow the [management recovery guide](../move.md#recover-management-after-a-cold-move). A verified recovered installation uses the same planner and worker. Stable accepts the matching Docker Hub Traefik 3.8.3 image for status and separately approved Stable patches on guided amd64 hosts. This does not authorize a proxy upgrade or change first-install pins.
 
 In v0.5.0 [`solo-vps status --json`](status-and-logs.md) on a registered controller returns `"channel":"stable"` for a verified patch on a healthy host. For example, Coolify 4.7.11 can run with the known Traefik 3.8.2 and Sentinel 1.1.10 images. The default `versions` command compares the host with Reviewed and can still report `VERSION_DRIFT`. To check for another patch, run `sudo bin/solo-vps update --channel stable --plan` on the VPS. Keep the original registration and wizard directory.
 
-## Traefik 3.8.2 on a new host
+## Traefik 3.8.2 or 3.8.3 on a new host
 
-Coolify 4.7.10 can start Traefik 3.8.2 even though the reviewed upgrade manifest specifies 3.7.16. With an otherwise matching, healthy amd64 observation and the recognized image digest, `versions --json` includes `proxy_compatibility`. Exit 2, `VERSION_DRIFT` and `REVIEW_PROXY` mean that this running proxy has no verified transition. Leave it in place. Do not downgrade, pull a floating tag or edit the manifest to silence the check. Other identities and failed checks still require investigation.
+Coolify 4.7.10 can start Traefik 3.8.2 or 3.8.3 even though the reviewed upgrade manifest specifies 3.7.16. With an otherwise matching, healthy amd64 observation and the recognized image digest, `versions --json` includes `proxy_compatibility`. Exit 2, `VERSION_DRIFT` and `REVIEW_PROXY` mean that this running proxy has no verified transition. Leave it in place. Do not downgrade, pull a floating tag or edit the manifest to silence the check. Other identities and failed checks still require investigation.
 
 ### Sentinel on Coolify 4.7.10
 

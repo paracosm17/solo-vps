@@ -77,6 +77,8 @@ class Recovery(unittest.TestCase):
                 ssh_host_pin=dict(host="127.0.0.1", port=22, key=key, fingerprint=install._ed25519_fingerprint(key)),
                 source=str(self.home / "checkout"), config="/cfg", inventory="/hosts", playbook="/pb", collections="/c",
             )
+            if name == "state":
+                self.controller.pop("ssh_host_pin")
             save(folder / "installation.json", self.controller)
         self.cli = folder
         self.mock(recovery.operator_release, "verify_checkout")
@@ -216,6 +218,12 @@ class Recovery(unittest.TestCase):
 
     @unittest.skipIf(os.geteuid() == 0, "synthetic admin requires a non-root test process")
     def test_conflicting_controller_and_pin(self):
+        old = self.data / "state/cli/installation.json"
+        original = json.loads(old.read_bytes())
+        save(old, dict(original, ssh_host_pin=self.controller["ssh_host_pin"]))
+        with self.assertRaisesRegex(Blocked, "HOST_KEY_REUSED"):
+            self.run_action()
+        save(old, original)
         for folder in (self.cli, self.data / "state/cli"):
             for name in ("operation-journal.json", "proxy-operation.json"):
                 save(folder / name, {})
@@ -291,6 +299,8 @@ class PublicBoundary(unittest.TestCase):
                         row.replace("cloudflare/", "foreign/"), row.replace("/edge", "/other")):
             with patch.object(host, "docker", return_value=invalid), self.assertRaisesRegex(Blocked, "TUNNEL_DRIFT"):
                 host.tunnel_identity(session)
+        with patch.object(host.socket, "getaddrinfo", side_effect=OSError), self.assertRaisesRegex(Blocked, "DNS_PENDING"):
+            host.tunnel_dashboard(session["domain"])
         # No requests leave the fixture. Simulate a globally routable answer.
         with patch.object(host.socket, "getaddrinfo", return_value=[(0, 0, 0, "", ("192.0.2.2", 443))]), \
                 patch.object(host.IPv4Address, "is_global", True):

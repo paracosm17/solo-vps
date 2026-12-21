@@ -119,6 +119,8 @@ def controllers(plan):
         records = snapshot()
         old, new = records
         release, pin = new["release"], new["ssh_host_pin"]
+        if "ssh_host_pin" in old:
+            require(old["ssh_host_pin"]["key"] != pin["key"], "HOST_KEY_REUSED")
         require(old["installation_id"] != new["installation_id"]
                 and release["coolify_version"] == plan["identity"]["coolify"]
                 and release["manifest_sha256"] == plan["identity"]["manifest"]

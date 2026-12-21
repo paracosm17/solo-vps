@@ -127,7 +127,7 @@ args+=(--edge cloudflare-tunnel --connector "$CONNECTOR")
 sudo "$tool" recover-management "${args[@]}" --plan --json
 ```
 
-The plan writes no state. It checks the archive, new machine identity and SSH key, controller access, operation conflicts, images, Compose and override, markers, loopback ports, migrations, deployment queue, proxy and Sentinel. Before registration `status` may report `VERSION_DRIFT`. For `RECOVERY_PLAN` review the versions and edge mode. Save `plan_id` as `PLAN_ID`.
+The plan leaves controller and host registration unchanged. It checks the archive, new machine identity and SSH key, controller access, operation conflicts, images, Compose and override, markers, loopback ports, migrations, deployment queue, proxy and Sentinel. Before host registration `status` may report `VERSION_DRIFT`. For `RECOVERY_PLAN` review the versions and edge mode. Save `plan_id` as `PLAN_ID`.
 
 ### 4. Apply only the approved plan
 

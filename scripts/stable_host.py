@@ -254,8 +254,11 @@ def tunnel_identity(session):
 def tunnel_dashboard(domain):
     """Verify the local TLS origin and the public endpoint independently."""
     require(setup_host.valid_domain(domain), "TUNNEL_DRIFT")
-    addresses = {IPv4Address(info[4][0]) for info in
-                 socket.getaddrinfo(domain, 443, family=socket.AF_INET, type=socket.SOCK_STREAM)}
+    try:
+        addresses = {IPv4Address(info[4][0]) for info in
+                     socket.getaddrinfo(domain, 443, family=socket.AF_INET, type=socket.SOCK_STREAM)}
+    except OSError:
+        raise Blocked("DNS_PENDING") from None
     require(addresses and all(ip.is_global and not ip.is_multicast for ip in addresses), "DNS_PENDING")
     args = ("/usr/bin/curl", "-qsS", "--noproxy", "*", "--max-time", "10", "-o", "/dev/null",
             "https://" + domain + "/api/health")
