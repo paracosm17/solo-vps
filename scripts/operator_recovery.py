@@ -87,6 +87,14 @@ def controller_status(admin, record):
         raise Blocked("CONTROLLER_UNAVAILABLE") from None
 
 
+def controller_record(fd, uid):
+    require(not any(guard._exists(fd, name) for name in ("operation-journal.json", "proxy-operation.json")),
+            "CONTROLLER_PENDING")
+    data = operator_installation.validate_registration(guard.read_private_json(fd, "installation.json", uid))
+    require(data["registration_reported"] and data["pending_operation_id"] is None, "CONTROLLER_PENDING")
+    return data
+
+
 @contextmanager
 def controllers(plan):
     """Lock both admin registrations. Never execute or follow paths from admin state as root."""
@@ -98,16 +106,17 @@ def controllers(plan):
         parent = stack.enter_context(guard.directory(home.parent, os.geteuid()))
         for name in (home.name, ".local", "share", "solo-vps"):
             parent = stack.enter_context(guard.directory(name, uid, parent_fd=parent))
-        records = []
+        descriptors = []
         for name in ("state", "state-recovered"):
             directory = stack.enter_context(guard.directory(name, uid, parent_fd=parent))
             fd = stack.enter_context(guard.directory("cli", uid, parent_fd=directory, require_mode=0o700))
             fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            require(not any(guard._exists(fd, entry) for entry in ("operation-journal.json", "proxy-operation.json")),
-                    "CONTROLLER_PENDING")
-            data = operator_installation.validate_registration(guard.read_private_json(fd, "installation.json", uid))
-            require(data["registration_reported"] and data["pending_operation_id"] is None, "CONTROLLER_PENDING")
-            records.append(data)
+            descriptors.append(fd)
+
+        def snapshot():
+            return [controller_record(handle, uid) for handle in descriptors]
+
+        records = snapshot()
         old, new = records
         release, pin = new["release"], new["ssh_host_pin"]
         require(old["installation_id"] != new["installation_id"]
@@ -119,7 +128,7 @@ def controllers(plan):
                 "CONTROLLER_MISMATCH")
         operator_release.verify_checkout(host.ROOT, release["commit"])
         controller_status(admin, new)
-        yield proof(records)
+        yield lambda: proof(records) if snapshot() == records else None
 
 
 def idle():
@@ -193,7 +202,8 @@ def recover(args, *, path=setup.PATH, owner=0):
     plan.update(host=args.host, edge=args.edge, connector=args.connector,
                 source=host.setup_host.source_digest(host.ROOT, owner))
     with controllers(plan) as controller:
-        plan["controller"] = controller
+        plan["controller"] = controller()
+        require(plan["controller"], "CONTROLLER_MISMATCH")
         with slot(path, owner, False) as (_, previous):
             idle()
             observed = inspect_origin(plan)
@@ -205,13 +215,17 @@ def recover(args, *, path=setup.PATH, owner=0):
                            traefik=observed["components"]["proxy"], sentinel=observed["components"]["sentinel"])
             if args.edge == "cloudflare-tunnel":
                 summary.update(route_confirmation="OPERATOR_REQUIRED")
+            if previous:
+                summary.update(rollback_id=proof(previous))
             if args.plan:
                 return dict(summary, reason_code="REGISTERED" if previous else "RECOVERY_PLAN")
-            require(key == (args.rollback or args.approve_plan), "PLAN_CHANGED")
             if args.rollback:
                 require(previous is not None, "NOT_REGISTERED")
-            elif previous:
-                return dict(summary, reason_code="REGISTERED")
+                require(args.rollback == summary["rollback_id"], "PLAN_CHANGED")
+            else:
+                require(key == args.approve_plan, "PLAN_CHANGED")
+                if previous:
+                    return dict(summary, reason_code="REGISTERED")
         with slot(path, owner, True) as (fd, current):
             require(previous == current, "TARGET_CONFLICT")
             idle()
@@ -219,6 +233,7 @@ def recover(args, *, path=setup.PATH, owner=0):
                     and archive(args.evidence, binding, manifest, owner)["archive"] == plan["archive"]
                     and host.setup_host.source_digest(host.ROOT, owner) == plan["source"], "PLAN_CHANGED")
             idle()
+            require(controller() == plan["controller"], "CONTROLLER_MISMATCH")
             if args.rollback:
                 os.unlink(stable.RECOVERED, dir_fd=fd)
                 os.fsync(fd)
@@ -226,7 +241,7 @@ def recover(args, *, path=setup.PATH, owner=0):
             record = dict(schema=1, installation_id=secrets.token_hex(16), plan=plan, plan_id=key)
             stable.recovery_session(record)
             guard.write_private(fd, stable.RECOVERED, owner, guard.encode_json(record))
-            return dict(summary, reason_code="RECOVERED")
+            return dict(summary, reason_code="RECOVERED", rollback_id=proof(record))
 
 
 def command(args):
@@ -251,4 +266,6 @@ def command(args):
             if args.plan and result.get("route_confirmation"):
                 print("Confirm the public hostname routes to this connector and TLS origin before approval.")
             print("Plan", result["plan_id"])
+            if result.get("rollback_id") and result["reason_code"] != "ROLLED_BACK":
+                print("Rollback", result["rollback_id"])
     return result["exit_code"]

@@ -349,7 +349,7 @@ def main(argv=None):
     action = recover.add_mutually_exclusive_group(required=True)
     action.add_argument("--plan", action="store_true", help="inspect without writing registration or locks")
     action.add_argument("--approve-plan", metavar="PLAN_ID", help="create only the verified management record")
-    action.add_argument("--rollback", metavar="PLAN_ID", help="remove only the unchanged recovery record")
+    action.add_argument("--rollback", metavar="ROLLBACK_ID", help="remove only the unchanged recovery record")
     recover.add_argument("--json", action="store_true", help="one read-only response, requires --plan")
     guidance = commands.add_parser("next", help="get one read-only recommendation from status and history")
     explain = commands.add_parser("diagnose", help="explain one blocker with evidence and a safe follow-up")

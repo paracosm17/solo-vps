@@ -85,7 +85,7 @@ class Recovery(unittest.TestCase):
         self.controller_status = self.mock(recovery, "controller_status")
         if not self.uid:  # Unit runs as root have no synthetic non-root home.
             from contextlib import nullcontext
-            self.mock(recovery, "controllers", side_effect=lambda _: nullcontext("7"*64))
+            self.mock(recovery, "controllers", side_effect=lambda _: nullcontext(lambda: "7"*64))
         self.observed = dict(version="4.7.11", container_id="4"*64, image_id=self.receipt["image_id"],
                              commit=self.receipt["commit"], components={"proxy": "3.8.3", "sentinel": "1.1.10"})
         self.inspect = self.mock(host, "inspect", return_value=self.observed)
@@ -132,9 +132,13 @@ class Recovery(unittest.TestCase):
             stable.setup.FirstInstall(self.path, self.uid).inspect()
         with self.assertRaisesRegex(Blocked, "PLAN_CHANGED"):
             self.run_action(rollback="1"*64)
-        self.assertEqual(self.run_action(rollback=key)["reason_code"], "ROLLED_BACK")
+        rollback = self.run_action()["rollback_id"]
+        self.assertEqual(self.run_action(rollback=rollback)["reason_code"], "ROLLED_BACK")
         self.assertEqual(os.listdir(self.path.parent), [recovery.LOCK])
         self.assertEqual(self.run_action(), plan)
+        self.register()
+        with self.assertRaisesRegex(Blocked, "PLAN_CHANGED"):
+            self.run_action(rollback=rollback)
 
     def test_real_stable_plan_and_next_receipt(self):
         key = self.register()
@@ -243,6 +247,25 @@ class Recovery(unittest.TestCase):
 
 
 class PublicBoundary(unittest.TestCase):
+    def test_loopback_observation_as_admin_rejects_an_invalid_controller(self):
+        admin = SimpleNamespace(pw_dir="/home/operator", pw_uid=1234, pw_gid=1234, pw_name="operator")
+        record = dict(source="/home/operator/controller", release=dict(commit="1"*40, tag="v0.5.0"))
+        report = dict(reason_code="VERSION_DRIFT", source=dict(record["release"], verified=True),
+                      freshness="FRESH", reservation="empty", pending_phase=None, checks=dict(failed=[]),
+                      coolify=dict(managed="4.7.11", observed="4.7.11", health="healthy"), traefik=dict(health="healthy"))
+        with patch.object(recovery.subprocess, "run") as run:
+            run.return_value = SimpleNamespace(returncode=2, stdout=json.dumps(report))
+            recovery.controller_status(admin, record)
+            self.assertEqual(run.call_args.kwargs["user"], 1234)
+            self.assertEqual(run.call_args.kwargs["extra_groups"], [])
+            self.assertNotIn("SSH_AUTH_SOCK", run.call_args.kwargs["env"])
+            self.assertEqual(run.call_args.args[0][-2:], ["status", "--json"])
+            for updates in (dict(reason_code="INSTALLATION_INVALID"), dict(reservation="unknown"),
+                            dict(freshness="STALE"), dict(pending_phase="updating")):
+                run.return_value.stdout = json.dumps({**report, **updates})
+                with self.assertRaisesRegex(Blocked, "CONTROLLER_UNAVAILABLE"):
+                    recovery.controller_status(admin, record)
+
     def test_missing_management_and_sanitized_invalid_requests(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(recovery.setup, "PATH", Path(folder)/"missing/r"):
             self.assertEqual(op.preview()["reason_code"], "RECOVERY_REQUIRED")
