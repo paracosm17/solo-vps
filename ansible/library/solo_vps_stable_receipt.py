@@ -15,7 +15,7 @@ def main():
     try:
         folder = stable.setup.PATH.parent
         selected = {}
-        if os.path.lexists(folder / stable.ACTIVE) or os.path.lexists(folder / stable.JOB):
+        if any(os.path.lexists(folder / name) for name in (stable.ACTIVE, stable.JOB, stable.RECOVERED)):
             with stable.lease() as lease:
                 if lease.operation or lease.job or not lease.active:
                     raise stable.guard.GuardError()

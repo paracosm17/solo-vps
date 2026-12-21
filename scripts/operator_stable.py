@@ -26,6 +26,7 @@ SCHEMA = "solo-vps.stable.v1"
 ADVICE = {
     "ON_VPS_ROOT_REQUIRED": "Use sudo with trusted Stable-aware sources on the guided VPS.",
     "REVIEW_INSTALLATION": "Confirm the completed wizard, its private history and the active controller.",
+    "RECOVERY_REQUIRED": "Missing guard. After a cold move use recover-management --help from a full checkout.",
     "DEPLOYMENTS_ACTIVE": "Pause new deployments and wait for queued and running jobs.",
     "CHANNEL_MISMATCH": "Check the channel in Coolify Settings → Updates.",
     "AUTOUPDATE_DRIFT": "Check automatic updates in the running container and the managed environment.",
@@ -79,6 +80,12 @@ def plan(lease):
 
 
 def preview():
+    path = reservation.setup.PATH
+    if not os.path.lexists(path.parent) or (
+            path.parent.is_dir() and not path.parent.is_symlink()
+            and set(os.listdir(path.parent)) <= {"." + path.name + ".lock"}
+            and reservation.guard.read_state(path, 0) == "empty"):
+        return result("RECOVERY_REQUIRED", next_action="REVIEW_INSTALLATION")
     with reservation.lease() as lease:
         if lease.job:
             return result("TRANSACTION_PENDING", plan_id=lease.job["id"], phase=lease.job["phase"],

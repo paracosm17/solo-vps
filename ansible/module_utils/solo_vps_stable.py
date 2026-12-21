@@ -1,6 +1,7 @@
 """Exclusive Stable-channel lease for a completed same-host installation."""
 
 from contextlib import contextmanager
+from ipaddress import IPv4Address
 import os
 from pathlib import Path
 import re
@@ -13,14 +14,74 @@ else:
 
 JOB = "stable-job.json"
 ACTIVE = "stable.json"
+RECOVERED = setup.RECOVERED
 PLAN = re.compile(r"[0-9a-f]{64}")
+MACHINE = Path("/etc/machine-id")
+HOST_KEY = Path("/etc/ssh/ssh_host_ed25519_key.pub")
+# The only cold-move origin qualified here. Neither the backup nor a mutable
+# Docker tag can extend this set. These are the Docker Hub linux/amd64 identities.
+ORIGIN = {
+    "version": "4.7.11",
+    "digest": "sha256:4ed65f0c56f7e35a02059dd18d94ed9475cdfddda6fd05b778cbf456d1837002",
+    "commit": "e6e6f7aed7ccf9a84bc61e77337ef068c500a4b4",
+}
+ORIGIN_IDS = {ORIGIN["digest"], "sha256:9ee837c825fcfa48bb0b95f9dce594ad12b966e6849078cc41b546e0ba94727c"}
+
+
+def local_binding():
+    machine = MACHINE.read_bytes()
+    key = HOST_KEY.read_bytes().split()
+    if (not re.fullmatch(rb"[a-f0-9]{32}\n?", machine) or machine.strip() == b"0"*32
+            or len(key) < 2 or key[0] != b"ssh-ed25519"):
+        raise guard.GuardError()
+    return {"machine": guard.sha256(machine)[7:], "host_key": guard.sha256(key[1])[7:]}
+
+
+def recovery_session(record):
+    """Read a new local registration, never a restored setup or a fictitious update."""
+    plan = record["plan"]
+    identity = plan["identity"]
+    origin = plan["origin"]
+    if not (
+        set(record) == {"schema", "installation_id", "plan", "plan_id"}
+        and type(record["schema"]) is int and record["schema"] == 1
+        and guard._matches(setup.HEX, record["installation_id"])
+        and record["plan_id"] == guard.sha256(guard.encode_json(plan))[7:]
+        and set(plan) == {"identity", "host", "admin", "domain", "edge", "connector", "origin",
+                          "archive", "runtime", "controller", "source"}
+        and all(guard._matches(PLAN, plan[k]) for k in ("archive", "runtime", "controller", "source"))
+        and set(identity) == {"ubuntu", "machine", "host_key", "coolify", "manifest"}
+        and identity["ubuntu"] == "24.04" and identity["coolify"] == "4.7.10"
+        and guard._matches(PLAN, identity["manifest"])
+        and all(identity[k] == value for k, value in local_binding().items())
+        and str(IPv4Address(plan["host"])) == plan["host"]
+        and guard._matches(guard.PROXY_ADMIN, plan["admin"]) and plan["admin"] != "root"
+        and re.fullmatch(r"[a-z0-9.-]{3,253}", plan["domain"])
+        and ((plan["edge"] == "direct" and plan["connector"] is None)
+             or (plan["edge"] == "cloudflare-tunnel" and re.fullmatch(r"[a-zA-Z0-9][\w.-]{0,126}", plan["connector"])))
+        and set(origin) == {*ORIGIN, "image_id", "artifacts"}
+        and all(origin[k] == v for k, v in ORIGIN.items()) and origin["image_id"] in ORIGIN_IDS
+    ):
+        raise guard.GuardError()
+    session = {key: plan[key] for key in ("identity", "host", "admin", "domain", "edge", "connector")}
+    session.update(installation_id=record["installation_id"], recovery=record["plan_id"])
+    return session, dict(origin, schema=1, installation=session["installation_id"], recovery=session["recovery"])
 
 
 def active_release(receipt, session, base, artifacts):
     """Expose only the validated, installed version and OCI identities to verification."""
     version = receipt["version"]
-    if (receipt["schema"] != 1 or receipt["installation"] != session["installation_id"]
-            or not PLAN.fullmatch(receipt["plan_id"]) or not guard.DIGEST.fullmatch(receipt["digest"])
+    if "recovery" in receipt:
+        if ("recovery" not in session or receipt["recovery"] != session["recovery"]
+                or "plan_id" in receipt or receipt["image_id"] not in ORIGIN_IDS
+                or any(receipt[k] != v for k, v in ORIGIN.items())):
+            raise guard.GuardError()
+    elif (not guard._matches(PLAN, receipt["plan_id"])
+          or ("recovery" in session and int(version.split(".")[-1]) <= 11)):
+        raise guard.GuardError()
+    if (type(receipt["schema"]) is not int or receipt["schema"] != 1
+            or receipt["installation"] != session["installation_id"]
+            or not guard.DIGEST.fullmatch(receipt["digest"])
             or not guard.DIGEST.fullmatch(receipt["image_id"])
             or not re.fullmatch("[a-f0-9]{40}", receipt["commit"])
             or receipt["artifacts"] != artifacts or base != session["identity"]["coolify"]
@@ -53,14 +114,25 @@ def in_scope(key):
 class Lease:
     def __init__(self, fd, path, owner, writable):
         self.fd, self.path, self.owner, self.writable = fd, path, owner, writable
-        history = setup._history(fd, owner)
-        if not (history and history["completed"] == "platform" and history["pending"] is None
-                and (history["verification"] or {}).get("reason_code") == "OK"):
-            raise guard.GuardError()
-        self.session = history["session"]
+        recovery = self.read(RECOVERED)
+        self.active = self.read(ACTIVE)
+        if recovery is not None:
+            if guard._exists(fd, setup.HISTORY):
+                raise guard.GuardError()
+            self.session, origin = recovery_session(recovery)
+            if self.active is None:
+                self.active = origin
+            elif "recovery" in self.active or self.active["installation"] != self.session["installation_id"]:
+                raise guard.GuardError()
+        else:
+            history = setup._history(fd, owner)
+            if not (history and history["completed"] == "platform" and history["pending"] is None
+                    and (history["verification"] or {}).get("reason_code") == "OK"
+                    and not {"recovery", "edge", "connector"}.intersection(history["session"])):
+                raise guard.GuardError()
+            self.session = history["session"]
         record = guard.read_reservation(fd, path.name, owner)
         self.job = self.read(JOB)
-        self.active = self.read(ACTIVE)
         # A verified proxy release is a durable proof, not a live worker. Restore
         # that exact record when the temporary platform reservation ends.
         self.operation = record if record and record["state"] == "active" else None

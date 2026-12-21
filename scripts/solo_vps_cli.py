@@ -299,7 +299,7 @@ def main(argv=None):
         def error(self, message):
             if "--issue" in argv:
                 self.exit(2, "Invalid draft arguments. Choose one read-only query and check its --help.\n")
-            if argv and argv[0] in ("backup", "diagnose", "rehearse", "watch", "install"):
+            if argv and argv[0] in ("backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
                 self.exit(2, "Invalid operator arguments. Check the command help.\n")
             if argv and argv[0] == "move":
                 self.exit(2, "Invalid move arguments. Quote each file path and check solo-vps move --help.\n")
@@ -340,6 +340,17 @@ def main(argv=None):
     for key in ("config", "inventory", "playbook", "collections"):
         registration.add_argument("--" + key, type=Path)
     current = commands.add_parser("status", help="check the registered host and pending operations")
+    recover = commands.add_parser("recover-management", allow_abbrev=False,
+                                  help="rebind a verified Stable installation after a cold move (root checkout)")
+    recover.add_argument("--evidence", type=Path, required=True, help="private archived operation-guard directory")
+    recover.add_argument("--host", required=True, help="new locally assigned public IPv4 address")
+    recover.add_argument("--edge", choices=("direct", "cloudflare-tunnel"), default="direct")
+    recover.add_argument("--connector", help="running digest-pinned cloudflared container for Tunnel only")
+    action = recover.add_mutually_exclusive_group(required=True)
+    action.add_argument("--plan", action="store_true", help="inspect without writing registration or locks")
+    action.add_argument("--approve-plan", metavar="PLAN_ID", help="create only the verified management record")
+    action.add_argument("--rollback", metavar="PLAN_ID", help="remove only the unchanged recovery record")
+    recover.add_argument("--json", action="store_true", help="one read-only response, requires --plan")
     guidance = commands.add_parser("next", help="get one read-only recommendation from status and history")
     explain = commands.add_parser("diagnose", help="explain one blocker with evidence and a safe follow-up")
     explain.add_argument("--json", action="store_true", help="emit one structured explanation")
@@ -370,6 +381,15 @@ def main(argv=None):
                             + (" (--plan or --progress)" if command is update else ""))
         output.add_argument("--issue", action="store_true", help="print a read-only Markdown draft without posting" + suffix)
     args = parser.parse_args(argv)
+    if args.command == "recover-management":
+        if ((args.json and not args.plan) or (args.edge == "cloudflare-tunnel") != (args.connector is not None)):
+            parser.error("check edge, connector and output options")
+        if not (ROOT / "scripts/operator_recovery.py").is_file():
+            print('{"schema":"solo-vps.recovery.v1","request_ok":false,"exit_code":2,"reason_code":"FULL_SOURCE"}'
+                  if args.json else "Use recover-management from a full, verified root checkout.")
+            return 2
+        from scripts.operator_recovery import command
+        return command(args)
     if args.command in ("versions", "update") and args.channel == "stable":
         if (args.issue or (args.command == "versions" and (args.watch or args.offline or args.from_tag is not None))
                 or (args.command == "update" and (args.prepare is not None or args.progress or args.tag is not None

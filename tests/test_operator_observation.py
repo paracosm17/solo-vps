@@ -255,12 +255,17 @@ class OperatorObservationTests(unittest.TestCase):
             module_text = module_text.replace("owner_uid: int = 0", f"owner_uid: int = {os.geteuid()}")
             module_text = module_text.replace("platform.freedesktop_os_release()",
                                               '{"ID": "ubuntu", "VERSION_ID": "24.04"}')
-            module_text = module_text.replace('Path("/etc/machine-id").read_bytes()', 'b"test-machine"')
+            module_text = module_text.replace('Path("/etc/machine-id").read_bytes()', 'b"5"*32')
             (library / "solo_vps_operation_guard.py").write_text(module_text)
             module_utils = source / "ansible/module_utils"
             module_utils.mkdir(mode=0o700)
             for name in ("guard", "setup", "stable"):
                 shutil.copy(source_root / f"ansible/module_utils/solo_vps_{name}.py", module_utils)
+            target = module_utils / "solo_vps_stable.py"
+            target.write_text(target.read_text().replace("/etc/machine-id", str(root / "machine")).replace(
+                "/etc/ssh/ssh_host_ed25519_key.pub", str(root / "host.pub")))
+            (root / "machine").write_bytes(b"5"*32)
+            (root / "host.pub").write_bytes(b"ssh-ed25519 fixture")
             (source / "ansible/ansible.cfg").write_text("[defaults]\nlibrary = library\nmodule_utils = module_utils\n")
             shutil.copy(
                 source_root / "ansible/callback_plugins/solo_vps_result.py",
@@ -334,7 +339,7 @@ class OperatorObservationTests(unittest.TestCase):
             (guard / ".reservation.json.lock").touch(mode=0o600)
             session = {"installation_id": "d" * 32, "identity": {
                 "coolify": base["version"], "manifest": base["manifest_sha256"], "ubuntu": "24.04",
-                "machine": hashlib.sha256(b"test-machine").hexdigest()}}
+                "machine": hashlib.sha256(b"5"*32).hexdigest()}}
             history = {"schema_version": 1, "session": session, "completed": "platform", "pending": None,
                        "verification": {"reason_code": "OK", "checked_at": "2026-12-17T00:00:00Z"}}
             receipt = {"schema": 1, "version": "4.7.11", "digest": "sha256:" + "9" * 64,
@@ -371,6 +376,21 @@ class OperatorObservationTests(unittest.TestCase):
             self.assertEqual(interrupted["pending"], ["coolify_upgrade"])
             self.assertNotIn("stable", interrupted)
             self.assertNotIn("stable", observe(source, config, inventory, runtime, collections))
+
+            from scripts import operator_recovery as recovery
+            for name in ("setup.json", "stable.json", "stable-job.json"):
+                (guard / name).unlink()
+            origin = recovery.stable.ORIGIN
+            plan = dict(identity=dict(session["identity"], host_key=hashlib.sha256(b"fixture").hexdigest()),
+                        origin=dict(origin, image_id=origin["digest"], artifacts=base["artifacts"]),
+                        admin="operator", domain="panel.example.com", host="192.0.2.2", edge="direct", connector=None,
+                        archive="7"*64, runtime="4"*64, source="a"*64, controller="e"*64)
+            private("recovered.json", dict(schema=1, installation_id="b"*32, plan=plan, plan_id=recovery.proof(plan)))
+            docker.write_text(docker.read_text().replace(receipt["digest"], origin["digest"]).replace(
+                receipt["image_id"], origin["digest"]))
+            self.assertEqual(probe()["stable"], "verified")
+            (root / "host.pub").write_bytes(b"ssh-ed25519 changed")
+            self.assertEqual(probe()["stable"], "invalid")
 
             docker.write_text(
                 "#!/bin/sh\n"

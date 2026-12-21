@@ -31,7 +31,7 @@ def stable_identity(base, path: str = DEFAULT_PATH, *, owner_uid: int = 0):
 
     reservation = Path(path)
     try:
-        for name in (stable.ACTIVE, stable.JOB):
+        for name in (stable.ACTIVE, stable.JOB, stable.RECOVERED):
             try:
                 reservation.with_name(name).lstat()
                 break
