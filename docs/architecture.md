@@ -48,7 +48,7 @@ Browser login and workstation access are operator confirmations. The wizard veri
 
 ## Registration after a cold move
 
-The [recovery workflow](move.md#recover-management-after-a-cold-move) preserves the role-owned marker and the [shared operation guard](adr/0008-installation-identity-serialization-and-resume.md). A successful plan commits one new, root-only `recovered.json` under the reservation lock. This registration and a local wizard history are mutually exclusive. The registration binds the new machine and SSH host key to the observed Stable origin and retains hashes of the inputs. It grants no authority to resume old jobs.
+The [recovery workflow](move.md#recover-management-after-a-cold-move) preserves the role-owned marker and the [shared operation guard](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md). A successful plan commits one new, root-only `recovered.json` under the reservation lock. This registration and a local wizard history are mutually exclusive. The registration binds the new machine and SSH host key to the observed Stable origin and retains hashes of the inputs. It grants no authority to resume old jobs.
 
 The administrator registers a separate controller against the current published commit. Its installation ID is independent of the host's. The first new Stable update writes its own `stable.json` under the new host ID. A pending operation takes precedence over either record. Reviewed eligibility remains unchanged.
 
