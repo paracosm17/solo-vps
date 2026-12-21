@@ -13,6 +13,12 @@ MAX_STEPS = 8
 # approved upgrade manifest. See reviews/2026-12-17-traefik-382.md.
 TRAEFIK_382_INDEX = "sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968"
 TRAEFIK_382_CONFIG = "sha256:9f6c66fbd3466464626ff2f584026e83e034af24e77ba2fe3ba328eb6a07a2a5"
+TRAEFIK_383_INDEX = "sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09"
+TRAEFIK_383_CONFIG = "sha256:2a571719e34b95bef2c4a449f503f73547829fbacdc9eb96f4035f18eb3f0634"
+OBSERVED_PROXIES = {
+    "3.8.2": (TRAEFIK_382_INDEX, TRAEFIK_382_CONFIG),
+    "3.8.3": (TRAEFIK_383_INDEX, TRAEFIK_383_CONFIG),
+}
 SENTINEL_110_IDS = {
     "sha256:e65a3d3eed064f7431fd51695b69485fb2d1eddda514621f9178fd598654ac6c",
     "sha256:2029ffc61d13758f7879caa56b91f7eb1e06132165528d20e7077106bc7e6df4",
@@ -234,10 +240,10 @@ def proxy_compatibility(doc, observation, active):
             or active["version"] != "4.7.10" or active["proxy"]["version"] != "3.7.16"):
         return None
     proxy = observation["runtime"]["traefik"]
-    if (proxy["observed_version"] != "3.8.2" or proxy["digest"] != TRAEFIK_382_INDEX
-            or proxy["image_id"] not in {TRAEFIK_382_INDEX, TRAEFIK_382_CONFIG}):
+    ids = OBSERVED_PROXIES.get(proxy["observed_version"])
+    if not ids or proxy["digest"] != ids[0] or proxy["image_id"] not in ids:
         return None
-    return {"running": "3.8.2", "upgrade_pin": "3.7.16", "health": "healthy",
+    return {"running": proxy["observed_version"], "upgrade_pin": "3.7.16", "health": "healthy",
             "eligibility": "NO_REVIEWED_TRANSITION"}
 
 

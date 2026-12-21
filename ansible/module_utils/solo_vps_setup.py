@@ -18,6 +18,7 @@ else:
 
 PATH = Path("/var/lib/solo-vps/operation-guard/reservation.json")
 HISTORY = "setup.json"
+RECOVERED = "recovered.json"
 STAGES = ("setup", "apply", "secure", "platform")
 HEX = re.compile("[0-9a-f]{32}")
 CHECKS = ("OK", "DNS_PENDING", "HTTPS_PENDING", "CHECK_VERIFY_SSH",
@@ -45,6 +46,8 @@ def _reservation(session, stage, operation_id):
 
 
 def _history(fd, owner):
+    if guard._exists(fd, RECOVERED):
+        raise guard.GuardError("recovered hosts have no first-install history")
     data = guard.read_private_json(fd, HISTORY, owner)
     if data is None and not guard._exists(fd, HISTORY):
         return None
@@ -120,7 +123,7 @@ class FirstInstall:
                         raise guard.GuardBusy()
                     return state
         except FileNotFoundError:
-            if os.path.lexists(self.path) or os.path.lexists(self.path.with_name(HISTORY)):
+            if any(os.path.lexists(self.path.with_name(name)) for name in (self.path.name, HISTORY, RECOVERED)):
                 raise guard.GuardError("incomplete target guard") from None
             return None
 

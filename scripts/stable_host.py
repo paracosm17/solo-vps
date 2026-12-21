@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import hashlib
+from ipaddress import IPv4Address
 import json
 import os
 from pathlib import Path
 import platform
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import tempfile
@@ -16,7 +18,7 @@ import time
 from scripts import inspect_coolify_proxy, inspect_coolify_sentinel, setup_host
 from scripts.coolify_release import load_release
 from scripts.coolify_upgrade_checkpoint import checkpoint
-from scripts.operator_versions import SENTINEL_110_IDS, TRAEFIK_382_CONFIG, TRAEFIK_382_INDEX
+from scripts.operator_versions import OBSERVED_PROXIES, SENTINEL_110_IDS
 from scripts.stable_release import BASE_COMMIT, BASE_DIGEST, Blocked, ROOT, MANIFEST, DIGEST, require, version
 
 DATA = Path("/data/coolify")
@@ -208,8 +210,15 @@ def components(session, base):
     proxy_id = proxy["Image"]
     expected = base["proxy"]
     proxy_version = expected["version"]
-    if proxy_id in (TRAEFIK_382_INDEX, TRAEFIK_382_CONFIG):
-        proxy_version = "3.8.2"
+    for candidate, (index, config) in OBSERVED_PROXIES.items():
+        if proxy_id in (index, config):
+            metadata, = json.loads(docker("image", "inspect", proxy_id))
+            require(metadata["Id"] == proxy_id and metadata["Architecture"] == "amd64"
+                    and metadata["Os"] == "linux" and any(
+                        ref.removeprefix("docker.io/").removeprefix("library/") == "traefik@" + index
+                        for ref in metadata["RepoDigests"]), "PROXY_DRIFT")
+            proxy_version = candidate
+            break
     else:
         require(proxy_id in (expected["image_id_x86_64"], expected["image_config_id_x86_64"]), "PROXY_DRIFT")
     sentinel = docker("exec", "coolify-sentinel", "curl", "-fsS", "http://127.0.0.1:8888/api/version")
@@ -221,7 +230,42 @@ def components(session, base):
         [agent], expected_push_endpoint="https://" + session["domain"],
         expected_image="docker.io/coollabsio/sentinel:" + sentinel,
         expected_image_id=agent["Image"], observed_version=sentinel, expected_version=sentinel)
-    return {"proxy": proxy_version, "sentinel": sentinel, "proxy_id": proxy_id, "agent_id": agent["Image"]}
+    result = {"proxy": proxy_version, "sentinel": sentinel, "proxy_id": proxy_id, "agent_id": agent["Image"]}
+    if session.get("edge") == "cloudflare-tunnel":
+        result["tunnel"] = tunnel_identity(session)
+    return result
+
+
+def tunnel_identity(session):
+    """Bind the running connector without inspecting its token."""
+    domain, name = session["domain"], session["connector"]
+    require("recovery" in session and setup_host.valid_domain(domain)
+            and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,126}", name), "TUNNEL_DRIFT")
+    # Docker's default inspect includes secrets in Args and Env. Select only these fields.
+    fmt = "{{.Name}}|{{.State.Status}}|{{.HostConfig.NetworkMode}}|{{.Config.Image}}|{{.Image}}|{{.Id}}"
+    fields = docker("container", "inspect", "--format", fmt, name).split("|")
+    require(len(fields) == 6 and fields[:3] == ["/" + name, "running", "host"]
+            and re.fullmatch(r"(?:docker\.io/)?cloudflare/cloudflared@sha256:[a-f0-9]{64}", fields[3])
+            and DIGEST.fullmatch(fields[4]) and re.fullmatch(r"[a-f0-9]{64}", fields[5]), "TUNNEL_DRIFT")
+    require(docker("image", "inspect", "--format", "{{.Id}}", fields[3]) == fields[4], "TUNNEL_DRIFT")
+    return setup_host.digest("|".join(fields).encode())
+
+
+def tunnel_dashboard(domain):
+    """Verify the local TLS origin and the public endpoint independently."""
+    require(setup_host.valid_domain(domain), "TUNNEL_DRIFT")
+    try:
+        addresses = {IPv4Address(info[4][0]) for info in
+                     socket.getaddrinfo(domain, 443, family=socket.AF_INET, type=socket.SOCK_STREAM)}
+    except OSError:
+        raise Blocked("DNS_PENDING") from None
+    require(addresses and all(ip.is_global and not ip.is_multicast for ip in addresses), "DNS_PENDING")
+    args = ("/usr/bin/curl", "-qsS", "--noproxy", "*", "--max-time", "10", "-o", "/dev/null",
+            "https://" + domain + "/api/health")
+    require(run(*args, "--resolve", domain + ":443:127.0.0.1", "-w", "%{http_code}") == "200",
+            "ORIGIN_HTTPS_PENDING")
+    edge = run(*args, "--resolve", domain + ":443:" + str(min(addresses)), "-w", "%{http_code} %header{cf-ray}")
+    require(re.fullmatch(r"200 [a-fA-F0-9]{12,32}-[A-Z]{3}", edge), "EDGE_HTTPS_PENDING")
 
 
 def runtime(session, expected, image_id=None, *, after_start=False):
@@ -237,7 +281,10 @@ def runtime(session, expected, image_id=None, *, after_start=False):
     for endpoint in ("8000/api/health", "6001/up", "6002/ready"):
         require(run("/usr/bin/curl", "-qsS", "--noproxy", "*", "--max-time", "8", "-o", "/dev/null",
                     "-w", "%{http_code}", "http://127.0.0.1:" + endpoint) == "200", "UNHEALTHY")
-    setup_host.check_dashboard(session["domain"], session["host"])
+    if session.get("edge") == "cloudflare-tunnel":
+        tunnel_dashboard(session["domain"])
+    else:
+        setup_host.check_dashboard(session["domain"], session["host"])
     check_queue(row["State"]["StartedAt"] if after_start else None)
     return row
 
@@ -373,7 +420,8 @@ def verify(session, plan, target_id, container_id):
             break
         except (Blocked, setup_host.Stop) as exc:
             if attempt == 35 or str(exc) not in (
-                    "UNHEALTHY", "SENTINEL_STALE", "HTTPS_PENDING", "HOST_COMMAND_FAILED", "MIGRATIONS_PENDING"):
+                    "UNHEALTHY", "SENTINEL_STALE", "HTTPS_PENDING", "HOST_COMMAND_FAILED", "MIGRATIONS_PENDING",
+                    "ORIGIN_HTTPS_PENDING", "EDGE_HTTPS_PENDING", "DNS_PENDING"):
                 raise
             time.sleep(5)
     old = plan["origin"]

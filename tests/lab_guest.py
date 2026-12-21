@@ -78,15 +78,18 @@ def proxy():
     from scripts import coolify_proxy_policy as policy
     from scripts.coolify_proxy_upgrade import replace_image
     from scripts.coolify_release import load_release
-    from scripts.operator_versions import TRAEFIK_382_INDEX, TRAEFIK_382_CONFIG
+    from scripts.operator_versions import OBSERVED_PROXIES
 
     state = policy.proxy_state("/usr/bin/docker")
     pin = load_release(ROOT / "config/coolify-release.yml")["proxy"]
-    if state and state["Image"] in {TRAEFIK_382_INDEX, TRAEFIK_382_CONFIG}:
-        pin = dict(image="traefik:v3.8.2@" + TRAEFIK_382_INDEX,
-                   image_id_x86_64=TRAEFIK_382_INDEX, image_config_id_x86_64=TRAEFIK_382_CONFIG)
-    elif state:
-        need(state["Config"]["Image"].startswith("traefik:v3.7"), "unknown native proxy")
+    if state:
+        for version, (index, config) in OBSERVED_PROXIES.items():
+            if state["Image"] in (index, config):
+                pin = dict(image=f"traefik:v{version}@{index}",
+                           image_id_x86_64=index, image_config_id_x86_64=config)
+                break
+        else:
+            need(state["Config"]["Image"].startswith("traefik:v3.7"), "unknown native proxy")
     image = pin["image"]
     saved = policy.native("/usr/bin/docker", {"mode": "check", "admin_user": "ops"})["configuration"]
     updated = replace_image(saved, image)

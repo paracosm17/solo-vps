@@ -6,6 +6,13 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
+- Add [management recovery after a cold move](docs/move.md#recover-management-after-a-cold-move) for a healthy Coolify Stable 4.7.11 installation on Ubuntu 24.04 amd64. Preview, approve an exact plan, verify the new registration and roll back its metadata before another operation starts.
+- Bind the new host to its own machine identity, SSH host key and verified image. Preserve the old controller history separately. Keep the current installation and application data in place.
+- Recognize the matching Traefik 3.8.3 image in Stable checks and pin that running image on a required first restart by the setup skill. Support an explicit Cloudflare Tunnel route for a recovered panel. Continue to require direct DNS by default.
+- Update the [setup skill](skills/solo-vps-setup/SKILL.md) and English and Russian guides for v0.5.0. See [scope and limitations](releases/v0.5.0.md).
+
 ## [0.4.1] - 2026-12-17
 
 - Fix false `VERSION_DRIFT` after a verified Stable patch on guided Ubuntu 24.04 amd64. `status` and `next` recognize a protected record that matches the running Coolify image and compatible components. Successful Stable status adds `"channel":"stable"` to JSON and shows the Reviewed baseline in text.

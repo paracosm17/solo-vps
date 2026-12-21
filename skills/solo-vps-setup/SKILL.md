@@ -1,6 +1,6 @@
 ---
 name: solo-vps-setup
-description: Set up one fresh Ubuntu 24.04 amd64 VPS with Solo VPS v0.4.1 and Coolify from a private workstation file. Use for a new installation, a local configuration check, or finishing verified owner onboarding. Never use for an existing application server, migration or upgrade.
+description: Set up one fresh Ubuntu 24.04 amd64 VPS with Solo VPS v0.5.0 and Coolify from a private workstation file. Use for a new installation, a local configuration check, or finishing verified owner onboarding. Never use for an existing application server, migration or upgrade.
 ---
 
 # Solo VPS first installation
@@ -9,7 +9,7 @@ Run on the owner's trusted, single-user Linux workstation or WSL. This experimen
 
 ## Understand the request
 
-An explicit request to install using this file authorizes one fresh installation. It creates an administrator with passwordless sudo, disables direct root and password SSH after a fresh login proof, configures firewall and Docker, installs Coolify, claims its first owner and publishes HTTPS. It can create the requested missing Cloudflare A record if configured, reconcile the empty server’s proxy and configure Sentinel. A required restart pins the already running reviewed Traefik 3.8.2 image by digest. Unknown images stop the flow. For a review or ambiguous request run only `--check`. Do not add application workloads, migrate data, change other DNS records or run an OS upgrade.
+An explicit request to install using this file authorizes one fresh installation. It creates an administrator with passwordless sudo, disables direct root and password SSH after a fresh login proof, configures firewall and Docker, installs Coolify, claims its first owner and publishes HTTPS. It can create the requested missing Cloudflare A record if configured, reconcile the empty server’s proxy and configure Sentinel. A required restart pins the already running reviewed Traefik 3.8.2 or 3.8.3 image by digest. Unknown images stop the flow. For a review or ambiguous request run only `--check`. Do not add application workloads, migrate data, change other DNS records or run an OS upgrade.
 
 Use the bundled scripts exactly as shipped. Keep the file outside the skill and every checkout. Never read, upload, source, log or paste its contents, dump environment variables, collect browser traces or ask for secrets in chat. Only pass its absolute path. Do not run with shell tracing or Playwright debug flags.
 

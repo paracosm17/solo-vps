@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 from scripts import operator_setup as wizard
 from scripts import coolify_proxy_policy as proxy
 from scripts.coolify_proxy_upgrade import replace_image
-from scripts.operator_versions import TRAEFIK_382_INDEX, TRAEFIK_382_CONFIG
+from scripts.operator_versions import OBSERVED_PROXIES
 from scripts.setup_host import SetupHost, new_admin, public_key, require, usable_addresses, valid_domain
 
 
@@ -46,10 +46,12 @@ def restart_proxy(admin, *, check_only=False):
     image = model["services"]["traefik"]["image"]
     # Native StartProxy pulls. Even a previously matching floating tag could
     # now point to different bytes. Bind the already running image by digest.
-    pinned = "traefik:v3.8.2@" + TRAEFIK_382_INDEX
-    require(image in {"traefik:v3.8", "traefik:v3.8.2", pinned}
-            and before["Image"] in {TRAEFIK_382_INDEX, TRAEFIK_382_CONFIG}
-            and image == before["Config"]["Image"] and
+    matches = [(version, ids[0]) for version, ids in OBSERVED_PROXIES.items() if before["Image"] in ids]
+    require(len(matches) == 1, "IMAGE")
+    version, digest = matches[0]
+    tag = "traefik:v" + version
+    pinned = tag + "@" + digest
+    require(image in {"traefik:v3.8", tag, pinned} and image == before["Config"]["Image"] and
             proxy.run([docker, "image", "inspect", "--format", "{{.Id}}", image]).strip() == before["Image"],
             "IMAGE")
     networks = set(before["NetworkSettings"]["Networks"])

@@ -1,12 +1,12 @@
 # Prepare for a move
 
-**v0.4.1 preview.** Before giving up the original VPS, find out which data would be missing on its replacement. A working dashboard backup can coexist with a missing uploads directory.
+**v0.5.0 preview.** Before giving up the original VPS, find out which data would be missing on its replacement. A working dashboard backup can coexist with a missing uploads directory.
 
 Use the same Ubuntu LTS, Coolify version and Solo VPS source revision for the rehearsal. Keep the original server running. This offline report covers the resources you declare. It cannot discover extra mounts, retrieve backups, start a restore, move traffic or approve cutover. For a lost server use [disaster recovery](disaster-recovery.md).
 
 ## 1. Describe the applications
 
-On the **Linux workstation or WSL**, open the reviewed v0.4.1 checkout with system Python 3.11+ and PyYAML. Use your regular account. No registration or connection to a VPS is required.
+On the **Linux workstation or WSL**, open the reviewed v0.5.0 checkout with system Python 3.11+ and PyYAML. Use your regular account. No registration or connection to a VPS is required.
 
 ```bash
 bin/solo-vps move --init
@@ -82,3 +82,71 @@ Omit `--brief` to see each file check alongside the restore evidence. A resource
 Run `bin/solo-vps move --plan` on the workstation. The same `--inventory`, `--kit` and repeated `--check-copy` options apply. Use `--json` for ordered `steps`. Keep this report private because it contains resource aliases.
 
 Exit 2 lists repairs only for a readable inventory. At exit 0 isolate a replacement from production, including SSH, mail, callbacks and jobs. Use the indicated source revision, Ubuntu and Coolify. Stage files separately, recover the panel, then restore each shared database and volume once. Check every listed application against its dependencies and a known row, file and HTTPS endpoint. The plan never transfers data or approves DNS changes. Keep the source intact.
+
+## Recover management after a cold move
+
+**Experimental in v0.5.0 on Ubuntu 24.04 amd64.** Use this only if Coolify Stable 4.7.11 works on the new VPS, `/var/lib/solo-vps` is missing and the old VPS is offline. The wizard installed 4.7.10 before the original Stable update. Keep the same panel domain and administrator. For an empty replacement see [disaster recovery](disaster-recovery.md).
+
+`recover-management` restores management metadata only. It leaves Docker, workloads, networks, secrets, DNS and Tunnel unchanged. Do not rerun setup. Pause deployments and all other writers. Verify independent console access, a recent snapshot and off-host workload backups. Record application and data checks to repeat afterwards.
+
+### 1. Gather evidence
+
+- Authenticate the original backup first. Extract the **entire** archived `/var/lib/solo-vps/operation-guard` into a separate root-owned `/root/solo-vps-evidence` directory with mode `0700`. Keep the original `setup.json` and `stable.json` at `0600`. The old `setup.log` and `.reservation.json.lock` may remain. Investigate any other entries. Never omit a conflicting file to make a check pass. The records alone cannot authenticate the backup.
+- Preserve the administrator's original registration under `~/.local/share/solo-vps/state/cli`. Check the current `config/config.yml`, `config/hosts.yml` and Ansible tools under the same data root. Both files must identify the new host and administrator. Check key login at `127.0.0.1:22` and `sudo -n true`. Never restore the old machine identity, installation ID, private host keys or SSH pin as the new host's identity.
+- Run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in the provider console. Set Bash variable `FINGERPRINT` to the confirmed fingerprint including `SHA256:`. Set `COMMIT` to the full [release commit](https://github.com/paracosm17/solo-vps/releases/tag/v0.5.0) and `NEW_IP` to the new VPS's locally assigned public IPv4.
+
+### 2. Register the new controller
+
+Compare the old and new SSH fingerprints. If the old controller had a pin, recovery rejects a reused host key. If the old registration has no pin, confirm independently that the replacement has a fresh host key.
+
+Use one Bash session as the administrator on the new VPS. Choose unused paths for both verified checkouts. Stop on any error. Registration writes separate controller state and preserves existing reports. Set `SOLO_VPS_STATE_DIR` again in future sessions.
+
+```bash
+export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/state-recovered"
+src="$HOME/solo-vps-controller-0.5.0"
+root_src=/root/solo-vps-management-0.5.0
+repo=https://github.com/paracosm17/solo-vps.git
+git clone --depth 1 --branch v0.5.0 "$repo" "$src"
+sudo git clone --depth 1 --branch v0.5.0 "$repo" "$root_src"
+test "$(git -C "$src" rev-parse HEAD)" = "$COMMIT" &&
+  test "$(sudo git -C "$root_src" rev-parse HEAD)" = "$COMMIT" &&
+  "$src/bin/solo-vps" register --source "$src" --tag v0.5.0 --commit "$COMMIT" \
+    --host-public-key /etc/ssh/ssh_host_ed25519_key.pub \
+    --confirm-host-key "$FINGERPRINT" --connect-host 127.0.0.1 --connect-port 22
+```
+
+### 3. Inspect the plan
+
+For direct DNS omit the `args+=(...)` line. The domain must resolve exclusively to the new IP.
+
+For Cloudflare Tunnel set `CONNECTOR` to the name of the local host-network cloudflared container pinned by digest. Confirm in Cloudflare that the hostname routes through this tunnel to `https://127.0.0.1:443` with the panel domain for TLS. The command checks local HTTPS with SNI and public HTTPS with CF-Ray independently. Both `/api/health` requests must return 200 without redirects and with certificate verification. These checks cannot establish which origin answered through Cloudflare. When `route_confirmation=OPERATOR_REQUIRED`, confirm the route before approving. If Access blocks the check, stop and keep the protection in place.
+
+```bash
+tool="$root_src/bin/solo-vps"
+args=(--evidence /root/solo-vps-evidence --host "$NEW_IP")
+# Cloudflare Tunnel
+args+=(--edge cloudflare-tunnel --connector "$CONNECTOR")
+sudo "$tool" recover-management "${args[@]}" --plan --json
+```
+
+The plan leaves controller and host registration unchanged. It checks the archive, new machine identity and SSH key, controller access, operation conflicts, images, Compose and override, markers, loopback ports, migrations, deployment queue, proxy and Sentinel. Before host registration `status` may report `VERSION_DRIFT`. For `RECOVERY_PLAN` review the versions and edge mode. Save `plan_id` as `PLAN_ID`.
+
+### 4. Apply only the approved plan
+
+```bash
+sudo "$tool" recover-management "${args[@]}" --approve-plan "$PLAN_ID"
+"$src/bin/solo-vps" status --json
+sudo "$tool" update --channel stable --plan --json
+```
+
+Expect `RECOVERED` and a distinct `Rollback` identifier. Save it as `ROLLBACK_ID`. An unchanged repeat returns `REGISTERED` with the same registration. Expect `OK`, `channel=stable` and empty `drift` from status. Expect `CURRENT` or `STABLE_PATCH` from Stable. Check the applications again. A Coolify update needs [separate review and approval](operations/updates.md).
+
+**On failure** retain every file. `PLAN_CHANGED` requires a fresh review. For `CONTROLLER_UNAVAILABLE` check the administrator's `status --json`, tool paths and SSH access. Stop for conflicts, active jobs, image changes, incomplete evidence or unknown records. Never edit the JSON or remove the lock.
+
+**Metadata rollback** requires the same registration, unchanged environment and no subsequent job or checkpoint. Use the same checkout and arguments.
+
+```bash
+sudo "$tool" recover-management "${args[@]}" --rollback "$ROLLBACK_ID"
+```
+
+`ROLLED_BACK` removes only the new `recovered.json`. Directories and the shared lock remain. Both controller registrations remain available for investigation. Do not reconnect to the old host. After an update starts follow the Stable instructions. Metadata rollback cannot restore data or reverse migrations.

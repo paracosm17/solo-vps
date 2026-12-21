@@ -51,7 +51,7 @@ Solo VPS настраивает сервер Ubuntu для ваших прило
 | Компьютер | **Windows PowerShell или Linux/WSL**, с SSH и SCP |
 | CI/CD | По желанию. Аккаунт GitHub нужен только для руководства по GitHub Actions и GHCR |
 
-В [v0.4.1](releases/v0.4.1.md) базовая установка и мастер поддерживают оба выпуска Ubuntu. [Проверки на частных виртуальных машинах](reviews/2026-12-17-solo-vps-test-lab.md) прошли на amd64. Экспериментальные функции **навык агента и Coolify Stable доступны только на Ubuntu 24.04 amd64**.
+В [v0.5.0](releases/v0.5.0.md) базовая установка и мастер поддерживают оба выпуска Ubuntu. [Проверки на частных виртуальных машинах](reviews/2026-12-17-solo-vps-test-lab.md) прошли на amd64. Экспериментальные функции **навык агента и Coolify Stable доступны только на Ubuntu 24.04 amd64**.
 
 Это минимальные ресурсы для установки. Для приложений и баз данных потребуется дополнительный запас.
 
@@ -59,7 +59,7 @@ Solo VPS настраивает сервер Ubuntu для ваших прило
 
 **Мастер установки.** На чистом сервере начните с [двух запусков мастера](docs/setup.ru.md). [Установка с участием агента](reviews/2026-12-17-guided-ubuntu-24.md) на Ubuntu 24.04 дошла до работающей панели Coolify с HTTPS. Владельца зарегистрировал человек.
 
-**Установка через агента.** [Скачайте навык v0.4.1](https://github.com/paracosm17/solo-vps/releases/download/v0.4.1/solo-vps-setup.zip), [проверьте архив и заполните приватный файл](docs/agents.ru.md). Передайте агенту путь к файлу. Полный запуск `--apply` с публичным DNS ещё не проверен.
+**Установка через агента.** [Скачайте навык v0.5.0](https://github.com/paracosm17/solo-vps/releases/download/v0.5.0/solo-vps-setup.zip), [проверьте архив и заполните приватный файл](docs/agents.ru.md). Передайте агенту путь к файлу. Полный запуск `--apply` с публичным DNS ещё не проверен.
 
 **[Настройте VPS и Coolify](https://paracosm17.github.io/solo-vps/ru/quick-start/)** — настройте Ubuntu и доступ администратора, установите Docker и Coolify, откройте панель через HTTPS.
 
@@ -76,15 +76,17 @@ make setup → make apply → make secure → make platform → make verify
 - **Готовый сервис.** Откройте проект в Coolify и добавьте сервис, готовый образ или стек Compose. Заранее продумайте резервные копии баз данных и загруженных файлов.
 - **Свой код.** [Запустите приложение и подключите CI/CD](https://paracosm17.github.io/solo-vps/ru/operations/first-app/) по дополнительному руководству для GitHub Actions и GHCR.
 
-**Работаете с CLI v0.4.1?** Составьте план внешних копий с помощью `bin/solo-vps backup`, проверьте порядок переезда через `bin/solo-vps move --plan` или сравните версии зависимостей через `bin/solo-vps versions --watch`. См. [справочник команд](docs/command-reference.ru.md).
+**Работаете с CLI v0.5.0?** Составьте план внешних копий с помощью `bin/solo-vps backup`, проверьте порядок переезда через `bin/solo-vps move --plan` или сравните версии зависимостей через `bin/solo-vps versions --watch`. См. [справочник команд](docs/command-reference.ru.md).
 
 **Сервер уже зарегистрирован?** В рабочей копии на контроллере выполните `bin/solo-vps next`. Команда сверит текущее состояние с прошлой операцией и предложит один шаг без изменений. Для агентов есть `bin/solo-vps next --json`.
 
-**Работаете с ИИ?** В [руководстве для агентов](docs/agents.ru.md) описаны CLI v0.4.1, ответы JSON и условия остановки. Регистрация описана в [справочнике команд](docs/command-reference.ru.md).
+**Работаете с ИИ?** В [руководстве для агентов](docs/agents.ru.md) описаны CLI v0.5.0, ответы JSON и условия остановки. Регистрация описана в [справочнике команд](docs/command-reference.ru.md).
 
 По умолчанию **Reviewed** устанавливает Coolify 4.7.10. [Coolify Stable](docs/operations/updates.ru.md) проверяет совместимые патчи на сервере, настроенном мастером. [Переход на 4.7.11](reviews/2026-12-17-coolify-stable-4711.md) прошёл на сервере без приложений. На [стенде](reviews/2026-12-17-solo-vps-test-lab.md) проверили продолжение после прерывания и сохранность тестового приложения. Применяйте Stable только на тестовых серверах.
 
 После обновления через Stable команда `solo-vps status` сверяет запись об установке с запущенным образом Coolify. [Как прочитать результат](docs/operations/status-and-logs.ru.md).
+
+**Перенесли работающую панель Stable?** Если сохранились исходные записи установки и обновления, [восстановите управление](docs/move.ru.md) без переустановки Coolify. Первый поддерживаемый вариант — 4.7.11 на Ubuntu 24.04 amd64.
 
 ## Документация
 
@@ -94,7 +96,7 @@ make setup → make apply → make secure → make platform → make verify
 | Выбрать следующие шаги настройки | [После базовой настройки](https://paracosm17.github.io/solo-vps/ru/operations/after-basic-setup/) |
 | Сделать копию базы или сервера | [PostgreSQL](https://paracosm17.github.io/solo-vps/ru/operations/postgresql-backups/) · [Внешние копии](https://paracosm17.github.io/solo-vps/ru/operations/offsite-backups/) |
 | Проверить, что сохранится при переезде | [Опись для переезда](docs/move.ru.md) (предварительная версия) |
-| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v0.4.1) |
+| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v0.5.0) |
 | Добавить уведомления, историю логов или метрики | [Uptime](https://paracosm17.github.io/solo-vps/ru/operations/external-uptime/) · [Логи](https://paracosm17.github.io/solo-vps/ru/operations/observability/) · [Метрики](https://paracosm17.github.io/solo-vps/ru/operations/metrics/) |
 | Обновить или восстановить установку | [Как обновиться](https://paracosm17.github.io/solo-vps/ru/operations/updates/) · [Восстановление VPS](https://paracosm17.github.io/solo-vps/ru/disaster-recovery/) |
 | Найти нужную команду | [Справочник команд](https://paracosm17.github.io/solo-vps/ru/command-reference/) |

@@ -1,12 +1,14 @@
 # Command reference
 
-In v0.4.1, run `sudo bin/solo-vps update --channel stable --plan` on the guided Ubuntu 24.04 amd64 VPS. Add `--json` for a read-only report. Applying requires confirmation. For a pending plan, replace `--plan` with `--resume PLAN_ID` to continue or `--cancel-plan PLAN_ID` to abandon an untouched plan before switching. [Check the phase and recovery requirements](operations/updates.md) first.
+In v0.5.0, run `sudo bin/solo-vps update --channel stable --plan` on the guided Ubuntu 24.04 amd64 VPS. Add `--json` for a read-only report. Applying requires confirmation. For a pending plan, replace `--plan` with `--resume PLAN_ID` to continue or `--cancel-plan PLAN_ID` to abandon an untouched plan before switching. [Check the phase and recovery requirements](operations/updates.md) first.
 
-**Launcher compatibility.** v0.3.0 predates Stable. Use a verified full v0.4.1 checkout for this experiment. If an older installer fetches v0.4.1 and the next Stable query reports `INCOMPLETE_CONTROLLER`, repeat `install --fetch` with the updated CLI and the same verified tag and commit. The updated installer switches to a complete bundle in a separate directory. Keep the original wizard checkout.
+**Launcher compatibility.** v0.3.0 predates Stable. Use a verified full v0.5.0 checkout for this experiment. If an older installer fetches v0.5.0 and the next Stable query reports `INCOMPLETE_CONTROLLER`, repeat `install --fetch` with the updated CLI and the same verified tag and commit. The updated installer switches to a complete bundle in a separate directory. Keep the original wizard checkout.
 
-## Workflows in v0.4.1
+## Workflows in v0.5.0
 
-Run these commands from the reviewed v0.4.1 checkout.
+After a cold move, use [`recover-management`](move.md#recover-management-after-a-cold-move) from a full root checkout. Begin with `--plan --json`. Use `--approve-plan PLAN_ID` only after review. Rollback accepts its own `--rollback ROLLBACK_ID`. The installed launcher does not include this recovery tool.
+
+Run these commands from the reviewed v0.5.0 checkout.
 
 | Task | First command | Result |
 | --- | --- | --- |
@@ -18,7 +20,7 @@ Run these commands from the reviewed v0.4.1 checkout.
 
 ### Refresh the launcher
 
-From a trusted v0.4.1 copy or compatible installed CLI, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
+From a trusted v0.5.0 copy or compatible installed CLI, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
 
 Solo VPS deliberately exposes a small normal lifecycle. Start there; use subsystem targets only for diagnostics, recovery, or a reviewed advanced operation.
 
@@ -26,13 +28,13 @@ Solo VPS deliberately exposes a small normal lifecycle. Start there; use subsyst
 
 ## Operator CLI
 
-In a v0.4.1 checkout, add `--issue` to `setup`, `move`, `next`, `status`, `logs`, `versions` or `update --plan` for a [local Markdown draft](agents.md). This selects read-only mode and keeps the query's network requirements and exit code. Choose one output format. Combining it with `--json`, inventory creation or update approval is rejected.
+In a v0.5.0 checkout, add `--issue` to `setup`, `move`, `next`, `status`, `logs`, `versions` or `update --plan` for a [local Markdown draft](agents.md). This selects read-only mode and keeps the query's network requirements and exit code. Choose one output format. Combining it with `--json`, inventory creation or update approval is rejected.
 
-For a new VPS, [guided installation](setup.md) runs from the full v0.4.1 source on the server. `bin/solo-vps setup` is interactive. `setup --check` and `setup --json` only inspect the local prerequisites and handoff state. They never dispatch a change. `install` only installs a launcher.
+For a new VPS, [guided installation](setup.md) runs from the full v0.5.0 source on the server. `bin/solo-vps setup` is interactive. `setup --check` and `setup --json` only inspect the local prerequisites and handoff state. They never dispatch a change. `install` only installs a launcher.
 
 For an existing server, start with `bin/solo-vps next` on the registered Linux controller. Get one recommendation from current status and the last report without changing the server or contacting GitHub. Use `status` and `logs` for details. At exit 2 stop and review the reason with the owner.
 
-The launcher and the registered server source can differ. The example below uses the v0.4.1 CLI with an existing v0.2.9 installation.
+The launcher and the registered server source can differ. The example below uses the v0.5.0 CLI with an existing v0.2.9 installation.
 
 See [read-only JSON for agents](agents.md) for machine-readable queries.
 
@@ -46,7 +48,7 @@ Install the CLI using Git and GitHub CLI. Verify the full commit against the off
 (
   set -eu
   umask 077
-  CLI_TAG=v0.4.1
+  CLI_TAG=v0.5.0
   read -r -p 'Absolute path to existing v0.2.9 checkout: ' ACTIVE_SOURCE
   repo=paracosm17/solo-vps
   test "$(gh api "repos/$repo/releases/tags/$CLI_TAG" --jq '.draft == false and .prerelease == false')" = true
@@ -71,7 +73,7 @@ The CLI accepts a static YAML inventory with one host under `all.hosts`. `ansibl
 
 `status` and `logs` work offline from GitHub. Status separates the registered revision, managed installation marker and running container version. `UNKNOWN` indicates missing live evidence, `STALE` marks an observation older than five minutes, and `DRIFT` indicates conflicting versions. `logs` shows the latest completed Solo VPS report and its date. Planning requires access to GitHub. `update --plan --tag vX.Y.Z` selects an exact published release. An unreviewed transition, pending operation or proxy mismatch blocks the plan. Set `coolify.sentinel_url` in the private configuration before planning a Coolify version change. The existing Make planning command keeps its behavior.
 
-After a successful [Stable patch check](operations/status-and-logs.md), `status --json` returns `"channel":"stable"` and exit 0. The `expected` fields retain the Reviewed pins. The known Traefik 3.8.2 image is compatible in this case. Reviewed planning still requires the manifest pins.
+After a successful [Stable patch check](operations/status-and-logs.md), `status --json` returns `"channel":"stable"` and exit 0. The `expected` fields retain the Reviewed pins. Solo VPS accepts the known Traefik 3.8.2 and 3.8.3 images in this case. Reviewed planning still requires the manifest pins.
 
 `status` returns 2 if the proxy version or digest is unrecognized, a required observation is unavailable, or an operation is pending. If the plan shows `NO_OP`, run `solo-vps update --approve-plan <PLAN_ID>` with the same tag selection to confirm it. The CLI checks the current state again and writes the outcome to `logs`. In a terminal, `solo-vps update` prompts for the displayed ID. Source activation, platform changes and `solo-vps update --resume` are planned for a later build.
 

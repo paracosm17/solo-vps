@@ -249,6 +249,12 @@ class FlowTests(unittest.TestCase):
                 bridge.step(host, {**req, "stage": "inspect"})
 
     def test_empty_proxy_pins_current_image_before_native_pull(self):
+        for version in ("3.8.2", "3.8.3"):
+            for image_id in bridge.OBSERVED_PROXIES[version]:
+                with self.subTest(version=version, image_id=image_id):
+                    self.check_proxy_pin(version, image_id)
+
+    def check_proxy_pin(self, version, image_id):
         saved = """services:
   traefik:
     image: traefik:v3.8
@@ -257,9 +263,9 @@ class FlowTests(unittest.TestCase):
       coolify.proxy: 'true'
     ports: ['80:80/tcp', '443:443/tcp']
 """
-        image = "traefik:v3.8.2@" + bridge.TRAEFIK_382_INDEX
+        image = "traefik:v" + version + "@" + bridge.OBSERVED_PROXIES[version][0]
         before = dict(Config={"Image": "traefik:v3.8"}, State={"Running": True, "Health": {"Status": "healthy"}},
-                      Image=bridge.TRAEFIK_382_INDEX, NetworkSettings={"Networks": {"coolify": {}}})
+                      Image=image_id, NetworkSettings={"Networks": {"coolify": {}}})
         after = {**before, "Config": {"Image": image}}
         model = json.dumps({"services": {"traefik": {"image": "traefik:v3.8"}}, "networks": {"coolify": {}}})
         with (patch.object(bridge, "check_platform"), patch.object(bridge.proxy, "safe_publications", return_value=True),

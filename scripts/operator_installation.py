@@ -262,7 +262,14 @@ def load(directory: Path) -> dict:
     if path.stat().st_size > 64 * 1024:
         raise InstallationError("installation record exceeds size limit")
     try:
-        result = json.loads(path.read_bytes())
+        return validate_registration(json.loads(path.read_bytes()))
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise InstallationError("invalid installation record") from exc
+
+
+def validate_registration(result: dict) -> dict:
+    """Validate already-read bytes without following any path supplied by the record."""
+    try:
         if type(result["schema_version"]) is not int or result["schema_version"] != 1:
             raise InstallationError("unsupported installation schema, registration preserved")
         if not re.fullmatch("[0-9a-f]{32}", result["registration_operation_id"]):

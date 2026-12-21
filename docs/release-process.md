@@ -25,6 +25,14 @@ The first public release, when the project is actually ready to publish one, sho
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## v0.5.0 management recovery
+
+The [controlled cold move](https://github.com/paracosm17/solo-vps/blob/v0.5.0/reviews/2026-12-21-management-recovery.md) exercised the new behavior at `3a3d0d8` on private Ubuntu 24.04 amd64 guests. The separate Stable transition used the live channel, with encrypted backup and application checks. The earlier 4.7.11 setup used a historical feed selection. See the evidence for the address, certificate and unpublished-release fixtures.
+
+Compare the clean installation and Reviewed transition with the evidence below. There is no change to bootstrap, SSH hardening, Docker setup, firewall, the Reviewed manifest or the Reviewed upgrade sequence. The first-install guard now refuses a recovered host. The receipt readers can recognize its separate registration. Neither branch is reached on a clean installation or the Reviewed transition. Keep those earlier VM results tied to their tested revisions.
+
+Check the new path separately. Require a dry run that preserves management and workload state, a working pinned controller, fresh machine binding, explicit approval, rejection of competing operations, metadata rollback and a subsequent Stable plan. The optional setup skill can now pin the exact already-running Traefik 3.8.3 image on an empty host. Check image continuity before and after that restart separately. List all lab adapters and outstanding provider checks. A successful Stable plan does not qualify the proposed upstream patch. Repeat the published skill archive, checksum and tag checks.
+
 ## v0.4.1 status maintenance
 
 Prerequisites 6 and 9 have fresh V3 runs for the candidate host code at `3574e01`. Two disposable amd64 guests passed bootstrap, independent administrator logins before and after SSH hardening, root login denial, verification and audit. On both Ubuntu 26.04 and 24.04 the first bootstrap reported 25 changes and the second reported zero. Neither run had a failed or unreachable task.

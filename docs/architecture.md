@@ -36,7 +36,7 @@ The core profile keeps Coolify management ports loopback-only. Public applicatio
 
 Optional retained historical application logs use non-root **Alloy** through a **restricted Docker API proxy** over a **Unix socket**. The collector does not receive the real Docker socket directly.
 
-## First installation in v0.4.1
+## First installation in v0.5.0
 
 The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
 
@@ -45,6 +45,12 @@ The [guided installation](setup.md) uses the VPS as its temporary controller. Th
 The Ansible guard owns a private versioned handoff and a temporary first-install reservation in the shared target slot. It accepts only an empty slot. A synchronous transient systemd service runs each Make stage. The Coolify install uses local Ansible in that exact service, with matching installation, operation and stage identities. Administrator SSH checks still use SSH. The reservation clears only after successful service completion, unchanged ownership and stage-specific checks. A lost result blocks further writes. A manual maintenance window still excludes older or separate controllers and direct playbooks.
 
 Browser login and workstation access are operator confirmations. The wizard verifies the dashboard endpoint and runs the existing platform, host and audit checks. These results are recorded independently of the completed install. First installation cannot adopt an interrupted writer or execute an upgrade.
+
+## Registration after a cold move
+
+The [recovery workflow](move.md#recover-management-after-a-cold-move) preserves the role-owned marker and the [shared operation guard](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md). A successful plan commits one new, root-only `recovered.json` under the reservation lock. This registration and a local wizard history are mutually exclusive. The registration binds the new machine and SSH host key to the observed Stable origin and retains hashes of the inputs. It grants no authority to resume old jobs.
+
+The administrator registers a separate controller against the current published commit. Its installation ID is independent of the host's. The first new Stable update writes its own `stable.json` under the new host ID. A pending operation takes precedence over either record. Reviewed eligibility remains unchanged.
 
 ## System map
 

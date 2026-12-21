@@ -300,6 +300,12 @@ class VersionTests(unittest.TestCase):
         agent.update(version="1.1.10", image_id=sorted(versions.SENTINEL_110_IDS)[0])
         doc = status()
         self.assertEqual((doc["channel"], doc["drift"], doc["exit_code"]), ("stable", [], 0))
+        for identity in versions.OBSERVED_PROXIES["3.8.3"]:
+            with patch.dict(proxy, observed_version="3.8.3", digest=versions.TRAEFIK_383_INDEX, image_id=identity):
+                self.assertEqual(status()["channel"], "stable")
+                self.assertEqual(self.live()["reason_code"], "VERSION_DRIFT")
+                with patch.dict(proxy, digest=versions.TRAEFIK_382_INDEX):
+                    self.assertEqual(status()["reason_code"], "VERSION_DRIFT")
         self.assertEqual((doc["coolify"]["expected"], doc["traefik"]["expected"]), ("4.7.10", "3.7.16"))
         self.assertIn("Reviewed baseline 4.7.10", cli.status_text(doc))
         self.assertNotIn("sha256:", json.dumps(doc))
