@@ -102,7 +102,10 @@ Compare the old and new SSH fingerprints. If the old controller had a pin, recov
 
 Use one Bash session as the administrator on the new VPS. Choose unused paths for both verified checkouts. Stop on any error. Registration writes separate controller state and preserves existing reports. Set `SOLO_VPS_STATE_DIR` again in future sessions.
 
+Set `umask 077` before cloning. Recovery rejects group-writable files and directories, including Git metadata. This setting applies to new files in this session.
+
 ```bash
+umask 077
 export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/state-recovered"
 src="$HOME/solo-vps-controller-0.5.0"
 root_src=/root/solo-vps-management-0.5.0
