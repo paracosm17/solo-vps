@@ -91,7 +91,8 @@ Exit 2 lists repairs only for a readable inventory. At exit 0 isolate a replacem
 
 ### 1. Gather evidence
 
-- Authenticate the original backup first. Extract the **entire** archived `/var/lib/solo-vps/operation-guard` into a separate root-owned `/root/solo-vps-evidence` directory with mode `0700`. Keep the original `setup.json` and `stable.json` at `0600`. The old `setup.log` and `.reservation.json.lock` may remain. Investigate any other entries. Never omit a conflicting file to make a check pass. The records alone cannot authenticate the backup.
+- Authenticate the original backup first. Inspect **every entry**, including hidden files, under the archived `/var/lib/solo-vps/operation-guard`. Expect `setup.json` and `stable.json`. Only `setup.log` and `.reservation.json.lock` may also be present. Stop if anything else appears. Never filter out a conflicting record to make a check pass. The two records alone cannot authenticate the backup.
+- Once the inventory matches, transfer **only the original `setup.json` and `stable.json`** over a trusted private connection. Keep them outside the active guard in a separate, root-owned `/root/solo-vps-evidence` directory (`0700`) as root-owned files (`0600`). Leave the log and old lock in the backup. The records contain private host details. Keep them out of chats and repositories.
 - Preserve the administrator's original registration under `~/.local/share/solo-vps/state/cli`. Check the current `config/config.yml`, `config/hosts.yml` and Ansible tools under the same data root. Both files must identify the new host and administrator. Check key login at `127.0.0.1:22` and `sudo -n true`. Never restore the old machine identity, installation ID, private host keys or SSH pin as the new host's identity.
 - Run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in the provider console. Set Bash variable `FINGERPRINT` to the confirmed fingerprint including `SHA256:`. Set `COMMIT` to the full [release commit](https://github.com/paracosm17/solo-vps/releases/tag/v0.5.0) and `NEW_IP` to the new VPS's locally assigned public IPv4.
 
@@ -101,7 +102,10 @@ Compare the old and new SSH fingerprints. If the old controller had a pin, recov
 
 Use one Bash session as the administrator on the new VPS. Choose unused paths for both verified checkouts. Stop on any error. Registration writes separate controller state and preserves existing reports. Set `SOLO_VPS_STATE_DIR` again in future sessions.
 
+Set `umask 077` before cloning. Recovery rejects group-writable files and directories, including Git metadata. This setting applies to new files in this session.
+
 ```bash
+umask 077
 export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/state-recovered"
 src="$HOME/solo-vps-controller-0.5.0"
 root_src=/root/solo-vps-management-0.5.0
