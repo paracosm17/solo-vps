@@ -4,9 +4,11 @@ Use these commands when Coolify or your normal observability UI is unavailable a
 
 ## What needs attention now
 
-In the v0.4.1 checkout on your [registered Linux controller](../command-reference.md), run `bin/solo-vps next`. Read current checks and history separately. For `AUDIT_FAILED`, repeat verification only. For `OPERATION_UNRESOLVED`, preserve the journal and reservation until the operation is reconciled. See [other responses](../agents.md). For v0.2.9 use the Make commands below.
+In the v0.5.0 checkout on your [registered Linux controller](../command-reference.md), run `bin/solo-vps next`. Read current checks and history separately. For `AUDIT_FAILED`, repeat verification only. For `OPERATION_UNRESOLVED`, preserve the journal and reservation until the operation is reconciled. See [other responses](../agents.md). For v0.2.9 use the Make commands below.
 
 ## Check an installed Stable patch
+
+For a [recovered panel](../move.md#recover-management-after-a-cold-move) select the new controller with `export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/state-recovered"` in each session. The new local registration replaces the wizard history for this check.
 
 Run `solo-vps status --json` on the registered controller. A verified patch returns `reason_code` of `OK`, `channel` of `stable` and an empty `drift` list. For example, `coolify.observed` can be `4.7.11` while `coolify.expected` remains `4.7.10`. The `source.tag` field identifies the registered source. Updating the launcher preserves this registration.
 

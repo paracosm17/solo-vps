@@ -1,6 +1,6 @@
 ---
 name: solo-vps-setup
-description: Set up one fresh Ubuntu 24.04 amd64 VPS with Solo VPS v0.4.1 and Coolify from a private workstation file. Use for a new installation, a local configuration check, or finishing verified owner onboarding. Never use for an existing application server, migration or upgrade.
+description: Set up one fresh Ubuntu 24.04 amd64 VPS with Solo VPS v0.5.0 and Coolify from a private workstation file. Use for a new installation, a local configuration check, or finishing verified owner onboarding. Never use for an existing application server, migration or upgrade.
 ---
 
 # Solo VPS first installation

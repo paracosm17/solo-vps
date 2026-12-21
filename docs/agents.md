@@ -2,18 +2,20 @@
 
 ## First read for an existing registration
 
+After a cold move stop at `RECOVERY_REQUIRED`. Follow the [recovery procedure](move.md#recover-management-after-a-cold-move) from verified full sources. The read-only `recover-management --plan --json` response uses `solo-vps.recovery.v1`. Keep evidence and IDs private. A recovery approval never approves a Coolify update. Do not use the installation skill on a migrated host.
+
 Run `bin/solo-vps diagnose --brief` on the registered Linux controller. The one-line `solo-vps.agent.v1` decision uses the same checks as `next`. For evidence use `diagnose --json` (`solo-vps.diagnose.v1`) instead. This reads the journal, then at most one observation and the last report. It omits raw logs and target identifiers. The audit is outside this check.
 
 Stop at exit 2 and give the owner `reason_code` and `next_action`. An optional `read_argv` names one read-only query for an **installed** launcher. In a checkout use the reviewed `bin/solo-vps` path. Never pass the response to a shell. A suggested `versions` also reads GitHub. A successful check never approves a mutation.
 
 ## Install from a private file
 
-The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/releases/download/v0.4.1/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. On Ubuntu 26.04 use the [wizard](setup.md). Keep the provider console open.
+The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/releases/download/v0.5.0/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. On Ubuntu 26.04 use the [wizard](setup.md). Keep the provider console open.
 
 **What changed in v0.4.0.** The skill handles OpenSSH comments, a hidden server link and repeated Sentinel labels. On `HOST_KEY` stop and verify the fingerprint in the provider console. Check the existing owner after registration and never sign up twice. Chromium onboarding with Coolify 4.7.10 ran in a private VM with test DNS and a private CA. An end-to-end `--apply` with public DNS is still unverified.
 
-1. Save the ZIP and its [SHA-256 file](https://github.com/paracosm17/solo-vps/releases/download/v0.4.1/solo-vps-setup.zip.sha256) together on a trusted, single-user Linux or WSL workstation. Run `sha256sum -c solo-vps-setup.zip.sha256`. Only after `OK`, extract the archive, review its [instructions](https://github.com/paracosm17/solo-vps/tree/v0.4.1/skills/solo-vps-setup) and give the skill directory to the agent.
-2. Copy `.env.example` outside all repositories to `~/.config/solo-vps/owner.env` with permissions `0600`. Enter a public IPv4, a host fingerprint verified through the provider console, root password or local key path, a dedicated administrator key path, a dashboard name, owner email and unique password. Confirm recovery access. Supply a DNS-only A record or an optional zone-scoped token for a missing name. See the [field guide](https://github.com/paracosm17/solo-vps/blob/v0.4.1/skills/solo-vps-setup/references/inputs.md).
+1. Save the ZIP and its [SHA-256 file](https://github.com/paracosm17/solo-vps/releases/download/v0.5.0/solo-vps-setup.zip.sha256) together on a trusted, single-user Linux or WSL workstation. Run `sha256sum -c solo-vps-setup.zip.sha256`. Only after `OK`, extract the archive, review its [instructions](https://github.com/paracosm17/solo-vps/tree/v0.5.0/skills/solo-vps-setup) and give the skill directory to the agent.
+2. Copy `.env.example` outside all repositories to `~/.config/solo-vps/owner.env` with permissions `0600`. Enter a public IPv4, a host fingerprint verified through the provider console, root password or local key path, a dedicated administrator key path, a dashboard name, owner email and unique password. Confirm recovery access. Supply a DNS-only A record or an optional zone-scoped token for a missing name. See the [field guide](https://github.com/paracosm17/solo-vps/blob/v0.5.0/skills/solo-vps-setup/references/inputs.md).
 3. Give the agent the **path only**. Example request below.
 
 > Use solo-vps-setup to install the new VPS from my private file ~/.config/solo-vps/owner.env. Check it with the helper and proceed when ready. Tell me only the names of missing fields and the final status.
@@ -38,11 +40,11 @@ Exit 0 means `REHEARSAL_CANDIDATE` for the declared scope only. `cutover_ready` 
 
 ## Existing server
 
-Use this path for **one existing Solo VPS installation**. In v0.4.1 the `install` subcommand installs only the launcher. For a new server use the setup options above.
+Use this path for **one existing Solo VPS installation**. In v0.5.0 the `install` subcommand installs only the launcher. For a new server use the setup options above.
 
 ## Read one answer
 
-On the Linux controller that owns the installation, run **one** command for your question from the reviewed v0.4.1 checkout. The command can also be invoked by absolute path. Use the existing registration and state directory. For an unregistered installation see [registration and host identity](command-reference.md). Registration writes local state and requires an explicit choice of source and target.
+On the Linux controller that owns the installation, run **one** command for your question from the reviewed v0.5.0 checkout. The command can also be invoked by absolute path. Use the existing registration and state directory. For an unregistered installation see [registration and host identity](command-reference.md). Registration writes local state and requires an explicit choice of source and target.
 
 | Question | Command | Result schema |
 | --- | --- | --- |

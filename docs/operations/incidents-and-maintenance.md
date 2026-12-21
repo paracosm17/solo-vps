@@ -210,7 +210,7 @@ If a token leaked, revoke that token immediately, create its scoped replacement,
 
 ## 9. Prepare for a planned reboot
 
-In v0.4.1, `make verify` and `make audit` check the live UFW policy, the systemd service and persistent activation in `/etc/ufw/ufw.conf`. Some VPS images mask the service. Rules can then work until the first reboot.
+In v0.5.0, `make verify` and `make audit` check the live UFW policy, the systemd service and persistent activation in `/etc/ufw/ufw.conf`. Some VPS images mask the service. Rules can then work until the first reboot.
 
 On the VPS, run `systemctl show ufw.service -p LoadState -p UnitFileState -p ActiveState`. Expect `loaded`, `enabled` and `active`. Otherwise keep a working SSH session and provider console open. Before enabling the unit confirm SSH uses TCP 22 and the saved IPv4 and IPv6 rules allow that port and only the chosen web ports. Review custom rules separately. After repair, verify a fresh key login and repeat checks after reboot. Do not reset UFW. A second controlled reboot [confirmed automatic activation](https://github.com/paracosm17/solo-vps/blob/v0.3.0/reviews/2026-12-17-guided-ubuntu-24.md#maintenance-follow-up) after a masked service was restored on Ubuntu 24.04.
 

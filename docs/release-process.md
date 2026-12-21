@@ -25,6 +25,12 @@ The first public release, when the project is actually ready to publish one, sho
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## v0.5.0 management recovery
+
+Compare the clean installation and Reviewed transition with the evidence below. There is no change to bootstrap, SSH hardening, Docker setup, firewall, the Reviewed manifest or the Reviewed upgrade sequence. The first-install guard now refuses a recovered host. The receipt readers can recognize its separate registration. Neither branch is reached on a clean installation or the Reviewed transition. Keep those earlier VM results tied to their tested revisions.
+
+Check the new path separately. Require a silent dry run on disk, a working pinned controller, fresh machine binding, explicit approval, rejection of competing operations, metadata rollback and a subsequent Stable plan. List all lab adapters and outstanding provider checks. A successful Stable plan does not qualify the proposed upstream patch. Repeat the published skill archive, checksum and tag checks.
+
 ## v0.4.1 status maintenance
 
 Prerequisites 6 and 9 have fresh V3 runs for the candidate host code at `3574e01`. Two disposable amd64 guests passed bootstrap, independent administrator logins before and after SSH hardening, root login denial, verification and audit. On both Ubuntu 26.04 and 24.04 the first bootstrap reported 25 changes and the second reported zero. Neither run had a failed or unreachable task.
