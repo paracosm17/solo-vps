@@ -2,7 +2,7 @@
 
 > **Last updated:** 2026-12-21
 > **v0.5.0 scope** · [Release notes](releases/v0.5.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source. Automatic host activation stays disabled.
-> **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. Offline tests cover plan approval, conflict handling, new identity, status and metadata rollback. Public routing and an independent provider move remain open.
+> **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
@@ -97,6 +97,7 @@ CLI-11/12 remain open. [D4](reviews/2026-12-01-cli12-dynamic-network-admission-p
 
 ## 3. Release gates
 
+- v0.5.0 recovery V3 · The [Ubuntu 24.04 test](reviews/2026-12-21-management-recovery.md) at `3a3d0d8` covered the same-image Traefik 3.8.3 restart, new machine and SSH identity, plan and approval, metadata rollback, repeat registration, Stable status, encrypted backup and a separate 4.7.11 → 4.7.13 update. The test used a private address, test CA and an unpublished-release fixture. Public Tunnel routing and this update with Sentinel 1.1.10 remain open.
 - v0.4.1 status V3 · On a registered guided Ubuntu 24.04 amd64 host, v0.4.0 reported Coolify and Traefik drift. The patched checkout at `efbe1ff` returned fresh Stable status and `next` returned `NONE` with Coolify 4.7.11 and Traefik 3.8.2. Registration, the Stable record and container start times stayed unchanged. Reviewed planning retains its own version checks.
 - v0.4.1 host V3 · New private Ubuntu 26.04 and 24.04 guests at `3574e01` passed clean install, admin login before and after SSH hardening, root login denial, verify, audit and a second bootstrap with zero changes. A third guest on 26.04 passed the [Reviewed 4.7.8 → 4.7.10 interruption and resume rehearsal](docs/release-process.md) and preserved application data across a reboot.
 - For v0.4.0 only, the owner accepted controlled VM evidence for the clean-host and lifecycle gates. [Private KVM guests](reviews/2026-12-17-solo-vps-test-lab.md) covered clean Ubuntu 26.04 installation and replay, Reviewed 4.7.8 → 4.7.10 with forward resume, interrupted Stable on Ubuntu 24.04 with a sample workload and both matching-version replacements. The tests used development revisions and private networking.

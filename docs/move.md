@@ -97,6 +97,8 @@ Exit 2 lists repairs only for a readable inventory. At exit 0 isolate a replacem
 
 ### 2. Register the new controller
 
+Compare the old and new SSH fingerprints. If the old controller had a pin, recovery rejects a reused host key. If the old registration has no pin, confirm independently that the replacement has a fresh host key.
+
 Use one Bash session as the administrator on the new VPS. Choose unused paths for both verified checkouts. Stop on any error. Registration writes separate controller state and preserves existing reports. Set `SOLO_VPS_STATE_DIR` again in future sessions.
 
 ```bash
