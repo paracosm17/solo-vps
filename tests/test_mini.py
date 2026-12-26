@@ -25,6 +25,22 @@ def sample():
 
 
 class MiniTests(unittest.TestCase):
+    def test_unrelated_direct_application_ports_are_blocked(self):
+        from scripts.mini_target import check_bindings
+
+        def row(name, ip, port):
+            return name + " " + json.dumps({"80/tcp": [{"HostIp": ip, "HostPort": port}]})
+
+        check_bindings(["LISTEN 0 1 [::1]:8000 *:*", "LISTEN 0 1 127.0.0.53%lo:53 *:*"],
+                       [row("/coolify-proxy", "::", "443"), row("/app", "127.0.0.1", "8080")])
+        for name, ip, port in (("/app", "0.0.0.0", "9000"), ("/app", "::", "443"),
+                               ("/coolify-proxy", "192.0.2.1", "8080")):
+            with self.assertRaisesRegex(model.Blocked, "EXTRA_LISTENER"):
+                check_bindings([], [row(name, ip, port)])
+        for ip in ("*", "[::]", "0.0.0.0", "192.0.2.1"):
+            with self.assertRaisesRegex(model.Blocked, "EXTRA_LISTENER"):
+                check_bindings(["LISTEN 0 1 " + ip + ":8443 *:*"], [])
+
     def test_closed_profile_and_bound_host(self):
         profile = sample()
         model.validate(profile)

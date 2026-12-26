@@ -1,5 +1,7 @@
 # 命令参考
 
+此处独立命令用于 **single**。[Mini](mini.md) 请使用 `bin/solo-vps mini status --profile "$profile"`。不要在成员上执行单机写入。
+
 设置新 VPS 时，请先阅读[快速开始](quick-start.md)。对于现有安装，以配置服务器的用户身份在 Linux 控制端打开项目。运行 `make paths` 查看当前使用的文件。使用 `make help` 查找安装命令，或使用 `make help-ops` 查找维护命令。
 
 **[Mini](mini.md)** 在 Ubuntu 24.04 amd64 上为一台应用服务器增加一个独立 HTTPS 入口。可信执行器可以运行已签署的计划。默认仍为单机安装。
@@ -91,7 +93,11 @@ bin/solo-vps register --source "$ACTIVE_SOURCE" --tag v1.0.0 \
 
 在 v1.0.0 中，可在通过向导安装的 Ubuntu 24.04 amd64 VPS 上运行 `sudo bin/solo-vps update --channel stable --plan`。追加 `--json` 获取只读报告。应用更新需要确认。如果已有未完成的计划，可将 `--plan` 替换为 `--resume PLAN_ID` 以继续，或者用 `--cancel-plan PLAN_ID` 在切换前放弃尚未执行的计划。请先[检查所处阶段和恢复要求](operations/updates.md)。
 
-**启动器兼容性。** v0.3.0 早于 Stable。此实验应使用已验证的完整 v1.0.0 源码。如果旧的安装器获取 v1.0.0 后，下一次 Stable 查询返回 `INCOMPLETE_CONTROLLER`，请更新 CLI 后，用同一个已验证的标签及提交重试 `install --fetch`。更新后的安装器会切换到独立目录中的完整包。请保留原先安装向导所在的源码目录。
+**从 0.x 更新启动器。** 在控制端使用经验证的完整 v1.0.0 源码安装。旧版启动器可能仅下载部分文件。如果 status、inspect、Mini、Autopilot 或 Stable 返回 `INCOMPLETE_CONTROLLER`，使用同一标签和提交执行下列命令。安装器保留旧目录，并切换到完整的 v3 目录。保留原向导目录。
+
+```bash
+bin/solo-vps install --fetch --tag v1.0.0 --commit "$COMMIT"
+```
 
 ### 迁移后恢复管理
 

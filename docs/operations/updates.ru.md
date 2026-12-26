@@ -1,5 +1,7 @@
 # Обновление Solo VPS, Coolify и Traefik
 
+Отдельные команды этой страницы предназначены для **single**. Для [Mini](../mini.md) используйте `bin/solo-vps mini status --profile "$profile"`. Не запускайте операции изменения отдельного узла.
+
 При появлении новой версии сначала определите канал вашей установки. Для обычного обновления используйте **Reviewed** и прочтите примечания к выбранному релизу Solo VPS. Если вы проверяете **Stable** на временном сервере, настроенном мастером, запускайте его планировщик на самом VPS. Перед обновлением работающих компонентов подготовьте резервные копии.
 
 ## Выберите канал
@@ -80,7 +82,7 @@ make updates-plan
 
 ```bash
 make paths
-printf '%s' 'Тег Solo VPS из GitHub Releases (v0.x.y): '; read -r RELEASE_VERSION
+printf '%s' 'Тег Solo VPS из GitHub Releases (v1.0.0): '; read -r RELEASE_VERSION
 make source-update-prepare RELEASE_VERSION="$RELEASE_VERSION" && cd "../solo-vps-$RELEASE_VERSION"
 ```
 

@@ -1,6 +1,7 @@
 """Pinned SSH endpoint. All guard and file operations execute on the target."""
 from contextlib import ExitStack, contextmanager
 import http.client
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -59,6 +60,21 @@ def link(data, role):
     return wg, peer
 
 
+def check_bindings(listeners, publications):
+    """A port forwarded by Docker may have no process visible to ss."""
+    for line in listeners:
+        host, port = line.split()[3].rsplit(":", 1)
+        if port not in ("22", "80", "443"):
+            need(host != "*" and ipaddress.ip_address(host.strip("[]").split("%", 1)[0]).is_loopback, "EXTRA_LISTENER")
+    for line in publications:
+        name, raw = line.split(" ", 1)
+        for sockets in (json.loads(raw) or {}).values():
+            for binding in sockets or ():
+                if ipaddress.ip_address(binding["HostIp"]).is_loopback:
+                    continue
+                need(name == "/coolify-proxy" and binding["HostPort"] in ("80", "443"), "EXTRA_LISTENER")
+
+
 def identity(data, role, fd, guard):
     node = data[role]
     info = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
@@ -91,6 +107,12 @@ def identity(data, role, fd, guard):
         evidence.append(alternate)
     leaf = None
     if role == "prod":
+        ids = run("docker", "ps", "--quiet", "--no-trunc").splitlines()
+        need(ids and len(ids) <= 256 and all(m.HEX.fullmatch(x) for x in ids), "HOST_POLICY")
+        published = run("docker", "inspect", "--format", "{{.Name}} {{json .NetworkSettings.Ports}}",
+                        *ids).splitlines()
+        need(len(ids) == len(published), "HOST_POLICY")
+        check_bindings(listeners, published)
         need(fd is not None, "GUIDED_REQUIRED")
         setup = sys.modules["solo_setup"]._history(fd, 0)
         need(setup and setup["completed"] == "platform" and setup["pending"] is None

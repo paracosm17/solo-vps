@@ -1,5 +1,7 @@
 # Update Solo VPS, Coolify and Traefik
 
+These standalone commands apply to **single**. On an enrolled [Mini](../mini.md) use `bin/solo-vps mini status --profile "$profile"`. Leave single-host writers disabled.
+
 When a new version appears, start with the channel that matches your installation. Use **Reviewed** for the normal update and read the exact Solo VPS release notes. If you are testing **Stable** on a disposable guided installation, use its local planner on the VPS. Prepare backups before either kind of runtime change.
 
 ## Choose the channel
@@ -80,7 +82,7 @@ In the **old** project directory, retain the `make paths` output, then enter the
 
 ```bash
 make paths
-printf '%s' 'Solo VPS tag from GitHub Releases (v0.x.y): '; read -r RELEASE_VERSION
+printf '%s' 'Solo VPS tag from GitHub Releases (v1.0.0): '; read -r RELEASE_VERSION
 make source-update-prepare RELEASE_VERSION="$RELEASE_VERSION" && cd "../solo-vps-$RELEASE_VERSION"
 ```
 

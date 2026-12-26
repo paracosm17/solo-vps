@@ -131,7 +131,7 @@ def receive(proc, timeout=60):
              "PLATFORM_VERSION", "INGRESS_BASE", "ORIGIN_TRUST", "INGRESS_CERT", "SHARED_TLS_KEY",
              "FILE_CONFLICT", "CONFIG_DRIFT", "UNIT_DRIFT", "PROCESS_DRIFT", "DEPENDENCY_DRIFT",
              "FIREWALL_DRIFT", "GUIDE_CONFLICT", "GUARD_CONFLICT", "TARGET_UNAVAILABLE", "PORT_BUSY",
-             "UNQUALIFIED_IPV6", "ACCESS_PORT", "SCOPE_REQUIRED"},
+             "UNQUALIFIED_IPV6", "ACCESS_PORT", "SCOPE_REQUIRED", "EXTRA_LISTENER"},
              "BAD_REPLY")
         raise Blocked(reason)
     return result

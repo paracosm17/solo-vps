@@ -393,6 +393,15 @@ def main(argv=None):
                             + (" (--plan or --progress)" if command is update else ""))
         output.add_argument("--issue", action="store_true", help="print a read-only Markdown draft without posting" + suffix)
     args = parser.parse_args(argv)
+    if args.command in ("mini", "autopilot", "inspect", "status"):
+        from scripts.operator_bootstrap import MINI_FILES
+        if any(not (ROOT / name).is_file() for name in MINI_FILES):
+            if args.command in ("mini", "autopilot") or getattr(args, "json", False):
+                print('{"schema":"solo-vps.' + args.command + '.v1","request_ok":false,"exit_code":2,'
+                      '"reason_code":"INCOMPLETE_CONTROLLER","next_action":"CHECK_CONTROLLER"}')
+            else:
+                print("Incomplete launcher. Rerun install --fetch from a verified v1 checkout.", file=sys.stderr)
+            return 2
     if args.command == "autopilot":
         from scripts import operator_autopilot
         return operator_autopilot.command(args)

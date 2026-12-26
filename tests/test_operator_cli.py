@@ -714,6 +714,38 @@ class OperatorCliTests(unittest.TestCase):
         with patch.object(cli, "registered_manifest", side_effect=cli.ReleaseError("PRIVATE-MARKER")):
             self.assertEqual(self.read_json("update", "--plan", code=2)["reason_code"], "RELEASE_UNVERIFIED")
 
+    def test_v1_launch_after_legacy_installer_fetched_same_release(self):
+        from scripts import operator_bootstrap as installer
+
+        home = self.tmp / "legacy"
+        home.mkdir(mode=0o700)
+        published = dict(RELEASE, tag="v1.0.0")
+        with (
+            patch.dict(os.environ, HOME=str(home)),
+            patch.object(installer, "verify_release", return_value=published),
+            patch.object(installer, "read_blobs", side_effect=lambda root, sha, names:
+                         {n: (ROOT / n).read_bytes() for n in names}),
+        ):
+            with patch.object(installer, "MINI_FILES", ()):
+                binary = installer.install(ROOT, published["tag"], SHA)
+            partial = binary.resolve().parents[1]
+            self.assertEqual(partial.name, "v2-" + SHA)
+            tests = (["status", "--json"], ["inspect", "--json"],
+                     ["mini", "preview", "--profile", str(home / "missing")],
+                     ["autopilot", "--profile", str(home / "missing")])
+            for iteration in range(3):
+                if iteration:
+                    self.assertEqual(installer.install(ROOT, published["tag"], SHA), binary)
+                    self.assertEqual(binary.resolve().parents[1].name, "v3-" + SHA)
+                for args in tests:
+                    run = subprocess.run([str(binary), *args], cwd=home, text=True, capture_output=True)
+                    self.assertNotIn("Traceback", run.stderr)
+                    self.assertIn(run.returncode, (0, 2))
+                    reason = json.loads(run.stdout)["reason_code"]
+                    self.assertEqual(reason == "INCOMPLETE_CONTROLLER", iteration == 0)
+            self.assertFalse((partial / "scripts/agent_guide.py").exists())
+            self.assertTrue((partial / "bin/solo-vps").is_file())
+
     def test_installer_uses_pinned_blobs_and_survives_checkout_removal(self):
         from scripts import operator_bootstrap
 

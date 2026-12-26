@@ -1,5 +1,7 @@
 # Server status and logs
 
+These standalone commands apply to **single**. On an enrolled [Mini](../mini.md) use `bin/solo-vps mini status --profile "$profile"`. Leave single-host writers disabled.
+
 When Coolify or Grafana is unavailable, use these read-only checks from the active Linux controller checkout. This is a fallback, not the normal daily workflow. Use [Daily operator UI](operator-ui.md) for releases, live logs and application configuration.
 
 ## Find the next action

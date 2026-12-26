@@ -1,5 +1,7 @@
 # Command reference
 
+These standalone commands apply to **single**. On an enrolled [Mini](mini.md) use `bin/solo-vps mini status --profile "$profile"`. Leave single-host writers disabled.
+
 For a new VPS, follow the [quick start](quick-start.md). For an existing installation, open the project on the Linux controller as the user who configured the server. Run `make paths` to see which files are active. Use `make help` for setup commands or `make help-ops` for maintenance.
 
 Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on Ubuntu 24.04 amd64. A trusted executor can run an approved plan. The default installation remains single.
@@ -91,7 +93,11 @@ Apply a patch only on a disposable test server.
 
 In v1.0.0, run `sudo bin/solo-vps update --channel stable --plan` on the guided Ubuntu 24.04 amd64 VPS. Add `--json` for a read-only report. Applying requires confirmation. For a pending plan, replace `--plan` with `--resume PLAN_ID` to continue or `--cancel-plan PLAN_ID` to abandon an untouched plan before switching. [Check the phase and recovery requirements](operations/updates.md) first.
 
-**Launcher compatibility.** v0.3.0 predates Stable. Use a verified full v1.0.0 checkout for this experiment. If an older installer fetches v1.0.0 and the next Stable query reports `INCOMPLETE_CONTROLLER`, repeat `install --fetch` with the updated CLI and the same verified tag and commit. The updated installer switches to a complete bundle in a separate directory. Keep the original wizard checkout.
+**Upgrading the launcher from 0.x.** Run the installer from the full verified v1.0.0 checkout on the controller. An older launcher can fetch a partial bundle. If status, inspect, Mini, Autopilot or Stable returns `INCOMPLETE_CONTROLLER`, use the same tag and commit below. The installer preserves the previous directory and switches to a complete v3 layout. Keep the original wizard checkout.
+
+```bash
+bin/solo-vps install --fetch --tag v1.0.0 --commit "$COMMIT"
+```
 
 ### Management after a move
 

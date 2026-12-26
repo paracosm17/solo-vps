@@ -10,6 +10,8 @@ operator → SSH ─────────────────────
 
 **Allow a maintenance window.** Activation closes direct inbound TCP 80, 443, 6001, 6002, 8000 and UDP 443 on the origin. DNS stays with you. Existing routes and HTTP validation can stop working. Use a dedicated origin. Before activation, verify backups with a [restore](disaster-recovery.md), independent SSH access to the panel, provider consoles and certificate renewal without public HTTP. Both ingress hosts are trusted. They can read cookies and reach the shared private Traefik listener, including the panel virtual host. Public HAProxy accepts only the application.
 
+**Check eligibility first.** A fresh wizard can start a newer Traefik. Only a host already on the exact qualified image is eligible. Keep other versions on single. Stop all older plays and writers. Do not publish application ports, add host listeners, secondary addresses, NAT rules or other proxies. Check every route before and after enrollment and every deployment. Mini checks current TCP listeners and Docker publications, plus the configured external HTTPS path. It does not continuously enforce new publications or inspect upstream NAT. The automatic SSH probe reads `/api/health`. Test your own browser login separately.
+
 ## Prepare both nodes
 
 1. Use **Ubuntu 24.04 amd64** on each node, IPv4 only, SSH 22 and UFW. On a clean application server finish the [wizard](setup.md) first. An existing verified wizard installation uses the same path. v1 requires Reviewed Coolify 4.7.10 and Traefik 3.7.16 pinned by digest. Stop on a mismatch. Do not downgrade a Stable installation. Keep one exact application name with a fixed, non-secret HTTPS health response of at most 64 KiB. Hash the exact body, including its final newline.

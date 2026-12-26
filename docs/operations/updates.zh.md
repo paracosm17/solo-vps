@@ -1,5 +1,7 @@
 # 更新 Solo VPS、Coolify 和 Traefik
 
+此处独立命令用于 **single**。[Mini](../mini.md) 请使用 `bin/solo-vps mini status --profile "$profile"`。不要在成员上执行单机写入。
+
 新版本发布时，先确认安装使用的更新渠道。常规更新请使用 **Reviewed** 并查阅对应的 Solo VPS 发布说明。如果在向导搭建的临时 VPS 上测试 **Stable**，请在该 VPS 上生成计划。实际更改运行环境前，两种渠道都需要准备备份。
 
 ## 选择更新渠道
@@ -80,7 +82,7 @@ Coolify 的通知只表明官方发布了新版本。通过 **Reviewed** 更新�
 
 ```bash
 make paths
-printf '%s' 'Solo VPS tag from GitHub Releases (v0.x.y): '; read -r RELEASE_VERSION
+printf '%s' 'Solo VPS tag from GitHub Releases (v1.0.0): '; read -r RELEASE_VERSION
 make source-update-prepare RELEASE_VERSION="$RELEASE_VERSION" && cd "../solo-vps-$RELEASE_VERSION"
 ```
 
