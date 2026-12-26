@@ -1,8 +1,8 @@
 # ADR-0012: Application hosts in a shared Coolify team
 
-Status: Accepted for the v1.2.0 experiment
+Status: Accepted
 
-For the [server inventory experiment](../nodes.md).
+For the v1.2.0 [server inventory experiment](../nodes.md).
 
 ## Context
 

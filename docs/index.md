@@ -8,6 +8,8 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 
 Already have your own ingress and backups? [Compare an existing installation](existing.md) using the offline demo.
 
+Use the experimental [server inventory](nodes.md) to see each role or add a prepared application host to Coolify 4.7.13.
+
 ## Start here
 
 For your first Solo VPS installation, use a fresh VPS running **Ubuntu 26.04 LTS** (recommended) or **24.04 LTS**. Keep the provider console open until you have verified the new SSH login.
