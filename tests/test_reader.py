@@ -72,6 +72,24 @@ class Reader(unittest.TestCase):
             self.assertEqual(fleet.receipt(self.state), observer)
             self.assertFalse((self.state/reader.MARK).exists())
 
+    def test_real_status_projection_with_audit_skipped(self):
+        from scripts.operator_queries import status_response
+        from tests.test_operator_versions import fixture as baseline, NOW
+        release, manifest, record, observation = baseline(9)
+        observation.update(stable="verified", managed_version="4.7.13")
+        observation["runtime"].update(observed_coolify="4.7.13")
+        observation["checks"] = dict(passed=["managed_marker", "target_operation_guard",
+                                             "coolify_container", "traefik_container"], failed=[], skipped=["audit"])
+        status = status_response(release, manifest, observation, None, allow_stable=True, now=NOW)
+        with patch.object(reader, "verify_checkout"), patch.object(reader.subprocess, "run") as run:
+            run.return_value = argparse.Namespace(returncode=0, stdout=encode(status))
+            paths = (self.state, reader.LEGACY, self.root, self.dirs[1].parent, release)
+            self.assertEqual(reader.read_status(*paths)["channel"], "stable")
+            status["checks"]["skipped"].append("target_operation_guard")
+            run.return_value.stdout = encode(status)
+            with self.assertRaisesRegex(Stop, "UNVERIFIED_STATUS"):
+                reader.read_status(*paths)
+
     def test_external_guides_separate_from_mini(self):
         for role in notes.ROLES:
             files = notes.files(role)

@@ -1,6 +1,8 @@
 """Publish an entire predeclared external guide, never promote a Mini or single guide."""
 import fcntl
 import os
+import pwd
+import re
 from pathlib import Path
 import secrets
 import stat
@@ -75,13 +77,33 @@ def inspect():
     return result
 
 
+def pointers(admin):
+    user = pwd.getpwnam(admin)
+    require(user.pw_uid != 0 and Path(user.pw_dir) == Path("/home") / admin, "INVALID_ADMIN")
+    return {"root": (Path("/root"), 0), "admin": (Path(user.pw_dir), user.pw_uid)}
+
+
+def pointer_state(home, uid):
+    try:
+        with guide.directory(home, leaf_uid=uid) as fd:
+            data = guide.read(fd, "AGENTS.md")
+            if data is None:
+                return "MISSING"
+            if data == guide.POINTER:
+                return "PRESENT"
+    except (OSError, guide.Conflict):
+        pass
+    return "PRESERVED"
+
+
 def operation(args):
     require(os.geteuid() == 0, "ROOT_REQUIRED")
     folder = guide.DIRECTORY
     role = args.role
     remove = args.action.startswith("guide-remove")
+    link = args.action.startswith("guide-link")
     machine = Path("/etc/machine-id").read_bytes()
-    require(len(machine.strip()) == 32, "IDENTITY_UNKNOWN")
+    require(re.fullmatch(rb"[a-f0-9]{32}\n?", machine) and machine.strip() != b"0"*32, "IDENTITY_UNKNOWN")
     try:
         with guide.directory(folder.parent) as parent:
             fcntl.flock(parent, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -91,16 +113,37 @@ def operation(args):
                 with guide.directory(folder) as fd:
                     require(match(fd, role), "GUIDE_CONFLICT")
                     observed = os.fstat(fd).st_ino
-            warning = guide.pointer_conflict(args.admin)
-            require(not remove or present, "GUIDE_MISSING")
-            plan = digest(encode([digest(machine), role, args.admin, remove, observed if remove else None,
-                                  warning, digest(files(role)[OWNER])]))
+            homes = pointers(args.admin)
+            states = {name: pointer_state(*where) for name, where in homes.items()}
+            warnings = []
+            if "PRESERVED" in states.values():
+                warnings.append("POINTER_CONFLICT")
+            if "MISSING" in states.values() and not remove:
+                warnings.append("POINTER_MISSING")
+            if "PRESENT" in states.values() and remove:
+                warnings.append("POINTER_WILL_DANGLE")
+            require(not (remove or link) or present, "GUIDE_MISSING")
+            def token(inode):
+                return digest(encode([digest(machine), role, args.admin, remove, link, inode,
+                                      states, digest(files(role)[OWNER])]))
+
+            plan = token(observed)
             info = dict(role="external-" + role, **guide.reference(), guide_release=RELEASE,
-                        plan_id=plan, changes=int(remove or not present),
-                        warnings=["POINTER_CONFLICT"] if warning else [])
+                        plan_id=plan, changes=list(states.values()).count("MISSING") if link else int(remove or not present),
+                        pointers=states, warnings=warnings)
             if args.action.endswith("-plan"):
-                return dict(info, reason_code="GUIDE_REMOVE_PLAN" if remove else "GUIDE_PLAN")
+                return dict(info, reason_code="GUIDE_REMOVE_PLAN" if remove else "LINK_PLAN" if link else "GUIDE_PLAN")
+            if present and not link and not remove and args.approve_plan == token(None):
+                return dict(info, reason_code="NO_OP")
             require(plan == args.approve_plan, "APPROVAL_MISMATCH")
+            if link:
+                for name, where in homes.items():
+                    if states[name] == "MISSING":
+                        require(guide.pointer(*where) == "CREATED", "POINTER_CONFLICT")
+                        states[name] = "PRESENT"
+                if "POINTER_MISSING" in warnings:
+                    warnings.remove("POINTER_MISSING")
+                return dict(info, reason_code="POINTERS_ADDED" if info["changes"] else "NO_OP")
             if remove:
                 retired = folder.parent / (".retired-guide-" + secrets.token_hex(12))
                 with guide.directory(folder) as fd:
@@ -130,7 +173,7 @@ def operation(args):
 
 
 def parser(actions):
-    for name in ("guide-plan", "guide-publish", "guide-remove-plan", "guide-remove"):
+    for name in ("guide-plan", "guide-publish", "guide-link-plan", "guide-link", "guide-remove-plan", "guide-remove"):
         mode = actions.add_parser(name, allow_abbrev=False)
         mode.add_argument("--role", choices=tuple(ROLES), required=True)
         mode.add_argument("--admin", required=True)

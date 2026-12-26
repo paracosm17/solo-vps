@@ -50,8 +50,9 @@ def read_status(src, commit, home, state, release):
     require(doc["reason_code"] == "OK" and doc["channel"] == "stable" and doc["freshness"] == "FRESH"
             and doc["source"] == {"verified": True, "commit": release["commit"], "tag": release["tag"]}
             and doc["reservation"] == "empty" and doc["pending_phase"] is None and not doc["pending_host"]
-            and not doc["drift"] and not doc["checks"]["failed"] and not doc["checks"]["skipped"]
-            and doc["checks"]["passed"] and doc["coolify"]["health"] == doc["traefik"]["health"] == "healthy",
+            and not doc["drift"] and not doc["checks"]["failed"] and set(doc["checks"]["skipped"]) <= {"audit"}
+            and set(doc["checks"]["passed"]) == {"managed_marker", "coolify_container", "traefik_container",
+                                                 "target_operation_guard"} and doc["coolify"]["health"] == doc["traefik"]["health"] == "healthy",
             "UNVERIFIED_STATUS")
     return {k: doc[k] for k in ("coolify", "traefik", "checks", "source", "channel")}
 
@@ -103,7 +104,8 @@ def selection(args, home, dirs, observer, existing):
     plan_id = digest(encode(["select", key, old, report["plan_id"]]))
     return key, dict(plan_id=plan_id, selected=args.commit if existing else LEGACY,
                      compared=[] if args.action == "status" else [LEGACY, args.commit], registration=LEGACY, changes=0, scope="STATUS_ONLY",
-                     channel="stable", installed=old["coolify"]["observed"], authority="NONE")
+                     channel="stable", source=report["source"], live_probe=True, audit="SKIPPED",
+                     installed=old["coolify"]["observed"], authority="NONE")
 
 
 def run(args):
@@ -144,6 +146,7 @@ def run(args):
             os.unlink(MARK, dir_fd=fd)
             os.fsync(fd)
             return dict(reason_code="READER_REMOVED", live_probe=False, changes=1)
+        require((ROOT / ".git").is_dir(), "FULL_SOURCE")
         handles = [stack.enter_context(lock(d)) for d in dirs]
         key, result = selection(args, home, dirs, observer, existing)
         for directory, handle in zip(dirs, handles):
@@ -173,7 +176,7 @@ def parser(commands):
         if name in ("plan", "select", "status"):
             mode.add_argument("--summary", type=Path, required=True)
             mode.add_argument("--commit", required=True, help="trusted full commit of this controller checkout")
-            mode.add_argument("--lab", action="store_true", help="require simulated exports")
+            mode.add_argument("--lab", action="store_true", help="require simulated exports, still probes the host via SSH")
 
 
 def command(args):
