@@ -299,7 +299,7 @@ def main(argv=None):
         def error(self, message):
             if "--issue" in argv:
                 self.exit(2, "Invalid draft arguments. Choose one read-only query and check its --help.\n")
-            if argv and argv[0] in ("backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
+            if argv and argv[0] in ("custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
                 self.exit(2, "Invalid operator arguments. Check the command help.\n")
             if argv and argv[0] == "move":
                 self.exit(2, "Invalid move arguments. Quote each file path and check solo-vps move --help.\n")
@@ -307,6 +307,15 @@ def main(argv=None):
 
     parser = OperatorParser(prog="solo-vps")
     commands = parser.add_subparsers(dest="command", required=True)
+    if argv[:1] == ["custody"]:
+        try:
+            from scripts import operator_custody
+        except ImportError:
+            print('{"reason_code":"INCOMPLETE_CONTROLLER","exit_code":2}')
+            return 2
+        operator_custody.parser(commands)
+        return operator_custody.command(parser.parse_args(argv))
+    commands.add_parser("custody", help="check, seal or restore a recovered control archive")
     auto = commands.add_parser("autopilot", allow_abbrev=False, help="preview or execute an owner-signed Mini plan")
     auto.add_argument("action", choices=("preview", "plan", "status", "run", "replacement-plan",
                                          "replacement-status", "recover"), default="preview", nargs="?")

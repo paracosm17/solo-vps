@@ -39,6 +39,14 @@ def local_binding():
 
 def recovery_session(record):
     """Read a new local registration, never a restored setup or a fictitious update."""
+    session, origin = recovery_evidence(record)
+    if any(session["identity"][k] != value for k, value in local_binding().items()):
+        raise guard.GuardError()
+    return session, origin
+
+
+def recovery_evidence(record):
+    """Decode archived records without granting host authority or reading live identity."""
     plan = record["plan"]
     identity = plan["identity"]
     origin = plan["origin"]
@@ -53,7 +61,7 @@ def recovery_session(record):
         and set(identity) == {"ubuntu", "machine", "host_key", "coolify", "manifest"}
         and identity["ubuntu"] == "24.04" and identity["coolify"] == "4.7.10"
         and guard._matches(PLAN, identity["manifest"])
-        and all(identity[k] == value for k, value in local_binding().items())
+        and all(guard._matches(PLAN, identity[k]) for k in ('machine', 'host_key'))
         and str(IPv4Address(plan["host"])) == plan["host"]
         and guard._matches(guard.PROXY_ADMIN, plan["admin"]) and plan["admin"] != "root"
         and re.fullmatch(r"[a-z0-9.-]{3,253}", plan["domain"])
