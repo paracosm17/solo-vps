@@ -30,7 +30,7 @@ PY
 python3 -Bu nodes_pair.py copy note outage strict setup test
 python3 -Bu nodes_pair.py workload
 python3 -Bu nodes_pair.py mismatch
-python3 -Bu nodes_pair.py refresh test
+python3 -Bu nodes_pair.py refresh test workload
 ```
 
 The historical feed selects two real Stable targets. Checkpoints and nested PostgreSQL recovery precede promotion. The form exercise runs before API enablement, tests transactional preview, a saved description, and exact restoration through Livewire. The outage exercise temporarily stops the lab panel and confirms that a substitute host listener receives no connection. It uses a synthetic token and restarts the lab panel in a finalizer. The test-only override then recreates the lab panel with strict SSH checking. The fixture provisions a unique short-lived API token and a disposable dedicated key authorized from the private panel address. Use `refresh` after token expiry. Never copy these fixtures to a managed installation.
@@ -42,6 +42,8 @@ The worker ran Docker 29.1.3 and Compose 2.40.3. The CLI at `b14fc7e` rejected i
 A **separate** lab token with deploy rights created an application from the public nginx Alpine image. The worker served the expected HTTP body inside the container with no published port. The primary kept serving its canary and had no such container. The test did not transfer a live project, database, DNS record or route.
 
 The negative test starts a temporary listener with a different host key on the isolated worker interface. It uses Coolify's own SSH connection helper in the panel container with an in-memory alternate port. It requires a host-key-specific refusal, a matching connection in the test listener's journal and no authenticated session. The stored port and trusted pin stay unchanged. This tests the connection helper, not every background job. Multiple groups, lost replies and local receipt retirement have synthetic coverage.
+
+The [v1.2 acceptance record](../../../reviews/v1.2-acceptance.md) describes the second pair on the revised API transport, including the stopped-panel control and both deployments.
 
 ## Cleanup
 
