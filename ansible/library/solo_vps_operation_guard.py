@@ -52,9 +52,15 @@ def baseline(path=DEFAULT_PATH, *, owner_uid=0, setup_owner="", finish=None, rec
                         or current["reservation"] != guard.sha256(guard.encode_json(ticket))):
                     raise guard.GuardError()
                 if recover is not None:
-                    if (current["boot"] == boot or ticket and ticket["state"] != "released"
-                            or guard.sha256(guard.encode_json(current)) != recover):
+                    if current["boot"] == boot or guard.sha256(guard.encode_json(current)) != recover:
                         raise guard.GuardBusy()
+                    if ticket and ticket["state"] != "released":
+                        # A reboot proves the child has exited. Preserve the
+                        # parent setup intent for its dedicated recovery path.
+                        history = setup._history(fd, owner_uid)
+                        if not (ticket["operation_kind"] == "setup" and history and history["pending"] == ticket
+                                and history["completed"] in ("setup", "apply")):
+                            raise guard.GuardBusy()
                 elif current["boot"] != boot or current["owner"] != guard.sha256(finish.encode()):
                     raise guard.GuardBusy()
                 os.unlink(name, dir_fd=fd)
@@ -67,6 +73,11 @@ def baseline(path=DEFAULT_PATH, *, owner_uid=0, setup_owner="", finish=None, rec
                 if not (history and ticket["operation_kind"] == "setup"
                         and setup_owner == ticket["operation_id"] and history["pending"] == ticket
                         and history["completed"] in ("setup", "apply")):
+                    raise guard.GuardBusy()
+                # The SSH children run outside the parent's cgroup. Hold our
+                # own claim too, so the parent cannot release during a child.
+                scope = Path("/sys/fs/cgroup/system.slice") / ticket["scope_id"]
+                if "populated 1" not in (scope / "cgroup.events").read_text().splitlines():
                     raise guard.GuardBusy()
             elif setup_owner:
                 raise guard.GuardBusy()

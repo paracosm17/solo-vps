@@ -13,30 +13,41 @@
         tasks_from: begin
       tags: [always]
   tasks:
-    - name: Refuse to repoint active or scheduled backup operations in the setup wizard
-      ansible.builtin.command:
-        argv:
-          - /usr/bin/systemctl
-          - show
-          - --property=LoadState,ActiveState,UnitFileState
-          - "{{ item }}"
-      loop:
-        - solo-vps-backup.timer
-        - solo-vps-backup-maintenance.timer
-        - solo-vps-backup.service
-        - solo-vps-backup-maintenance.service
-      register: solo_vps_backup_unit
-      changed_when: false
-      check_mode: false
-      failed_when: >-
-        solo_vps_backup_unit.rc not in [0, 4]
-        or 'ActiveState=inactive' not in solo_vps_backup_unit.stdout_lines
-        or ('LoadState=not-found' not in solo_vps_backup_unit.stdout_lines
-            and ('LoadState=loaded' not in solo_vps_backup_unit.stdout_lines
-                 or ('UnitFileState=disabled' not in solo_vps_backup_unit.stdout_lines
-                     and (item.endswith('.timer') or 'UnitFileState=static' not in solo_vps_backup_unit.stdout_lines))))
-      when: solo_vps_backup_wizard | default(false) | bool
+    - name: Recheck schedules before the first installation effect
       tags: [backup_wizard_check]
+      block:
+        - name: Refuse to repoint active or scheduled backup operations in the setup wizard
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/systemctl
+              - show
+              - --property=LoadState,ActiveState,UnitFileState
+              - "{{ item }}"
+          loop:
+            - solo-vps-backup.timer
+            - solo-vps-backup-maintenance.timer
+            - solo-vps-backup.service
+            - solo-vps-backup-maintenance.service
+          register: solo_vps_backup_unit
+          changed_when: false
+          check_mode: false
+          failed_when: >-
+            solo_vps_backup_unit.rc not in [0, 4]
+            or 'ActiveState=inactive' not in solo_vps_backup_unit.stdout_lines
+            or ('LoadState=not-found' not in solo_vps_backup_unit.stdout_lines
+                and ('LoadState=loaded' not in solo_vps_backup_unit.stdout_lines
+                     or ('UnitFileState=disabled' not in solo_vps_backup_unit.stdout_lines
+                         and (item.endswith('.timer') or 'UnitFileState=static' not in solo_vps_backup_unit.stdout_lines))))
+          when: solo_vps_backup_wizard | default(false) | bool
+          tags: [backup_wizard_check]
+      rescue:
+        - name: Release our claim on a known pre-mutation refusal
+          ansible.builtin.import_role:
+            name: operation_guard
+            tasks_from: end
+        - name: Leave the active schedule untouched
+          ansible.builtin.fail:
+            msg: Backup units are active, enabled or unverifiable
 
     - name: Install the backup operational runtime and disabled schedule
       ansible.builtin.import_role:

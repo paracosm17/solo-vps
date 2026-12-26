@@ -307,6 +307,10 @@ def main(argv=None):
 
     parser = OperatorParser(prog="solo-vps")
     commands = parser.add_subparsers(dest="command", required=True)
+    auto = commands.add_parser("autopilot", allow_abbrev=False, help="preview or execute an owner-signed Mini plan")
+    auto.add_argument("action", choices=("preview", "plan", "status", "run"), default="preview", nargs="?")
+    auto.add_argument("--profile", type=Path, required=True)
+    auto.add_argument("--permit", type=Path)
     mini = commands.add_parser("mini", allow_abbrev=False, help="plan or operate a protected two-node installation")
     mini.add_argument("action", choices=("preview", "plan", "status", "apply", "resume", "reapprove"))
     mini.add_argument("--profile", type=Path, required=True)
@@ -388,6 +392,9 @@ def main(argv=None):
                             + (" (--plan or --progress)" if command is update else ""))
         output.add_argument("--issue", action="store_true", help="print a read-only Markdown draft without posting" + suffix)
     args = parser.parse_args(argv)
+    if args.command == "autopilot":
+        from scripts import operator_autopilot
+        return operator_autopilot.command(args)
     if args.command == "mini":
         from scripts import operator_mini
         return operator_mini.command(args)

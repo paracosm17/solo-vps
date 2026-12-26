@@ -6,7 +6,7 @@ import time
 import pair as p
 
 
-def checkpoint(reset):
+def checkpoint(reset, *, routing=False):
     guests = {n: p.lab.owned(p.work(n)) for n in p.NODES}
     for node, folder in guests.items():
         p.lab.require((folder / "single.qcow2").exists() == reset, "checkpoint state")
@@ -33,7 +33,7 @@ def checkpoint(reset):
         else:
             disk.rename(base)
         p.lab.run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", base, disk)
-        p.launch(node)
+        p.launch(node, routing=routing)
     for node in guests:
         for _ in range(100):
             try:
@@ -48,5 +48,5 @@ def checkpoint(reset):
 
 
 if __name__ == "__main__":
-    p.lab.require(sys.argv[1:] in (["create"], ["reset-disposable-overlays"]), "action")
-    checkpoint(sys.argv[1] != "create")
+    p.lab.require(sys.argv[1:] in (["create"], ["reset-disposable-overlays"], ["reset-with-private-link"]), "action")
+    checkpoint(sys.argv[1] != "create", routing=sys.argv[1] == "reset-with-private-link")

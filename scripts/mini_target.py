@@ -40,9 +40,25 @@ def protected(path, *, private=False):
             return stream.read(262145)
 
 
-def identity(data, role, fd, guard):
+def link(data, role):
     node = data[role]
     interface = data["interface"]
+    listen_port = int(run("wg", "show", interface, "listen-port"))
+    need(0 < listen_port <= 65535 and listen_port != 443, "ACCESS_PORT")
+    wg = run("wg", "show", interface, "public-key")
+    peer, allowed = run("wg", "show", interface, "allowed-ips").split()
+    other = data["prod" if role == "ingress" else "ingress"]
+    addr = json.loads(run("ip", "-j", "-4", "addr", "show", "dev", interface))
+    route = json.loads(run("ip", "-j", "-4", "route", "get", other["address"]))[0]
+    need(m.WG.fullmatch(wg) and m.WG.fullmatch(peer) and allowed == other["address"] + "/32"
+         and [a["local"] for a in addr[0]["addr_info"]] == [node["address"]]
+         and route["dev"] == interface and route["prefsrc"] == node["address"]
+         and run("systemctl", "is-enabled", "wg-quick@" + interface) == "enabled", "TRANSPORT")
+    return wg, peer
+
+
+def identity(data, role, fd, guard):
+    node = data[role]
     info = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
     need(info["ID"] == "ubuntu" and info["VERSION_ID"].strip('"') == "24.04"
          and run("uname", "-m") == "x86_64", "UNSUPPORTED_OS")
@@ -59,21 +75,18 @@ def identity(data, role, fd, guard):
     listeners = run("ss", "-Hlnpt").splitlines()
     need(any('"sshd"' in row for row in listeners) and all(
         row.split()[3].endswith(":22") for row in listeners if '"sshd"' in row), "ACCESS_PORT")
-    need(0 < int(run("wg", "show", interface, "listen-port")) <= 65535 and
-         run("wg", "show", interface, "listen-port") != "443", "ACCESS_PORT")
     ufw = run("ufw", "status", "verbose")
     need(ufw.startswith("Status: active") and "deny (incoming)" in ufw
          and run("systemctl", "is-active", "apt-daily-upgrade.timer") == "active", "HOST_POLICY")
-    wg = run("wg", "show", interface, "public-key")
-    peer, allowed = run("wg", "show", interface, "allowed-ips").split()
-    other = data["prod" if role == "ingress" else "ingress"]
-    addr = json.loads(run("ip", "-j", "-4", "addr", "show", "dev", interface))
-    route = json.loads(run("ip", "-j", "-4", "route", "get", other["address"]))[0]
-    need(m.WG.fullmatch(wg) and m.WG.fullmatch(peer) and allowed == other["address"] + "/32"
-         and [a["local"] for a in addr[0]["addr_info"]] == [node["address"]]
-         and route["dev"] == interface and route["prefsrc"] == node["address"]
-         and run("systemctl", "is-enabled", "wg-quick@" + interface) == "enabled", "TRANSPORT")
+    wg, peer = link(data, role)
+    alternate = None
+    if role == "prod" and "standby" in data:
+        alternate, reserve_peer = link(m.isolated_profile(data), role)
+        need(alternate != wg and reserve_peer != peer and reserve_peer == data["standby"]["peer"],
+             "TRANSPORT")
     evidence = [machine, node["host_key"], wg, peer]
+    if alternate:
+        evidence.append(alternate)
     leaf = None
     if role == "prod":
         need(fd is not None, "GUIDED_REQUIRED")
@@ -124,7 +137,7 @@ def identity(data, role, fd, guard):
         run("haproxy", "-c", "-f", "/dev/stdin", stdin=m.haproxy(data))
         evidence.append(digest(ca))
     return dict(identity=digest(m.encode(evidence)), machine=digest(machine.encode()), wg=wg, peer=peer,
-                leaf=leaf, policy=digest(ufw.encode()))
+                leaf=leaf, standby=alternate, policy=digest(ufw.encode()))
 
 
 def files(data, role):
@@ -167,7 +180,11 @@ def rules(data):
 
 def verify(data, role):
     reconcile_files(data, role)
-    need(guide.inspect().get("role") == role, "GUIDE_CONFLICT")
+    isolated = data["policy"] == m.ISOLATED
+    need(guide.inspect().get("role") == ("standby" if isolated else role), "GUIDE_CONFLICT")
+    if isolated:
+        sockets = run("ss", "-Hlnt", "sport = :443").splitlines()
+        need(len(sockets) == 1 and sockets[0].split()[3] == "127.0.0.1:443", "HOST_POLICY")
     unit_status(role)
     if role == "prod":
         rules(data)
@@ -175,7 +192,7 @@ def verify(data, role):
 
 def configure(data, role, activate):
     unit = UNITS_BY_ROLE[role]
-    guide.publish(role, data[role]["admin"])
+    guide.publish("standby" if data["policy"] == m.ISOLATED else role, data[role]["admin"])
     reconcile_files(data, role, write=True)
     if role == "ingress":
         run("haproxy", "-c", "-f", str(ETC / "ingress.cfg"))
@@ -217,8 +234,10 @@ def reply(data):
 
 def serve(guard):
     request = json.loads(sys.stdin.buffer.readline(65536), object_pairs_hook=m.unique)
-    data = m.validate(request["profile"])
     role, write = request["role"], request["write"]
+    isolated = request["profile"]["policy"] == m.ISOLATED
+    need(not isolated or role == "ingress", "PROFILE_INVALID")
+    data = m.validate(request["profile"], isolated=isolated)
     need(os.geteuid() == 0 and role in m.ROLES and type(write) is bool, "NODE_IDENTITY")
     with lease(guard, role, write) as (fd, record):
         observed = identity(data, role, fd, guard)
@@ -231,8 +250,8 @@ def serve(guard):
                 need(not run("ss", "-Hln", "sport = :443"), "PORT_BUSY")
             if os.path.lexists(ETC):
                 with guide.directory(ETC) as f:
-                    guide.reconcile(f, role, False)
-        reply(dict(observed, record=record))
+                    guide.reconcile(f, "standby" if isolated else role, False)
+        reply(dict(observed, record=record, pointer_conflict=guide.pointer_conflict(data[role]["admin"])))
         while raw := sys.stdin.buffer.readline(65536):
             cmd = json.loads(raw, object_pairs_hook=m.unique)
             action = cmd["action"]

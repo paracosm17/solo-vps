@@ -36,6 +36,7 @@ https://github.com/paracosm17/solo-vps/tree/{RELEASE}
 ROLES = {
     "single": "Single application VPS. This node runs Docker and the only Coolify controller.",
     "prod": "Mini application node. This node keeps Docker, Coolify and all application data.",
+    "standby": "Private replacement ingress. Only loopback TLS is authorized. Keep public traffic disabled.",
     "ingress": "Mini ingress. This node runs HAProxy and handles TLS. Keep Docker and Coolify off it.",
 }
 
@@ -47,6 +48,10 @@ def notes(role):
                 "One ingress, one application node and one database writer. Keep the panel private.\n"
                 "Never run standalone provisioning, upgrade or recovery against a Mini member.")
     command = "solo-vps status --json" if single else "solo-vps mini status --profile PATH"
+    if role == "standby":
+        command = "solo-vps autopilot replacement-status --profile PATH"
+        topology = ("Private HAProxy -> dedicated WireGuard link -> existing origin. The active ingress is separate.\n"
+                    "Readiness does not transfer traffic. Keep the panel and database on the application node.")
     return {"AGENTS.md": GUIDE.encode(), "INFRA.md": (
         f"# Solo VPS {RELEASE} / guide v{VERSION}\n\n{ROLES[role]}\n{topology}\n\n"
         f"Check live state on the registered controller with {command}.\n"
@@ -165,6 +170,20 @@ def pointer(home, uid):
     except (OSError, Conflict):
         pass
     return "PRESERVED"
+
+
+def pointer_conflict(admin):
+    user = pwd.getpwnam(admin)
+    if not user.pw_uid or Path(user.pw_dir) != Path("/home") / admin:
+        raise Conflict()
+    for home, uid in ((Path("/root"), 0), (Path(user.pw_dir), user.pw_uid)):
+        try:
+            with directory(home, leaf_uid=uid) as fd:
+                if read(fd, "AGENTS.md") not in (None, POINTER):
+                    return True
+        except (Conflict, OSError):
+            return True
+    return False
 
 
 def preflight(role):

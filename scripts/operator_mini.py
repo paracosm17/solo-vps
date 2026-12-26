@@ -57,6 +57,12 @@ def load_profile(path):
     for name in ("ca", "origin_ca"):
         trust[name] = private(data[name], 262144)
         public[name] = digest(trust[name])
+    if "standby" in data:
+        reserve = data["standby"]
+        private(reserve["ingress"]["key"])
+        trust["standby"] = private(reserve["ca"], 262144)
+        public["standby"]["ca"] = digest(trust["standby"])
+        public["standby"]["ingress"]["key"] = None
     for role in m.ROLES:
         # The target never receives filenames or administrator key material.
         private(data[role]["key"])
@@ -236,6 +242,14 @@ def pending_record(record):
     return encode(record) == encode(expected)
 
 
+def completion(record):
+    need(isinstance(record, dict) and all(isinstance(record.get(k), str) and m.HEX.fullmatch(record[k])
+         for k in ("last_operation", "plan_id")), "JOURNAL_INVALID")
+    base = ticket(record["plan_id"], "prod", 8, None)
+    need(encode(record) == encode(dict(base, last_operation=record["last_operation"])), "JOURNAL_INVALID")
+    return base
+
+
 def progress(plan_id, records, membership, *, intent=None):
     prod, edge = records["prod"], records["ingress"]
     if prod is None:
@@ -243,6 +257,8 @@ def progress(plan_id, records, membership, *, intent=None):
         return 0, None
     cursor = prod["cursor"]
     op = prod["operation"]
+    if cursor == 8 and intent is not None:
+        prod = completion(prod)
     if cursor != 8 and intent is not None:
         need(pending_record(prod), "JOURNAL_INVALID")
         need(prod["intent"] == intent, "PLAN_DRIFT")
@@ -263,6 +279,7 @@ def progress(plan_id, records, membership, *, intent=None):
 
 
 def execute(path, action, approval=None, *, hook=None, mandate=None, reapprove=None):
+    need(mandate is None or action in ("apply", "resume"), "INVALID_SCOPE")
     data, public, trust = load_profile(path)
     source, code = sources()
     if action == "preview":
@@ -274,6 +291,7 @@ def execute(path, action, approval=None, *, hook=None, mandate=None, reapprove=N
             obs = {r: nodes[r][0] for r in m.ROLES}
             calls = {r: nodes[r][1] for r in m.ROLES}
             records = {r: obs[r].pop("record") for r in m.ROLES}
+            pointers = [r for r in m.ROLES if obs[r].pop("pointer_conflict", False)]
             a, b = obs.values()
             need(a["machine"] != b["machine"] and a["peer"] == b["wg"] and b["peer"] == a["wg"]
                  and a["wg"] != b["wg"], "PEER_MISMATCH")
@@ -289,6 +307,8 @@ def execute(path, action, approval=None, *, hook=None, mandate=None, reapprove=N
             renewal = bool(op and records["prod"]["approved"] != plan_id)
             report = dict(plan_id=plan_id, completed=index, total=len(m.STEPS), changes=len(m.STEPS)-index,
                           generation=1, profile="mini", next_action=m.STEPS[index] if index < 8 else "NONE")
+            if pointers:
+                report.update(warnings=["POINTER_CONFLICT"], preserved_home_on=pointers)
             if index == 0:
                 probe(data, trust, "prod")
             if index >= 4:
@@ -302,7 +322,8 @@ def execute(path, action, approval=None, *, hook=None, mandate=None, reapprove=N
                     raise Blocked("NO_PENDING_OPERATION")
                 if mutate:
                     need(action == "apply" and approval == plan_id, "PLAN_CHANGED")
-                return dict(report, reason_code="NO_OP" if mutate else "OK", coverage="RECHECK")
+                return dict(report, reason_code="NO_OP" if mutate else "OK", coverage="RECHECK",
+                            last_operation=records["prod"]["last_operation"], membership=membership)
             if renewal or action == "reapprove":
                 if not mutate:
                     return dict(report, reason_code="REAPPROVE_CERT", operation=op, request_ok=False)
@@ -326,14 +347,21 @@ def execute(path, action, approval=None, *, hook=None, mandate=None, reapprove=N
                 mandate(plan_id, op)
             if not write:
                 continue
-            op = op or os.urandom(32).hex()
+            op = op or (mandate.operation if mandate else os.urandom(32).hex())
+
+            def change(role, action, **kw):
+                if mandate:
+                    mandate(plan_id, op)
+                calls[role](action, **kw)
 
             def save(role, cursor, operation):
                 new = ticket(initial if operation else membership, role, cursor, operation)
+                if role == "prod" and not operation:
+                    new.update(last_operation=op)
                 if operation and role == "prod":
                     new.update(intent=intent, approved=plan_id)
                 if records[role] != new:
-                    calls[role]("record", before=records[role], after=new)
+                    change(role, "record", before=records[role], after=new)
                     records[role] = new
 
             for position in range(index, len(m.STEPS)):
@@ -344,13 +372,13 @@ def execute(path, action, approval=None, *, hook=None, mandate=None, reapprove=N
                 if position == 1:
                     save("ingress", 2, op)
                 elif position == 2:
-                    calls["ingress"]("prepare")
+                    change("ingress", "prepare")
                 elif position == 3:
-                    calls["ingress"]("activate")
+                    change("ingress", "activate")
                 elif position == 4:
                     calls["ingress"]("verify")
                     check_ingress(data, trust, b["leaf"])
-                    calls["prod"]("activate")
+                    change("prod", "activate")
                 elif position == 5:
                     for call in calls.values():
                         call("verify")

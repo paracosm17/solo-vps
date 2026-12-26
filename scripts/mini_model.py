@@ -6,6 +6,7 @@ import json
 import re
 
 POLICY = "DEDICATED_ORIGIN_SSH_PANEL_EXTERNAL_RENEWAL"
+ISOLATED = "PRIVATE_REPLACEMENT_ONLY"
 PROTECTED = {80, 443, 6001, 6002, 8000}
 ROLES = ("prod", "ingress")
 STEPS = ("reserve_prod", "reserve_ingress", "prepare_ingress", "activate_ingress",
@@ -51,10 +52,10 @@ def ipv4(value, private=False):
         need(any(address in ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
-def validate(data):
-    need(type(data) is dict and set(data) == {"schema", "domain", "panel", "path", "marker",
+def validate(data, *, isolated=False):
+    need(type(data) is dict and set(data) - {"standby"} == {"schema", "domain", "panel", "path", "marker",
          "interface", "prod", "ingress", "ca", "origin_ca", "policy"})
-    need(data["policy"] == POLICY, "SCOPE_REQUIRED")
+    need(data["policy"] == (ISOLATED if isolated else POLICY), "SCOPE_REQUIRED")
     need(type(data["schema"]) is int and data["schema"] == 1)
     need(fqdn(data["domain"]) and fqdn(data["panel"]) and data["domain"] != data["panel"])
     need(re.fullmatch("/[a-zA-Z0-9_/-]{0,180}", data["path"]) and not data["path"].startswith("//"))
@@ -75,12 +76,32 @@ def validate(data):
         need(data["prod"][field] != data["ingress"][field])
     for key in ("port", "probe_port"):
         need(any(data["prod"][k] != data["ingress"][k] for k in ("host", key)))
+    if "standby" in data:
+        spare = data["standby"]
+        need(not isolated and type(spare) is dict and set(spare) ==
+             {"ingress", "interface", "origin", "peer", "ca"})
+        need(WG.fullmatch(spare["peer"]) and spare["interface"] != data["interface"])
+        isolated_profile(data)
+        need(len({data["prod"]["address"], data["ingress"]["address"],
+                  spare["origin"], spare["ingress"]["address"]}) == 4)
+        need(data["ingress"]["host_key"] != spare["ingress"]["host_key"])
+        for field in ("port", "probe_port"):
+            need(any(data["ingress"][k] != spare["ingress"][k] for k in ("host", field)))
     return data
+
+
+def isolated_profile(profile):
+    spare = profile["standby"]
+    base = {k: v for k, v in profile.items() if k != "standby"}
+    base.update(policy=ISOLATED, ingress=spare["ingress"], ca=spare["ca"], interface=spare["interface"],
+                prod=dict(profile["prod"], address=spare["origin"]))
+    return validate(base, isolated=True)
 
 
 def haproxy(data):
     host = data["domain"]
     origin = data["prod"]["address"]
+    listener = "127.0.0.1" if data["policy"] == ISOLATED else "0.0.0.0"
     return f"""global
     user haproxy
     group haproxy
@@ -93,7 +114,7 @@ defaults
     timeout http-request 10s
     timeout tunnel 1h
 frontend solo_https
-    bind 0.0.0.0:443 ssl crt /etc/solo-vps/ingress.pem strict-sni alpn http/1.1
+    bind {listener}:443 ssl crt /etc/solo-vps/ingress.pem strict-sni alpn http/1.1
     http-request deny deny_status 403 unless {{ ssl_fc_sni -i {host} }}
     http-request deny deny_status 403 unless {{ req.hdr_cnt(host) eq 1 }}
     http-request deny deny_status 403 unless {{ req.hdr(host) -i {host} {host}:443 }}
@@ -116,12 +137,17 @@ backend solo_private
 
 def firewall(data):
     ingress, prod = data["ingress"]["address"], data["prod"]["address"]
+    extra = ""
+    if "standby" in data:
+        reserve = data["standby"]
+        extra = (f'  iifname "{reserve["interface"]}" ip saddr {reserve["ingress"]["address"]} '
+                 f'ip daddr {reserve["origin"]} tcp dport 443 accept\n')
     return f"""table inet solo_vps_mini {{
  chain origin {{
   type filter hook prerouting priority -310; policy accept;
   iifname "lo" return
   iifname "{data['interface']}" ip saddr {ingress} ip daddr {prod} tcp dport 443 accept
-  fib daddr type local tcp dport {{ 80, 443, 6001, 6002, 8000 }} drop
+{extra}  fib daddr type local tcp dport {{ 80, 443, 6001, 6002, 8000 }} drop
   fib daddr type local udp dport 443 drop
  }}
 }}
