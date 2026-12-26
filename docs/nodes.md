@@ -1,6 +1,6 @@
 # Server inventory
 
-Experimental, from a full checkout of this branch. The v1.1.0 tag predates `nodes`. Continue using [observation](existing.md) for an existing pair. Groups describe placement within one trusted Coolify team and controller. Network boundaries, scheduling and availability remain separate responsibilities.
+Use the **full v1.2.0 source** on Linux. The installed launcher returns `FULL_SOURCE`. This experiment adds prepared application servers to one Coolify 4.7.13 team. A single controller runs the panel. Each group describes placement. The operator owns isolation, scheduling and availability. Keep [observation](existing.md) separate.
 
 ## Inspect groups offline
 
@@ -37,10 +37,10 @@ Run `bin/solo-vps nodes list --state "$d"` for the local declaration. `UNCHECKED
 
 ## Register a prepared worker
 
-Worker registration requires an effective Coolify `SSH_HOST_KEY_CHECKING=enforce` policy. Rehearse it separately and review the effects on existing nodes. The CLI leaves this policy unchanged. For registration the trusted executor needs existing local Docker access to read the effective option through PHP in the panel container. Keep this authority away from the agent.
+Only `demo` and `list` work offline. Other commands require a trusted operator with existing Docker access on the panel host. The client resolves the running `coolify` container through the local Docker socket and sends the token over standard input to that exact container. The API request stays on `127.0.0.1:8080` inside its network namespace. Keep Docker, the container and its administrators trusted. Never grant these privileges to an agent. Before registration verify `SSH_HOST_KEY_CHECKING=enforce`. This global change can affect every existing server. Rehearse it separately. The CLI leaves it unchanged.
 
 1. Test backup and recovery. Prepare a dedicated Ubuntu 24.04 amd64 host with Docker, Compose, git, curl and jq. Verify private routing from the panel, directory permissions, closed private ports, placement policy and independent rescue access. Add a dedicated SSH key in Coolify and allow it root access only to this worker from the panel network. Keep personal keys separate.
-2. Before enabling the API, confirm external denial across every tunnel and proxy. The client uses only `127.0.0.1:8000`. That does not restrict other paths to Coolify. For 4.7.13, store a short-lived read/write token without sensitive read, deploy or delete in `$d/api-token` (0600). Use one OS account and one directory consistently. Stay with `list` when isolation is uncertain.
+2. Before enabling the API, confirm external denial across every tunnel and proxy. For 4.7.13, store a short-lived read/write token without sensitive read, deploy or delete in `$d/api-token` (0600). Use one OS account and one directory consistently. Stay with `list` when isolation is uncertain.
 3. Replace the planned entry with the following template. Supply the real private IPv4 address and the **public** host key without its comment. `prepared_until` is the owner's readiness attestation, a Unix timestamp up to 900 seconds ahead. Zero blocks creation. Choose the intended group.
 
 ```json
@@ -67,3 +67,5 @@ For Coolify to validate the worker over SSH, include `--validate` on **both** pl
 A repeat plan for an unchanged member returns `NO_OP`. After a lost response, run the plan again. Approving `RECONCILE` only completes the local receipt. `OUTCOME_UNKNOWN` blocks another POST. If the server is absent, wait until the original approval has expired and independently prove the request terminated with no record or queued work. During an exclusive window, run `nodes absence-plan --state "$d" --node apps` followed by `nodes resolve-absent --state "$d" --node apps --exclusive --confirmed-absent --approve-plan "$absence_plan"` using that plan's ID. The prior attempt remains archived. Renew the readiness attestation explicitly.
 
 Back up the registry and receipts securely, separately from the token. Stop and compare with Coolify on any unowned record or drift. The CLI never adopts external servers or deletes a server. To reverse a successful registration, verify there are no resources or jobs, coordinate removal and key revocation with the owner in Coolify and retain the ledger. After expiry, follow the same absence-plan and resolve-absent workflow for the proven removal before dropping the registry entry. On `CHECK_VALIDATION` the server is registered. Inspect the job and readiness in Coolify. A replay never sends a second validation request.
+
+Keep `registry.json`, `registrations.json`, `dispatch-*.json` and `absent-*.json` together in an encrypted backup. Exclude `api-token`. `JOURNAL_MISSING` or `JOURNAL_INVALID` means stop and reconcile with an independent copy, the panel and the task queue. Do not create an empty journal. Loss or rollback of the entire directory cannot be detected locally. The unpublished prototype's older receipts lack dispatch evidence and cannot be converted automatically. The 128-entry input limit is a schema bound. Real deployment was tested with one additional worker.

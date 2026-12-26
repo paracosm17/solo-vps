@@ -29,6 +29,19 @@ V11_CONTRACT = {
     "scripts/operator_custody.py": ("METADATA_RESTORED", "recovery_evidence"),
     "scripts/operator_fleet.py": ("OBSERVE", "BASELINE_DRIFT"),
 }
+V12_CONTRACT = {
+    **V11_CONTRACT,
+    "releases/v1.2.0.md": ("4.7.13", "4.7.10", "FULL_SOURCE", "24.04", "26.04"),
+    "reviews/v1.2-acceptance.md": ("V3", "V2", "4.7.13", "NO_OP", "JOURNAL_MISSING"),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v1.2.0"',),
+    "skills/solo-vps-setup/SKILL.md": ("v1.2.0", "FULL_SOURCE"),
+    **{"docs/nodes" + suffix + ".md": ("nodes demo", "nodes plan", "nodes apply", "OUTCOME_UNKNOWN",
+                                       "SSH_HOST_KEY_CHECKING=enforce", "JOURNAL_MISSING")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/operator_nodes.py": ("JOURNAL_MISSING", "OUTCOME_UNKNOWN", "EXCLUSIVE_WINDOW_REQUIRED"),
+    "scripts/coolify_nodes.py": ("SSH_ENFORCEMENT_REQUIRED", "panel_id", "4.7.13"),
+    "scripts/node_inventory.py": ("INVENTORY_ONLY", "PRIVATE_LINK_REQUIRED"),
+}
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"
 REQUIRED_TRACKED = {
@@ -92,12 +105,12 @@ def run_git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedP
 
 
 def validate_version(version: str) -> str:
-    if version == "v1.0.0" or version == "v1.1.0":
+    if version == "v1.0.0" or version == "v1.1.0" or version == "v1.2.0":
         return version[1:]
     match = VERSION_RE.fullmatch(version)
     if not match:
         raise ReleaseCheckError(
-            "expected v0.MINOR.PATCH or qualified v1.0.0 / v1.1.0"
+            "expected v0.MINOR.PATCH or qualified v1.0.0 / v1.1.0 / v1.2.0"
         )
     if int(match.group(1)) == 0:
         raise ReleaseCheckError("the first public release must start no lower than v0.1.0")
@@ -111,8 +124,9 @@ def require_release_files(root: Path, version_without_v: str) -> None:
             "root LICENSE is required before a public release; the selected project license must be published in the repository"
         )
 
-    if version_without_v in ("1.0.0", "1.1.0"):
-        contract = V1_CONTRACT if version_without_v == "1.0.0" else V11_CONTRACT
+    contracts = {"1.0.0": V1_CONTRACT, "1.1.0": V11_CONTRACT, "1.2.0": V12_CONTRACT}
+    if version_without_v in contracts:
+        contract = contracts[version_without_v]
         for name, required in contract.items():
             source = root / name
             if source.is_symlink() or not source.is_file() or any(

@@ -1,7 +1,7 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2026-12-26
-> **v1.1.0 scope** · [Release notes](releases/v1.1.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
+> **v1.2.0 scope** · [Release notes](releases/v1.2.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
@@ -12,9 +12,9 @@ This file is intentionally short. See the [product review and acceptance scenari
 
 ## Delivery plan
 
-### Server inventory · IN_PROGRESS
+### v1.2.0 · Experimental server inventory
 
-[One panel and multiple placement groups](docs/nodes.md) · V3 for registration and validation of one dedicated worker alongside the controller. V2 for multiple groups and interrupted requests. The infrastructure owner retains ingress, private links and backups. Application placement stays in Coolify. Public address handoff and reversal still need an independent disposable provider setup.
+[One panel and multiple placement groups](docs/nodes.md) · V3 for registration and validation of one dedicated worker alongside the controller. V2 for multiple groups and interrupted requests. See [the worker checks and limits](reviews/v1.2-acceptance.md). The infrastructure owner retains ingress, private links and backups. Application placement stays in Coolify. Public address handoff and reversal still need an independent disposable provider setup.
 
 ### v1.1.0 · Existing infrastructure
 

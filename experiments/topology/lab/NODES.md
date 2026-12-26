@@ -27,13 +27,13 @@ p.fixture("probe")
 history.patch("4.7.11")
 history.patch("4.7.13")
 PY
-python3 -Bu nodes_pair.py copy note strict setup test
+python3 -Bu nodes_pair.py copy note outage strict setup test
 python3 -Bu nodes_pair.py workload
 python3 -Bu nodes_pair.py mismatch
 python3 -Bu nodes_pair.py refresh test
 ```
 
-The historical feed selects two real Stable targets. Checkpoints and nested PostgreSQL recovery precede promotion. The form exercise runs before API enablement, tests transactional preview, a saved description, and exact restoration through Livewire. The test-only override then recreates the lab panel with strict SSH checking. The fixture provisions a unique short-lived API token and a disposable dedicated key authorized from the private panel address. Use `refresh` after token expiry. Never copy these fixtures to a managed installation.
+The historical feed selects two real Stable targets. Checkpoints and nested PostgreSQL recovery precede promotion. The form exercise runs before API enablement, tests transactional preview, a saved description, and exact restoration through Livewire. The outage exercise temporarily stops the lab panel and confirms that a substitute host listener receives no connection. It uses a synthetic token and restarts the lab panel in a finalizer. The test-only override then recreates the lab panel with strict SSH checking. The fixture provisions a unique short-lived API token and a disposable dedicated key authorized from the private panel address. Use `refresh` after token expiry. Never copy these fixtures to a managed installation.
 
 ## Observations
 

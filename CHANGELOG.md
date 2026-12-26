@@ -6,6 +6,13 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
+- Inspect a [server inventory](docs/nodes.md) offline and group application servers within one Coolify team. Keep entry hosts outside the panel's deployment access.
+- Register a prepared worker on Coolify 4.7.13 from the full source checkout with an approved plan, a pinned SSH key, an independent dispatch record and optional validation. Reconcile uncertain outcomes without resending the creation request.
+- Distinguish public wildcard previews from ticket-protected windows in the existing infrastructure report.
+- Update the single-host setup skill and guides in English, Russian and Simplified Chinese. See [release limits](releases/v1.2.0.md) and [test evidence](reviews/v1.2-acceptance.md).
+
 ## [1.1.0] - 2026-12-26
 
 - Preserve the registration chain of a previously recovered Stable installation. Check the encrypted copy by restoring its exact generation in isolation.

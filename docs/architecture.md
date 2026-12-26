@@ -17,7 +17,7 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 - **GitHub Actions** builds and tests application images outside the VPS. **GHCR** stores the images.
 - **SOPS + age** protects infrastructure credentials. **restic + off-site storage** protects selected files. Database dumps and control-panel exports have separate recovery paths.
 
-## First installation in v1.1.0
+## First installation in v1.2.0
 
 The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
 
@@ -81,7 +81,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 
 | ADR | Status | Proposal |
 | --- | --- | --- |
-| [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | **Proposed** | [Register application hosts](nodes.md) in one team while preserving ingress ownership |
+| [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | **Accepted** | [Register application hosts](nodes.md) in one team while preserving ingress ownership |
 
 ## Trust and exposure boundaries
 

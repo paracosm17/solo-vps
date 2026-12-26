@@ -1,6 +1,6 @@
 # 服务器清单
 
-这是当前分支完整源码中的实验功能。v1.1.0 标签尚未包含 `nodes`。现有双机环境继续遵循[观察流程](existing.md)。多个分组共用一个 Coolify 团队和控制器。分组只描述部署位置。网络隔离、调度和故障转移由各自的负责人管理。
+在 Linux 上使用 **v1.2.0 完整源码**。安装版 CLI 返回 `FULL_SOURCE`。此实验功能将准备好的应用主机注册到同一个 Coolify 4.7.13 团队。面板在一台控制器上运行。分组仅表示部署位置。网络隔离、调度和可用性由基础设施负责人管理。[观察流程](existing.md)保持独立。
 
 ## 离线查看
 
@@ -37,10 +37,10 @@ bin/solo-vps nodes demo
 
 ## 注册已准备好的主机
 
-注册工作节点前要求 Coolify 已启用 `SSH_HOST_KEY_CHECKING=enforce`。先在隔离环境验证并评估现有节点的影响。CLI 不会更改该策略。注册时，受信任的执行者需要已有的本地 Docker 权限，以便在面板容器中通过 PHP 读取实际配置。不要将该权限授予代理。
+仅 `demo` 和 `list` 可离线使用。其他命令要求受信任的操作员在面板主机上已有 Docker 访问权限。客户端通过本地 Docker 套接字确定运行中的 `coolify` 容器 ID，仅通过标准输入向该容器传递令牌。API 请求在容器内部访问 `127.0.0.1:8080`。Docker、容器和管理员均须可信。不要向代理授予这些权限。注册前确认 `SSH_HOST_KEY_CHECKING=enforce` 已生效。先在隔离环境验证此全局策略对现有主机的影响。CLI 不更改此策略。
 
 1. 验证备份和恢复。为专用 Ubuntu 24.04 amd64 主机准备 Docker、Compose、git、curl 和 jq。确认面板到目标的私有路由、目录权限、端口限制、数据放置规则和独立救援入口。在 Coolify 中预先添加专用 SSH 密钥，只允许从面板网络以 root 身份访问该工作节点。管理人员使用独立密钥。
-2. 启用 API 前，独立验证所有隧道和反向代理均禁止外部访问 API。客户端只连接 `127.0.0.1:8000`，这无法限制面板的其他入口。Coolify 4.7.13 使用仅含 read 和 write 的短期令牌，不含敏感读取、deploy 或 delete。将令牌保存在权限为 0600 的 `$d/api-token`。始终使用同一个系统用户和目录。无法确认隔离时只用 `list`。
+2. 启用 API 前，独立验证所有隧道和反向代理均禁止外部访问 API。Coolify 4.7.13 使用仅含 read 和 write 的短期令牌，不含敏感读取、deploy 或 delete。将令牌保存在权限为 0600 的 `$d/api-token`。始终使用同一个系统用户和目录。无法确认隔离时只用 `list`。
 3. 将计划中的条目替换为以下模板，填写私网 IPv4 和不带注释的主机**公钥**。`prepared_until` 是所有者声明的准备有效期，填写未来 900 秒内的 Unix 时间戳。零会阻止创建。指定目标分组。
 
 ```json
@@ -67,3 +67,5 @@ bin/solo-vps nodes status --state "$d"
 成员未变化时再次规划返回 `NO_OP`。若响应丢失，重新执行计划。`RECONCILE` 仅补全本地凭据。遇到 `OUTCOME_UNKNOWN` 禁止再次创建。若记录不存在，等待旧授权过期并独立证明原请求已结束、没有记录和排队任务。在独占窗口执行 `nodes absence-plan --state "$d" --node apps`，将得到的计划 ID 用于 `nodes resolve-absent --state "$d" --node apps --exclusive --confirmed-absent --approve-plan "$absence_plan"`。旧尝试将归档，再次注册需要新的准备声明。
 
 将清单和操作凭据安全备份，令牌分开保管。发生冲突时暂停操作并与面板核对。CLI 不接管或删除外部服务器。回退时先确认没有资源和任务，与所有者在 Coolify 中移除服务器并撤销密钥。保留日志。授权过期后按上述流程确认缺席并归档，最后才移除本地清单条目。遇到 `CHECK_VALIDATION` 时服务器已注册。请在面板核对任务和就绪状态，重复操作不会再次发起验证。
+
+将 `registry.json`、`registrations.json`、`dispatch-*.json` 和 `absent-*.json` 一起加密备份，排除 `api-token`。出现 `JOURNAL_MISSING` 或 `JOURNAL_INVALID` 时，停止操作，核对独立副本、面板和任务队列。不要创建空日志。无法在本地检测整个目录的丢失或回滚。原型的旧记录缺少发送凭证，无法自动迁移。格式上限为 128 条，实际部署仅验证过一台额外工作节点。
