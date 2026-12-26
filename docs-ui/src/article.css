@@ -36,12 +36,13 @@ article .admonition-title { font-weight: 600; color: var(--foreground) }
 article :is(blockquote,.admonition) > :first-child { margin-top: 0 }
 article :is(blockquote,.admonition) > :last-child { margin-bottom: 0 }
 article :not(pre) > code { font: 500 .88em/1.5 var(--font-mono); padding: .13em .32em; border-radius: 5px; background: var(--muted); overflow-wrap: anywhere }
-.highlight { position: relative }
-article pre { border: 1px solid var(--border); border-radius: 11px; background: var(--sidebar); overflow: auto; padding: 16px 46px 16px 18px; line-height: 1.66; font-size: 1rem; tab-size: 4 }
+/* Keep the copy control outside the scrollable code, including on narrow screens. */
+article div.highlight { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; margin-block: 16px; border: 1px solid var(--border); border-radius: 11px; background: var(--sidebar) }
+article .highlight > pre { margin: 0; min-width: 0; overflow: auto; padding: 16px 14px 16px 18px; line-height: 1.66; font-size: 1rem; tab-size: 4 }
 article pre code { display: block; width: max-content; min-width: 100% }
 article pre a:empty { display: none }
-.copy { position: absolute; top: 7px; right: 8px; display: flex; background: var(--sidebar); border-radius: 6px; color: var(--caption) }
-.copy button { color: inherit }
+.copy { display: flex; margin: 7px 5px 0 0; color: var(--caption) }
+.copy button { width: 44px; height: 44px; color: inherit }
 .highlight :is(.nb,.k,.kd,.kn,.kc,.ow,.solo-shell-command) { color: var(--link); font-weight: 570 }
 .highlight :is(.mi,.m,.mf,.na,.nt,.nf,.no,.nv,.solo-shell-option) { color: light-dark(#8c34b1,#dbbfaa) }
 .highlight :is(.s,.s1,.s2,.sb,.sd,.se,.sh,.si,.sr,.ss) { color: light-dark(#047151,#b5d6ba) }

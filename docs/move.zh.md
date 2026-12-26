@@ -95,7 +95,7 @@ bin/solo-vps move --brief \
 
 - 首先验证备份来源和完整性。检查归档中 `/var/lib/solo-vps/operation-guard` 下的**全部条目**，包括隐藏文件。应有 `setup.json` 和 `stable.json`，此外只允许出现 `setup.log` 和 `.reservation.json.lock`。发现其他条目时应停止。不要筛掉冲突记录来让检查通过。仅有这两个记录不足以确认备份的真实性。
 - 条目无误后，通过可信的私有连接**仅传输原始 `setup.json` 和 `stable.json`**。将文件保存在活动操作目录之外的 `/root/solo-vps-evidence`。目录和文件均由 root 所有，权限分别为 `0700` 和 `0600`。旧日志和锁文件留在备份中。记录含主机的私有信息，请远离聊天记录和代码仓库。
-- 保留管理员在 `~/.local/share/solo-vps/state/cli` 中的原注册记录。检查同一数据根目录下现有的 `config/config.yml`、`config/hosts.yml` 和 Ansible 工具。两个文件都应指向新主机和管理员。测试 `127.0.0.1:22` 的密钥登录及 `sudo -n true`。新主机应使用自己的机器标识、安装 ID 和 SSH 主机密钥。
+- 保留管理员在 `~/.local/share/solo-vps/state/cli` 中的原注册记录。检查同一数据根目录下现有的 `config/config.yml`、`config/hosts.yml` 和 Ansible 工具。两个文件都应指向新主机和管理员。测试 `127.0.0.1:22` 的密钥登录及 `sudo -n true`。请勿在新主机上复用旧主机的机器标识、安装 ID、主机私钥或已固定的 SSH 主机密钥指纹。
 - 在服务商控制台运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`。将包括 `SHA256:` 前缀的已核对指纹设为 Bash 变量 `FINGERPRINT`。将 `COMMIT` 设为[发布版本的完整提交哈希](https://github.com/paracosm17/solo-vps/releases/tag/v0.5.0)，并将 `NEW_IP` 设为新 VPS 本机已配置的公网 IPv4。
 
 ### 2. 注册新控制端

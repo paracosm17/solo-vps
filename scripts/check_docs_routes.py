@@ -44,6 +44,7 @@ def preview(site):
 def exercise(browser, base, width, height, language):
     context = browser.new_context(
         viewport={"width": width, "height": height},
+        is_mobile=width <= 700, has_touch=width <= 700,
         service_workers="block", color_scheme="light",
         permissions=["clipboard-read", "clipboard-write"],
     )
@@ -108,13 +109,24 @@ def exercise_ui(page, home, language, width):
     page.locator(".tabbed-labels label").filter(has_text="Linux").first.click()
     expect(page.locator(".tabbed-block:visible").first).to_contain_text("ssh")
     expect(page.locator('.pager [rel="next"]')).to_have_attribute("href", "../operations/first-app/")
+    copy_button = page.locator(".copy button:visible").first
+    if width <= 700:
+        pre = page.locator(".highlight:visible pre").first
+        assert pre.evaluate("el => { el.scrollLeft = el.scrollWidth; return el.scrollLeft > 0 }")
+        bounds = pre.bounding_box()
+        button = copy_button.bounding_box()
+        assert bounds["x"] + bounds["width"] <= button["x"], (bounds, button)
+        assert button["width"] >= 44 and button["height"] >= 44
     values = page.locator(".solo-operator-values")
     values.locator("summary").click()
     values.locator("input").first.fill("192.0.2.28")
     code = page.locator(".highlight:visible pre code").first
     expect(code).to_contain_text("192.0.2.28")
-    page.locator(".copy button:visible").first.click()
-    expect(page.locator(".copy button:visible").first).to_have_attribute(
+    if width <= 700:
+        copy_button.tap()
+    else:
+        copy_button.click()
+    expect(copy_button).to_have_attribute(
         "aria-label", {"en": "Copied", "ru": "Скопировано", "zh": "已复制"}[language]
     )
     assert page.evaluate("navigator.clipboard.readText()") == code.text_content().removesuffix("\n")
