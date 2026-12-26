@@ -6,9 +6,17 @@
 
   pre_tasks:
     - name: Refuse standalone changes to Mini members or unverified targets
-      solo_vps_operation_guard:
-        mode: baseline
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: begin
       tags: [always]
 
   roles:
     - role: ci_deploy_transport
+
+  post_tasks:
+    - name: Release the single-host writer
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: end
+      tags: [always]

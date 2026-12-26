@@ -17,6 +17,12 @@
       when:
         - solo_vps_proxy_mode | default('preflight') != 'preflight'
         - not ('' | solo_vps_proxy_source_qualified)
+    - name: Refuse standalone changes to Mini members or unverified targets
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: begin
+      tags: [always]
+      when: solo_vps_proxy_mode | default('preflight') != 'preflight' and not ('' | solo_vps_proxy_source_qualified)
   tasks:
     - name: Run the checkpointed native Traefik lifecycle
       ansible.builtin.import_role:
@@ -51,3 +57,11 @@
         - name: Report the guarded proxy completion evidence
           ansible.builtin.debug:
             msg: "{{ solo_vps_guarded_proxy_controller.evidence }}"
+
+  post_tasks:
+    - name: Release the single-host writer
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: end
+      tags: [always]
+      when: solo_vps_proxy_mode | default('preflight') != 'preflight' and not ('' | solo_vps_proxy_source_qualified)

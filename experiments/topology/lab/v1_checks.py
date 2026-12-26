@@ -90,7 +90,7 @@ def interrupt():
     plan = command("plan")
     need(plan["completed"] == 0, "fresh pair required")
     need(command("apply", "--approve-plan", "0"*64, expected=2)["reason_code"] == "PLAN_CHANGED", "stale")
-    for i in range(1, 8):
+    for i in range(1, 9):
         if i == 1:
             action, approval = "apply", plan["plan_id"]
         else:
@@ -99,7 +99,7 @@ def interrupt():
         child = os.fork()
         if child == 0:
             def stop(index, when):
-                if index == i and when == "after":
+                if (index, when) == ((7, "committed") if i == 8 else (i, "after")):
                     os._exit(73)
             try:
                 mini.execute(PROFILE, action, approval, hook=stop)
@@ -107,12 +107,41 @@ def interrupt():
                 os._exit(74)
         need(os.waitpid(child, 0)[1] == 73 << 8, "interruption missed")
         time.sleep(1)
+        if i == 8:
+            need(command("status")["completed"] == 8, "lost final receipt")
+            for stale in (approval, "f"*64):
+                need(command("resume", "--operation", stale, expected=2)["reason_code"] ==
+                     "NO_PENDING_OPERATION", "resume after commit")
+            print("PASS final ACK lost, resume refused")
+            break
         state = command("status", expected=2)
         need(state["completed"] == i and state["reason_code"] == "RESUME_REQUIRED", "lost intent")
         if i == 1:
             command("apply", "--approve-plan", plan["plan_id"], expected=2)
             command("resume", "--operation", "f"*64, expected=2)
-    command("resume", "--operation", state["operation"])
+        if i == 4:
+            # Filter is live but its response was lost. Isolate the actual VM.
+            edge = p.lab.owned(p.work("edge"))
+            p.lab.monitor(edge, "stop")
+            try:
+                partial = command("status", expected=2)
+                need(partial["coverage"] == "PROD_ONLY" and partial["completed"] == i
+                     and partial["operation"] == state["operation"], "missing local receipt")
+            finally:
+                p.lab.monitor(edge, "cont")
+            print("PASS prod-only report during ingress outage")
+        if i == 5:
+            from v1_pair import run
+            run("edge", "cd /etc/solo-vps && cp second.pem ready.pem && mv ready.pem ingress.pem "
+                        "&& systemctl reload solo-ingress")
+            time.sleep(1)
+            args = ("--operation", state["operation"])
+            pending = command("status", expected=2)
+            need(pending["reason_code"] == "REAPPROVE_CERT", "no reapproval")
+            need(command("resume", *args, expected=2)["reason_code"] == "PLAN_DRIFT", "stale approval")
+            command("reapprove", *args, "--approve-plan", plan["plan_id"], expected=2)
+            command("reapprove", *args, "--approve-plan", pending["plan_id"])
+            print("PASS rotation during pause requires both current plan and pending operation")
     readback()
 
 

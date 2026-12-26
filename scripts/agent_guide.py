@@ -167,6 +167,15 @@ def pointer(home, uid):
     return "PRESERVED"
 
 
+def preflight(role):
+    try:
+        with directory(DIRECTORY) as fd:
+            reconcile(fd, role, False)
+    except FileNotFoundError:
+        pass
+    return {"changed": False}
+
+
 def publish(role, admin):
     if os.geteuid() or role not in ROLES:
         raise Conflict()
@@ -177,7 +186,8 @@ def publish(role, admin):
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         changed = reconcile(fd, role, True)
         results = [pointer(Path("/root"), 0), pointer(Path(user.pw_dir), user.pw_uid)]
-    return {"changed": changed or "CREATED" in results, "pointers": results}
+    return {"changed": changed or "CREATED" in results, "pointers": results,
+            "reason_code": "POINTER_CONFLICT" if "PRESERVED" in results else "GUIDE_OK"}
 
 
 def inspect():
@@ -200,6 +210,6 @@ def inspect():
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(publish(*sys.argv[1:])))
+        print(json.dumps(preflight("single") if sys.argv[1:] == ["check-single"] else publish(*sys.argv[1:])))
     except (Conflict, KeyError, OSError):
         raise SystemExit("GUIDE_CONFLICT: preserve existing files and check ownership")

@@ -70,6 +70,44 @@ def sources():
     return remote, digest(remote + Path(__file__).read_bytes())
 
 
+def send(proc, data):
+    deadline = time.monotonic() + 15
+    os.set_blocking(proc.stdin.fileno(), False)
+    while data:
+        left = deadline - time.monotonic()
+        need(left > 0 and select.select([], [proc.stdin], [], left)[1], "NODE_TIMEOUT")
+        n = os.write(proc.stdin.fileno(), data[:4096])
+        need(n > 0, "NODE_UNAVAILABLE")
+        data = data[n:]
+
+
+def panel(ssh):
+    # Independent direct-tcpip connection, the same channel used for admin login.
+    with subprocess.Popen([*ssh[:-2], "-W", "127.0.0.1:8000", ssh[-2]],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"}, bufsize=0) as proc:
+        try:
+            send(proc, b"GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            deadline = time.monotonic() + 14
+            raw = b""
+            while True:
+                left = deadline - time.monotonic()
+                need(left > 0 and select.select([proc.stdout], [], [], left)[0], "ADMIN_PATH")
+                chunk = os.read(proc.stdout.fileno(), 4096)
+                if not chunk:
+                    break
+                raw += chunk
+                need(len(raw) <= 16384, "ADMIN_PATH")
+            headers, _, body = raw.partition(b"\r\n\r\n")
+            lines = headers.lower().split(b"\r\n")
+            need(proc.wait(timeout=2) == 0 and lines[0] == b"http/1.1 200 ok" and (
+                body == b"OK" and b"content-length: 2" in lines or
+                body == b"2\r\nOK\r\n0\r\n\r\n" and b"transfer-encoding: chunked" in lines), "ADMIN_PATH")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+
+
 def receive(proc, timeout=60):
     deadline = time.monotonic() + timeout
     buf = b""
@@ -87,7 +125,7 @@ def receive(proc, timeout=60):
              "PLATFORM_VERSION", "INGRESS_BASE", "ORIGIN_TRUST", "INGRESS_CERT", "SHARED_TLS_KEY",
              "FILE_CONFLICT", "CONFIG_DRIFT", "UNIT_DRIFT", "PROCESS_DRIFT", "DEPENDENCY_DRIFT",
              "FIREWALL_DRIFT", "GUIDE_CONFLICT", "GUARD_CONFLICT", "TARGET_UNAVAILABLE", "PORT_BUSY",
-             "UNQUALIFIED_IPV6"},
+             "UNQUALIFIED_IPV6", "ACCESS_PORT", "SCOPE_REQUIRED"},
              "BAD_REPLY")
         raise Blocked(reason)
     return result
@@ -110,11 +148,15 @@ def connection(role, data, public, source, write):
         with subprocess.Popen(ssh, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               env={"PATH": "/usr/bin:/bin"}, bufsize=0) as proc:
             try:
-                proc.stdin.write(source + encode(dict(profile=public, role=role, write=write)) + b"\n")
+                send(proc, source + encode(dict(profile=public, role=role, write=write)) + b"\n")
                 obs = receive(proc)
+                if role == "prod":
+                    panel(ssh)
                 def rpc(action, **kw):
-                    proc.stdin.write(encode(dict(action=action, **kw)) + b"\n")
+                    send(proc, encode(dict(action=action, **kw)) + b"\n")
                     need(receive(proc) == {"ok": True}, "BAD_REPLY")
+                    if role == "prod" and action in ("activate", "verify"):
+                        panel(ssh)
                 yield obs, rpc
             finally:
                 proc.stdin.close()
@@ -179,13 +221,33 @@ def ticket(plan_id, role, cursor, operation):
             "cursor": cursor, "operation": operation}
 
 
-def progress(plan_id, records, membership):
+def pending_record(record):
+    """Recognize a local cursor independently. It never authorizes a write."""
+    if not isinstance(record, dict):
+        return False
+    cursor = record.get("cursor")
+    if type(cursor) is not int or not 1 <= cursor < 8:
+        return False
+    if not all(isinstance(record.get(key), str) and m.HEX.fullmatch(record[key])
+               for key in ("operation", "plan_id", "intent", "approved")):
+        return False
+    expected = dict(ticket(record["plan_id"], "prod", cursor, record["operation"]),
+                    intent=record["intent"], approved=record["approved"])
+    return encode(record) == encode(expected)
+
+
+def progress(plan_id, records, membership, *, intent=None):
     prod, edge = records["prod"], records["ingress"]
     if prod is None:
         need(edge is None, "ORPHAN_MEMBER")
         return 0, None
     cursor = prod["cursor"]
     op = prod["operation"]
+    if cursor != 8 and intent is not None:
+        need(pending_record(prod), "JOURNAL_INVALID")
+        need(prod["intent"] == intent, "PLAN_DRIFT")
+        plan_id = prod["plan_id"]
+        prod = {k: v for k, v in prod.items() if k not in ("approved", "intent")}
     binding = membership if cursor == 8 else plan_id
     need(prod.get("plan_id") == binding, "PLAN_DRIFT")
     need(type(cursor) is int and 1 <= cursor <= 8 and (op is None if cursor == 8 else
@@ -200,12 +262,12 @@ def progress(plan_id, records, membership):
     return cursor, op
 
 
-def execute(path, action, approval=None, *, hook=None, mandate=None):
+def execute(path, action, approval=None, *, hook=None, mandate=None, reapprove=None):
     data, public, trust = load_profile(path)
     source, code = sources()
     if action == "preview":
         return dict(reason_code="OFFLINE", executable=False, steps=list(m.STEPS), changes=None)
-    mutate = action in ("apply", "resume")
+    mutate = action in ("apply", "resume", "reapprove")
     for write in ([False, True] if mutate else [False]):
         with ExitStack() as stack:
             nodes = {role: stack.enter_context(connection(role, data, public, source, write)) for role in m.ROLES}
@@ -218,7 +280,13 @@ def execute(path, action, approval=None, *, hook=None, mandate=None):
             plan_id = digest(encode(dict(profile=public, observed=obs, code=code, generation=1)))
             membership = digest(encode(dict(profile=public, generation=1,
                                    nodes={role: value["identity"] for role, value in obs.items()})))
-            index, op = progress(plan_id, records, membership)
+            # A reapproval can change only the loaded leaf. The original plan
+            # and immutable intent still bind both members and controller code.
+            basis = {role: dict(item, leaf=None) for role, item in obs.items()}
+            intent = digest(encode(dict(profile=public, observed=basis, code=code, generation=1)))
+            index, op = progress(plan_id, records, membership, intent=intent)
+            initial = records["prod"]["plan_id"] if op else plan_id
+            renewal = bool(op and records["prod"]["approved"] != plan_id)
             report = dict(plan_id=plan_id, completed=index, total=len(m.STEPS), changes=len(m.STEPS)-index,
                           generation=1, profile="mini", next_action=m.STEPS[index] if index < 8 else "NONE")
             if index == 0:
@@ -230,9 +298,21 @@ def execute(path, action, approval=None, *, hook=None, mandate=None):
                 calls["prod"]("verify")
                 check_origin(data, trust)
             if index == len(m.STEPS):
+                if action == "resume":
+                    raise Blocked("NO_PENDING_OPERATION")
                 if mutate:
                     need(action == "apply" and approval == plan_id, "PLAN_CHANGED")
                 return dict(report, reason_code="NO_OP" if mutate else "OK", coverage="RECHECK")
+            if renewal or action == "reapprove":
+                if not mutate:
+                    return dict(report, reason_code="REAPPROVE_CERT", operation=op, request_ok=False)
+                need(renewal and action == "reapprove" and reapprove == plan_id and approval == op,
+                     "PLAN_DRIFT")
+                if not write:
+                    continue
+                new = dict(records["prod"], approved=plan_id)
+                calls["prod"]("record", before=records["prod"], after=new)
+                return dict(report, reason_code="REAPPROVED", operation=op, next_action="RESUME")
             if not mutate:
                 if index:
                     return dict(report, reason_code="RESUME_REQUIRED", operation=op, request_ok=False)
@@ -249,7 +329,9 @@ def execute(path, action, approval=None, *, hook=None, mandate=None):
             op = op or os.urandom(32).hex()
 
             def save(role, cursor, operation):
-                new = ticket(plan_id if operation else membership, role, cursor, operation)
+                new = ticket(initial if operation else membership, role, cursor, operation)
+                if operation and role == "prod":
+                    new.update(intent=intent, approved=plan_id)
                 if records[role] != new:
                     calls[role]("record", before=records[role], after=new)
                     records[role] = new
@@ -279,21 +361,34 @@ def execute(path, action, approval=None, *, hook=None, mandate=None):
                 if hook:
                     hook(position, "after")
                 save("prod", position + 1, op if position < 7 else None)
+                if hook:
+                    hook(position, "committed")
             return dict(report, reason_code="ACTIVE", operation=op, completed=8, changes=8-index,
                         next_action="NONE", coverage="RESUMED" if index else "FULL")
 
 
 def command(args):
-    write = args.action in ("apply", "resume")
+    write = args.action in ("apply", "resume", "reapprove")
     try:
-        need((args.action == "apply") == bool(args.approve_plan)
-             and (args.action == "resume") == bool(args.operation), "APPROVAL_REQUIRED")
-        report = execute(args.profile, args.action, args.approve_plan or args.operation)
+        need((args.action in ("apply", "reapprove")) == bool(args.approve_plan)
+             and (args.action in ("resume", "reapprove")) == bool(args.operation), "APPROVAL_REQUIRED")
+        report = execute(args.profile, args.action, args.operation or args.approve_plan, reapprove=args.approve_plan)
     except Blocked as error:
         report = dict(reason_code=str(error), request_ok=False)
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, OSError,
             http.client.HTTPException, subprocess.SubprocessError):
         report = dict(reason_code="CHECK_TARGETS" if write else "CHECK_INPUT_OR_CONNECTION", request_ok=False)
+    if args.action == "status" and "completed" not in report:
+        try:
+            data, public, _ = load_profile(args.profile)
+            with connection("prod", data, public, sources()[0], False) as (local, _):
+                receipt = local["record"]
+                if pending_record(receipt):
+                    report.update(coverage="PROD_ONLY", completed=receipt["cursor"], total=len(m.STEPS),
+                                  operation=receipt["operation"], next_action="RESTORE_PEER_AND_RECHECK")
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, OSError,
+                http.client.HTTPException, subprocess.SubprocessError):
+            pass
     ok = report.setdefault("request_ok", True)
     if not ok:
         report.setdefault("next_action", "CHECK_STATUS" if write else "REVIEW")

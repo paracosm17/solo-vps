@@ -75,7 +75,8 @@ curl --noproxy '*' --fail --silent --max-time 10 --resolve app.solo.test:443:10.
     root.write_bytes(run("edge", "cat /etc/solo-vps/client-ca.crt"))
     (LAB / "prod-ca.pem").write_bytes(ca)
     marker = run("prod", "cat /opt/solo-lab/uploads/canary")
-    profile = dict(schema=1, domain="app.solo.test", panel="panel.solo.test", path="/canary",
+    profile = dict(schema=1, policy="DEDICATED_ORIGIN_SSH_PANEL_EXTERNAL_RENEWAL",
+                   domain="app.solo.test", panel="panel.solo.test", path="/canary",
                    marker=hashlib.sha256(marker).hexdigest(), interface="wgsolo",
                    ca=str(root), origin_ca=str(LAB / "prod-ca.pem"), prod=credentials("prod"),
                    ingress=credentials("edge"))

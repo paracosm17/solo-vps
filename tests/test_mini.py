@@ -18,7 +18,8 @@ def sample():
         return dict(host="192.0.2." + str(index), port=22, probe_port=443,
                     admin="admin", key="/private/key", address="10.0.0." + str(index),
                     host_key=base64.b64encode(key).decode())
-    return dict(schema=1, domain="app.example.org", panel="panel.example.org", path="/ready",
+    return dict(schema=1, policy="DEDICATED_ORIGIN_SSH_PANEL_EXTERNAL_RENEWAL",
+                   domain="app.example.org", panel="panel.example.org", path="/ready",
                 marker="a"*64, interface="wg0", ca="/private/edge", origin_ca="/private/origin",
                 prod=node(1), ingress=node(2))
 
@@ -43,6 +44,13 @@ class MiniTests(unittest.TestCase):
             model.validate(dict(profile, prod=dict(profile["prod"], probe_port=1443)))
         with self.assertRaises(model.Blocked):
             json.loads('{"a": 1,"a": 1}', object_pairs_hook=model.unique)
+
+    def test_scope_and_ports(self):
+        for port in sorted(model.PROTECTED):
+            with self.assertRaisesRegex(model.Blocked, "ACCESS_PORT"):
+                model.validate(dict(sample(), prod=dict(sample()["prod"], port=port)))
+        with self.assertRaisesRegex(model.Blocked, "SCOPE_REQUIRED"):
+            model.validate(dict(sample(), policy="implicit"))
 
     def test_tickets_and_cursor(self):
         transient, final, operation = "b"*64, "c"*64, "d"*64
@@ -141,6 +149,28 @@ class ReplayTests(unittest.TestCase):
         self.version = "other"
         with self.assertRaisesRegex(model.Blocked, "PLAN_DRIFT"):
             op.execute(None, "resume", self.records["prod"]["operation"])
+
+    def test_explicit_reapproval_is_bound_to_operation_and_only_changes_the_leaf(self):
+        def stop(index, when):
+            if (index, when) == (5, "committed"):
+                raise InterruptedError()
+        with self.assertRaises(InterruptedError):
+            op.execute(None, "apply", self.plan, hook=stop)
+        self.leaf = "renewed"
+        status = op.execute(None, "status")
+        self.assertEqual(status["reason_code"], "REAPPROVE_CERT")
+        operation = status["operation"]
+        for approve, token in ((self.plan, operation), (status["plan_id"], "f"*64)):
+            with self.assertRaises(model.Blocked):
+                op.execute(None, "reapprove", token, reapprove=approve)
+        self.version = "2"
+        with self.assertRaises(model.Blocked):
+            op.execute(None, "reapprove", operation, reapprove=status["plan_id"])
+        self.version = "1"
+        op.execute(None, "reapprove", operation, reapprove=status["plan_id"])
+        self.assertEqual(op.execute(None, "resume", operation)["reason_code"], "ACTIVE")
+        with self.assertRaisesRegex(model.Blocked, "NO_PENDING_OPERATION"):
+            op.execute(None, "resume", operation)
 
     def test_stale_plan_is_read_only(self):
         self.profile["path"] = "/different"

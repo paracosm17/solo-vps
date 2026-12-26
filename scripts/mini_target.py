@@ -54,6 +54,13 @@ def identity(data, role, fd, guard):
     ssh = run("/usr/sbin/sshd", "-T").splitlines()
     need(all(x in ssh for x in ("permitrootlogin no", "passwordauthentication no",
                                 "kbdinteractiveauthentication no")), "SSH_POLICY")
+    need([line for line in ssh if line.startswith("port ")] == ["port 22"], "ACCESS_PORT")
+    # Include systemd socket activation and any port forwarding outside the VM.
+    listeners = run("ss", "-Hlnpt").splitlines()
+    need(any('"sshd"' in row for row in listeners) and all(
+        row.split()[3].endswith(":22") for row in listeners if '"sshd"' in row), "ACCESS_PORT")
+    need(0 < int(run("wg", "show", interface, "listen-port")) <= 65535 and
+         run("wg", "show", interface, "listen-port") != "443", "ACCESS_PORT")
     ufw = run("ufw", "status", "verbose")
     need(ufw.startswith("Status: active") and "deny (incoming)" in ufw
          and run("systemctl", "is-active", "apt-daily-upgrade.timer") == "active", "HOST_POLICY")
@@ -197,6 +204,7 @@ def lease(guard, role, write):
                                                       create=write and role == "ingress"))
         except FileNotFoundError:
             need(not write and role == "ingress" and not guard._exists(fd, STATE.name), "GUARD_CONFLICT")
+        need(not guard._exists(fd, guard.PLAY_WRITER), "GUARD_CONFLICT")
         record = guard.read_private_json(fd, STATE.name, 0)
         need((record is None and not guard._exists(fd, STATE.name)) or
              (isinstance(record, dict) and record.get("kind") == "mini"), "GUARD_CONFLICT")
@@ -250,6 +258,8 @@ def endpoint(guard):
         serve(guard)
     except Blocked as exc:
         reply({"error": str(exc)})
-    except (guard.GuardError, FileNotFoundError, KeyError, OSError, ValueError, subprocess.SubprocessError) as exc:
+    except guard.GuardError:
+        reply({"error": "GUARD_CONFLICT"})
+    except (FileNotFoundError, KeyError, OSError, ValueError, subprocess.SubprocessError) as exc:
         reason = "GUIDE_CONFLICT" if isinstance(exc, guide.Conflict) else "TARGET_UNAVAILABLE"
         reply({"error": reason})

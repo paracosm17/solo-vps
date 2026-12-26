@@ -1,0 +1,9 @@
+---
+- name: Finish the exact host claim after handlers
+  solo_vps_operation_guard:
+    mode: finish
+    capability: "{{ solo_vps_play_writer.lease }}"
+  changed_when: false
+  no_log: true
+  when: not ansible_check_mode
+  tags: [always]

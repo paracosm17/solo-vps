@@ -152,11 +152,21 @@ def private_lock(dir_fd, name, owner_uid, *, exclusive=False, create=False, unle
         yield
 
 
-def _reservation_lock(dir_fd, record_name, owner_uid, *, exclusive=False, create=None, wait=False):
-    return private_lock(
+PLAY_WRITER = "ansible-writer.json"
+
+
+@contextmanager
+def _reservation_lock(dir_fd, record_name, owner_uid, *, exclusive=False, create=None, wait=False,
+                      play_transition=False):
+    with private_lock(
         dir_fd, f".{record_name}.lock", owner_uid, exclusive=exclusive,
         create=exclusive if create is None else create, unless_exists=record_name, wait=wait,
-    )
+    ):
+        # Ansible uses a new remote process for each task. Keep a separate
+        # durable claim across handlers, without hiding the setup receipt.
+        if not play_transition and exclusive and _exists(dir_fd, PLAY_WRITER):
+            raise GuardBusy("Ansible writer pending")
+        yield
 
 
 def read_private(dir_fd, name, owner_uid, *, max_bytes=65536):
@@ -425,6 +435,8 @@ def read_reservation(dir_fd, name, owner_uid):
 
 
 def _durable_state(dir_fd, name, owner_uid):
+    if _exists(dir_fd, PLAY_WRITER):
+        return "active"
     record = read_reservation(dir_fd, name, owner_uid)
     return "empty" if record is None else record["state"]
 

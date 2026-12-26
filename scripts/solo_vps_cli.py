@@ -308,7 +308,7 @@ def main(argv=None):
     parser = OperatorParser(prog="solo-vps")
     commands = parser.add_subparsers(dest="command", required=True)
     mini = commands.add_parser("mini", allow_abbrev=False, help="plan or operate a protected two-node installation")
-    mini.add_argument("action", choices=("preview", "plan", "status", "apply", "resume"))
+    mini.add_argument("action", choices=("preview", "plan", "status", "apply", "resume", "reapprove"))
     mini.add_argument("--profile", type=Path, required=True)
     mini.add_argument("--approve-plan")
     mini.add_argument("--operation")

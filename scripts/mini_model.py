@@ -5,6 +5,8 @@ import ipaddress
 import json
 import re
 
+POLICY = "DEDICATED_ORIGIN_SSH_PANEL_EXTERNAL_RENEWAL"
+PROTECTED = {80, 443, 6001, 6002, 8000}
 ROLES = ("prod", "ingress")
 STEPS = ("reserve_prod", "reserve_ingress", "prepare_ingress", "activate_ingress",
          "protect_prod", "check_route", "commit_ingress", "commit_prod")
@@ -51,7 +53,8 @@ def ipv4(value, private=False):
 
 def validate(data):
     need(type(data) is dict and set(data) == {"schema", "domain", "panel", "path", "marker",
-         "interface", "prod", "ingress", "ca", "origin_ca"})
+         "interface", "prod", "ingress", "ca", "origin_ca", "policy"})
+    need(data["policy"] == POLICY, "SCOPE_REQUIRED")
     need(type(data["schema"]) is int and data["schema"] == 1)
     need(fqdn(data["domain"]) and fqdn(data["panel"]) and data["domain"] != data["panel"])
     need(re.fullmatch("/[a-zA-Z0-9_/-]{0,180}", data["path"]) and not data["path"].startswith("//"))
@@ -64,7 +67,7 @@ def validate(data):
         need(re.fullmatch("[a-z_][a-z0-9_-]{0,30}", node["admin"]) and node["admin"] != "root")
         for port in [node["port"], node["probe_port"]]:
             need(type(port) is int and 0 < port <= 65535)
-        need(node["port"] != node["probe_port"])
+        need(node["port"] != node["probe_port"] and node["port"] not in PROTECTED, "ACCESS_PORT")
         need(ipaddress.ip_address(node["host"]).is_loopback or node["probe_port"] == 443)
         key = base64.b64decode(node["host_key"], validate=True)
         need(len(key) == 51 and key.startswith(b"\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20"))
