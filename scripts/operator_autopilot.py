@@ -63,7 +63,10 @@ class Grant:
         raw = self.files[path]
         verify_signature(self.files[self.owner], raw, self.files[Path(str(path) + ".sig")])
         data = json.loads(raw, object_pairs_hook=unique)
-        need(set(data) == {"schema", "action", "plan_id", "generation", "operation", "issued",
+        if action == REPLACE:
+            need(isinstance(data.get("intent"), str) and HEX.fullmatch(data["intent"]), "INVALID_SCOPE")
+        fields = set(data) - ({"intent"} if action == REPLACE else set())
+        need(fields == {"schema", "action", "plan_id", "generation", "operation", "issued",
                            "expires", "executor"} and data["schema"] == NAMESPACE
              and data["action"] == action and action in (ACTIVATE, REPLACE)
              and type(data["generation"]) is int and data["generation"] == 1
@@ -77,11 +80,11 @@ class Grant:
         self.deadline = time.monotonic() + min(LIFETIME, data["expires"] - time.time())
         self.claim = AUTHORITY / (self.operation + ".claim")
         self.done = AUTHORITY / (self.operation + ".done")
-        # A new owner signature can authorize more time on the same isolated
-        # replacement. Bind all other fields and the same signer for its lifetime.
+        # A replacement claim binds the immutable intent. Each signed plan
+        # additionally pins the current standby leaf and its own short window.
         scope = raw
         if action == REPLACE:
-            scope = encode({k: v for k, v in data.items() if k not in ("issued", "expires")})
+            scope = encode({k: v for k, v in data.items() if k not in ("issued", "expires", "plan_id")})
         self.binding = encode(dict(permit=digest(scope), owner=digest(self.files[self.owner])))
         self.lock = None
         self.check()

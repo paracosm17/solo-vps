@@ -151,7 +151,7 @@ class AutopilotTests(unittest.TestCase):
                 if action == "record":
                     self.assertEqual(kw["before"], self.records[role])
                     self.records[role] = kw["after"]
-            yield dict(machine=role, identity="origin" if prod else "replacement", leaf="new",
+            yield dict(machine=role, identity="origin" if prod else "replacement", leaf=None if prod else self.leaf,
                        peer="prod-key", wg=profile["standby"]["peer"], standby="prod-key",
                        record=self.records[role], pointer_conflict=not prod), rpc
 
@@ -190,8 +190,13 @@ class AutopilotTests(unittest.TestCase):
             reserve.execute(None, "recover", grant, hook=expire)
         self.assertEqual(self.records["ingress"]["cursor"], 2)
         self.assertFalse(grant.done.exists())
+        self.leaf = "rotated"
+        with self.assertRaisesRegex(Blocked, "PERMIT_MISMATCH"):
+            reserve.execute(None, "recover", auto.Grant(self.path, auto.REPLACE))
         fresh = reserve.execute(None, "replacement-plan")["permit"]
         self.assertEqual(fresh["operation"], raw["operation"])
+        self.assertNotEqual(fresh["plan_id"], raw["plan_id"])
+        self.assertEqual(fresh["intent"], raw["intent"])
         self.sign(dict(fresh, operation="c"*64))
         with self.assertRaisesRegex(Blocked, "PERMIT_MISMATCH"):
             reserve.execute(None, "recover", auto.Grant(self.path, auto.REPLACE))
@@ -201,7 +206,13 @@ class AutopilotTests(unittest.TestCase):
                 raise InterruptedError()
         with self.assertRaises(InterruptedError):
             reserve.execute(None, "recover", auto.Grant(self.path, auto.REPLACE), hook=interrupt)
-        after = reserve.execute(None, "replacement-status")
+        self.assertFalse(grant.done.exists())
+        with patch.object(auto.time, "time", return_value=fresh["expires"]):
+            with self.assertRaisesRegex(Blocked, "PERMIT_EXPIRED"):
+                auto.Grant(self.path, auto.REPLACE)
+            after = reserve.execute(None, "replacement-status")
+            self.assertNotIn("permit", reserve.execute(None, "replacement-plan"))
+            self.assertFalse(grant.done.exists())
         self.assertEqual((after["changes"], after["operation"]), (0, raw["operation"]))
         for expected in ("RECHECK", "REPEAT"):
             result = reserve.execute(None, "recover", auto.Grant(self.path, auto.REPLACE))

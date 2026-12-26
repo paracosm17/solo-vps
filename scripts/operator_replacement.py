@@ -105,9 +105,12 @@ def execute(path, action, grant=None, *, hook=None):
              and prod["standby"] == secondary["peer"], "PEER_MISMATCH")
         identity = digest(encode(dict(profile=public, origin=prod["identity"], spare=secondary["identity"],
                                       membership=prod["record"])))
-        plan = digest(encode(dict(identity=identity, origin=prod, spare=secondary, code=controller,
-                                  protocol=digest(Path(__file__).read_bytes()), action=REPLACE)))
-        cursor, operation = progress(record, plan, identity)
+        intent = digest(encode(dict(identity=identity, origin=prod, spare=dict(secondary, leaf=None),
+                                    code=controller, protocol=digest(Path(__file__).read_bytes()), action=REPLACE)))
+        plan = digest(encode(dict(intent=intent, leaf=secondary["leaf"])))
+        if grant:
+            need(grant.data["intent"] == intent and grant.plan == plan, "PERMIT_MISMATCH")
+        cursor, operation = progress(record, intent, identity)
         report = dict(plan_id=plan, completed=cursor, total=3, generation=1, traffic="UNCHANGED",
                       old_ingress="FENCING_UNPROVEN", origin="VERIFIED", restore="NOT_PERFORMED",
                       next_action="REVIEW_TRAFFIC_HANDOFF", changes=3-cursor)
@@ -125,7 +128,7 @@ def execute(path, action, grant=None, *, hook=None):
                     report.update(coverage="REPEAT" if finished else "RECHECK")
             return dict(report, reason_code="REPLACEMENT_READY", coverage=report.get("coverage", "RECHECK"))
         if planning:
-            permit = request(REPLACE, plan)
+            permit = dict(request(REPLACE, plan), intent=intent)
             if operation:
                 permit["operation"] = operation
             return dict(report, reason_code="REPLACEMENT_PLAN", permit=permit,
@@ -161,7 +164,7 @@ def execute(path, action, grant=None, *, hook=None):
                         if hook:
                             hook(step, "before_receipt")
                         grant(plan, grant.operation)
-                        after = ticket(identity if step == 2 else plan, grant.operation, step+1)
+                        after = ticket(identity if step == 2 else intent, grant.operation, step+1)
                         rpc("record", before=record, after=after)
                         record = after
                         if hook:

@@ -193,6 +193,8 @@ def verify(data, role):
     need(guide.inspect().get("role") == ("standby" if isolated else role), "GUIDE_CONFLICT")
     if isolated:
         path = Path(m.PRIVATE_SOCKET)
+        parent = path.parent.lstat()
+        need(stat.S_ISDIR(parent.st_mode) and parent.st_uid == 0 and not parent.st_mode & 0o022, "HOST_POLICY")
         info = path.lstat()
         need(path.resolve(strict=True) == path and stat.S_ISSOCK(info.st_mode)
              and stat.S_IMODE(info.st_mode) == 0o600 and info.st_uid == pwd.getpwnam(data[role]["admin"]).pw_uid
