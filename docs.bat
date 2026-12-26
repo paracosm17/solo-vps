@@ -32,6 +32,10 @@ python -m venv ".venv-docs"
 if errorlevel 1 goto failed
 
 :install
+call npm --prefix docs-ui ci --no-audit --no-fund
+if errorlevel 1 goto failed
+call npm --prefix docs-ui run build
+if errorlevel 1 goto failed
 echo Checking documentation dependencies...
 "%DOCS_ENV_PYTHON%" -m pip --disable-pip-version-check install --quiet -r "requirements-docs.txt"
 if errorlevel 1 goto failed

@@ -1,92 +1,29 @@
-# Отклонённый эксперимент Coolify-native Grafana Cloud log drain
+# Отклонённый эксперимент отправки журналов из Coolify в Grafana Cloud
 
-> **Историческая / recovery reference.** Этот отклонённый путь Coolify-native **Custom FluentBit** **не является поддерживаемой схемой application logs**. Для новых установок используйте [Grafana Alloy + ограниченный Docker API proxy](observability.md).
+Эта справка поможет найти и удалить ранее настроенный **Custom FluentBit**. Для нового подключения используйте руководство [Храните журналы приложения в Grafana](observability.md). Текущие записи приложения по-прежнему видны в обычном разделе **Logs** в Coolify.
 
-Страница сохранена, потому что оператору, который раньше включил эксперимент, может понадобиться безопасно диагностировать или удалить его.
+## Найдите старую настройку
 
-## Что делал эксперимент
+В эксперименте контейнеры передавали журналы локальному приёмнику Fluent Bit на `127.0.0.1:24224`, который пересылал записи в Grafana Cloud Loki. Для записей в Grafana использовалась метка `service_name` на основе `COOLIFY_APP_NAME`.
 
-Проверявшийся путь:
+В Coolify найдите в разделе **Configuration > Log Drains** локального сервера включённую конфигурацию **Advanced / Custom FluentBit**. В настройках каждого затронутого приложения найдите **Drain Logs**. Запишите, для каких приложений была включена отправка, прежде чем отключать её.
 
-```text
-Coolify application
-  -> local Fluent Bit receiver at 127.0.0.1:24224
-  -> Custom FluentBit configuration
-  -> Grafana Cloud Loki
-```
+## Удалите сборщик
 
-Конфигурация использовала `service_name` и выбранный `COOLIFY_APP_NAME`, чтобы application logs можно было искать в Grafana Cloud.
-
-## Перед включением или диагностикой
-
-Не включайте это на свежем Solo VPS только потому, что существует эта страница. Используйте её только для хоста, где историческая конфигурация уже есть, или для disposable reproduction.
-
-Нужны существующий observability credential bundle и обычная установка Coolify. По возможности не оставляйте tokens в terminal history и clipboard history.
-
-## Рабочая станция Windows: скопируйте конфигурацию без вывода token
-
-Исторический helper:
-
-```powershell
-.\scripts\windows\copy-observability-log-drain.ps1
-```
-
-Вставляйте только в нужное поле Coolify, затем **очистите clipboard**.
-
-## Настройте сервер в Coolify
-
-В Coolify откройте:
-
-**Configuration > Log Drains**
-
-Используйте **Advanced** / Custom FluentBit configuration, относящуюся к эксперименту. Не расширяйте Docker или host exposure ради работы drain.
-
-## Сначала включите log draining для одного приложения
-
-Выберите одно disposable или low-risk приложение и включите **Drain Logs**. Запишите его `COOLIFY_APP_NAME`; не подключайте все workloads до доказательства single-app path.
-
-## Проверьте локальный путь Coolify
-
-Выполните:
-
-```bash
-make verify-observability-log-drain
-```
-
-Ожидаемый результат: ожидаемая Coolify-side configuration и opt-in выбранного приложения присутствуют, при этом local collector не опубликован наружу.
-
-Если эксперимент отключён и вы проверяете cleanup:
+1. В установке Coolify, где раньше использовался эксперимент, отключите **Drain Logs** для каждого подключённого приложения.
+2. В разделе сервера **Configuration > Log Drains** отключите Custom FluentBit и сохраните настройки.
+3. В активном каталоге контроллера проверьте, что Coolify остановил прежний сборщик:
 
 ```bash
 make verify-observability-log-drain-disabled
 ```
 
-## Независимо проверьте Grafana
+Если проверка всё ещё видит приёмник или сборщик, проверьте настройки отправки журналов на сервере и состояние службы в Coolify. На время диагностики оставляйте порт закрытым для внешних подключений.
 
-Чтобы отдельно от Coolify доказать Grafana Cloud endpoint и credentials, можно отправить одну synthetic non-secret запись:
+## Проверьте существующий экземпляр перед удалением
 
-```bash
-make test-observability-loki
-```
+На контроллере выполните `make verify-observability-log-drain`, чтобы проверить настройки в Coolify. Если локальный приёмник отсутствует, используйте `make diagnose-observability-log-drain`. Для проверки доставки в Grafana команда `make test-observability-loki` отправляет одну синтетическую запись по настроенному адресу Loki. Она записывает данные во внешнее хранилище и проверяет адрес приёма и учётные данные.
 
-Это **EXTERNAL WRITE**. Используйте только если намеренно хотите создать synthetic log entry.
+Прежний помощник Windows `.\scripts\windows\copy-observability-log-drain.ps1` помещает конфигурацию вместе с токеном в буфер обмена. Если он понадобится для воспроизведения на временном сервере, вставьте конфигурацию только в нужное поле Coolify, затем очистите буфер.
 
-## Диагностика отсутствующего receiver
-
-Если Coolify настроен, но local receiver не появился на `127.0.0.1:24224`, выполните:
-
-```bash
-make diagnose-observability-log-drain
-```
-
-Не публикуйте receiver port и не меняйте host firewall rules как workaround. Отсутствующий loopback receiver — runtime/configuration problem, а не причина создавать public listener.
-
-## Откат эксперимента
-
-Отключите **Drain Logs** у подключённых приложений, удалите Custom FluentBit configuration через Coolify, затем докажите остановку historical collector:
-
-```bash
-make verify-observability-log-drain-disabled
-```
-
-Вернитесь к поддерживаемому пути в [руководстве по профессиональной observability](observability.md).
+После удаления настройте [поддерживаемый сборщик Grafana Alloy](observability.md) и найдите в Grafana новую запись приложения. Если тот же токен используется другим сборщиком, учтите это перед отзывом.

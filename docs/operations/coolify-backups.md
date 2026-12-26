@@ -1,10 +1,10 @@
 # Coolify backups: local archive or workstation export
 
-These commands back up the **Coolify control plane**: its PostgreSQL dump, source configuration, server SSH keys, proxy configuration/certificates, operator config/inventory and platform metadata. Individual files have SHA256 values in an inner manifest.
+Save an encrypted copy of the Coolify control plane before updating the host or planning a move. The archive contains the instance database dump, Coolify source configuration, SSH keys, proxy configuration and certificates, operator config and inventory, and platform metadata. The manifest records a SHA-256 for each archived file.
 
-**Application databases and volumes are separate.** Keep [PostgreSQL backups](postgresql-backups.md) and [off-site data backups](offsite-backups.md). Docker images, access logs, historical checkpoints and workstation identities are excluded. Pause deployments/upgrades/settings changes during capture; database and files are not captured atomically. These archives have no automatic full-VPS restore or database downgrade command.
+Pause deployments, upgrades and settings changes while you take the backup. The database and filesystem are captured separately. Keep application PostgreSQL and persistent volumes in their own backup workflow. [PostgreSQL backups](postgresql-backups.md) · [Off-site backups](offsite-backups.md)
 
-For an experimental [Stable update](updates.md), keep a verified pre-update export. The archive excludes the host's Stable journal and receipt. Record the exact version separately. Restoring an isolated database dump only tests that dump. Complete post-Stable instance recovery on a matching replacement host remains unverified.
+Record the exact installed Coolify version with the archive. If you use [Stable](updates.md), keep its host journal and receipt separately and retain the verified pre-update export. A replacement needs a matching Coolify version and its own restore exercise.
 
 ## Choose where the file should be created
 
@@ -93,4 +93,6 @@ make coolify-backup-export \
 
 ## Failures and recovery limits
 
-Ordinary errors clean only this invocation's private staging and `.partial`; previous backups/checkpoints stay intact. A killed process or broken connection may leave those temporary files: inspect ownership before removing them and retry with a new name. No stream resume is provided. Shared capture locking does not replace pausing deployment/settings changes. See [recovery boundaries](../upgrades.md#rollback-and-recovery); a valid archive alone is not a full restore exercise.
+If capture stops, first check the error and whether another capture, deployment, or upgrade is active. After a lost connection, check whether the expected final file exists before starting another capture. A killed process can leave a private staging tree or `.partial` file. Use a new output name and preserve earlier backups and upgrade checkpoints.
+
+A successful export proves that the ciphertext decrypts and matches the manifest. To establish recovery, restore a matching Coolify instance on a separate host and check the dashboard, then restore and verify the application data independently. [Recovery procedure](../disaster-recovery.md) · [Upgrade recovery limits](../upgrades.md#rollback-and-recovery)

@@ -1,66 +1,14 @@
 # Update Solo VPS, Coolify and Traefik
 
-Use this page when an installation already works and a new Solo VPS release or a Coolify/Traefik update notification appears.
+When a new version appears, start with the channel that matches your installation. Use **Reviewed** for the normal update and read the exact Solo VPS release notes. If you are testing **Stable** on a disposable guided installation, use its local planner on the VPS. Prepare backups before either kind of runtime change.
 
 ## Choose the channel
 
 **Reviewed** installs Coolify 4.7.10 by default. In v0.5.0 you can opt into the experimental **Stable** channel for compatible patches within the same minor version. Updating the Solo VPS CLI leaves Coolify unchanged.
 
-The 4.7.10 → 4.7.11 update applied four database migrations on a guided Ubuntu 24.04 amd64 host without applications. In a separate private VM, the worker stopped after the switch. Solo VPS refused cancellation and resumed the same plan. The sample application's HTTPS file and PostgreSQL rows matched their original values. The VM used a private address adapter and a test CA. The lab restored the pre-update and migrated backups on separate guests running the corresponding Coolify versions. The 4.7.11 drill called the restore helper directly. Public routing and a full provider recovery remain unverified for this patch.
-
-If the plan returns `DEPLOYMENTS_ACTIVE`, let queued and running jobs finish. Pause new deployments and request a fresh plan. In a private Ubuntu 24.04 test, Stable stopped during a Coolify deployment. After it finished, the deployed Nginx container kept the same ID, image and HTTP response across the patch, reboot and platform replay.
-
-### Try Stable on the VPS
-
-Use a trusted, independently verified v0.5.0 checkout on the **guided Ubuntu 24.04 amd64 VPS itself**. Keep the original wizard directory. Run as its administrator. Stable reads the protected installation history directly and needs no workstation registration. The wizard must have reached Dashboard ready with the 4.7.10 integration.
-
-```bash
-sudo bin/solo-vps update --channel stable --plan
-```
-
-The read-only plan shows the installed and target versions, new database migration count, image digest and plan ID. Agents can add `--json` or use `sudo bin/solo-vps versions --channel stable --json`. `CURRENT` means the host is current. `STABLE_PATCH` identifies an upstream patch outside Solo VPS release qualification. A refusal returns exit 2. Never treat a blocked query as an approval.
-
-The [Coolify Updates page](https://coolify.io/docs/core/instance-management/update) and this command read the same Stable feed. Leave automatic upgrades disabled. **Avoid Upgrade now on a managed VPS.** The [upstream script](https://github.com/coollabsio/coolify/blob/v4.7.10/scripts/upgrade.sh) can replace Compose files and omit the Solo VPS loopback override. Solo VPS keeps the three checked files, verifies GitHub history and Docker Hub content, and recreates only the Coolify service. Existing recognized healthy Traefik and Sentinel images stay in place. A new minor version, changed installation files, an unknown image or a changed migration needs integration review.
-
-**Experimental write path.** Run this experiment only on a disposable installation. Stop deployments, CI triggers and other maintainers for the entire window. Make and verify an independent [encrypted backup](coolify-backups.md), including the credentials needed for recovery. Record application health. The local checkpoint covers the panel database, source configuration and SSH material. Keep separate copies of proxy state, application data and uploads.
-
-```bash
-sudo bin/solo-vps update --channel stable
-```
-
-Review the release link and enter the displayed target version to approve this exact plan. An authorized agent can use `--approve-plan PLAN_ID` in place of the prompt. The worker repeats the checks, pulls by digest, verifies the image revision, inspects the database dump and preserves a protected transaction. The panel can be briefly unavailable. Success requires the new image, migrations, private ports, HTTPS and a fresh Sentinel report. Recheck application URLs separately and run `make verify-coolify` from the **Stable-aware checkout** as the administrator with the existing inventory. The original v0.3.0 verifier retains its older pins.
-
-Repeat the plan after the update. Expect `CURRENT`, the installed version as the target and zero new migrations. Use `--json` only for read-only queries. Omit it when approving or resuming a plan.
-
-After an interruption run the plan again. For `TRANSACTION_PENDING`, check the reported phase, protect the checkpoint under `/var/lib/solo-vps/checkpoints`, and use the same sources. Once the worker has stopped and the state is understood, resume forward with `sudo bin/solo-vps update --channel stable --resume PLAN_ID`. If the unused image was removed during the interruption, the worker can fetch the same digest and verify its identity again. A completed recreation proceeds to verification. With `RECONCILE_CONTAINER`, unknown ownership or a damaged checkpoint, stop for manual inspection. Preserve the checkpoint and all markers. Read the [limits of recovery](../upgrades.md#rollback-and-recovery) before deciding how to proceed. Changing a version string cannot undo a database migration.
-
-**Cancel before switching.** If a pull failed and you want to abandon the plan, first read its ID and phase with `--plan`. Use the original checkout and the exact ID.
-
-```bash
-sudo bin/solo-vps update --channel stable --cancel-plan PLAN_ID
-```
-
-Cancellation is available only in `reserved`, `pulled` or `checkpoint` while the switch marker is absent. The worker must be gone and the original container, environment and managed version must still match. The command retains checkpoints. After `PLAN_CANCELLED`, request a fresh plan. If cancellation is refused, preserve the journal and inspect the reason. Once switching starts, use forward recovery. Never remove the lock or delete a container to unblock an update.
-
-**Operating after Stable.** Use this checkout for subsequent Stable plans and verification. With a valid Stable receipt, `make platform` verifies Coolify and skips permission and proxy repairs. Review any drift manually. The original wizard is for first installation. Its `setup --check` can report `STATE_CHANGED` against its original pin. Keep its history. The standard [recovery targets](../disaster-recovery.md) use the Reviewed version. There is no automatic return to Reviewed. A 4.7.11 export needs a matching replacement. Keep the verified pre-update export and record the exact installed version. Avoid Reviewed upgrade, resume and restore commands on a Stable installation.
-
 ### Reviewed workflow
 
 Run the remaining commands in Bash or WSL from the existing Solo VPS controller. Preserve config, inventory and keys. On a VPS controller start in `~/solo-vps` as the administrator. If registration rejects group-writable Ansible tools from an old wizard, use `make runtime-tools` in the updated trusted checkout. It removes group write from specific paths owned by the current user in the private default layout. Review custom or shared paths separately.
-
-## Status after Stable
-
-If the dashboard survived a cold move and Stable returns `RECOVERY_REQUIRED`, follow the [management recovery guide](../move.md#recover-management-after-a-cold-move). A verified recovered installation uses the same planner and worker. Stable accepts the matching Docker Hub Traefik 3.8.3 image for status and separately approved Stable patches on guided amd64 hosts. This does not authorize a proxy upgrade or change first-install pins.
-
-In v0.5.0 [`solo-vps status --json`](status-and-logs.md) on a registered controller returns `"channel":"stable"` for a verified patch on a healthy host. For example, Coolify 4.7.11 can run with the known Traefik 3.8.2 and Sentinel 1.1.10 images. The default `versions` command compares the host with Reviewed and can still report `VERSION_DRIFT`. To check for another patch, run `sudo bin/solo-vps update --channel stable --plan` on the VPS. Keep the original registration and wizard directory.
-
-## Traefik 3.8.2 or 3.8.3 on a new host
-
-Coolify 4.7.10 can start Traefik 3.8.2 or 3.8.3 even though the reviewed upgrade manifest specifies 3.7.16. With an otherwise matching, healthy amd64 observation and the recognized image digest, `versions --json` includes `proxy_compatibility`. Exit 2, `VERSION_DRIFT` and `REVIEW_PROXY` mean that this running proxy has no verified transition. Leave it in place. Do not downgrade, pull a floating tag or edit the manifest to silence the check. Other identities and failed checks still require investigation.
-
-### Sentinel on Coolify 4.7.10
-
-A healthy Sentinel 1.1.10 appeared on the assisted installation after it passed with 1.1.5. The Ubuntu package update started later. On amd64, `make verify-coolify` and `make verify` accept this second image only with the expected Docker Hub identity, matching agent API version and exact configured HTTPS endpoint. Keep debug disabled. The upgrade contract remains at 1.1.5. `versions` can explain `sentinel_compatibility` with `VERIFY_ONLY` and still block an update. Check the address and **In sync** in Coolify. Never replace an image based on a matching version string alone.
 
 ## What gets updated
 
@@ -94,7 +42,7 @@ When a live report returns `ROUTE_FOUND`, preview **only its first step**. For t
 
 Treat an unavailable or stale host, pending work, an unverified tag, a different proxy image or missing Sentinel evidence as a stop. Traefik changes require a separate review. The container checks use reviewed x86_64 identities. On ARM64 the report shows the observed versions and withholds a personalized preview. A tag-only comparison never establishes host readiness. See [the agent guide](../agents.md) for the JSON response and bounds.
 
-**GitHub asked me to wait.** If you see `GITHUB_RATE_LIMIT`, use the UTC retry time when one is shown. The local `versions --offline` command can still check the registration. Wait for the online comparison before choosing a step. If only Coolify news is unavailable, the reviewed Solo VPS result remains visible.
+**GitHub asked me to wait.** If you see `GITHUB_RATE_LIMIT`, use the UTC retry time when one is shown. The local `versions --offline` command can still check the registration. Use the online comparison to choose the supported first step. If only Coolify news is unavailable, the reviewed Solo VPS result remains visible.
 
 ### Check from a published Make release
 
@@ -241,6 +189,62 @@ Open the Coolify dashboard and real applications; check `/healthz`, Sentinel **I
 
 The update is complete when versions match the selected release, checks pass and applications work. Returning to the old source directory does not undo Coolify migrations. Find Docker, Ubuntu and failed-transition recovery details in [the upgrade reference](../upgrades.md).
 
+If verification fails, keep deployments paused. Record which component changed, retain the backups and use the matching recovery procedure before trying another update. [Upgrade recovery](../upgrades.md#rollback-and-recovery)
+
+## Experimental Stable updates
+
+The 4.7.10 → 4.7.11 update applied four database migrations on a guided Ubuntu 24.04 amd64 host without applications. In a separate private VM, the worker stopped after the switch. Solo VPS refused cancellation and resumed the same plan. The sample application's HTTPS file and PostgreSQL rows matched their original values. The VM used a private address adapter and a test CA. The lab restored the pre-update and migrated backups on separate guests running the corresponding Coolify versions. The 4.7.11 drill called the restore helper directly. Public routing and a full provider recovery remain unverified for this patch.
+
+If the plan returns `DEPLOYMENTS_ACTIVE`, let queued and running jobs finish. Pause new deployments and request a fresh plan. In a private Ubuntu 24.04 test, Stable stopped during a Coolify deployment. After it finished, the deployed Nginx container kept the same ID, image and HTTP response across the patch, reboot and platform replay.
+
+### Try Stable on the VPS
+
+Use a trusted, independently verified v0.5.0 checkout on the **guided Ubuntu 24.04 amd64 VPS itself**. Keep the original wizard directory. Run as its administrator. Stable reads the protected installation history directly and needs no workstation registration. The wizard must have reached Dashboard ready with the 4.7.10 integration.
+
+```bash
+sudo bin/solo-vps update --channel stable --plan
+```
+
+The read-only plan shows the installed and target versions, new database migration count, image digest and plan ID. Agents can add `--json` or use `sudo bin/solo-vps versions --channel stable --json`. `CURRENT` means the host is current. `STABLE_PATCH` identifies an upstream patch outside Solo VPS release qualification. A refusal returns exit 2. Never treat a blocked query as an approval.
+
+The [Coolify Updates page](https://coolify.io/docs/core/instance-management/update) and this command read the same Stable feed. Leave automatic upgrades disabled. **Avoid Upgrade now on a managed VPS.** The [upstream script](https://github.com/coollabsio/coolify/blob/v4.7.10/scripts/upgrade.sh) can replace Compose files and omit the Solo VPS loopback override. Solo VPS keeps the three checked files, verifies GitHub history and Docker Hub content, and recreates only the Coolify service. Existing recognized healthy Traefik and Sentinel images stay in place. A new minor version, changed installation files, an unknown image or a changed migration needs integration review.
+
+**Experimental write path.** Run this experiment only on a disposable installation. Stop deployments, CI triggers and other maintainers for the entire window. Make and verify an independent [encrypted backup](coolify-backups.md), including the credentials needed for recovery. Record application health. The local checkpoint covers the panel database, source configuration and SSH material. Keep separate copies of proxy state, application data and uploads.
+
+```bash
+sudo bin/solo-vps update --channel stable
+```
+
+Review the release link and enter the displayed target version to approve this exact plan. An authorized agent can use `--approve-plan PLAN_ID` in place of the prompt. The worker repeats the checks, pulls by digest, verifies the image revision, inspects the database dump and preserves a protected transaction. The panel can be briefly unavailable. Success requires the new image, migrations, private ports, HTTPS and a fresh Sentinel report. Recheck application URLs separately and run `make verify-coolify` from the **Stable-aware checkout** as the administrator with the existing inventory. The original v0.3.0 verifier retains its older pins.
+
+Repeat the plan after the update. Check the installed version. If no further eligible patch is available, expect `CURRENT` and zero new migrations. If a newer patch appears, review it as a separate update. Use `--json` only for read-only queries. Omit it when approving or resuming a plan.
+
+After an interruption run the plan again. For `TRANSACTION_PENDING`, check the reported phase, protect the checkpoint under `/var/lib/solo-vps/checkpoints`, and use the same sources. Once the worker has stopped and the state is understood, resume forward with `sudo bin/solo-vps update --channel stable --resume PLAN_ID`. If the unused image was removed during the interruption, the worker can fetch the same digest and verify its identity again. A completed recreation proceeds to verification. With `RECONCILE_CONTAINER`, unknown ownership or a damaged checkpoint, stop for manual inspection. Preserve the checkpoint and all markers. Read the [limits of recovery](../upgrades.md#rollback-and-recovery) before deciding how to proceed. Changing a version string cannot undo a database migration.
+
+**Cancel before switching.** If a pull failed and you want to abandon the plan, first read its ID and phase with `--plan`. Use the original checkout and the exact ID.
+
+```bash
+sudo bin/solo-vps update --channel stable --cancel-plan PLAN_ID
+```
+
+Cancellation is available only in `reserved`, `pulled` or `checkpoint` while the switch marker is absent. The worker must be gone and the original container, environment and managed version must still match. The command retains checkpoints. After `PLAN_CANCELLED`, request a fresh plan. If cancellation is refused, preserve the journal and inspect the reason. Once switching starts, use forward recovery. Never remove the lock or delete a container to unblock an update.
+
+**Operating after Stable.** Use this checkout for subsequent Stable plans and verification. With a valid Stable receipt, `make platform` verifies Coolify and skips permission and proxy repairs. Review any drift manually. The original wizard is for first installation. Its `setup --check` can report `STATE_CHANGED` against its original pin. Keep its history. The standard [recovery targets](../disaster-recovery.md) use the Reviewed version. There is no automatic return to Reviewed. A 4.7.11 export needs a matching replacement. Keep the verified pre-update export and record the exact installed version. Avoid Reviewed upgrade, resume and restore commands on a Stable installation.
+
+## Status after Stable
+
+If the dashboard survived a cold move and Stable returns `RECOVERY_REQUIRED`, follow the [management recovery guide](../move.md#recover-management-after-a-cold-move). A verified recovered installation uses the same planner and worker. Stable accepts the matching Docker Hub Traefik 3.8.3 image for status and separately approved Stable patches on guided amd64 hosts. This does not authorize a proxy upgrade or change first-install pins.
+
+In v0.5.0 [`solo-vps status --json`](status-and-logs.md) on a registered controller returns `"channel":"stable"` for a verified patch on a healthy host. For example, Coolify 4.7.11 can run with the known Traefik 3.8.2 and Sentinel 1.1.10 images. The default `versions` command compares the host with Reviewed and can still report `VERSION_DRIFT`. To check for another patch, run `sudo bin/solo-vps update --channel stable --plan` on the VPS. Keep the original registration and wizard directory.
+
+## Traefik 3.8.2 or 3.8.3 on a new host
+
+Coolify 4.7.10 can start Traefik 3.8.2 or 3.8.3 even though the reviewed upgrade manifest specifies 3.7.16. With an otherwise matching, healthy amd64 observation and the recognized image digest, `versions --json` includes `proxy_compatibility`. Exit 2, `VERSION_DRIFT` and `REVIEW_PROXY` mean that this running proxy has no verified transition. Leave it in place. Do not downgrade, pull a floating tag or edit the manifest to silence the check. Other identities and failed checks still require investigation.
+
+### Sentinel on Coolify 4.7.10
+
+A healthy Sentinel 1.1.10 appeared on the assisted installation after it passed with 1.1.5. The Ubuntu package update started later. On amd64, `make verify-coolify` and `make verify` accept this second image only with the expected Docker Hub identity, matching agent API version and exact configured HTTPS endpoint. Keep debug disabled. The upgrade contract remains at 1.1.5. `versions` can explain `sentinel_compatibility` with `VERIFY_ONLY` and still block an update. Check the address and **In sync** in Coolify. Never replace an image based on a matching version string alone.
+
 ## Monitor dependencies and stage a reviewed release
 
 Run `bin/solo-vps versions --watch --json` once per poll on a workstation. No registration is needed. It compares the qualified pins from the latest published Solo VPS manifest with the published Coolify, Traefik and Sentinel releases. `MAJOR`, `MINOR` and `PATCH` describe version numbers only. Keep the pins until qualification. Incomplete or older upstream information returns 2. The command never installs a timer.
@@ -248,8 +252,20 @@ Run `bin/solo-vps versions --watch --json` once per poll on a workstation. No re
 The v0.5.0 CLI can prepare **one source checkout** after owner review. From the registered controller with live access, first run `bin/solo-vps versions`. Only when it offers a step, set `TAG` to the first proposed tag. Stop on warnings and check the recovery path. Review the following commands separately.
 
 ```bash
+read -r -p 'First tag from the reviewed route: ' TAG
 bin/solo-vps update --plan --tag "$TAG"
+```
+
+After reviewing and approving the plan, enter its full ID:
+
+```bash
+read -r -p 'Full approved plan ID: ' PLAN_ID
 bin/solo-vps update --prepare "$PLAN_ID" --tag "$TAG"
+```
+
+Check the candidate separately:
+
+```bash
 bin/solo-vps update --progress --tag "$TAG" --json
 ```
 

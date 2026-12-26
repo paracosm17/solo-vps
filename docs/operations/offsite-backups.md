@@ -2,7 +2,7 @@
 
 The local backup from chapter 4 helps after an application mistake or a bad migration. If the VPS or its disk is lost, the local copy disappears with it.
 
-In this chapter we create external S3-compatible storage and place three different recovery components there:
+In this chapter, save three kinds of recovery data to S3-compatible storage. Keep the keys separately, then check that the PostgreSQL archive and restic snapshot restore.
 
 <div class="solo-delivery-flow" role="list" aria-label="What is stored off the VPS">
   <div role="listitem"><span>1</span><div><strong>PostgreSQL · Coolify</strong><p>A logical application-data backup is uploaded to Backblaze B2.</p></div></div>
@@ -157,18 +157,14 @@ The source now contains `4|after-offsite`, while the B2 object was created earli
 
 Create a **fresh, empty** PostgreSQL resource in Coolify with the **same major version**, for example `solo-vps-db-offsite-restore`. Do not connect the application to it. Use a new disposable resource for each restore exercise. Coolify runs `pg_restore` without clearing existing tables first; errors such as `relation already exists` or `duplicate key` mean the restore failed, even if the confirmation warns that existing data will be replaced.
 
-Open **Configuration → Import Backup**.
+On the disposable resource in Coolify 4.7.10, open **Backups → Import backup**. Under **Backup contents** choose **Backup contains one database**. Leave **Replace objects that already exist** and **Keep owners and privileges** off.
 
-If the UI offers an S3 restore:
+1. Select **Storage** as the source and choose `solo-vps-b2` in the **Storage** list.
+2. In **Backblaze → Browse Files**, copy the full S3 object key for the backup from step 4. It looks like `data/coolify/backups/databases/.../pg-dump-....dmp`. If you copy the path from **Backups → Executions** in Coolify, remove its leading `/`.
+3. Paste the key into **File path**, then select **Check file**. Wait for the matching filename and a positive file size.
+4. Select **Restore from storage**, confirm the disposable database and wait for **Database Restore Output**. If `pg_restore` reports errors, stop before checking the rows.
 
-1. choose **S3 storage** and select `solo-vps-b2`;
-2. in **Backblaze → Browse Files**, copy the full object key of the backup you just uploaded. It resembles `data/coolify/backups/databases/.../pg-dump-....dmp`. If copying the path from Coolify's **Backups → Executions** instead, remove only its leading `/`;
-3. enter that key in **File path**, select **Check File**, and require **File found in S3** with a positive size;
-4. select **Restore From S3** and confirm the restore into the empty disposable database with your Coolify account password.
-
-This is the primary path: Coolify reads the external backup directly from B2, so no local `.dmp` on the workstation is required. Check the restore output for `pg_restore` errors before treating it as successful.
-
-If your Coolify version does not offer the S3 option, download the `.dmp` from **Backblaze → Browse Files** and use **Restore from File → Restore Database from File**.
+If **Storage** is unavailable, download the exact object from B2. In the same disposable resource use **Import backup → File**, upload that archive and select **Restore from file**. This still tests the off-site object.
 
 In the restored database Terminal run:
 
@@ -282,7 +278,7 @@ Do **not** create a new age key. Reuse the key already verified in chapter 3.
 - Secret Access Key — the Backblaze `applicationKey`;
 - whether the provider uses a session token — answer `N` for normal Backblaze B2.
 
-The restic repository password is generated automatically and stored only inside the SOPS-encrypted bundle.
+When creating a new bundle, the helper generates the restic password automatically. If you already have a repository, use its original encrypted bundle and age identity. A new password cannot open the existing repository.
 
 Push the credentials to the VPS:
 
@@ -292,7 +288,9 @@ $AdminUser = 'YOUR_ADMIN_USER'
 .\scripts\windows\push-backup-secrets.ps1 -VpsHost $ServerIp -VpsUser $AdminUser
 ```
 
-**On the VPS:**
+On a Linux workstation, use the [SOPS and backup credential commands](../backups-restic.md).
+
+**On the VPS as the configured administrator:**
 
 ```bash
 cd ~/solo-vps

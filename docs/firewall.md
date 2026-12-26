@@ -1,16 +1,10 @@
 # Firewall and public ports
 
-Solo VPS uses UFW as the **host-input baseline**. The current core profile supports public SSH plus the HTTP/HTTPS edge needed by Coolify applications.
+Solo VPS configures UFW with incoming traffic denied by default and outgoing traffic allowed. The supported public entry points are SSH on TCP `22` and the Coolify web proxy on TCP `80` and `443`.
 
-## Current policy
+## Configure the web ports
 
-The managed SSH port is:
-
-```text
-22/tcp
-```
-
-The configurable public application ports are currently limited to:
+In the active configuration reported by `make paths`, edit the existing `firewall.public_ports` list. The normal Coolify setup uses both web ports:
 
 ```yaml
 firewall:
@@ -19,42 +13,16 @@ firewall:
     - 443
 ```
 
-Arbitrary public host ports are intentionally not a generic configuration feature in the alpha profile.
+The allowed list values are `80` and `443`, each at most once. TCP `22` is handled separately. Keep provider console access available and leave your working SSH session open during first activation.
 
-## Apply and verify
+`make apply` installs the host policy. On an already managed server, use `make verify-firewall` and `make audit` from the active controller checkout to inspect the current policy and publications. Verification measures UFW activation now and at boot, the allow rules and unexpected wildcard listeners.
 
-The firewall is applied by the normal host lifecycle:
+## Check Docker and provider exposure
 
-```bash
-make apply
-make verify
-make audit
-```
+Docker publications have their own packet path. Coolify’s native proxy configuration publishes TCP `80/443`. Solo VPS also installs IPv4 and IPv6 ingress guards for the unsupported upstream proxy ports TCP `8080` and UDP `443`. These guards are restored before Docker starts and survive UFW reloads. Application containers can use internal port `8080`; expose them through the HTTP/HTTPS proxy. Coolify management ports `8000/6001/6002` stay on loopback.
 
-Keep your existing provider session and provider console/rescue path available during first application.
+In the provider panel, review the separate firewall or security group against the intended public ports, including IPv6 if your server advertises it. Confirm one new SSH session from your workstation and test the public application’s HTTPS health endpoint from outside the VPS.
 
-## Docker is a separate exposure boundary
+If SSH becomes unreachable, use the provider console to inspect the saved host rules, current service state and provider firewall. Preserve the policy while identifying which rule blocks the expected connection.
 
-A UFW rule list is not enough to prove that every Docker-published port is private. Solo VPS audits Docker publication separately.
-
-The host also guards the two unsupported upstream proxy publications: inbound TCP `8080` and UDP `443`. IPv4 and IPv6 INPUT/Docker forwarding rules match the original inbound destination, so application HTTP/HTTPS mappings and outbound replies are preserved. The guard runs before every Docker service start, including reboot; UFW reloads retain its hooks. This bounded protection does not replace publication auditing. Coolify stores its TCP `80/443` proxy policy in its native configuration and owns proxy restarts.
-
-For the default Coolify profile:
-
-- `80/443` are the public application edge;
-- `8000/6001/6002` are expected to be loopback-only;
-- application container ports such as `8080` should normally be internal Docker ports, not host publications.
-
-## Provider firewall
-
-Your cloud/provider firewall or security group is outside Solo VPS automation. Keep it aligned with the intended public edge and provider recovery model.
-
-## Recovery
-
-If firewall changes break SSH, use provider console/rescue access. Do not permanently broaden the firewall until you understand which rule or publication caused the failure.
-
-## Related
-
-- [SSH hardening](ssh-hardening.md)
-- [Security audit](security-audit.md)
-- [Coolify installation](coolify-installation.md)
+See [SSH hardening](ssh-hardening.md), [Security audit](security-audit.md) and [Coolify installation](coolify-installation.md).

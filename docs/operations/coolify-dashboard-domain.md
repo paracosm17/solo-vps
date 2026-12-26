@@ -1,67 +1,37 @@
 # Put the Coolify dashboard on HTTPS
 
-After first registration through the SSH tunnel, use a dedicated HTTPS hostname for normal Coolify access. Keep raw management ports private.
+Use this guide once you have registered the Coolify owner through the SSH tunnel. Set the dashboard domain in the instance settings, then verify sign-in and realtime access.
 
-## 1. Create the DNS record
+## Set the dashboard URL
 
-Use a hostname such as:
+1. In your DNS provider’s panel, create an **A** record for `coolify.example.com` using the VPS public IPv4 address. Substitute your hostname. If you use Cloudflare, choose **DNS only** for this setup. Publish an AAAA record only if IPv6 routes to this VPS and works over HTTPS.
+2. In the left sidebar of Coolify, select **Settings → Configuration → General**.
+3. Set **URL** to your full address, such as `https://coolify.example.com`, and select **Save**. The server's **IP Address/Domain** field is its SSH connection address. Keep `host.docker.internal` there for the built-in server.
+4. Open the HTTPS address in a new tab. Check that the browser trusts the certificate and sign in there before closing your original SSH tunnel.
 
-```text
-coolify.example.com
-```
+If the existing server shows **Proxy changes not applied**, review the settings in Coolify and select **Restart proxy**, then wait for **Proxy Running**. On a server with running apps, the proxy restart briefly interrupts routed traffic.
 
-Point it at the VPS according to your DNS/proxy provider.
+If this is a change to an existing dashboard address, update **Servers → your server → Sentinel → Configuration → Coolify URL** to match. Select **Sync** or **Restart** to apply the change. Wait for **Sentinel In Sync**.
 
-## 2. Set the Coolify instance URL
+## Check the server
 
-**Where: Coolify → Settings → Configuration → General**
-
-Set:
-
-```text
-https://coolify.example.com
-```
-
-Use this HTTPS domain for the normal dashboard, live logs, realtime features, and browser terminal.
-
-Optional UI preference: in **Settings → Configuration → Advanced**, set **Sponsorship reminders** to **Disabled** if you do not want Coolify's periodic sponsorship popup. This is a dashboard preference only; it is separate from **Anonymous telemetry** / Do Not Track and does not change Solo VPS behavior.
-
-## Security contract
-
-The intended exposure remains:
-
-```text
-public TCP:       22, 80, 443
-loopback/private: 8000, 6001, 6002
-```
-
-The **raw management ports remain private**. Do not publish `8000`, `6001`, or `6002` to fix a browser problem.
-
-## Verify the server-side path first
-
-**Where: VPS/controller**
+On the VPS, in the Solo VPS directory as the configured administrator, run:
 
 ```bash
 make verify-coolify
 make audit
 ```
 
-The verifier checks the loopback health endpoints and proves raw `8000/6001/6002` are not reachable through the managed public target address.
+The check covers loopback dashboard and realtime endpoints and tests the managed target address for direct access to these ports. The raw management ports remain private.
 
-## Enable browser terminal access
+| Path | TCP ports |
+| --- | --- |
+| Public SSH and HTTP/HTTPS proxy | 22, 80, 443 |
+| Management on loopback | 8000, 6001, 6002 |
 
-**Where: Coolify**
+## Try the browser terminal
 
-```text
-Servers
-→ server.hostname
-→ Security
-→ Terminal Access
-```
-
-Enable terminal access only when you intend to use it. Open an application/container terminal through the HTTPS dashboard domain.
-
-A minimal non-mutating test is:
+In **Servers → your server → Security → General**, find **Terminal access**. Select **Enable terminal** if you need this feature. Open **Terminal** for one running application, then run this read-only check:
 
 ```sh
 id
@@ -69,19 +39,12 @@ pwd
 printf 'terminal-ok\n'
 ```
 
-The terminal uses the HTTPS/realtime **websocket** path; it does not require publishing the raw realtime ports.
+The terminal displays the selected container’s user and working directory, followed by `terminal-ok`. It uses a realtime websocket through the same HTTPS route as the dashboard.
 
-## If the browser terminal fails
+## Troubleshoot access
 
-1. run `make verify-coolify`;
-2. confirm Terminal Access is enabled;
-3. inspect the failed browser WebSocket request/status in developer tools;
-4. do not share cookies, XSRF tokens, authorization headers, SSH keys, or private API responses;
-5. finish any reviewed server-side change with `make audit`.
+- **The dashboard fails over HTTPS.** Check the A record, any AAAA record, provider ports 80/443 and **Proxy Running**. Compare the browser address against the instance **URL**. Keep the private tunnel available during diagnosis.
+- **The dashboard loads but the terminal fails.** Run `make verify-coolify`, check **Terminal access**, then inspect the failed WebSocket request in the browser's developer tools. With a passing server check, focus on the HTTPS proxy route and session. Keep port 6002 private and omit cookies, headers and tokens from reports.
+- **Sentinel remains out of sync.** Check that its configured HTTPS URL is reachable from the VPS and that the VPS trusts its certificate.
 
-A server-side readiness PASS plus a browser websocket failure points to the HTTPS proxy/session path, not to a need for public `6002`.
-
-## References
-
-- Coolify DNS configuration: <https://coolify.io/docs/knowledge-base/dns-configuration>
-- Coolify terminal documentation: <https://coolify.io/docs/core/infrastructure/servers/web-terminal>
+See [Coolify DNS configuration](https://coolify.io/docs/knowledge-base/dns-configuration) and the [web terminal reference](https://coolify.io/docs/core/infrastructure/servers/web-terminal).

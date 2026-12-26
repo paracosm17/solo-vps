@@ -1,44 +1,23 @@
 # Архитектура Solo VPS
 
-<!-- Repository-level source documents intentionally remain outside the MkDocs site:
-README.md, PROJECT_PASSPORT.md, ROADMAP.md and
-.agents/skills/solo-vps-project-engineer/SKILL.md. -->
+На одном VPS с Ubuntu работают Docker, Coolify и приложения. Команды управления выполняет контроллер. Во время установки им может служить сам VPS. У владельца на отдельном компьютере остаются ключ для входа и средства восстановления.
 
-У Solo VPS одна архитектурная цель: сделать **владение хостом**, **владение application platform** и **владение recovery** достаточно явными, чтобы один VPS оставался понятным и управляемым.
+## Где проверять сведения о проекте
 
-`PROJECT_PASSPORT.md` задаёт **north-star product/architecture boundary**. `README.md` — **текущий user-facing supported contract**. `ROADMAP.md` отслеживает development/evidence state, а не определяет архитектуру.
+Поведение системы проверяйте по коду, тестам и результатам запусков. В `README.md` описаны поддерживаемые сценарии, в `PROJECT_PASSPORT.md` — границы проекта. Причины ограничений приведены в архитектурных решениях ниже. В `ROADMAP.md` отмечены выполненные и запланированные проверки.
 
-## Иерархия source of truth
+## Базовая схема
 
-Если два документа кажутся противоречащими друг другу, используйте порядок:
+Штатная установка управляет одним сервером приложений. Второй VPS может временно понадобиться для восстановления. В лаборатории проверяют планирование маршрутов и обнаружение инфраструктуры на изолированных виртуальных машинах. Управление кластером в штатный CLI не входит.
 
-```text
-код, тесты и runtime-проверки: фактическое поведение
--> README.md: поддерживаемый пользовательский сценарий
--> PROJECT_PASSPORT.md и ADR: границы архитектуры
--> ROADMAP.md: состояние разработки и следующий шаг
-```
-
-Это не позволяет историческому эксперименту или незавершённому roadmap item незаметно превратиться в user contract.
-
-## Принятая базовая модель
-
-| Слой | Чем владеет | Чем не владеет |
-| --- | --- | --- |
-| **Ansible** | Ubuntu host, admin identity, SSH/sudo, firewall, security updates, Docker host baseline, verification, backup/recovery foundation | Application deployment state, domains/proxy lifecycle, app databases/services |
-| **Coolify** | Applications/services, domains/TLS, deployments, live logs, runtime config/secrets, terminals, databases | Base OS hardening, host firewall, Ansible-owned Docker baseline |
-| **GitHub Actions** | CI, tests, image build/publish, optional controlled deployment workflow | Интерактивное администрирование хоста по умолчанию |
-| **GHCR** | Immutable container artifacts | Host configuration или application runtime configuration |
-| **SOPS + age** | Infrastructure/recovery secrets в operator workflow | Online Vault-like brokering или обычный Coolify app-secret UX |
-| **restic + off-site storage** | Filesystem/control-plane recovery material | Backup database экземпляра Coolify или владение application PostgreSQL |
-
-Core profile оставляет management ports Coolify loopback-only. Public applications используют обычный web edge; CI обращается к Coolify API только через restricted deployment transport.
-
-Optional retained historical application logs идут из non-root **Alloy** через **restricted Docker API proxy** по **Unix socket**. Collector не получает реальный Docker socket напрямую.
+- **Ansible** настраивает доступ, Ubuntu, межсетевой экран, Docker и проверки сервера.
+- **Coolify** управляет приложениями, доменами, HTTPS, базами данных, развёртыванием и текущими логами.
+- **GitHub Actions** проверяет код и собирает образы вне VPS. **GHCR** хранит образы.
+- **SOPS + age** защищают данные доступа к инфраструктуре. **restic и внешнее хранилище** сохраняют выбранные файлы. Для баз данных и панели нужны отдельные копии.
 
 ## Первая установка в v0.5.0
 
-В [навыке для агента](agents.md) файл владельца читает локальный скрипт на рабочем компьютере. Серверный обработчик принимает только публичные параметры и проверяет тот же журнал установки. Для применения настроек пустого прокси он сверяет и закрепляет уже запущенный образ по digest и занимает общую блокировку до подтверждения результата. Прерванная операция требует проверки. Обновление существующего сервера в этот сценарий не входит.
+В [навыке для агента](agents.md) файл владельца читает локальный скрипт на рабочем компьютере. Серверный обработчик принимает только публичные параметры и проверяет тот же журнал установки. Для применения настроек пустого прокси он сверяет и закрепляет уже запущенный образ по хешу образа и занимает общую блокировку до подтверждения результата. Прерванная операция требует проверки. Обновление существующего сервера в этот сценарий не входит.
 
 [Мастер установки](setup.md) временно использует сам VPS как контроллер. За переход между сеансами отвечает исходная копия проекта у root. CLI сверяет машину, исходники, манифест версии, созданную конфигурацию и копию администратора. Состояние мастера хранится отдельно от регистрации опубликованного выпуска.
 
@@ -55,161 +34,59 @@ Optional retained historical application logs идут из non-root **Alloy** �
 ## Карта системы
 
 ```text
-operator workstation
-  |-- Git checkout (disposable source)
-  |-- ~/.local/share/solo-vps (persistent controller state)
-  |-- SOPS + age private identity
-  |
-  +-- Ansible ------------------------------+
-  |                                         |
-  +-- git push -> GitHub Actions -> GHCR     |
-                                            v
-                                  +----------------------+
-                                  | Ubuntu 26.04 / 24.04 VPS |
-                                  |                      |
-                                  | Ansible-owned host   |
-                                  | - users / SSH / sudo |
-                                  | - UFW / updates      |
-                                  | - Docker host        |
-                                  | - verify / audit     |
-                                  | - backup foundation  |
-                                  |                      |
-                                  | Coolify platform     |
-                                  | - apps / services    |
-                                  | - proxy / TLS        |
-                                  | - databases          |
-                                  +----------+-----------+
-                                             |
-                                             +--> managed off-site storage
+Компьютер ── SSH / Ansible ──► VPS с Ubuntu
+                                  ├─ Docker
+GitHub Actions ──► GHCR ────────► ├─ Coolify ──► приложения и базы
+                                  └─ restic ───► внешнее хранилище
 ```
 
-**Эта схема показывает ответственность**, а не доказывает, что каждый path уже получил end-to-end runtime validation.
+Схема показывает связи компонентов. При развёртывании Coolify сам скачивает образ из GHCR. По схеме нельзя определить открытые порты или подтвердить пригодность резервной копии.
 
-## Основные flows
+## Как взаимодействуют компоненты
 
-### Provision хоста
+1. **Установка.** В [быстром старте](quick-start.md) владелец готовит контроллер, применяет настройки сервера и проверяет новый вход администратора. Затем ограничивает SSH и устанавливает платформу.
+2. **Доставка приложения.** [GitHub Actions](ci-ghcr.md) публикует образ и обращается к локальному API Coolify через ограниченный туннель SSH. Coolify выбирает образ по хешу. Откат образа сохраняет уже выполненные миграции базы.
+3. **Секреты.** Закрытый ключ age остаётся на рабочем компьютере. Нужные значения передаются по SSH в файлы, доступные только root. Секреты приложений задавайте [в Coolify](operations/application-config-and-secrets.md).
+4. **Восстановление.** Для [замены потерянного VPS](disaster-recovery.md) нужны снимок файлов, база панели и данные приложений. Проверьте их совместимость, пока исходный сервер ещё доступен.
 
-```text
-make setup
--> make apply
--> make secure
--> make platform
--> make verify
-```
+## Куда обращаться при сбое
 
-`apply` владеет host baseline и admin handoff. SSH hardening остаётся отдельно safety-gated. Coolify устанавливается только на platform step.
-
-### Доставка приложения
-
-Первое приложение:
-
-```text
-GitHub Actions -> GHCR immutable image -> Coolify Docker Image -> domain/TLS -> health check
-```
-
-Автоматический деплой:
-
-```text
-git push -> GitHub Actions -> GHCR immutable digest
-         -> restricted SSH local forward -> loopback Coolify API -> deploy
-```
-
-Application migrations остаются application-owned. Automated deployment rollback — только container-image rollback.
-
-### Работа с secrets
-
-```text
-trusted workstation
-  -> age private key stays on workstation
-  -> SOPS ciphertext can be stored/transferred safely
-  -> required plaintext is delivered over SSH stdin
-  -> VPS receives root-only runtime files
-```
-
-Application runtime secrets обычно остаются в Coolify; infrastructure/recovery secrets используют SOPS + age.
-
-### Backup и recovery
-
-```text
-/data/coolify recovery material -> restic -> external S3-compatible storage
-Coolify instance database       -> logical Coolify backup
-application PostgreSQL          -> Coolify-owned logical backup
-```
-
-Lost-VPS recovery объединяет эти inputs на свежем Ubuntu host. Копия на том же VPS не является off-site backup.
-
-### Ежедневная эксплуатация
-
-```text
-GitHub Actions -> CI/build/deploy status
-GHCR           -> artifact identity
-Coolify        -> deployments, health, live logs, config/secrets, terminal
-Grafana Cloud  -> optional retained historical application logs
-```
-
-`make ops-*` остаётся diagnostic fallback, а не вторым application control plane.
-
-## Матрица владения
-
-| Область | Authority |
+| Симптом | Что проверить первым |
 | --- | --- |
-| Ubuntu host baseline | Ansible |
-| Human admin access / SSH hardening | Ansible + operator safety proof |
-| Host firewall / updates | Ansible |
-| Docker Engine host configuration | Ansible |
-| Coolify installation integration | Solo VPS automation, при этом platform runtime принадлежит Coolify |
-| Application lifecycle | Coolify |
-| CI / build / image publication | GitHub Actions |
-| Container artifacts | GHCR |
-| Infrastructure/recovery secrets | SOPS + age |
-| Host/Coolify filesystem backup | restic + managed off-site storage |
-| Coolify-managed PostgreSQL backups | Coolify |
-| Optional retained logs | Grafana Alloy -> restricted Docker API proxy -> Grafana Cloud |
+| Не удаётся войти по SSH или выполнить sudo | [Доступ администратора](admin-access.md), инвентарь контроллера и консоль провайдера |
+| Выпуск прервался до публикации | Проверки GitHub Actions и наличие образа в GHCR |
+| Выпуск завершился, но приложение не отвечает | [Логи Coolify](operations/operator-ui.md), домен, прокси и проверку доступности |
+| Нет дампа базы | [Расписание Coolify](database-backups.md) и последний запуск |
+| После восстановления нет загруженного файла | [Опись томов](move.md) и соответствующую внешнюю копию |
 
-Главное правило дизайна — не создавать двух конкурирующих owners одного и того же state.
+## Принятые архитектурные решения
 
-## Принятые ADR
-
-Записи о проектных решениях хранятся в репозитории. Принятое решение задаёт границы архитектуры, но само по себе не доказывает работоспособность реализации.
+Принятое решение задаёт границы проекта. Работоспособность конкретной версии подтверждают отдельные испытания.
 
 | ADR | Статус | Решение |
 | --- | --- | --- |
-| [`ADR-0001`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0001-coolify-installation-boundary.md) | **Accepted** | Сохранить Ansible ownership host/Docker baseline и использовать pinned интеграцию Coolify |
-| [`ADR-0002`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0002-controller-side-sops-decryption.md) | **Accepted** | Оставить production age private key на workstation оператора; второй controller server не нужен |
-| [`ADR-0003`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0003-coolify-native-database-backups.md) | **Accepted** | Использовать Coolify-native logical backups для Coolify-managed PostgreSQL вместо конкурирующего dump scheduler |
-| [`ADR-0004`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0004-external-operator-state.md) | **Accepted** | Хранить per-installation controller state вне disposable Git checkout |
-| [`ADR-0005`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0005-coolify-sentinel-trust-boundary.md) | **Accepted** | Принимать обязательный Sentinel только внутри проверенной high-trust границы Coolify после disposable runtime proof |
-| [`ADR-0006`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0006-reviewed-update-channels.md) | **Accepted** | Разделить проверку версий, подготовку исходников по тегу и проверенное обновление Coolify |
-| [`ADR-0007`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | **Accepted** | Добавить стабильный CLI оператора, сохранив `make update` только для плана и действующие Make entry points |
-| [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | **Accepted** | Связать обновление с зарегистрированной установкой, резервацией цели и записанной идентичностью исходников/runtime |
-| [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | **Accepted** | Использовать приватный версионированный результат, который разделяет исход, изменение хоста и наблюдение |
+| [`ADR-0001`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0001-coolify-installation-boundary.md) | **Accepted** | Оставить настройку сервера и Docker за Ansible, закрепить версию Coolify |
+| [`ADR-0002`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0002-controller-side-sops-decryption.md) | **Accepted** | Хранить закрытый ключ age на рабочем компьютере владельца |
+| [`ADR-0003`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0003-coolify-native-database-backups.md) | **Accepted** | Поручить логические копии PostgreSQL встроенному планировщику Coolify |
+| [`ADR-0004`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0004-external-operator-state.md) | **Accepted** | Хранить данные контроллера отдельно от исходников |
+| [`ADR-0005`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0005-coolify-sentinel-trust-boundary.md) | **Accepted** | Считать обязательный Sentinel доверенной частью Coolify после проверки на одноразовом сервере |
+| [`ADR-0006`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0006-reviewed-update-channels.md) | **Accepted** | Разделить поиск версий, подготовку исходников и обновление Coolify |
+| [`ADR-0007`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | **Accepted** | Сохранить команды Make и режим планирования для `make update` при добавлении CLI |
+| [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | **Accepted** | Связать обновление с установкой, блокировкой операции и проверенными версиями исходников и запущенных компонентов |
+| [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | **Accepted** | Различать результат операции, изменение сервера и наблюдение за его состоянием в отчёте с версией формата |
 
-Долгоживущую boundary меняйте через update/supersede ADR, а затем согласованно обновляйте user docs и implementation.
+## Доступ и сетевые ограничения
 
-## Trust и exposure boundaries
+**Публичный доступ.** Веб-трафик идёт через прокси на портах 80 и 443. Порты управления Coolify `8000/6001/6002` в базовой схеме доступны только локально. [Публикацию портов Docker](firewall.md) проверяйте отдельно от UFW. При смене настроек SSH сохраняйте доступ к консоли провайдера.
 
-**Administrative access.** Изменения SSH/sudo/firewall критичны для доступа. Solo VPS сохраняет отдельно доказанный human workstation login до удаления fallback access.
+**Sentinel.** Агент Coolify видит процессы хоста и имеет доступ на запись к сокету Docker. Оставьте API закрытым и не публикуйте порт агента на хосте.
 
-**Docker.** Docker-published ports — отдельная exposure surface от UFW. Management interfaces не должны становиться public только потому, что container умеет их публиковать.
+**История логов.** Alloy обращается к ограниченному прокси Docker API через Unix-сокет `/run/solo-vps-docker-api/docker-api.sock`. Прямой доступ к сокету демона получает только прокси. Отдельный процесс `solo-vps-metrics` читает выбранные показатели Linux без доступа к Docker. Его HTTP-интерфейс доступен только с самого сервера.
 
-**Coolify.** Ports `8000/6001/6002` остаются private/loopback в core profile. Public traffic идёт через application edge. ADR-0005 считает Sentinel частью этого high-trust control plane, потому что upstream container использует host PID namespace и read-write Docker socket; его API не должен публиковать host port.
+## Что проверено
 
-**Observability.** Retained-log path использует restricted Docker API proxy через `/run/solo-vps-docker-api/docker-api.sock`. Proxy остаётся high-trust, потому что владеет реальным Docker daemon socket, а Alloy получает только narrowed Unix-socket interface. Host-local unprivileged identity не должна уметь пересечь эту границу. Профиль host metrics намеренно отделён: `solo-vps-metrics` читает только выбранные метрики Linux через Alloy Unix exporter, не имеет доступа к Docker, а HTTP-интерфейс Alloy слушает только loopback.
+На частных виртуальных машинах проверяли Ubuntu 24.04 и 26.04 на amd64, включая замену сервера в пределах одного выпуска ОС. При контролируемом переносе проверили восстановление управления на Stable 4.7.11. Перенос между независимыми провайдерами и переключение публичного DNS требуют отдельных испытаний. Подробности есть в `ROADMAP.md`.
 
-**Secrets.** Public source, examples и non-secret config не должны содержать private SSH keys, age identities, S3/restic credentials, API tokens или application secrets.
+## Как изменить архитектуру
 
-**Backup.** Установка restic не является recovery evidence. Recovery требует off-site storage, свежих snapshots, logical database backups там, где они нужны, и проверенной restore procedure.
-
-## Текущая граница evidence
-
-Архитектура описывает границы ответственности. Подтверждение работающих сценариев и результаты проверок находятся в `ROADMAP.md`.
-
-В частности, source validators и local checks слабее clean disposable VPS replay, реального off-site backup/restore, реального PostgreSQL restore или destroy-and-rebuild disaster-recovery exercise. Текущее evidence state находится в `ROADMAP.md`.
-
-## Правило изменения архитектуры
-
-Создавайте или обновляйте ADR, если изменение существенно влияет на ownership, core technology, supported platforms, security/trust boundaries, secrets, storage/database strategy, deployment strategy или migration burden.
-
-Не создавайте ADR для маленьких обратимых implementation details.
-
-Maintainer engineering rules находятся в `.agents/skills/solo-vps-project-engineer/SKILL.md`.
+Изменения ответственности компонентов, безопасности, хранения данных, поддерживаемых платформ или порядка миграции зафиксируйте в отдельном архитектурном решении. Обновите код и связанные инструкции вместе. Правила для разработчиков находятся в `.agents/skills/solo-vps-project-engineer/SKILL.md`.

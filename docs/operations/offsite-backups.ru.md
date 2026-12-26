@@ -1,19 +1,19 @@
 # 6. Вынесите резервные копии за пределы VPS
 
-Локальный backup из главы 4 помогает после ошибки приложения или неудачной миграции. Если пропадёт сам VPS или его диск, локальная копия пропадёт вместе с ним.
+Локальная копия из главы 4 помогает после ошибки приложения или неудачной миграции. Если пропадёт сам VPS или его диск, локальная копия пропадёт вместе с ним.
 
-В этой главе создадим внешнее S3-compatible хранилище и положим туда три разные части восстановления:
+В этой главе вы сохраните три вида данных в S3-совместимом хранилище и отдельно сохраните ключи. Затем проверите восстановление архива PostgreSQL и снимка restic.
 
 <div class="solo-delivery-flow" role="list" aria-label="Что хранится вне VPS">
-  <div role="listitem"><span>1</span><div><strong>PostgreSQL · Coolify</strong><p>Logical backup данных приложения отправляется в Backblaze B2.</p></div></div>
-  <div role="listitem"><span>2</span><div><strong>Coolify · control plane</strong><p>Отдельный backup сохраняет проекты, ресурсы, настройки и историю деплоев.</p></div></div>
-  <div role="listitem"><span>3</span><div><strong>Solo VPS · restic</strong><p>Зашифрованный snapshot сохраняет нужные файлы /data/coolify вне сервера.</p></div></div>
-  <div role="listitem"><span>4</span><div><strong>Ключи · вне VPS</strong><p>APP_KEY и age identity хранятся отдельно от сервера и самого bucket.</p></div></div>
+  <div role="listitem"><span>1</span><div><strong>PostgreSQL · Coolify</strong><p>Логическая копия данных приложения отправляется в Backblaze B2.</p></div></div>
+  <div role="listitem"><span>2</span><div><strong>Coolify · база панели</strong><p>Отдельная копия сохраняет проекты, ресурсы, настройки и историю развёртываний.</p></div></div>
+  <div role="listitem"><span>3</span><div><strong>Solo VPS · restic</strong><p>Зашифрованный снимок сохраняет нужные файлы /data/coolify вне сервера.</p></div></div>
+  <div role="listitem"><span>4</span><div><strong>Ключи · вне VPS</strong><p>APP_KEY и закрытый ключ age хранятся отдельно от сервера и бакета.</p></div></div>
 </div>
 
-Для основного маршрута используем **Backblaze B2**: это managed object storage с S3-compatible API. Для старта B2 не требует банковскую карту, а первые 10 GB хранилища бесплатны. Второй VPS не нужен.
+Используем **Backblaze B2**, объектное хранилище с S3-совместимым API. Для начала работы банковская карта не нужна. Первые 10 ГБ хранилища бесплатны.
 
-Если Backblaze вам не подходит, [Cloudflare R2](../backup-storage-cloudflare-r2.md) остаётся поддерживаемой альтернативой. Основная глава использует B2, чтобы базовый путь не зависел от привязки международной карты.
+Если Backblaze недоступен для вашего аккаунта или региона, настройте [Cloudflare R2](../backup-storage-cloudflare-r2.md).
 
 ## Перед началом
 
@@ -22,18 +22,18 @@
 - работающий Coolify из главы 1;
 - тестовая PostgreSQL из главы 4;
 - локальная копия `solo-vps` на компьютере;
-- age/SOPS setup из главы 3;
+- рабочий ключ age и политика SOPS из главы 3;
 - аккаунт Backblaze B2.
 
-Если тестовую БД из главы 4 уже удалили, сначала повторите её шаги 1–2. Restore в этой главе снова выполняем только в отдельную disposable БД.
+Если вы удалили тестовую базу из главы 4, повторите её шаги 1–2. Для проверки восстановления создайте отдельную пустую базу.
 
-Один приватный B2 bucket можно использовать и для Coolify, и для restic: они создают разные object paths. Для более строгого разделения позже можно использовать отдельные bucket/key.
+Coolify и restic можно подключить к одному закрытому бакету B2. Они пишут в разные части хранилища. Если нужно разграничить доступ, выделите каждой системе свой бакет и ключ.
 
-## 1. Создайте аккаунт и приватный bucket в Backblaze B2
+## 1. Создайте аккаунт и закрытый бакет Backblaze B2
 
 Откройте Backblaze и создайте бесплатный аккаунт B2 Cloud Storage. Банковская карта для старта не нужна.
 
-При регистрации выберите регион аккаунта. Если VPS находится в Европе, выбирайте европейский регион, когда он доступен. Регион привязывается к аккаунту, поэтому потом bucket использует endpoint именно этого региона.
+При регистрации выберите регион аккаунта. Если VPS находится в Европе, выберите европейский регион, когда он доступен. Адрес хранилища будет связан с этим регионом.
 
 После входа откройте **B2 Cloud Storage → Buckets → Create a Bucket**.
 
@@ -45,9 +45,9 @@
 | Files in Bucket are | `Private` |
 | Object Lock | не включайте для первого теста |
 
-Публичный bucket нам не нужен.
+Оставьте доступ к бакету закрытым.
 
-После создания bucket скопируйте **Endpoint**, который показывает Backblaze. Он выглядит примерно так:
+После создания бакета скопируйте значение **Endpoint**. Пример адреса
 
 ```text
 s3.<REGION>.backblazeb2.com
@@ -59,9 +59,9 @@ s3.<REGION>.backblazeb2.com
 https://s3.<REGION>.backblazeb2.com
 ```
 
-Сохраните также `<REGION>` — это часть endpoint между `s3.` и `.backblazeb2.com`.
+Запишите также `<REGION>`, часть адреса между `s3.` и `.backblazeb2.com`.
 
-## 2. Создайте Application Key только для backup bucket
+## 2. Создайте ключ доступа к бакету резервных копий
 
 Откройте **B2 Cloud Storage → Application Keys → Add a New Application Key**.
 
@@ -70,18 +70,18 @@ https://s3.<REGION>.backblazeb2.com
 | Поле | Значение |
 | --- | --- |
 | Name of Key | `solo-vps-backups` |
-| Allow Access to Bucket(s) | только созданный backup bucket |
+| Allow Access to Bucket(s) | только созданный бакет для копий |
 | Type of Access | `Read and Write` |
 | Allow List All Bucket Names | включить |
 | File Name Prefix | оставить пустым |
 | Duration | оставить пустым для постоянного ключа |
 
-`Allow List All Bucket Names` нужен для совместимости с S3-клиентами и проверками подключения, но сам ключ остаётся ограничен выбранным bucket для работы с объектами.
+Клиенты S3 используют `Allow List All Bucket Names` для поиска бакета и проверки подключения. Ключ разрешает работу с объектами только в выбранном бакете.
 
-Нажмите **Create New Key** и сохраните в password manager:
+Нажмите **Create New Key** и сохраните два значения в менеджере паролей.
 
-- **keyID** — это наш `Access Key ID`;
-- **applicationKey** — это наш `Secret Access Key`.
+- **keyID** — для поля **Access Key ID**;
+- **applicationKey** — для поля **Secret Access Key**.
 
 `applicationKey` показывается только при создании. Не добавляйте эти значения в Git и не присылайте их в чат.
 
@@ -94,19 +94,19 @@ https://s3.<REGION>.backblazeb2.com
 | Поле | Значение |
 | --- | --- |
 | Name | `solo-vps-b2` |
-| Endpoint | `https://s3.<REGION>.backblazeb2.com` из bucket |
-| Bucket | точное имя B2 bucket |
-| Region | `<REGION>` из endpoint, например `us-west-004` |
+| Endpoint | адрес бакета вида `https://s3.<REGION>.backblazeb2.com` |
+| Bucket | точное имя бакета B2 |
+| Region | часть адреса `<REGION>`, например `us-west-004` |
 | Access Key | Backblaze `keyID` |
 | Secret Key | Backblaze `applicationKey` |
 
 Нажмите **Validate Connection & Continue**.
 
-Не продолжайте, пока Coolify не подтвердит успешное подключение. Если получите `403`, сначала проверьте, что Application Key создан с **Read and Write**, ограничен нужным bucket и у него включён **Allow List All Bucket Names**.
+Дождитесь успешной проверки подключения. При ответе `403` проверьте права **Read and Write**, выбранный бакет и параметр **Allow List All Bucket Names**.
 
-## 4. Отправьте PostgreSQL backup в B2
+## 4. Отправьте копию PostgreSQL в B2
 
-Откройте существующий schedule:
+Откройте действующее расписание в разделе
 
 **`solo-vps-db-demo → Backups`**.
 
@@ -115,12 +115,12 @@ https://s3.<REGION>.backblazeb2.com
 1. включите **S3**;
 2. выберите `solo-vps-b2`;
 3. оставьте **Disable Local Backup** выключенным;
-4. задайте разумный S3 retention, например `7` копий;
+4. ограничьте число копий в S3, например семью;
 5. нажмите **Save**.
 
-Теперь добавим запись, которая должна попасть именно во внешнюю копию.
+Добавьте контрольную запись, которая должна попасть в копию B2.
 
-Откройте Terminal исходной БД и выполните:
+Откройте **Terminal** исходной базы и выполните команду.
 
 ```bash
 PGPASSWORD="$POSTGRES_PASSWORD" psql \
@@ -146,13 +146,13 @@ Success
 Backup Availability: Local Storage, S3 Storage
 ```
 
-`Success (S3 Warning)` не считается успехом этой главы: это означает, что локальный dump получился, а внешняя копия — нет.
+При `Success (S3 Warning)` локальный дамп создан, а загрузка в B2 не завершилась. Устраните ошибку и дождитесь удачной загрузки.
 
-Откройте **Backblaze → B2 Cloud Storage → Buckets → ваш bucket → Browse Files**. В нём должен появиться новый объект Coolify backup.
+В панели **Backblaze → B2 Cloud Storage → Buckets** выберите созданный бакет и откройте **Browse Files**. Найдите новый файл резервной копии Coolify.
 
 ## 5. Восстановите PostgreSQL прямо из S3
 
-Сначала измените исходную БД **после** созданного внешнего backup:
+После создания внешней копии измените исходную базу.
 
 ```bash
 PGPASSWORD="$POSTGRES_PASSWORD" psql \
@@ -165,22 +165,18 @@ PGPASSWORD="$POSTGRES_PASSWORD" psql \
 
 Теперь источник содержит `4|after-offsite`, а объект в B2 был создан раньше.
 
-Создайте в Coolify **новую пустую** PostgreSQL **той же major version**, например `solo-vps-db-offsite-restore`. Не подключайте к ней приложение. Для каждой проверки восстановления используйте новую одноразовую БД. Coolify запускает `pg_restore`, не очищая существующие таблицы: ошибки `relation already exists` или `duplicate key` означают неудачное восстановление, хотя окно подтверждения предупреждает о замене данных.
+Создайте в Coolify **новую пустую базу PostgreSQL той же основной версии**, например `solo-vps-db-offsite-restore`. Оставьте её без подключённых приложений. Для каждой проверки создавайте новую базу. Сообщения `relation already exists` и `duplicate key` означают, что восстановление не удалось.
 
-Откройте **Configuration → Import Backup**.
+На отдельной тестовой базе в Coolify 4.7.10 откройте **Backups → Import backup**. В поле **Backup contents** выберите **Backup contains one database**. Оставьте **Replace objects that already exist** и **Keep owners and privileges** выключенными.
 
-Если интерфейс показывает восстановление из S3:
+1. Выберите источник **Storage**, затем `solo-vps-b2` в списке **Storage**.
+2. В **Backblaze → Browse Files** скопируйте полный ключ объекта из шага 4. Он выглядит как `data/coolify/backups/databases/.../pg-dump-....dmp`. Если копируете путь из **Backups → Executions** в Coolify, уберите начальный `/`.
+3. Вставьте ключ в **File path** и нажмите **Check file**. Дождитесь появления имени нужного файла и размера больше нуля.
+4. Нажмите **Restore from storage**, подтвердите операцию на тестовой базе и дождитесь завершения **Database Restore Output**. При ошибке `pg_restore` остановитесь.
 
-1. выберите **S3 storage**, затем `solo-vps-b2`;
-2. в **Backblaze → Browse Files** скопируйте полный ключ загруженного объекта. Он выглядит как `data/coolify/backups/databases/.../pg-dump-....dmp`. Если копируете путь из **Backups → Executions** в Coolify, уберите только первый `/`;
-3. вставьте ключ в **File path**, нажмите **Check File** и убедитесь, что Coolify показывает **File found in S3** и размер больше нуля;
-4. нажмите **Restore From S3** и подтвердите восстановление в пустую одноразовую БД паролем своего аккаунта Coolify.
+Если **Storage** недоступен, скачайте именно этот объект из B2. В том же тестовом ресурсе откройте **Import backup → File**, загрузите архив и нажмите **Restore from file**. Так вы тоже проверите внешнюю копию.
 
-Это основной путь: Coolify читает внешний backup прямо из B2, локальный `.dmp` на компьютере не нужен. Перед проверкой строк убедитесь, что в выводе восстановления нет ошибок `pg_restore`.
-
-Если в вашей версии Coolify нет S3-варианта, скачайте `.dmp` в **Backblaze → Browse Files** и используйте **Restore from File → Restore Database from File**.
-
-В Terminal восстановленной БД выполните:
+В **Terminal** восстановленной базы выполните запрос.
 
 ```bash
 PGPASSWORD="$POSTGRES_PASSWORD" psql \
@@ -197,19 +193,19 @@ PGPASSWORD="$POSTGRES_PASSWORD" psql \
 3|before-offsite
 ```
 
-Строки `4|after-offsite` быть не должно. Теперь доказано, что внешний S3 backup восстанавливает именно сохранённую точку данных.
+Восстановленная база должна содержать только `3|before-offsite`. Строка `4|after-offsite` появилась после сохранения копии.
 
-Для дополнительной проверки независимого доступа можно один раз скачать этот же `.dmp` напрямую из Backblaze. Это полезно, но не обязательно, если прямой S3 restore уже прошёл.
+Если нужно проверить доступ к файлу без участия Coolify, скачайте тот же `.dmp` прямо из Backblaze.
 
-## 6. Сделайте внешний backup самой панели Coolify
+## 6. Сохраните внешнюю копию панели Coolify
 
-Backup PostgreSQL приложения **не содержит состояние Coolify**: проекты, resources, настройки и сохранённые credentials живут в собственной БД панели.
+Проекты, ресурсы, настройки и сохранённые учётные данные находятся в собственной базе Coolify. Для неё нужно отдельное расписание.
 
 В Coolify откройте **Settings → Backup**.
 
-Если показана кнопка **Configure Backup**, нажмите её. Если Coolify просит сначала проверить локальный сервер, выполните **Validate Server** и вернитесь в Backup.
+Если появилась кнопка **Configure Backup**, нажмите её. Если Coolify просит проверить локальный сервер, выполните **Validate Server** и вернитесь в **Backup**.
 
-В Scheduled Backup:
+В разделе **Scheduled Backup** задайте параметры.
 
 1. включите **Backup Enabled**;
 2. оставьте ежедневное расписание;
@@ -219,13 +215,13 @@ Backup PostgreSQL приложения **не содержит состояни�
 6. сохраните настройки;
 7. нажмите **Backup Now**.
 
-Execution должен завершиться как **Success**, а в **Backup Availability** должна присутствовать **S3 Storage**.
+Дождитесь **Success** и проверьте, что в **Backup Availability** указано **S3 Storage**.
 
-Откройте B2 bucket и убедитесь, что появился отдельный backup Coolify instance.
+Откройте бакет B2 и найдите отдельный файл резервной копии базы панели.
 
 ## 7. Сохраните APP_KEY вне VPS
 
-Coolify шифрует сохранённые secrets своим `APP_KEY`. Один `.dmp` панели без этого ключа недостаточен для полноценного восстановления credentials.
+Coolify шифрует сохранённые секреты ключом `APP_KEY`. Чтобы прочитать значения после восстановления базы панели из `.dmp`, сохраните исходный ключ.
 
 **На VPS под настроенным администратором:**
 
@@ -233,15 +229,15 @@ Coolify шифрует сохранённые secrets своим `APP_KEY`. Од
 sudo grep '^APP_KEY=' /data/coolify/source/.env
 ```
 
-Скопируйте **всю строку `APP_KEY=...`** в password manager или другое защищённое хранилище вне VPS.
+Скопируйте **всю строку `APP_KEY=...`** в менеджер паролей или защищённое хранилище за пределами VPS.
 
-`APP_KEY` — секрет. Команда выше специально показывает его только для переноса в password manager. Не вставляйте этот вывод в issue, чат, публичный лог или скриншот; в evidence всегда редактируйте значение.
+Команда показывает секрет. Перенесите его сразу в защищённое хранилище и скрывайте значение в журналах, отчётах и снимках экрана.
 
-Не сохраняйте его в Git, B2 bucket как обычный текстовый файл или заметку внутри самого VPS.
+Оставьте этот ключ вне Git и открытых файлов в бакете. Копия должна быть доступна после потери VPS.
 
-## 8. Укажите B2 repository в Solo VPS
+## 8. Укажите адрес репозитория restic в Solo VPS
 
-Coolify backups и restic — разные механизмы. Теперь используем тот же private bucket для зашифрованного filesystem snapshot.
+Для зашифрованных снимков restic подключите тот же закрытый бакет B2. Restic разместит свои объекты по отдельному префиксу.
 
 **На VPS под настроенным администратором:**
 
@@ -250,7 +246,7 @@ cd ~/solo-vps
 nano ~/.local/share/solo-vps/config/config.yml
 ```
 
-В файле уже есть секция `backup`. **Измените существующий `backup.repository`, не добавляйте второй top-level `backup:`.**
+В файле уже есть раздел `backup`. Измените его подраздел `backup.repository`, сохранив остальные настройки.
 
 ```yaml
 backup:
@@ -261,7 +257,7 @@ backup:
     region: <REGION>
 ```
 
-Используйте точные endpoint и region из Backblaze bucket.
+Используйте точные адрес и регион, указанные для бакета в Backblaze.
 
 Сохраните файл и выполните:
 
@@ -272,11 +268,11 @@ make verify-backup-tooling
 make backup-readiness
 ```
 
-`backup-readiness` проверяет локальный scope и настройки, но ещё ничего не записывает в B2.
+Команда `backup-readiness` проверяет локальные каталоги и правила копирования без записи в B2.
 
-## 9. Подготовьте restic credentials на компьютере
+## 9. Подготовьте учётные данные restic на компьютере
 
-Для этой главы **не создавайте новый age key**. Используйте тот же ключ, который уже работает после главы 3.
+Возьмите рабочий ключ age, проверенный в главе 3.
 
 **Windows PowerShell, в локальной папке `solo-vps`:**
 
@@ -290,11 +286,11 @@ make backup-readiness
 
 - Access Key ID — Backblaze `keyID`;
 - Secret Access Key — Backblaze `applicationKey`;
-- использует ли provider session token — для обычного Backblaze B2 ответьте `N`.
+- использует ли провайдер временный токен сеанса. Для обычного Backblaze B2 ответьте `N`.
 
-Restic repository password генерируется автоматически и сохраняется только внутри SOPS-encrypted bundle.
+При создании нового зашифрованного файла пароль restic генерируется автоматически. Для действующего репозитория возьмите его исходный файл и ключ age. Новый пароль не откроет существующий репозиторий.
 
-Передайте credentials на VPS:
+Передайте учётные данные на VPS.
 
 ```powershell
 $ServerIp = 'YOUR_SERVER_IP'
@@ -302,16 +298,18 @@ $AdminUser = 'YOUR_ADMIN_USER'
 .\scripts\windows\push-backup-secrets.ps1 -VpsHost $ServerIp -VpsUser $AdminUser
 ```
 
-**На VPS:**
+На компьютере с Linux используйте [команды SOPS и передачи учётных данных](../backups-restic.md).
+
+**На VPS под настроенным администратором:**
 
 ```bash
 cd ~/solo-vps
 make verify-backup-credentials
 ```
 
-Ни Access Key, ни Secret Access Key, ни restic password в выводе появляться не должны.
+Команда должна завершиться успешно без вывода ключей S3 и пароля restic.
 
-## 10. Создайте restic repository и первый snapshot
+## 10. Подключите репозиторий restic и сделайте первый снимок
 
 **На VPS под настроенным администратором:**
 
@@ -320,51 +318,51 @@ make backup-runtime
 make verify-backup-runtime
 ```
 
-Выберите **ровно одну** команду для repository. Не запускайте обе подряд.
+Выберите одну команду в зависимости от того, создаёте вы репозиторий впервые или подключаете действующий.
 
-Если этого restic repository ещё никогда не было:
+Для нового пустого репозитория выполните инициализацию.
 
 ```bash
 make backup-repository-init
 ```
 
-После `PASS restic repository initialized` сразу переходите к snapshot — `backup-repository-adopt` больше не нужен.
+При результате `PASS restic repository initialized` переходите к созданию снимка.
 
-Если вы повторно проходите главу и repository уже существует с теми же credentials/password, используйте **вместо init**:
+Если репозиторий уже существует, используйте его исходные учётные данные и пароль, затем проверьте подключение.
 
 ```bash
 make backup-repository-adopt
 ```
 
-После успешной инициализации **или** adoption создайте snapshot:
+После успешного создания или подключения репозитория сделайте первый снимок.
 
 ```bash
 make backup-now
 make backup-status
 ```
 
-B2 теперь содержит restic repository под prefix `solo-vps/<server-hostname>/`. Имена его объектов выглядят технически — это нормально; редактировать их вручную не нужно.
+В бакете B2 появятся объекты репозитория restic с префиксом `solo-vps/<server-hostname>/`.
 
-В одном bucket теперь нормально видеть две независимые ветки:
+Coolify и restic пишут в разные ветки одного бакета.
 
 ```text
-data/coolify/backups/...              Coolify: PostgreSQL и backup панели
-solo-vps/<hostname>/config            restic repository metadata
+data/coolify/backups/...              Coolify: копии PostgreSQL и базы панели
+solo-vps/<hostname>/config            настройки репозитория restic
 solo-vps/<hostname>/{data,index,keys,locks,snapshots}
                                       внутренние объекты restic
 ```
 
-Не удаляйте отдельные `config`, `data`, `index`, `keys`, `locks` или `snapshots` через Backblaze UI. Управляйте restic repository только командами Solo VPS/restic.
+Управляйте объектами `config`, `data`, `index`, `keys`, `locks` и `snapshots` только через команды Solo VPS и restic.
 
-## 11. Проверьте реальное восстановление restic
+## 11. Восстановите снимок restic для проверки
 
-Snapshot считается полезным только после restore-test.
+Выполните пробное восстановление на VPS.
 
 ```bash
 make backup-restore-test
 ```
 
-Solo VPS восстановит последний snapshot во временный приватный каталог под `/var/tmp`, проверит ожидаемый `/data/coolify` scope и затем удалит test tree.
+Solo VPS восстановит последний снимок в закрытую временную папку под `/var/tmp`, проверит состав файлов `/data/coolify` и удалит временную папку.
 
 Нужен результат:
 
@@ -372,27 +370,27 @@ Solo VPS восстановит последний snapshot во временн�
 PASS Solo VPS filesystem recovery-material restore test
 ```
 
-Эта проверка **не накладывает** backup поверх работающего Coolify.
+Рабочие файлы Coolify остаются на месте.
 
-## 12. Включите ежедневный restic backup
+## 12. Включите ежедневное копирование restic
 
-Только после успешного restore-test:
+Дождитесь успешной проверки восстановления и включите таймер.
 
 ```bash
 make backup-schedule-enable
 ```
 
-Проверьте timer:
+Проверьте, когда назначен следующий запуск.
 
 ```bash
 systemctl list-timers solo-vps-backup.timer --no-pager
 ```
 
-По умолчанию backup запускается ежедневно примерно в `03:15` с небольшим случайным сдвигом.
+Копирование запускается ежедневно около `03:15` со случайной задержкой.
 
-## 13. Сохраните age private key отдельно от компьютера
+## 13. Сохраните закрытый ключ age отдельно от компьютера
 
-SOPS-encrypted `backup.enc.yaml` содержит credentials и restic password, но открыть его можно только вашим age private key.
+Файл `backup.enc.yaml` хранит ключи S3 и пароль restic в зашифрованном виде. Для его открытия нужен исходный закрытый ключ age.
 
 На Windows ключ находится здесь:
 
@@ -400,28 +398,28 @@ SOPS-encrypted `backup.enc.yaml` содержит credentials и restic password
 %USERPROFILE%\.config\solo-vps\age-key.txt
 ```
 
-Сделайте **защищённую резервную копию этого файла вне VPS и вне единственного компьютера**: например, encrypted attachment в password manager или зашифрованный внешний носитель.
+Сохраните защищённую копию ключа вне VPS и основного компьютера. Подойдут зашифрованное вложение в менеджере паролей или зашифрованный внешний носитель.
 
-Не печатайте содержимое ключа в терминал ради этой проверки и не загружайте его в Git/B2 как обычный файл.
+Для проверки достаточно убедиться, что вы можете получить файл. Храните его вне Git и общедоступных файлов B2.
 
 ## Что теперь защищено
 
 | Что потерялось | Откуда восстанавливать |
 | --- | --- |
 | данные PostgreSQL приложения | Coolify `.dmp` в B2 |
-| проекты/settings/history Coolify | Coolify instance `.dmp` в B2 + сохранённый `APP_KEY` |
-| нужные файлы `/data/coolify` | encrypted restic repository в B2 |
-| restic/S3 credentials | SOPS-encrypted `backup.enc.yaml` + отдельная копия age private key |
-| код приложения | Git repository / опубликованный image |
+| проекты, настройки и история Coolify | отдельный архив базы панели в B2 и сохранённый `APP_KEY` |
+| файлы `/data/coolify` | зашифрованный репозиторий restic в B2 |
+| ключи S3 и пароль restic | файл `backup.enc.yaml` и отдельная копия закрытого ключа age |
+| код и образ приложения | репозиторий Git и опубликованный образ |
 
-Restic **не делает raw backup живого PostgreSQL data directory**. Для БД используйте logical backups Coolify, которые мы отдельно проверили восстановлением.
+Базы PostgreSQL восстанавливайте из проверенных логических копий Coolify. Снимок restic содержит файлы панели и её конфигурацию.
 
-Полная потеря VPS ещё не проверена: для неё нужен отдельный replacement server. Мы сделаем этот destructive exercise позже на disposable VPS, а не на рабочем сервере.
+Полное восстановление после потери VPS проверяйте на отдельном временном сервере. [Порядок восстановления](../disaster-recovery.md)
 
-**Готово:** глава завершена, если PostgreSQL backup восстановлен напрямую из B2 в пустую тестовую БД (или скачан и восстановлен запасным способом через файл), Coolify instance backup виден в B2, `make backup-restore-test` прошёл, а ежедневный restic timer включён.
+**Результат.** Копия PostgreSQL из B2 восстановилась в пустую базу, отдельная копия панели появилась в B2, `make backup-restore-test` прошёл, а таймер restic включён.
 
 ## Альтернативные S3-провайдеры
 
-Основной маршрут этой главы — Backblaze B2. Если он недоступен в вашей стране или аккаунте, можно использовать другой S3-compatible provider с private bucket, bucket-scoped credentials и внешним failure domain.
+Если Backblaze B2 недоступен для вашей страны или аккаунта, выберите другое S3-совместимое хранилище вне VPS с закрытым бакетом и ключом доступа, ограниченным этим бакетом.
 
 Готовая альтернативная инструкция: [Cloudflare R2](../backup-storage-cloudflare-r2.md).

@@ -1,31 +1,12 @@
-# Docker host baseline
+# Docker on the managed VPS
 
-Solo VPS owns the Docker **host** configuration; Coolify owns application/container lifecycle on top of it.
+Solo VPS manages the host Docker packages, services and daemon settings. Coolify uses Docker to run applications and manage container networks. The supported host is Ubuntu 26.04 LTS or 24.04 LTS on amd64 or arm64. The current integration requires Docker Engine 29.x and the Docker Compose plugin at version 2.24.4 or later.
 
-## Supported target
+## What the host baseline installs
 
-The current alpha contract supports:
+`make apply` uses Docker’s Ubuntu repository for `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin` and `docker-compose-plugin`. The fresh-host check refuses conflicting packages such as `docker.io`, `podman-docker`, or separately managed `containerd` or `runc`. Keep an existing runtime and its containers intact while planning a migration to a clean host.
 
-- Ubuntu 26.04 LTS (recommended) or Ubuntu 24.04 LTS,
-- `x86_64` and `aarch64` host architectures;
-- Docker Engine **29.x** only;
-- Docker Compose plugin `2.24.4+` for the current Coolify integration.
-
-The lifecycle fails closed outside the supported Docker major instead of silently crossing into Docker 30.
-
-## What Solo VPS manages
-
-The Docker role installs packages from Docker's official Ubuntu repository:
-
-```text
-docker-ce
-docker-ce-cli
-containerd.io
-docker-buildx-plugin
-docker-compose-plugin
-```
-
-It also owns `/etc/docker/daemon.json` with a deliberately small baseline:
+The managed daemon configuration at `/etc/docker/daemon.json` is:
 
 ```json
 {
@@ -38,32 +19,17 @@ It also owns `/etc/docker/daemon.json` with a deliberately small baseline:
 }
 ```
 
-## Existing runtime safety gate
+New containers using the daemon’s default logging settings get bounded local logs. Use [retained application logs](operations/observability.md) when you need searchable history beyond the host’s local log files. Docker group membership gives root-equivalent access and is granted to the already privileged managed administrator.
 
-A fresh Solo VPS install refuses to silently replace conflicting distro/container runtime packages such as `docker.io`, `podman-docker`, or an independently managed `containerd`/`runc` stack.
+## Check the running host
 
-If the host already has a container runtime, treat it as a migration decision rather than forcing the fresh-host role through it.
-
-## Docker group
-
-The managed administrator is allowed to operate Docker because Coolify integration requires it. Docker-group access is effectively root-equivalent; Solo VPS grants it only to the already privileged managed administrator.
-
-## Networking boundary
-
-Solo VPS does not set a global loopback bind default for application containers. Coolify is responsible for application networking and proxying.
-
-Use `make audit` to review actual host/Docker publication. Do not assume UFW alone describes container exposure.
-
-## Apply and verify
-
-Use the normal lifecycle:
+From the active controller checkout, run:
 
 ```bash
-make apply
-make verify
+make verify-docker
 make audit
 ```
 
-## Upgrades
+The first command checks the Docker baseline, including the Engine/Compose versions and daemon settings. The audit inspects which container ports are actually published. Keep normal application ports internal to Docker and expose HTTP/HTTPS through the Coolify proxy. See [Firewall and public ports](firewall.md).
 
-Do not treat `make docker` as a general updater. The supported lifecycle is documented in [Upgrade guide](upgrades.md).
+If verification rejects the installed major version, compare the version against the current [Upgrade guide](upgrades.md) before touching packages. If daemon settings differ, review the active `daemon.json` and the service configuration under the Solo VPS ownership boundary before reconciling the host.

@@ -1,32 +1,20 @@
-# Управление infrastructure secrets через SOPS + age
+# Секреты инфраструктуры в SOPS и age
 
-Solo VPS использует SOPS + age для **небольшого набора infrastructure и recovery secrets**. Vault, второй сервер или постоянно работающий secrets service для этого не нужны.
+Настройте SOPS и age на компьютере, где вы готовите учётные данные для резервных копий и мониторинга. Храните там один закрытый ключ age и защитите его отдельную копию. Открытый ключ получателя и политику SOPS можно хранить вместе с зашифрованными файлами. При настройке функции на VPS попадают только нужные ей значения в файле с доступом для root.
 
-Модель выглядит так:
-
-```text
-one home workstation (Windows or Linux)
-  ├── one age private key
-  ├── public SOPS policy/recipient
-  └── encrypted Solo VPS secret bundles
-
-one VPS
-  └── only the root-only runtime credentials each feature needs
-```
-
-Обычные runtime secrets приложений хранятся в Coolify. CI-only secrets — в GitHub. Production age private key остаётся на рабочей станции.
+Секреты приложения задавайте в Coolify, а учётные данные для CI — в GitHub.
 
 ## Что защищает SOPS
 
-Текущие encrypted bundles:
+Solo VPS использует следующие зашифрованные файлы.
 
 ```text
-backup.enc.yaml           restic/S3 runtime credentials
-observability.enc.yaml    Grafana Cloud Logs credentials
-metrics.enc.yaml          Grafana Cloud Metrics credentials
+backup.enc.yaml           Данные подключения restic и S3
+observability.enc.yaml    Доступ к журналам Grafana Cloud Logs
+metrics.enc.yaml          Доступ к метрикам Grafana Cloud Metrics
 ```
 
-Ciphertext и public recipient/policy metadata можно безопасно резервировать в соответствии с вашей operator policy. Если потерять все копии age private key, ciphertext станет невосстановимым.
+Зашифрованные файлы, открытый ключ получателя и политику SOPS можно включать в резервные копии. Для расшифровки нужен соответствующий закрытый ключ age. Сохраните его отдельно.
 
 ## Рабочая станция Windows
 
@@ -44,31 +32,31 @@ Get-ChildItem .\scripts\windows\*.ps1 | Unblock-File
 .\scripts\windows\install-secrets-tools.ps1
 ```
 
-Подготовьте production age identity:
+Создайте закрытый ключ age для рабочего окружения.
 
 ```powershell
 .\scripts\windows\new-age-key.ps1
 ```
 
-Команда идемпотентна: существующий ключ проверяется и сохраняется без замены. Скрипт также ограничивает NTFS ACL каталога и файла текущим пользователем, `SYSTEM` и локальными администраторами.
+При повторном запуске скрипт проверяет существующий ключ и сохраняет его. Доступ к файлу и папке в NTFS остаётся у текущего пользователя, `SYSTEM` и локальных администраторов.
 
-Приватный файл находится здесь:
+Файл закрытого ключа находится здесь.
 
 ```text
 %USERPROFILE%\.config\solo-vps\age-key.txt
 ```
 
-Сделайте его backup в контролируемом вами месте. Не коммитьте его и не копируйте на VPS.
+Сохраните защищённую копию ключа там, где сможете получить её после потери компьютера. Оставьте ключ за пределами Git и VPS.
 
-Инициализируйте постоянную public SOPS policy:
+Создайте открытую политику SOPS.
 
 ```powershell
 .\scripts\windows\init-sops-policy.ps1
 ```
 
-Сгенерированное public policy/recipient state хранится вне Git checkout в `%LOCALAPPDATA%\solo-vps\state\sops\`. Повторный запуск с тем же ключом безопасен. Если сохранился state от другого ключа, helper показывает оба recipient и количество зашифрованных файлов. Для восстановления старых секретов нужен прежний private key. Если старые ciphertext-файлы не нужны в активной настройке и вы просто проходите setup заново, используйте `-StartFresh`: policy и `*.enc.yaml` будут перенесены в `%LOCALAPPDATA%\solo-vps\archive\workstation-secrets\<дата-время>\`, а текущий private key останется без изменений.
+Политика и открытый ключ получателя хранятся вне каталога исходников, в `%LOCALAPPDATA%\solo-vps\state\sops\`. При повторном запуске с тем же ключом настройки сохранятся. Если утилита обнаружит настройки от другого ключа, она покажет оба открытых ключа и число зашифрованных файлов. Чтобы открыть старые файлы, найдите прежний закрытый ключ. Если вы сознательно начинаете настройку заново, параметр `-StartFresh` перенесёт политику и `*.enc.yaml` в `%LOCALAPPDATA%\solo-vps\archive\workstation-secrets\<дата-время>\`. Текущий закрытый ключ при этом сохраняется.
 
-Проверьте production key на несекретных временных данных:
+Проверьте шифрование и расшифровку на временных данных без секретов.
 
 ```powershell
 .\scripts\windows\test-age-key.ps1
@@ -76,45 +64,43 @@ Get-ChildItem .\scripts\windows\*.ps1 | Unblock-File
 
 ## Рабочая станция Linux
 
-Установите/проверьте pinned tools в пользовательском cache Solo VPS:
+Откройте каталог Solo VPS на компьютере с Linux. Установите и проверьте закреплённые версии утилит:
 
 ```bash
 make secrets-tools
 make check-secrets-tools
+python3 scripts/secrets_toolchain.py paths --manifest tools/secrets-toolchain.json
 ```
 
-Создайте один production age key на рабочей станции:
+Найдите путь к установленной утилите `age-keygen` в строке `age-keygen=` последней команды и введите его ниже. Если у вас уже есть рабочий ключ, скрипт его сохранит. При первом запуске файл создаётся с доступом только для владельца.
 
 ```bash
-mkdir -p ~/.config/solo-vps
-chmod 700 ~/.config/solo-vps
-age-keygen -o ~/.config/solo-vps/age-key.txt
-chmod 600 ~/.config/solo-vps/age-key.txt
+read -r -p 'Pinned age-keygen path: ' AGE_KEYGEN_BIN
+AGE_IDENTITY_FILE="$HOME/.config/solo-vps/age-key.txt"
+install -d -m 700 "$HOME/.config/solo-vps"
+if [ ! -e "$AGE_IDENTITY_FILE" ]; then
+  (umask 077 && "$AGE_KEYGEN_BIN" -o "$AGE_IDENTITY_FILE")
+fi
 ```
 
-Покажите public recipient:
+Получите открытый ключ и создайте политику. Продолжайте настройку зашифрованных файлов только после успешного завершения команды.
 
 ```bash
-age-keygen -y ~/.config/solo-vps/age-key.txt
+AGE_RECIPIENT=$("$AGE_KEYGEN_BIN" -y "$AGE_IDENTITY_FILE") &&
+  make init-sops-policy SOPS_AGE_RECIPIENT="$AGE_RECIPIENT"
 ```
 
-Инициализируйте внешнюю public policy:
+При ручном запуске SOPS задайте путь к закрытому ключу через `SOPS_AGE_KEY_FILE`. Путь к политике показывает `make paths`. Храните защищённую копию закрытого ключа отдельно.
 
-```bash
-make init-sops-policy SOPS_AGE_RECIPIENT='age1...'
-```
+## Проверьте, что закрытого ключа нет на VPS
 
-Для ручных SOPS operations укажите `SOPS_AGE_KEY_FILE` на workstation private key и используйте путь policy, который выводит `make paths`.
-
-## Докажите отсутствие private key на VPS
-
-**Где: VPS под управляемым администратором**
+На VPS откройте каталог Solo VPS под настроенным администратором.
 
 ```bash
 make verify-vps-secrets-boundary
 ```
 
-Это read-only check. Он проверяет стандартные Solo VPS/SOPS locations для managed admin и root; произвольные файлы не сканируются и не удаляются.
+Команда проверяет стандартные пути хранения ключей Solo VPS и SOPS для администратора и root. Она читает только эти пути.
 
 Ожидаемый результат:
 
@@ -122,16 +108,18 @@ make verify-vps-secrets-boundary
 production age private identity on VPS: absent
 ```
 
-## Bundle backup credentials
+## Учётные данные для резервного копирования
 
-Encrypted backup bundle называется `backup.enc.yaml`. Создавайте/проверяйте его на рабочей станции и передавайте на VPS только decrypted runtime values через SSH stdin.
+Создайте и проверьте зашифрованный файл `backup.enc.yaml` на рабочем компьютере. Команда передаст расшифрованные значения через стандартный ввод SSH. На VPS они будут доступны службе резервного копирования.
 
 Linux:
 
 ```bash
 make backup-secrets-init
 make backup-secrets-check
-make backup-secrets-push BACKUP_VPS_HOST=<VPS-IP> BACKUP_VPS_USER=<admin-user>
+read -r -p 'VPS address: ' SERVER_IP
+read -r -p 'Configured administrator: ' ADMIN_USER
+make backup-secrets-push BACKUP_VPS_HOST="$SERVER_IP" BACKUP_VPS_USER="$ADMIN_USER"
 ```
 
 Windows:
@@ -139,21 +127,25 @@ Windows:
 ```powershell
 .\scripts\windows\init-backup-secrets.ps1
 .\scripts\windows\test-backup-secrets.ps1
-.\scripts\windows\push-backup-secrets.ps1 -VpsHost <VPS-IP> -VpsUser <admin-user>
+$ServerIp = Read-Host 'VPS address'
+$AdminUser = Read-Host 'Configured administrator'
+.\scripts\windows\push-backup-secrets.ps1 -VpsHost $ServerIp -VpsUser $AdminUser
 ```
 
-**Age private key остаётся на рабочей станции.** См. [внешние backup через restic](backups-restic.md).
+**Закрытый ключ age остаётся на рабочем компьютере.** [Настройка внешних копий через restic](backups-restic.md)
 
-## Bundle Grafana Cloud credentials
+## Учётные данные Grafana Cloud
 
-Optional retained-log profile использует `observability.enc.yaml` для Grafana Cloud credentials.
+Для отправки журналов в Grafana Cloud используется зашифрованный файл `observability.enc.yaml`.
 
 Linux:
 
 ```bash
 make observability-secrets-init
 make observability-secrets-check
-make observability-secrets-push OBSERVABILITY_VPS_HOST=<VPS-IP> OBSERVABILITY_VPS_USER=<admin-user>
+read -r -p 'VPS address: ' SERVER_IP
+read -r -p 'Configured administrator: ' ADMIN_USER
+make observability-secrets-push OBSERVABILITY_VPS_HOST="$SERVER_IP" OBSERVABILITY_VPS_USER="$ADMIN_USER"
 ```
 
 Windows:
@@ -161,17 +153,19 @@ Windows:
 ```powershell
 .\scripts\windows\init-observability-secrets.ps1
 .\scripts\windows\test-observability-secrets.ps1
-.\scripts\windows\push-observability-secrets.ps1 -VpsHost <VPS-IP> -VpsUser <admin-user>
+$ServerIp = Read-Host 'VPS address'
+$AdminUser = Read-Host 'Configured administrator'
+.\scripts\windows\push-observability-secrets.ps1 -VpsHost $ServerIp -VpsUser $AdminUser
 ```
 
-См. [профессиональная observability](operations/observability.md).
+[Настройка хранения журналов в Grafana Cloud](operations/observability.md)
 
 ## Политика репозитория
 
-Публичный репозиторий содержит только templates/placeholders вроде `.sops.yaml.example` и примеры public recipient. Operator-specific public recipients, encrypted personal infrastructure state и private keys не должны попадать в upstream source.
+В общедоступном репозитории оставляйте шаблоны и примеры, например `.sops.yaml.example`. Храните настройки своей установки, зашифрованные файлы и закрытые ключи в отдельных защищённых каталогах.
 
-SOPS шифрует files at rest. Он не делает runtime credential невидимым для `root` на VPS после того, как credential был намеренно установлен для service.
+SOPS защищает файл при хранении. После установки учётных данных на VPS к ним может обращаться пользователь `root` и служба, которая их использует.
 
-## Recovery rule
+## Сохраните закрытый ключ для восстановления
 
-Храните как минимум одну защищённую backup-копию workstation age private key. Disaster recovery может вернуть encrypted bundles из recovery kit/off-site copy, но без соответствующей private identity эти файлы бесполезны.
+Сделайте как минимум одну защищённую копию закрытого ключа age. При восстановлении зашифрованные файлы можно взять из комплекта или внешнего хранилища. Для их расшифровки понадобится исходный ключ.

@@ -1,42 +1,21 @@
-# Audit the security boundary
+# Audit the host security boundary
 
-`make audit` is a read-only check focused on the security controls and network exposure that matter for the current Solo VPS profile.
-
-## Run the audit
-
-**Where: managed VPS/controller**
+Run the read-only audit from the managed controller checkout after provisioning, changing firewall or deployment exposure, or completing a recovery.
 
 ```bash
 make audit
 ```
 
-Treat a non-zero exit as a reason to stop and inspect the reported boundary before deploying or changing more state.
+The audit verifies the administrator, UFW, automatic updates and the Docker host baseline. It then inspects effective SSH settings, listeners and Docker publications independently. It checks for public bindings on canonical PostgreSQL and Redis ports, unexpected Docker publications, and sensitive Docker daemon TCP listeners. The report also covers the optional observability confidentiality boundary when enabled.
 
-## What the audit is for
+## Read the result
 
-The audit answers questions such as:
+- `PASS` indicates that the audit observed the expected state for that check.
+- A failing check or non-zero exit requires inspection before a further production change. Identify the listener or publication in the output. For a Coolify resource, review its port mappings and keep the service behind the proxy or on its private network as appropriate.
+- `UNAVAILABLE` identifies evidence that this audit cannot collect. Use `make verify-coolify` for dedicated Coolify runtime checks, `make backup-status` for a configured off-site repository, and an isolated restore drill for recoverability.
 
-- is the managed SSH policy in the expected state?
-- are host firewall controls present?
-- are Docker/Coolify publications consistent with the intended exposure model?
-- are obvious database/cache management ports accidentally public?
-- do optional observability components preserve their confidentiality boundary when enabled?
+UFW describes host-input rules. Docker publications also need inspection. Coolify’s management endpoints `8000/6001/6002` should bind to `127.0.0.1`; the public proxy uses TCP `80/443`. See [Firewall and public ports](firewall.md).
 
-## UFW is not the whole network boundary
+## Check the public path separately
 
-Docker-published ports can interact with packet filtering differently from ordinary host listeners. Solo VPS therefore reviews Docker publication separately instead of treating a passing UFW status as proof that every container port is private.
-
-Loopback publications such as Coolify `8000/6001/6002` are expected to remain reachable only on `127.0.0.1` and unreachable through the target's public address.
-
-## What a PASS does not prove
-
-A local audit cannot prove provider-firewall policy, DNS correctness, WAF behavior, real external availability, backup recoverability, or application-level authorization.
-
-Use external checks for those boundaries.
-
-## Related
-
-- [Firewall](firewall.md)
-- [Coolify installation](coolify-installation.md)
-- [Verification](verification.md)
-- [External uptime](operations/external-uptime.md)
+From outside the VPS, open the application’s HTTPS health endpoint and check delivery through your [external uptime monitor](operations/external-uptime.md). Review the provider firewall in the hosting panel. The audit supplies host-side evidence; provider rules, DNS, application authorization and backup restoration require their own checks. Use [Verification](verification.md) when you need the full managed-platform baseline.

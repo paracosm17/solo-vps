@@ -1,30 +1,10 @@
-# Base system baseline
+# Configure the Ubuntu baseline
 
-The base role keeps the Ubuntu host intentionally small. Solo VPS installs only packages needed by the core one-VPS workflow and leaves application dependencies to containers/Coolify.
+The base stage of `make apply` sets the Linux hostname and timezone, refreshes APT metadata when the cache is more than an hour old, and installs the host tools needed by Solo VPS. Application runtimes belong in application images. A distribution upgrade is a separate maintenance operation.
 
-## What is managed
+## Set the hostname and timezone
 
-`make apply` / `make bootstrap` can:
-
-- set `server.hostname`;
-- set `server.timezone`;
-- refresh stale APT metadata;
-- install the core package set:
-  - `ca-certificates`
-  - `curl`
-  - `git`
-  - `jq`
-  - `lsof`
-  - `rsync`
-  - `sudo`
-  - `tzdata`
-  - `unzip`
-
-The base role does **not** run a full/dist upgrade.
-
-## Configure hostname and timezone
-
-In the persistent config:
+Use `make paths` in the controller checkout to locate the active configuration. Edit the existing `server` section, preserving the other fields:
 
 ```yaml
 server:
@@ -33,17 +13,16 @@ server:
   timezone: UTC
 ```
 
-`server.host` is the address Ansible connects to. `server.hostname` is the Linux hostname. Keep them conceptually separate.
+Replace `YOUR_SERVER_IP` with the VPS address used for SSH. `server.hostname` is the Linux hostname and is also used when naming the local server in Coolify. `server.timezone` is an installed timezone name, such as `UTC`.
 
-## Apply and verify
+## Apply and check
 
-Use the normal lifecycle rather than invoking the base role directly:
+Run from the active controller checkout:
 
 ```bash
 make apply
-make verify
 ```
 
-## Why the package list stays small
+The host stage checks the configured hostname, the timezone files, and that `ca-certificates`, `curl`, `git`, `jq`, `lsof`, `rsync`, `sudo`, `tzdata`, and `unzip` are installed. You can check the baseline again later with `make verify`.
 
-A broad host package collection increases update surface and makes the VPS harder to reason about. Application runtimes belong in application images unless the host genuinely needs them.
+If verification reports the wrong hostname, compare `hostnamectl --static` on the VPS with `server.hostname` in the active configuration. For timezone discrepancies, compare `/etc/timezone` and the target of `/etc/localtime` with the configured zone. Apply the intended values through the controller so future checks agree with the running server.

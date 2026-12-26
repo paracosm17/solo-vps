@@ -1,71 +1,33 @@
-# Восстановление после неудачного деплоя приложения
+# Восстановите приложение после сбоя выпуска
 
-Deployment helper Solo VPS добавляет одну узкую safety transaction вокруг immutable Docker Image updates в Coolify. Если candidate deployment падает или становится unhealthy, helper может восстановить **предыдущий container image**.
+Если GitHub Actions сообщает об ошибке развёртывания, откройте задание **Deploy immutable image to Coolify** и страницу **Coolify → приложение → Deployments**. Прежде чем менять настройки, посмотрите состояние приложения и последнего развёртывания. Операция на VPS может ещё выполняться.
 
-Он не откатывает базы данных или внешние side effects.
+## Определите результат по журналу GitHub Actions
 
-## Обычный deployment path
+| Результат | Что сделать |
+| --- | --- |
+| `DEPLOY_NOT_STARTED` | Coolify отклонил обновление. Прочитайте сообщение и перед повтором убедитесь, что прежняя версия обслуживает запросы. |
+| `DEPLOY_FAILED_ROLLBACK_OK` | Новая версия не запустилась. Скрипт восстановил предыдущий образ и подтвердил его работоспособность. Проверьте публичный адрес и выясните причину сбоя до выпуска исправления. Задание GitHub остаётся с ошибкой. |
+| `DEPLOY_FAILED_ROLLBACK_FAILED` | Новая версия и автоматическое восстановление завершились ошибкой. Посмотрите историю развёртываний и журналы приложения. Когда операции завершатся, верните прежний образ по инструкции ниже. |
+| `DEPLOY_STATE_UNKNOWN` или таймаут без результата | Первоначальное развёртывание может продолжаться. Проверьте историю в Coolify и дождитесь, пока станет ясно, какая версия работает. В этой ситуации скрипт пропускает автоматический откат. |
 
-```text
-git push
-→ Application tests
-→ Application migration preflight
-→ build/publish immutable image to GHCR
-→ Coolify deploys exact digest
-→ health verification
-```
+Перед сменой образа скрипт проверяет, что приложение находится в состоянии `running:healthy`, и сохраняет неизменяемый идентификатор прежнего образа. Плавающий тег вроде `latest` для этого не подходит. Идентификатор в настройках Coolify показывает выбранный образ. Чтобы узнать, что запущено, проверьте результат развёртывания и ответ приложения.
 
-До mutation helper сохраняет текущий immutable desired image. Если candidate падает после update, helper возвращает предыдущий immutable image, запускает его и требует, чтобы приложение снова стало `running:healthy`.
+## Верните проверенный образ
 
-Failed candidate всё равно оставляет CI красным. Rollback восстанавливает service state, но не превращает неудачный release в успешный.
+1. Дождитесь завершения активных развёртываний в Coolify и задания GitHub. На время восстановления исключите параллельный запуск CI.
+2. Найдите `previous_image_ref` в журнале ошибки GitHub Actions. Значение имеет вид `name@sha256:…`. Скопируйте полный идентификатор.
+3. В **Coolify → приложение → Configuration → General** задайте для **Image** часть до `@`. В **Tag** вставьте `sha256-…`, заменив двоеточие перед идентификатором на дефис. Сохраните, нажмите **Deploy** и проверьте результат в **Deployments**.
+4. Дождитесь **Running / Healthy**, проверьте публичный адрес и функцию, в которой возникла ошибка. Если у приложения есть адрес для проверки версии, откройте его.
 
-## Классы результата
+Для восстановления через API скрипт печатает `recovery_command` с тем же предыдущим образом. Проверьте команду и выполните её на VPS из каталога Solo VPS с короткоживущим `COOLIFY_API_TOKEN` в переменной окружения. Команда использует локальный API на `127.0.0.1:8000`. Храните токен вне командной строки и оставляйте порт 8000 закрытым для внешних подключений.
 
-```text
-DEPLOY_FAILED_ROLLBACK_OK
-```
+Если сбой затронул Coolify или сам VPS, выполните на VPS из каталога Solo VPS команды `make verify-coolify` и `make audit`.
 
-Candidate failed, но предыдущий exact image восстановлен и стал healthy.
+## Подготовьте изменения базы данных до выпуска
 
-```text
-DEPLOY_FAILED_ROLLBACK_FAILED
-```
+При откате меняется образ запущенного приложения. Для отката схемы, восстановления данных и компенсации действий во внешних сервисах или очередях нужны отдельные процедуры.
 
-Candidate failed, и автоматическое восстановление также не удалось. Используйте напечатанный known-good recovery path и Coolify UI для расследования.
+Меняйте схему поэтапно и сохраняйте обратную совместимость по схеме **expand/contract**, чтобы прежний образ мог работать с базой. Перед необратимым изменением проверьте восстановление из резервной копии или подготовьте исправление для новой версии. За миграции отвечает приложение. Задание **Application migration preflight** выполняет проверку без изменений и без доступа к рабочим секретам.
 
-Helper отказывается использовать mutable previous image вроде `latest`; rollback authority требует immutable digest.
-
-## Граница database migration
-
-Scope rollback — **только container image**.
-
-Он не обращает назад:
-
-- изменения database schema;
-- mutations application data;
-- external API side effects;
-- queue/event side effects.
-
-Для schema changes предпочитайте backward-compatible **expand-contract** migrations, пока previous image остаётся deployable. Для irreversible migration нужен реальный backup/restore или forward-fix plan до deployment.
-
-Обязательный **Application migration preflight** не изменяет данные и не получает production deployment credentials. Этот hook принадлежит приложению; Solo VPS не делает вид, что понимает произвольные schemas.
-
-## Если автоматический rollback не удался
-
-Оставляйте Coolify port `8000` приватным. Используйте локальный/restricted deployment-control path, который печатает helper, или штатный UI Coolify.
-
-После recovery:
-
-```bash
-make verify-coolify
-make audit
-```
-
-Затем подтвердите intended immutable image и application health в Coolify.
-
-## Связанные страницы
-
-- [GitHub Actions + GHCR](../ci-ghcr.md)
-- [Backup PostgreSQL](../database-backups.md)
-
-Перед изменением helper требует `running:healthy` и immutable desired digest. При неизвестном исходе, ошибке API или таймауте исходного deploy автоматический rollback не запускается: он мог бы пересечься с ещё выполняющимся деплоем. Проверьте историю Coolify и завершение операции, прежде чем действовать вручную. Статус health и desired digest сами по себе не доказывают отсутствие ручного drift контейнера; не совмещайте CI и ручные деплои.
+См. [справочник CI/CD](../ci-ghcr.md) и [резервное копирование и восстановление PostgreSQL](../database-backups.md).

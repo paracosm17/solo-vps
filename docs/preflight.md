@@ -1,85 +1,27 @@
-# Check prerequisites and connectivity
+# Check the controller and VPS before changing them
 
-Use `make doctor` when you want a read-only answer to: **is this controller ready, can it reach the target, and does the target satisfy the current Solo VPS requirements?**
-
-## Supported first-run target
-
-The current alpha path targets:
-
-- Ubuntu 26.04 LTS (recommended) or Ubuntu 24.04 LTS,
-- Python 3.12+ on the controller after `make setup`;
-- OpenSSH client/tooling;
-- explicit SSH access to the configured target;
-- Docker 29.x for the current platform lifecycle;
-- enough CPU, memory, and disk for the Coolify readiness gate.
-
-The exact application-platform resource checks are performed later by `make platform` / `make coolify-readiness`.
-
-## First-run controller prerequisite
-
-Before the project can automate anything, install GNU Make and obtain the source:
-
-```bash
-apt-get update
-apt-get install -y make git
-cd solo-vps
-make setup
-```
-
-`make setup` prepares the remaining controller dependencies and persistent state.
-
-## Run the doctor
-
-**Where: controller**
+Run `make doctor` from the Solo VPS checkout on your controller. For a same-VPS setup, use the session and checkout prepared for the current stage of [Quick Start](quick-start.md).
 
 ```bash
 make doctor
 ```
 
-`make doctor` is read-only. It combines local controller diagnostics, platform capability reporting, and a remote preflight against the current inventory target.
+The command checks the local tools, keys, configuration and single-target inventory. It then connects over SSH, gathers facts, and checks whether the current login is root or can run `sudo -n` as root. A successful run reports the target address, Ubuntu version, architecture, Python version and current login. Read the capability report for optional features you intend to use.
 
-## What it checks
+## Before the first run
 
-The exact checks vary by lifecycle stage, but the doctor is designed to catch problems such as:
+Use a clean Ubuntu 26.04 LTS (recommended) or Ubuntu 24.04 LTS VPS on amd64 or arm64. The Linux controller needs GNU Make and Git to download and prepare the source. Follow Quick Start to install prerequisites, run `make setup`, fill in the persistent configuration and import the workstation public key. The controller uses Python 3.12 or later. The target also needs a working OpenSSH server and Python for Ansible to gather its facts.
 
-- missing local config/inventory;
-- unsupported or incomplete controller tooling;
-- invalid public-key paths;
-- unreachable SSH target;
-- inventory/user mismatch;
-- unsupported platform characteristics;
-- obvious state conflicts before mutation.
+On the first run, the inventory should select the provider account. For the same-VPS command lineage, Quick Start shows `make use-bootstrap` and `make prepare-access` before `make apply`. A successful `make apply` switches the inventory to the configured administrator. Verify a fresh workstation login before enforcing SSH hardening.
 
-## Required local files
+## If the check fails
 
-Mutable operator state lives outside the source checkout. Use:
+| First error | Where to look |
+| --- | --- |
+| Missing configuration, inventory, or public key | Run `make paths` in the active checkout. Check the files under the reported state directory and the fields in the active configuration. |
+| SSH timeout or permission denied | Compare the inventory login and address with the current phase. Verify the controller’s SSH route, host key trust and identity. Use the provider console if the server is unreachable. |
+| Missing facts or insufficient privilege | Confirm Python is present on the target. For a non-root account, test `sudo -n id -u` in a session as the inventory user and expect `0`. |
+| Unsupported Ubuntu version or architecture | Use a supported VPS image. |
+| Coolify capacity or runtime compatibility | After host setup and a hardened admin reconnect, use `make coolify-readiness` for the exact CPU, memory, disk, Docker, Compose and port checks. The first `make platform` also runs readiness. |
 
-```bash
-make paths
-```
-
-to find the active config, inventory, toolchain, SOPS policy, evidence, and state directories.
-
-See [Persistent state layout](state-layout.md).
-
-## Initial access contract
-
-The first mutation needs a working provider/bootstrap SSH path. If the provider user is not the inventory user, the normal lifecycle can select it explicitly:
-
-```bash
-make apply BOOTSTRAP_USER=ubuntu
-```
-
-After the host baseline, the inventory transitions to the configured `admin.user`. SSH hardening is not allowed until a fresh workstation login and provider recovery are both proven.
-
-## When `make doctor` fails
-
-Read the first actionable error and fix that boundary before running mutating commands. Do not bypass the check by manually changing firewall, SSH, Docker, or Coolify state unless a documented recovery procedure tells you to.
-
-Useful follow-up pages:
-
-- [Admin access](admin-access.md)
-- [SSH hardening](ssh-hardening.md)
-- [Docker host](docker-host.md)
-- [Coolify installation](coolify-installation.md)
-- [Command reference](command-reference.md)
+Use [Persistent state layout](state-layout.md) to locate the files and [Command reference](command-reference.md) to select the stage-specific command.

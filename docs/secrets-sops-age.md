@@ -1,20 +1,8 @@
 # Manage infrastructure secrets with SOPS + age
 
-Solo VPS uses SOPS + age for a **small set of infrastructure and recovery secrets**. It does not require Vault, a second server, or an always-on secrets service.
+Set up SOPS and age on the workstation where you prepare backup and monitoring credentials. Keep one age private key there and protect a separate copy. The corresponding public recipient and SOPS policy can accompany your encrypted files. When you install a feature's runtime credentials, the VPS stores only the values needed by that feature in a root-only file.
 
-The model is:
-
-```text
-one home workstation (Windows or Linux)
-  ├── one age private key
-  ├── public SOPS policy/recipient
-  └── encrypted Solo VPS secret bundles
-
-one VPS
-  └── only the root-only runtime credentials each feature needs
-```
-
-Normal application runtime secrets belong in Coolify. CI-only secrets belong in GitHub. The production age private key stays on the workstation.
+Set ordinary application runtime secrets in Coolify and CI credentials in GitHub.
 
 ## What SOPS protects
 
@@ -76,35 +64,33 @@ Prove the production key with non-sensitive temporary data:
 
 ## Linux workstation
 
-Install/check the pinned tools in the Solo VPS user cache:
+Open the Solo VPS checkout on your Linux workstation. Install and check the pinned tools:
 
 ```bash
 make secrets-tools
 make check-secrets-tools
+python3 scripts/secrets_toolchain.py paths --manifest tools/secrets-toolchain.json
 ```
 
-Create one production age key on the workstation:
+Find the pinned Linux `age-keygen` path on the `age-keygen=` line of the last command. Enter that path below. Reuse an existing production identity. If none exists, the command creates the identity with owner-only permissions.
 
 ```bash
-mkdir -p ~/.config/solo-vps
-chmod 700 ~/.config/solo-vps
-age-keygen -o ~/.config/solo-vps/age-key.txt
-chmod 600 ~/.config/solo-vps/age-key.txt
+read -r -p 'Pinned age-keygen path: ' AGE_KEYGEN_BIN
+AGE_IDENTITY_FILE="$HOME/.config/solo-vps/age-key.txt"
+install -d -m 700 "$HOME/.config/solo-vps"
+if [ ! -e "$AGE_IDENTITY_FILE" ]; then
+  (umask 077 && "$AGE_KEYGEN_BIN" -o "$AGE_IDENTITY_FILE")
+fi
 ```
 
-Show the public recipient:
+Derive the public recipient and initialize the policy. The command must succeed before you make encrypted bundles.
 
 ```bash
-age-keygen -y ~/.config/solo-vps/age-key.txt
+AGE_RECIPIENT=$("$AGE_KEYGEN_BIN" -y "$AGE_IDENTITY_FILE") &&
+  make init-sops-policy SOPS_AGE_RECIPIENT="$AGE_RECIPIENT"
 ```
 
-Initialize the external public policy:
-
-```bash
-make init-sops-policy SOPS_AGE_RECIPIENT='age1...'
-```
-
-For manual SOPS operations, point `SOPS_AGE_KEY_FILE` at the workstation private key and use the policy path printed by `make paths`.
+For manual SOPS operations, set `SOPS_AGE_KEY_FILE` to the identity path and find the policy with `make paths`. Store a protected backup of the private identity separately.
 
 ## Prove the private key is absent from the VPS
 
@@ -131,7 +117,9 @@ Linux:
 ```bash
 make backup-secrets-init
 make backup-secrets-check
-make backup-secrets-push BACKUP_VPS_HOST=<VPS-IP> BACKUP_VPS_USER=<admin-user>
+read -r -p 'VPS address: ' SERVER_IP
+read -r -p 'Configured administrator: ' ADMIN_USER
+make backup-secrets-push BACKUP_VPS_HOST="$SERVER_IP" BACKUP_VPS_USER="$ADMIN_USER"
 ```
 
 Windows:
@@ -139,7 +127,9 @@ Windows:
 ```powershell
 .\scripts\windows\init-backup-secrets.ps1
 .\scripts\windows\test-backup-secrets.ps1
-.\scripts\windows\push-backup-secrets.ps1 -VpsHost <VPS-IP> -VpsUser <admin-user>
+$ServerIp = Read-Host 'VPS address'
+$AdminUser = Read-Host 'Configured administrator'
+.\scripts\windows\push-backup-secrets.ps1 -VpsHost $ServerIp -VpsUser $AdminUser
 ```
 
 The **age private key remains on the workstation**. See [restic off-site backups](backups-restic.md).
@@ -153,7 +143,9 @@ Linux:
 ```bash
 make observability-secrets-init
 make observability-secrets-check
-make observability-secrets-push OBSERVABILITY_VPS_HOST=<VPS-IP> OBSERVABILITY_VPS_USER=<admin-user>
+read -r -p 'VPS address: ' SERVER_IP
+read -r -p 'Configured administrator: ' ADMIN_USER
+make observability-secrets-push OBSERVABILITY_VPS_HOST="$SERVER_IP" OBSERVABILITY_VPS_USER="$ADMIN_USER"
 ```
 
 Windows:
@@ -161,7 +153,9 @@ Windows:
 ```powershell
 .\scripts\windows\init-observability-secrets.ps1
 .\scripts\windows\test-observability-secrets.ps1
-.\scripts\windows\push-observability-secrets.ps1 -VpsHost <VPS-IP> -VpsUser <admin-user>
+$ServerIp = Read-Host 'VPS address'
+$AdminUser = Read-Host 'Configured administrator'
+.\scripts\windows\push-observability-secrets.ps1 -VpsHost $ServerIp -VpsUser $AdminUser
 ```
 
 See [Professional observability](operations/observability.md).

@@ -28,7 +28,7 @@ def validate(root: Path) -> None:
     readme = (root / "README.md").read_text(encoding="utf-8")
     quick_starts = [
         (root / path).read_text(encoding="utf-8")
-        for path in ("docs/quick-start.md", "docs/quick-start.ru.md")
+        for path in ("docs/quick-start.md", "docs/quick-start.ru.md", "docs/quick-start.zh.md")
     ]
     runbook = (root / "docs/clean-vps-test.md").read_text(encoding="utf-8")
     doctor = (root / "scripts/doctor.py").read_text(encoding="utf-8")
@@ -137,11 +137,11 @@ def validate(root: Path) -> None:
             "sudo -n id -u", "make secure", "make platform", "Skip Setup", "Sentinel In Sync", "make verify",
         )
         for command in ordered:
-            require(quick, command, "EN/RU Quick Start")
+            require(quick, command, "EN/RU/ZH Quick Start")
         if [quick.index(command) for command in ordered] != sorted(quick.index(command) for command in ordered):
             raise ContractError("Quick Start must install Coolify, complete HTTPS/Sentinel onboarding, then verify")
         for phrase in ("UTC", "~/.local/share/solo-vps", "config.yml", "private_key_received: false", "~/solo-vps", "operations/first-app.md"):
-            require(quick, phrase, "EN/RU Quick Start")
+            require(quick, phrase, "EN/RU/ZH Quick Start")
 
     clean_runbook = runbook[runbook.index("## Phase 0"):]
     for command in ("make setup", "make validate", "make init", "make human-admin-key-stdin", "make use-bootstrap", "make use-admin", "make prepare-access", "make doctor"):

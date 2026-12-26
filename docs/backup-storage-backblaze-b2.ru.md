@@ -1,50 +1,50 @@
-# Backblaze B2 для внешних backup
+# Внешние резервные копии в Backblaze B2
 
-Backblaze B2 — основной managed S3-compatible provider в пошаговой главе Solo VPS про внешние резервные копии. Для старта B2 не требует банковскую карту, первые 10 GB хранилища бесплатны, а private bucket можно подключить и к Coolify, и к restic.
+Создайте закрытый бакет B2 и настройте доступ к нему из Coolify и restic. Для начала работы в Backblaze B2 банковская карта не нужна. Первые 10 ГБ хранилища бесплатны. По мере роста копий проверяйте действующие условия хранения, скачивания и вызовов API. [Тарифы Backblaze](https://www.backblaze.com/cloud-storage/pricing)
 
-Если вы проходите настройку впервые, лучше идти по [главе 6: резервные копии вне VPS](operations/offsite-backups.md). Эта страница оставлена как краткий provider reference.
+При первой настройке пройдите [главу 6 о внешних копиях](operations/offsite-backups.md). В ней вы создадите бакет и проверите восстановление тестовой базы и снимка restic.
 
-## 1. Создайте приватный bucket
+## 1. Создайте закрытый бакет
 
-**Где: Backblaze → B2 Cloud Storage → Buckets → Create a Bucket**
+В кабинете **Backblaze → B2 Cloud Storage → Buckets** нажмите **Create a Bucket**.
 
-Используйте:
+Задайте следующие параметры.
 
 ```text
 Files in Bucket are: Private
-Object Lock:          off для первого теста
+Object Lock:          выключено для первой проверки
 ```
 
-После создания скопируйте S3 **Endpoint**. Он имеет вид:
+После создания бакета скопируйте адрес S3 из поля **Endpoint**. Пример адреса
 
 ```text
 s3.<REGION>.backblazeb2.com
 ```
 
-Для клиентов используйте:
+Для подключения из Coolify и restic добавьте к адресу `https://`.
 
 ```text
 https://s3.<REGION>.backblazeb2.com
 ```
 
-`<REGION>` — часть endpoint между `s3.` и `.backblazeb2.com`.
+Значение `<REGION>` находится между `s3.` и `.backblazeb2.com`.
 
-## 2. Создайте bucket-scoped Application Key
+## 2. Ограничьте ключ доступа одним бакетом
 
-**Где: B2 Cloud Storage → Application Keys → Add a New Application Key**
+В кабинете **B2 Cloud Storage → Application Keys** нажмите **Add a New Application Key**.
 
-Выберите:
+Задайте параметры ключа.
 
 ```text
-Allow Access to Bucket(s):   только backup bucket
+Allow Access to Bucket(s):   только бакет резервных копий
 Type of Access:              Read and Write
-Allow List All Bucket Names: enabled
-File Name Prefix:            empty
+Allow List All Bucket Names: включено
+File Name Prefix:            оставить пустым
 ```
 
-`Allow List All Bucket Names` нужен некоторым S3-интеграциям для проверки bucket. Доступ к объектам при этом остаётся ограничен выбранным bucket.
+Некоторые клиенты S3 используют `Allow List All Bucket Names` для поиска и проверки бакета. Чтение и запись объектов разрешены только в выбранном бакете.
 
-Сохраните:
+Сохраните эти два значения в менеджере паролей.
 
 ```text
 keyID           -> AWS_ACCESS_KEY_ID
@@ -53,9 +53,9 @@ applicationKey  -> AWS_SECRET_ACCESS_KEY
 
 `applicationKey` показывается только один раз.
 
-## 3. Укажите endpoint и region в Solo VPS
+## 3. Укажите адрес хранилища и регион в Solo VPS
 
-В постоянной конфигурации хранятся только несекретные repository coordinates:
+В существующем разделе `backup.repository` укажите адрес, имя бакета, префикс и регион.
 
 ```yaml
 backup:
@@ -66,11 +66,11 @@ backup:
     region: <REGION>
 ```
 
-Credentials и restic password в `config.yml` не добавляются.
+Храните учётные данные S3 и пароль restic отдельно от `config.yml`.
 
-## 4. Подключение к Coolify
+## 4. Подключите хранилище в Coolify
 
-В **S3 Storages → Add** используйте:
+В Coolify откройте **S3 Storages → Add** и заполните поля.
 
 ```text
 Endpoint:   https://s3.<REGION>.backblazeb2.com
@@ -80,29 +80,21 @@ Access Key: keyID
 Secret Key: applicationKey
 ```
 
-Затем выполните **Validate Connection & Continue**.
+Нажмите **Validate Connection & Continue** и дождитесь подтверждения подключения.
 
-Если получаете `403`, сначала проверьте `Read and Write`, правильный bucket и включённый `Allow List All Bucket Names`.
+При ошибке `403` проверьте, что ключ создан с правами **Read and Write**, ограничен нужным бакетом и для него включён **Allow List All Bucket Names**.
 
-## Что эта страница не доказывает
+## Проверьте копии и восстановление
 
-Созданный bucket и успешная validation ещё не доказывают, что:
-
-- PostgreSQL backup реально попал за пределы VPS;
-- скачанный внешний `.dmp` восстанавливается;
-- Coolify control-plane backup существует;
-- restic snapshot восстанавливается;
-- credentials переживут потерю единственной рабочей станции.
-
-Эти проверки выполняются в [главе 6](operations/offsite-backups.md).
+После подключения в Coolify создайте копию PostgreSQL приложения и найдите её в бакете B2. Восстановите именно этот объект в пустую тестовую базу и проверьте известную строку. Затем отдельно сохраните базу панели Coolify. Для restic сначала сделайте снимок и проверьте его восстановление во временную папку. После этого включите таймер. Храните доступ к бакету, пароль restic и закрытый ключ age так, чтобы их можно было получить после потери VPS. [Глава 6](operations/offsite-backups.md)
 
 ## Альтернативы
 
-Если Backblaze недоступен для вашего аккаунта или региона, используйте другой S3-compatible provider. Готовая альтернативная инструкция: [Cloudflare R2](backup-storage-cloudflare-r2.md).
+Если Backblaze недоступен в вашем регионе или для вашего аккаунта, подключите другое S3-совместимое хранилище. [Настройка Cloudflare R2](backup-storage-cloudflare-r2.md)
 
 ## Справка
 
-- Backblaze B2 pricing: <https://www.backblaze.com/cloud-storage/pricing>
-- S3-compatible API: <https://www.backblaze.com/docs/cloud-storage-s3-compatible-api>
-- Buckets: <https://www.backblaze.com/docs/cloud-storage-create-and-manage-buckets>
-- Application Keys: <https://www.backblaze.com/docs/cloud-storage-create-and-manage-app-keys>
+- Тарифы Backblaze B2: <https://www.backblaze.com/cloud-storage/pricing>
+- Совместимость с API S3: <https://www.backblaze.com/docs/cloud-storage-s3-compatible-api>
+- Создание бакетов: <https://www.backblaze.com/docs/cloud-storage-create-and-manage-buckets>
+- Ключи доступа: <https://www.backblaze.com/docs/cloud-storage-create-and-manage-app-keys>

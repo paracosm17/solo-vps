@@ -2,12 +2,12 @@
 (() => {
   "use strict";
   const fields = {
-    SERVER_IP: { en: "VPS IPv4", ru: "IPv4 VPS", valid: v => /^(\d{1,3}\.){3}\d{1,3}$/.test(v) && v.split(".").every(n => Number(n) <= 255) },
-    ADMIN_USER: { en: "Administrator username", ru: "Имя администратора", valid: v => /^[a-z_][a-z0-9_-]{0,31}$/.test(v) && v !== "root" },
-    COOLIFY_DOMAIN: { en: "Coolify domain", ru: "Домен Coolify", valid: domain },
-    APP_DOMAIN: { en: "Application domain", ru: "Домен приложения", valid: domain },
-    GITHUB_OWNER: { en: "GitHub owner", ru: "Владелец GitHub", valid: v => /^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(v) },
-    APPLICATION_REPOSITORY_URL: { en: "Application repository URL", ru: "URL репозитория приложения", valid: v => /^(?:https:\/\/github\.com\/|git@github\.com:)[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(v) }
+    SERVER_IP: { en: "VPS IPv4", ru: "IPv4 VPS", zh: "VPS 的 IPv4 地址", valid: v => /^(\d{1,3}\.){3}\d{1,3}$/.test(v) && v.split(".").every(n => Number(n) <= 255) },
+    ADMIN_USER: { en: "Administrator username", ru: "Имя администратора", zh: "管理员用户名", valid: v => /^[a-z_][a-z0-9_-]{0,31}$/.test(v) && v !== "root" },
+    COOLIFY_DOMAIN: { en: "Coolify domain", ru: "Домен Coolify", zh: "Coolify 域名", valid: domain },
+    APP_DOMAIN: { en: "Application domain", ru: "Домен приложения", zh: "应用域名", valid: domain },
+    GITHUB_OWNER: { en: "GitHub owner", ru: "Владелец GitHub", zh: "GitHub 仓库所有者", valid: v => /^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(v) },
+    APPLICATION_REPOSITORY_URL: { en: "Application repository URL", ru: "URL репозитория приложения", zh: "应用仓库地址", valid: v => /^(?:https:\/\/github\.com\/|git@github\.com:)[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(v) }
   };
   function domain(v) {
     return v.length <= 253 && v.includes(".") && v.split(".").every(s => /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(s));
@@ -45,14 +45,22 @@
   function setup() {
     const article = document.querySelector(".md-content__inner");
     if (!article || article.querySelector(".solo-operator-values")) return;
-    const ru = document.documentElement.lang.startsWith("ru");
+    // Only show the local form where at least one substitution is possible.
+    const samples = Object.fromEntries(Object.keys(fields).map(name => [name, name === "SERVER_IP" ? "192.0.2.1"
+      : name === "APPLICATION_REPOSITORY_URL" ? "https://github.com/example/demo" : name.endsWith("_DOMAIN") ? "demo.example.org" : "demo"]));
+    const examples = [...article.querySelectorAll("code")];
+    const relevant = Object.keys(fields).filter(name =>
+      examples.some(code => render(code.textContent, { [name]: samples[name] }) !== code.textContent));
+    if (!relevant.length) return;
+    const language = document.documentElement.lang;
+    const t = (en, ru, zh) => language === "zh" ? zh : language === "ru" ? ru : en;
     const panel = document.createElement("details");
     panel.className = "solo-operator-values";
     const title = document.createElement("summary");
-    title.textContent = ru ? "Ваши значения для команд" : "Your values for commands";
+    title.textContent = t("Your values for commands", "Ваши значения для команд", "自定义命令参数");
     panel.append(title);
     const note = document.createElement("p");
-    note.textContent = ru ? "Данные остаются в этой вкладке и никуда не отправляются. Не вводите секреты. Без заполнения работают исходные примеры. Команды выполняйте там, где указано в инструкции." : "Values stay in this tab and are never sent. Do not enter secrets. Empty fields keep the original examples. Run each command where the guide specifies.";
+    note.textContent = t("Values stay in this tab and are never sent. Do not enter secrets. Empty fields keep the original examples. Run each command where the guide specifies.", "Данные остаются в этой вкладке и никуда не отправляются. Не вводите секреты. Без заполнения работают исходные примеры. Команды выполняйте там, где указано в инструкции.", "这些值仅保存在当前标签页，不会发送到服务器。请勿填写密钥或密码。留空时使用原始示例。请在指南指定的位置执行命令。");
     panel.append(note);
     const inputs = new Map();
     const update = () => {
@@ -67,8 +75,9 @@
       });
     };
     for (const [name, field] of Object.entries(fields)) {
+      if (!relevant.includes(name)) continue;
       const label = document.createElement("label");
-      label.textContent = ru ? field.ru : field.en;
+      label.textContent = field[language] || field.en;
       const input = document.createElement("input");
       input.type = "text";
       input.autocomplete = "off";
@@ -77,7 +86,7 @@
       input.addEventListener("input", () => {
         const value = input.value.trim();
         const ok = !value || field.valid(value);
-        input.setCustomValidity(ok ? "" : (ru ? "Проверьте формат значения" : "Check the value format"));
+        input.setCustomValidity(ok ? "" : (t("Check the value format", "Проверьте формат значения", "请检查输入格式")));
         input.setAttribute("aria-invalid", String(!ok));
         if (value && ok) values[name] = value;
         else delete values[name];
@@ -89,7 +98,7 @@
     }
     const reset = document.createElement("button");
     reset.type = "button";
-    reset.textContent = ru ? "Очистить значения" : "Clear values";
+    reset.textContent = t("Clear values", "Очистить значения", "清空参数");
     reset.addEventListener("click", () => {
       values = {};
       for (const input of inputs.values()) { input.value = ""; input.setCustomValidity(""); input.setAttribute("aria-invalid", "false"); }

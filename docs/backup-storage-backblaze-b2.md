@@ -1,8 +1,8 @@
 # Use Backblaze B2 for off-site backups
 
-Backblaze B2 is the default managed S3-compatible provider in the Solo VPS guided off-site backup chapter. B2 does not require a credit card to get started, the first 10 GB of storage are free, and a private bucket works with both Coolify and restic.
+Create a private B2 bucket and give Coolify and restic access to it. Backblaze B2 does not require a credit card to get started and includes the first 10 GB of storage. Check the current allowances for storage, downloads and API calls as your backups grow. [Backblaze pricing](https://www.backblaze.com/cloud-storage/pricing)
 
-If this is your first setup, follow [Chapter 6: off-site backups](operations/offsite-backups.md). This page is a short provider reference.
+For your first setup, use [Chapter 6: off-site backups](operations/offsite-backups.md). It takes you from creating the bucket to restoring a test database and a restic snapshot.
 
 ## 1. Create a private bucket
 
@@ -86,15 +86,7 @@ If you get `403`, first check `Read and Write`, the selected bucket and **Allow 
 
 ## What this page does not prove
 
-A bucket and successful validation do not prove that:
-
-- a PostgreSQL backup was really copied off the VPS;
-- a downloaded remote `.dmp` restores correctly;
-- a Coolify control-plane backup exists;
-- a restic snapshot restores correctly;
-- credentials survive loss of the only workstation.
-
-Those checks are performed in [Chapter 6](operations/offsite-backups.md).
+After Coolify accepts the connection, make an application PostgreSQL backup and open the bucket in B2 to find its object. Restore that exact object to an empty test database and check a known row. Then make a separate Coolify instance database backup. For restic, run the first snapshot and restore it into temporary storage before enabling its timer. Keep storage access, the restic password and the age identity recoverable away from your VPS. Chapter 6 walks through these checks. [Chapter 6](operations/offsite-backups.md)
 
 ## Alternatives
 

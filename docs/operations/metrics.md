@@ -16,7 +16,7 @@ By the end of the chapter you should be able to:
 You need:
 
 - a working VPS after chapters 1–2;
-- a local `solo-vps` checkout on your computer;
+- the same Solo VPS revision on your computer and the VPS;
 - a Grafana Cloud account. If you completed chapter 3, use the **same stack**;
 - working SSH access to the configured VPS `admin.user`.
 
@@ -58,7 +58,7 @@ Repeated runs reuse a valid existing key and policy. Expect:
 PASS Solo VPS production age key SOPS roundtrip
 ```
 
-If `init-sops-policy.ps1` reports an old-recipient mismatch, do not delete files manually. For an intentional clean onboarding replay, use the previously documented `-StartFresh` path.
+If `init-sops-policy.ps1` reports a recipient mismatch, recover the age key associated with the existing bundles or follow [workstation policy recovery](../secrets-sops-age.md#windows-workstation).
 
 ### Linux computer
 
@@ -85,8 +85,8 @@ Keep the private age key only on your computer and in your separate recovery cop
 **On your computer, in the Solo VPS directory:**
 
 ```powershell
-$ServerIp = 'YOUR_SERVER_IP'
-$AdminUser = 'YOUR_ADMIN_USER'
+$ServerIp = Read-Host 'VPS address'
+$AdminUser = Read-Host 'Configured administrator'
 .\scripts\windows\init-metrics-secrets.ps1
 .\scripts\windows\test-metrics-secrets.ps1
 .\scripts\windows\push-metrics-secrets.ps1 -VpsHost $ServerIp -VpsUser $AdminUser
@@ -117,35 +117,43 @@ If SSH needs a specific identity, add `-IdentityFile "$env:USERPROFILE\.ssh\your
 **On your computer, in the Solo VPS directory:**
 
 ```bash
-SERVER_IP='YOUR_SERVER_IP'
-ADMIN_USER='YOUR_ADMIN_USER'
+read -r -p 'VPS address: ' SERVER_IP
+read -r -p 'Configured administrator: ' ADMIN_USER
 make metrics-secrets-init
 make metrics-secrets-check
 make metrics-secrets-push METRICS_VPS_HOST="$SERVER_IP" METRICS_VPS_USER="$ADMIN_USER"
 ```
 
-If needed, add `METRICS_SSH_IDENTITY_FILE="$HOME/.ssh/your-admin-key"`.
+If SSH needs a specific key, add `METRICS_SSH_IDENTITY_FILE="$HOME/.ssh/your-admin-key"` to the push command. If the VPS checkout is elsewhere, add `METRICS_REMOTE_PROJECT` on Linux or `-RemoteProject` on Windows. Expect the same delivery confirmation on both systems. Use `make paths` to locate the encrypted Linux bundle.
 
 ## 4. Start metric collection
 
 **Connect to the VPS:**
 
-```bash
-SERVER_IP='YOUR_SERVER_IP'
-ADMIN_USER='YOUR_ADMIN_USER'
-ssh "${ADMIN_USER}@${SERVER_IP}"
-```
+=== "Linux / macOS"
+
+    ```bash
+    read -r -p 'VPS address: ' SERVER_IP
+    read -r -p 'Configured administrator: ' ADMIN_USER
+    ssh "${ADMIN_USER}@${SERVER_IP}"
+    ```
+
+=== "Windows PowerShell"
+
+    ```powershell
+    $ServerIp = Read-Host 'VPS address'
+    $AdminUser = Read-Host 'Configured administrator'
+    ssh "${AdminUser}@${ServerIp}"
+    ```
 
 **On the VPS:**
 
 ```bash
 cd ~/solo-vps
-make verify-metrics-credentials
 make metrics-runtime
-make verify-metrics-runtime
 ```
 
-`make metrics-runtime` verifies the pinned Alloy binary, creates the dedicated non-root `solo-vps-metrics` user, installs the configuration and starts the service. The small supported metric set covers CPU, filesystem, load average, memory and basic system information.
+`make metrics-runtime` verifies the pinned Alloy binary, creates the dedicated non-root `solo-vps-metrics` user, installs the configuration and starts the service. The command includes the local readiness check. The small supported metric set covers CPU, filesystem, load average, memory and basic system information.
 
 Expect the final verification to report:
 
@@ -193,6 +201,8 @@ A brand-new collector can show only one sample at first. Wait a few minutes and 
 **Expected result:** the metrics exist and show recent samples from your VPS. The `instance` label should be the host name, for example `prod-001`.
 
 [Metrics Drilldown](https://grafana.com/docs/grafana-cloud/learn-and-build/visualizations/simplified-exploration/metrics/drill-down-metrics/) is intended for this queryless discovery workflow. If the metric is still missing after refreshing, run `make verify-metrics-runtime` on the VPS.
+
+The collector scrapes the host every 60 seconds. A passing local check confirms service readiness. A fresh Grafana sample confirms delivery. If your data source has several hosts, use the `instance` label from `node_uname_info` to select this VPS and scope the alert query.
 
 ## 6. View three useful percentages
 
@@ -268,7 +278,7 @@ Keep resolved messages enabled; after the test `Firing` state we also want a rec
 
 ## 8. Test a real disk alert without filling the disk
 
-Now we will prove the real `metric → alert rule → email` path **without filling the disk**. For a few minutes, use a deliberately test-only threshold of free space `< 101%`. Every normal disk has less than 101% free space, so the rule is guaranteed to fire.
+Now we will prove the real `metric → alert rule → email` path **without filling the disk**. For a few minutes, use a deliberately test-only threshold of free space `< 101%`. With a successful query and active evaluation, this threshold makes the rule fire using the current sample.
 
 This guide uses Grafana's **default simplified rule editor**. Keep the **Advanced options** toggle in section 2 **off**. In this mode Grafana reduces the query for you and compares it with the threshold directly, so you do not need to create separate `Reduce` or `Threshold` expressions.
 
@@ -406,7 +416,7 @@ Keep firing for: None
 
 Save the rule.
 
-On a normal VPS with more than 15% free space on `/`, the rule should return to **Normal** after the next evaluation. If resolved messages are enabled, Grafana also sends a recovery notification.
+With at least 15% free space on `/`, the rule should return to **Normal** after the next evaluation. If resolved messages are enabled, Grafana also sends a recovery notification.
 
 If the VPS already has less than 15% free space, that is a real capacity problem rather than a failed test; free space or enlarge the disk first.
 
@@ -445,6 +455,12 @@ sudo journalctl -u solo-vps-metrics.service -n 100 --no-pager
 Also confirm Grafana is using the **Prometheus** data source, not Loki, and the selected time range includes the last few minutes.
 
 For `401`/`403`, re-check the Metrics User ID and confirm the token has `metrics:write`. Do not broaden the token to administrator privileges just to make the error disappear.
+
+## Replace the Metrics token
+
+Create a new `metrics:write` token for the same stack. Use a new encrypted file outside the checkout. On Windows, use `-OutputPath` when initializing and `-EncryptedPath` for check and push. On Linux, set the same `METRICS_SECRET_FILE` for `make metrics-secrets-init`, `make metrics-secrets-check` and `make metrics-secrets-push`.
+
+Run `make metrics-runtime` on the VPS, confirm that Grafana received a new sample after the change, and revoke the previous token. Revoke an exposed token immediately.
 
 ## Done
 

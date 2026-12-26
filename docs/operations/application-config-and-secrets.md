@@ -1,74 +1,50 @@
-# Configure application variables and secrets in Coolify
+# Configure application variables and secrets
 
-For normal application runtime configuration, use Coolify. SOPS + age is for infrastructure/recovery files and is **not equivalent to Vault** or an everyday application secret editor.
+Use **Coolify → application → Environment Variables** for values the running container needs, such as `DATABASE_URL` or an API token. If the form offers an environment selector, choose **Production** for the running application.
 
-## One JSON variable is valid
+## Apply a runtime setting
 
-You do not need one environment variable per JSON field. If your application naturally consumes one configuration document, a multiline variable is reasonable:
+1. Select **Add** or open the existing variable. Fill in **Name** and **Value**.
+2. Under **Runtime**, select **Available in the container**. Under **Build time**, select **Not available during build**.
+3. Select **Add variable** or **Save**. Once any active CI deployment finishes, select **Redeploy**.
+4. After startup, test the feature that uses the variable or check the application logs for errors. Keep the value itself out of logs and HTTP responses.
 
-```text
-APP_CONFIG_JSON
-```
+For a value containing `$` that must be passed unchanged, select **Interpolation → Literal (keep $ characters as-is)**. For a value spanning multiple lines, select **Value type → Multiline**.
 
-Example value:
+## Store a JSON document in one variable
+
+If your application expects JSON, set `APP_CONFIG_JSON` with **Value type → Multiline**. Paste valid JSON and have the application read and parse the variable at startup. For example:
 
 ```json
 {
-  "payments": {
-    "merchant_id": "<value>",
-    "token": "<secret>"
-  },
   "notifications": {
-    "chat_id": "<value>"
+    "channel": "operations",
+    "enabled": true
   }
 }
 ```
 
-In Coolify, enable **Multiline** when the value spans multiple lines. The application parses `APP_CONFIG_JSON` at startup.
+Use separate variables for values you need to rotate or override independently. For instance, a database URL and an SMTP password usually change at different times.
 
-## Prefer separate variables when lifecycle differs
+## Protect sensitive values
 
-Use independent variables when values rotate or vary independently:
+Access to the Coolify application determines who can change its variables. Lock a sensitive value with **Lock** when you want Coolify to allow replacement without allowing the saved value to be copied back from the UI or API. Keep the original in your password manager for recovery or rotation.
 
-```text
-DATABASE_URL
-STRIPE_API_KEY
-SENTRY_DSN
-SMTP_PASSWORD
-```
+**Shared variables** are useful when multiple resources deliberately use the same value. Set the scope to the resources that need it. A secret used by one application can stay in that application.
 
-This makes per-environment overrides and rotations easier to reason about.
+If software expects a file, configure it or its startup script to read the variable and create the file at runtime with permissions that limit access to the application user.
 
-## Build-time vs Runtime
+## Choose where the value belongs
 
-Keep the boundary explicit:
+| Used by | Where to set it |
+| --- | --- |
+| A running application on the VPS | Coolify → application → Environment Variables |
+| GitHub publication and deployment jobs | GitHub Actions secrets of the appropriate scope, such as the `production` environment |
+| A build running in GitHub Actions | The build workflow. For private dependencies, pass **Docker Build Secrets** through BuildKit |
+| Host automation for encrypted off-site backups or log shipping | [SOPS + age](../secrets-sops-age.md) |
 
-- **Runtime** values are delivered to the running application;
-- **Build Variable** values exist during image build and should not be used for secrets unless your build truly needs them;
-- **Docker Build Secrets** are preferable when the build needs secret material without baking it into image layers.
+For builds performed by Coolify, **Build time** controls the **Build Variable** setting. Use BuildKit secret mounts for sensitive inputs when the build supports them. A build argument can leave its value in metadata, logs or image layers. With the recommended prebuilt **Docker Image** workflow, GitHub builds the image. A value compiled into the image needs a new build and deployment.
 
-Avoid copying a runtime secret into the image just because the Dockerfile can access a build argument.
+SOPS + age keeps encrypted infrastructure files under operator control. It is not equivalent to Vault.
 
-## Locked secrets
-
-Use Coolify's locked/secret treatment for sensitive runtime values. Restrict who can view/edit the application in Coolify and do not paste production values into issue reports, public logs, or documentation.
-
-## Shared variables
-
-Coolify **Shared variables** can reduce duplication for values intentionally shared across resources/environments. Do not use sharing as a substitute for least privilege: a secret that only one application needs should stay scoped to that application.
-
-## CI-only secrets
-
-Deployment/API credentials used only by GitHub Actions belong in GitHub repository/environment secrets, not in Coolify application runtime variables.
-
-## Infrastructure/recovery secrets
-
-S3 credentials, restic passwords, and Grafana Cloud ingestion credentials used by Solo VPS host automation follow [SOPS + age](../secrets-sops-age.md), not the application variable path.
-
-## Config files
-
-If an application genuinely needs file semantics, prefer a reviewed mechanism that materializes the value at runtime with restrictive permissions. Do not add an always-on secret server merely to turn a static JSON value into a file for one VPS.
-
-## Reference
-
-- Coolify environment variables: <https://coolify.io/docs/knowledge-base/environment-variables>
+See [Coolify’s environment variable reference](https://coolify.io/docs/applications/configuration/environment-variables) for the full set of controls and [shared variable scopes](https://coolify.io/docs/core/team/shared-variables).

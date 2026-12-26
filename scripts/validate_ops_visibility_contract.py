@@ -204,7 +204,7 @@ def validate_docs(root: Path) -> None:
         "after-backup",
         "Configuration → Import Backup",
         "Restore Database from File",
-        "та же PostgreSQL **major version**",
+        "та же основная версия PostgreSQL",
         "не защищает",
     ):
         if token not in postgres_guide_ru:

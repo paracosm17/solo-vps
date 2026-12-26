@@ -1,5 +1,7 @@
 # Back up Solo VPS with restic
 
+Use restic to save the Coolify filesystem files needed for recovery in S3-compatible storage. Off-site storage does not mean a second VPS. [Chapter 6: off-site backups](operations/offsite-backups.md) walks through the separate database copies and restore tests. Use this reference when operating an existing restic repository or configuring a different provider.
+
 ## Guided setup in v0.5.0
 
 Preview on your controller from a full reviewed checkout. Run `bin/solo-vps backup` for questions or specify the choices directly.
@@ -19,12 +21,6 @@ bin/solo-vps backup --repository existing --schedule daily --postgres --uploads 
 Check the plan before typing the requested phrase. This installs restic and runtime files, connects to storage, writes a snapshot, checks freshness and integrity, and restores the selected snapshot by its full ID in temporary storage. Daily scheduling requires that restore to pass. The wizard checks for active units and enabled timers before installing and again before rewriting policy. It does not disable timers or enable pruning. Concurrent administration can invalidate a check.
 
 At exit 2, inspect the stopped step. After a lost connection inspect the units and repository before retrying. Never initialize again after a successful creation. If the timer is already enabled use `make verify-backup-runtime` and `make backup-status`. Verify the database and uploaded file independently before relying on recovery.
-
-Solo VPS uses restic for encrypted **off-site filesystem recovery material**. If you are setting this up for the first time, follow [Chapter 6: off-site backups](operations/offsite-backups.md); it combines Backblaze B2, database copies, the Coolify control-plane backup and the restic restore test in one sequence.
-
-This page is the technical restic reference.
-
-> Off-site storage does not mean a second VPS. A managed S3-compatible object store is enough; there is still only one application VPS to administer.
 
 ## What the core restic backup protects
 
@@ -79,7 +75,7 @@ The effective repository path is derived per host from the endpoint, bucket, pre
 
 ## 2. Install and verify restic
 
-**Where: managed VPS/controller**
+**On the VPS, as the configured administrator, from the Solo VPS checkout.**
 
 Solo VPS currently pins restic `0.19.1` and installs the checksum-verified binary as `/usr/local/bin/restic`.
 
@@ -130,7 +126,9 @@ Create and test the encrypted bundle:
 Push decrypted values over SSH stdin without creating a plaintext workstation file:
 
 ```powershell
-.\scripts\windows\push-backup-secrets.ps1 -VpsHost <VPS-IP> -VpsUser <admin-user>
+$ServerIp = Read-Host 'VPS address'
+$AdminUser = Read-Host 'Configured administrator'
+.\scripts\windows\push-backup-secrets.ps1 -VpsHost $ServerIp -VpsUser $AdminUser
 ```
 
 ### Linux workstation
@@ -140,7 +138,9 @@ make secrets-tools
 make check-secrets-tools
 make backup-secrets-init
 make backup-secrets-check
-make backup-secrets-push BACKUP_VPS_HOST=<VPS-IP> BACKUP_VPS_USER=<admin-user>
+read -r -p 'VPS address: ' SERVER_IP
+read -r -p 'Configured administrator: ' ADMIN_USER
+make backup-secrets-push BACKUP_VPS_HOST="$SERVER_IP" BACKUP_VPS_USER="$ADMIN_USER"
 ```
 
 ### Verify on the VPS
@@ -157,9 +157,11 @@ The VPS runtime file is:
 
 with root-only permissions. The helper verifies schema/metadata without printing secret values.
 
+For an established repository, recover its original `backup.enc.yaml` and matching age identity. Creating a new bundle generates a different restic password. If the existing bundle cannot decrypt, check the identity and policy before proceeding. A failed connection or password check never establishes that the repository is empty.
+
 ## 4. Install the backup runtime
 
-**Where: managed VPS/controller**
+**On the VPS, as the configured administrator, from the Solo VPS checkout.**
 
 ```bash
 make backup-runtime

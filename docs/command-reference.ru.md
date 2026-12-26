@@ -1,17 +1,14 @@
 # Справочник команд
 
-В v0.5.0 на VPS с Ubuntu 24.04 amd64 и завершённым мастером выполните `sudo bin/solo-vps update --channel stable --plan`. Для отчёта без изменений добавьте `--json`. Применение требует подтверждения. Если план прерван, сначала [проверьте этап и условия восстановления](operations/updates.md). Для продолжения замените `--plan` на `--resume PLAN_ID`, для отмены до начала переключения используйте `--cancel-plan PLAN_ID`.
-
-**Совместимость утилиты.** В v0.3.0 канала Stable ещё нет. Для эксперимента используйте проверенную полную копию исходников v0.5.0. Если старый установщик скачает v0.5.0 и команда вернёт `INCOMPLETE_CONTROLLER`, повторите `install --fetch` обновлённой утилитой с теми же проверенными тегом и коммитом. Она переключится на полный комплект файлов в отдельном каталоге. Сохраните исходную копию мастера.
+С чистым VPS начните с [быстрого старта](quick-start.md). Для действующей установки откройте каталог проекта на контроллере Linux под тем же пользователем, который настраивал сервер. Команда `make paths` покажет, какие файлы будут использованы. Список основных команд доступен через `make help`, эксплуатационных — через `make help-ops`.
 
 ## Сценарии v0.5.0
-
-После холодного переноса запустите [`recover-management`](move.md#recover-management) из полной копии исходников root. Начните с `--plan --json`. После проверки примените `--approve-plan PLAN_ID`. Для отката нужен отдельный идентификатор `--rollback ROLLBACK_ID`. В установленный сокращённый CLI эта команда не входит.
 
 Выполняйте команды из проверенных исходников v0.5.0.
 
 | Задача | Первая команда | Результат |
 | --- | --- | --- |
+| [Состояние сервера](operations/status-and-logs.md) | `bin/solo-vps next` | Одна рекомендация по текущему состоянию и последнему отчёту. Нужна регистрация. |
 | [Внешние копии](backups-restic.md) | `bin/solo-vps backup` | Интерактивный план. Изменения требуют `--run` и подтверждения в терминале. |
 | [Переезд](move.md) | `bin/solo-vps move --plan` | Список исправлений или приватный план репетиции. |
 | [Диагностика](agents.md) | `bin/solo-vps diagnose` | Причины и следующий шаг. Для короткого ответа агенту укажите `--brief`. |
@@ -30,344 +27,185 @@
 
 Для действующего сервера начните с `bin/solo-vps next` на зарегистрированном Linux-контроллере. Получите одну рекомендацию по текущему состоянию и последнему отчёту. Команда не меняет сервер и не обращается к GitHub. Уточнить детали помогут `status` и `logs`. При коде 2 остановитесь и разберите причину с владельцем.
 
-Версия программы на контроллере и зарегистрированные исходники сервера могут отличаться. В примере ниже контроллер v0.5.0 работает с существующей установкой v0.2.9.
-
 Для чтения без изменений используйте [команды JSON для агентов](agents.md).
 
 Команда [`bin/solo-vps versions`](operations/updates.md) сравнит зарегистрированную установку с опубликованными релизами Solo VPS и Coolify. Команда `versions --from-tag v0.2.7` покажет переходы без обращения к VPS, а `versions --offline` проверит локальную регистрацию без сети. К любому варианту можно добавить `--json`. Команда ничего не подтверждает и не применяет.
 
 Перед сменой сервера один раз запустите [`bin/solo-vps move --init`](move.md) на рабочем компьютере, чтобы создать закрытую опись. Для просмотра выполните `bin/solo-vps move` или `bin/solo-vps move --json`. Оба отчёта работают без сети и регистрации. Параметр `--inventory ФАЙЛ` задаёт другую опись, а `--kit ФАЙЛ` при чтении выбирает конкретный комплект восстановления.
 
-Для установки CLI используйте Git и GitHub CLI. Перед запуском проверьте полный хеш коммита по официальному репозиторию. Укажите в `ACTIVE_SOURCE` путь к действующей чистой копии v0.2.9. Запускайте команды от её владельца.
+### Регистрация действующей установки {#register}
+
+Используйте действующий контроллер Linux с готовой конфигурацией и инвентарём Ansible. Откройте под владельцем установки чистую копию **того выпуска, который обслуживает VPS**. Регистрация сверяет репозиторий, тег и коммит с опубликованным выпуском через GitHub. Для архива ZIP без истории Git эта команда не подходит.
+
+Пример для проверенной установки v0.5.0 с исходниками из официального репозитория. Убедитесь, что `make paths` показывает правильную конфигурацию. Если у вас уже есть регистрация, переходите к проверке через `next`.
 
 ```bash
-(
-  set -eu
-  umask 077
-  CLI_TAG=v0.5.0
-  read -r -p 'Absolute path to existing v0.2.9 checkout: ' ACTIVE_SOURCE
-  repo=paracosm17/solo-vps
-  test "$(gh api "repos/$repo/releases/tags/$CLI_TAG" --jq '.draft == false and .prerelease == false')" = true
-  commit=$(gh api "repos/$repo/commits/$CLI_TAG" --jq .sha)
-  tmp=$(mktemp -d)
-  git clone --quiet --no-checkout --branch "$CLI_TAG" --depth 1 "https://github.com/$repo.git" "$tmp/source"
-  test "$(git -C "$tmp/source" rev-parse "refs/tags/$CLI_TAG^{commit}")" = "$commit"
-  git -C "$tmp/source" checkout --quiet --detach "$commit"
-  "$tmp/source/bin/solo-vps" install --tag "$CLI_TAG" --commit "$commit"
-  "$HOME/.local/bin/solo-vps" register --source "$ACTIVE_SOURCE" --tag v0.2.9
-)
-export PATH="$HOME/.local/bin:$PATH"
-solo-vps next
-solo-vps status
-solo-vps logs
-solo-vps update --plan
+bin/solo-vps register --source "$PWD" --tag v0.5.0
 ```
+
+После сообщения `Registered installation` запросите рекомендацию.
+
+```bash
+bin/solo-vps next
+```
+
+При коде 2 сначала разберите причину остановки. Для просмотра текущих проверок используйте `bin/solo-vps status`, для истории — `bin/solo-vps logs`. Зарегистрированный выпуск и версия утилиты могут отличаться. Например, если вы установили утилиту v0.5.0 отдельно, а сервер обслуживает v0.2.9, укажите **путь к исходникам v0.2.9 и тег v0.2.9** при вызове установленной команды `solo-vps register`.
 
 При нестандартной установке передайте `--config`, `--inventory`, `--playbook` (программа ansible-playbook) и `--collections` при регистрации либо экспортируйте соответствующие переменные Make. Для отдельной установки задайте `SOLO_VPS_STATE_DIR` и используйте его при последующих вызовах. При конфликте выберите нужные исходники и каталог состояния. Подробности приведены в [схеме состояния](state-layout.md).
 
-CLI принимает статический YAML inventory с одним хостом в `all.hosts`. Значения `ansible_host` и `ansible_user` должны совпадать с хостом и управляемым администратором из конфигурации. Можно указать `ansible_connection: ssh`, `ansible_port` и путь к файлу `ansible_ssh_private_key_file` без подстановок. CLI передаёт Ansible изолированную копию этих настроек. При обычной проверке ключа SSH-хоста псевдонимы разрешает SSH-конфигурация оператора. Для команд чтения CLI использует в привязке псевдоним из inventory, даже если SSH направляет его на другой доверенный хост.
+CLI принимает статический инвентарь YAML с одним хостом в `all.hosts`. Значения `ansible_host` и `ansible_user` должны совпадать с хостом и управляемым администратором из конфигурации. Можно указать `ansible_connection: ssh`, `ansible_port` и путь к файлу `ansible_ssh_private_key_file` без подстановок. CLI передаёт Ansible изолированную копию этих настроек. При обычной проверке ключа SSH-хоста псевдонимы разрешает SSH-конфигурация оператора. Для команд чтения CLI использует в привязке псевдоним из инвентаря, даже если SSH направляет его на другой доверенный хост.
 
 `status` и `logs` работают без GitHub. Статус разделяет зарегистрированную ревизию, метку установки и версию запущенного контейнера. `UNKNOWN` означает, что свежих данных нет, `STALE` — наблюдению более пяти минут, `DRIFT` — версии расходятся. `logs` показывает последний завершённый отчёт Solo VPS с датой. Для планирования нужен доступ к GitHub. `update --plan --tag vX.Y.Z` выбирает конкретный опубликованный релиз. Непроверенный переход, ожидающая операция или расхождение версии прокси блокируют план. Перед планированием изменения версии Coolify укажите `coolify.sentinel_url` в приватной конфигурации. Публичная команда Make для просмотра плана сохраняет прежнее поведение.
 
 При успешной проверке [установленного патча Stable](operations/status-and-logs.md) команда `status --json` возвращает `"channel":"stable"` и код 0. Поля `expected` сохраняют версии Reviewed. В этом случае допустимы известные образы Traefik 3.8.2 и 3.8.3. Планирование Reviewed по-прежнему требует совпадения с манифестом.
 
-`status` возвращает код 2, если версия или digest прокси неизвестны, обязательная проверка недоступна или есть незавершённая операция. Если в плане указан `NO_OP`, подтвердите его командой `solo-vps update --approve-plan <PLAN_ID>` с тем же выбором тега. CLI повторно проверит состояние и сохранит результат для `logs`. В терминале `solo-vps update` предложит ввести показанный ID. Смена активных исходников, обновление платформы и `solo-vps update --resume` остаются в плане разработки.
+`status` возвращает код 2, если версия или хеш образа прокси неизвестны, обязательная проверка недоступна или есть незавершённая операция. Если в плане указан `NO_OP`, подтвердите его командой `solo-vps update --approve-plan <PLAN_ID>` с тем же выбором тега. CLI повторно проверит состояние и сохранит результат для `logs`. В терминале `solo-vps update` предложит ввести показанный ID. В канале Reviewed эта команда не переключает исходники и не обновляет платформу. Продолжить обновление через `solo-vps update --resume` в этом канале нельзя.
 
 ### Закрепление ключа SSH-хоста
 
-Чтобы привязать наблюдение и подтверждение плана к конкретному ключу, получите файл публичного Ed25519-ключа сервера в формате OpenSSH и сверьте его отпечаток `SHA256:` по независимому доверенному каналу, например через консоль провайдера. На контроллере задайте `ACTIVE_SOURCE` с путём к действующим исходникам v0.2.9, `HOST_KEY_FILE` с путём к файлу публичного ключа и `HOST_KEY_FINGERPRINT` с независимо проверенным отпечатком. Для существующей регистрации используйте прежние исходники и настройки контроллера.
+Чтобы привязать наблюдение и подтверждение плана к конкретному ключу, получите файл публичного Ed25519-ключа сервера в формате OpenSSH и сверьте его отпечаток `SHA256:` по независимому доверенному каналу, например через консоль провайдера. На контроллере задайте `ACTIVE_SOURCE` с путём к действующим исходникам v0.5.0, `HOST_KEY_FILE` с путём к файлу публичного ключа и `HOST_KEY_FINGERPRINT` с независимо проверенным отпечатком. Для существующей регистрации используйте прежние исходники и настройки контроллера.
 
 ```bash
-solo-vps register --source "$ACTIVE_SOURCE" --tag v0.2.9 \
+bin/solo-vps register --source "$ACTIVE_SOURCE" --tag v0.5.0 \
   --host-public-key "$HOST_KEY_FILE" --confirm-host-key "$HOST_KEY_FINGERPRINT"
 ```
 
-По умолчанию используются адрес и порт из inventory. Если в inventory указан SSH-псевдоним, передайте реальный IP-адрес или DNS-имя через `--connect-host ADDRESS`. Другой порт можно задать через `--connect-port N`. При проверке закреплённого ключа SSH подключается напрямую в обход пользовательской и системной SSH-конфигурации контроллера. Для аутентификации клиента по-прежнему доступны стандартные клиентские ключи OpenSSH, SSH-агент оператора и путь к ключу из inventory.
+По умолчанию используются адрес и порт из инвентаря. Если в инвентаре указан SSH-псевдоним, передайте реальный IP-адрес или DNS-имя через `--connect-host ADDRESS`. Другой порт можно задать через `--connect-port N`. При проверке закреплённого ключа SSH подключается напрямую в обход пользовательской и системной SSH-конфигурации контроллера. Для аутентификации клиента по-прежнему доступны стандартные клиентские ключи OpenSSH, SSH-агент оператора и путь к ключу из инвентаря.
 
-Запустите `solo-vps status`, чтобы проверить соединение. После закрепления ключа получите новый ID плана, поскольку подтверждение учитывает ключ, адрес и порт. Регистрация принимает повтор с теми же ключом, адресом и портом и отклоняет конфликтующие значения. Первичное закрепление блокируется при незавершённой операции на контроллере. Смена закреплённого ключа остаётся в плане разработки.
+Запустите `bin/solo-vps status`, чтобы проверить соединение. После закрепления ключа получите новый ID плана, поскольку подтверждение учитывает ключ, адрес и порт. Регистрация принимает повтор с теми же ключом, адресом и портом и отклоняет конфликтующие значения. Первичное закрепление блокируется при незавершённой операции на контроллере. Смена закреплённого ключа остаётся в плане разработки.
 
 ## Проверка обновлений
 
-`make updates-check` читает публичные GitHub Releases без установки. `UPDATE_COMPONENT=coolify` или `UPDATE_COMPONENT=solo-vps` ограничивает проверку одним компонентом. `make updates-plan` показывает исходную ревизию и целевой pin Coolify без сети. Подготовка checkout точного тега и обновление платформы выполняются отдельно по [инструкции обновления](upgrades.md).
+`make updates-check` читает публичные GitHub Releases без установки. `UPDATE_COMPONENT=coolify` или `UPDATE_COMPONENT=solo-vps` ограничивает проверку одним компонентом. `make updates-plan` показывает исходную ревизию и целевую версию Coolify без сети. Подготовка исходников по точному тегу и обновление платформы выполняются отдельно по [инструкции обновления](upgrades.md).
 
-Solo VPS намеренно показывает небольшой normal lifecycle. Начинайте с него; subsystem targets используйте только для diagnostics, recovery или проверенной advanced operation.
+### Экспериментальный канал Stable
 
-> Выполните `make help` для поддерживаемого operator surface, `make help-ops` для operational commands и `make help-all` только когда нужен полный implementation catalog.
+Применять патч можно только на одноразовом тестовом сервере.
 
-## Обычный lifecycle
+В v0.5.0 на VPS с Ubuntu 24.04 amd64 и завершённым мастером выполните `sudo bin/solo-vps update --channel stable --plan`. Для отчёта без изменений добавьте `--json`. Применение требует подтверждения. Если план прерван, сначала [проверьте этап и условия восстановления](operations/updates.md). Для продолжения замените `--plan` на `--resume PLAN_ID`, для отмены до начала переключения используйте `--cancel-plan PLAN_ID`.
 
-| Команда | Меняет state? | Назначение |
+**Совместимость утилиты.** В v0.3.0 канала Stable ещё нет. Для эксперимента используйте проверенную полную копию исходников v0.5.0. Если старый установщик скачает v0.5.0 и команда вернёт `INCOMPLETE_CONTROLLER`, повторите `install --fetch` обновлённой утилитой с теми же проверенными тегом и коммитом. Она переключится на полный комплект файлов в отдельном каталоге. Сохраните исходную копию мастера.
+
+### Управление после переезда
+
+После холодного переноса запустите [`recover-management`](move.md#recover-management) из полной копии исходников root. Начните с `--plan --json`. После проверки примените `--approve-plan PLAN_ID`. Для отката нужен отдельный идентификатор `--rollback ROLLBACK_ID`. В установленный сокращённый CLI эта команда не входит.
+
+## Основные команды установки
+
+В [быстром старте](quick-start.md) для каждого шага указаны учётная запись и каталог. При первой ошибке остановитесь. Между командами нужно проверить результат и иногда сменить пользователя.
+
+| Команда | Где меняет настройки | Результат |
 | --- | --- | --- |
-| `make setup` | workstation/controller | Подготовить prerequisites, persistent state, SSH identity и pinned QA tooling |
-| `make apply` | **да — VPS** | Применить/продолжить host baseline, проверить его и переключить inventory на managed admin |
-| `make secure` | **да — access-critical** | Активировать SSH hardening после доказательства provider recovery и свежего workstation login |
-| `make platform` | **да — VPS** | Установить/проверить pinned Coolify platform |
-| `make verify` | нет | Выполнить read-only local/remote verification и показать состояние платформы |
+| `make setup` | Контроллер | Готовит инструменты, локальные файлы и ключ контроллера |
+| `make apply` | VPS и контроллер | Настраивает сервер или продолжает настройку, проверяет результат и переключает инвентарь на администратора |
+| `make secure` | VPS, влияет на доступ | Ограничивает SSH после проверки нового входа и консоли восстановления |
+| `make platform` | VPS | Устанавливает и проверяет выбранную версию Coolify |
+| `make verify` | Только чтение | Проверяет сервер и показывает состояние платформы |
 
-Предполагаемый порядок:
+## Доступ и настройки контроллера
 
-```text
-setup -> apply -> secure -> platform -> verify
-```
-
-Для первой установки используйте [Быстрый старт](quick-start.md), а не эту reference page.
-
-## Setup и access helpers
-
-### `make paths`
-
-Показывает source checkout и paths постоянного Solo VPS state. Полезно перед сменой checkout или при диагностике активного config/inventory.
-
-### `make controller-check`
-
-Read-only проверка first-run prerequisites контроллера.
-
-### `make ssh-key`
-
-Создаёт или повторно использует default SSH key **контроллера**. Он никогда не заменяет human workstation recovery identity.
-
-### `make init`
-
-Инициализирует persistent config/inventory вне Git checkout без перезаписи существующего operator state.
-
-### `make human-admin-key-file`
-
-Сохраняет **public** key human admin из явно указанного `.pub` file.
-
-### `make human-admin-key-stdin`
-
-Сохраняет **public** key human admin из stdin. Это удобно, когда project/controller работает на VPS, но recovery identity принадлежит workstation:
-
-```bash
-SERVER_IP='YOUR_SERVER_IP'
-BOOTSTRAP_USER='YOUR_BOOTSTRAP_USER'
-cat ~/.ssh/id_ed25519.pub | ssh "${BOOTSTRAP_USER}@${SERVER_IP}" \
-  'cd ~/solo-vps && make human-admin-key-stdin'
-```
-
-Не передавайте private key.
-
-### `make use-bootstrap` / `make use-admin`
-
-Синхронизируют inventory с bootstrap SSH identity или managed admin identity. Это recovery/diagnostic helpers; normal `make apply` выполняет handoff автоматически.
-
-## Diagnostics и verification
-
-### `make doctor`
-
-Запускает platform-aware diagnostics и remote preflight. Используйте, когда lifecycle command отказывается продолжать или перед рискованным subsystem change.
-
-### `make preflight`
-
-Read-only checks совместимости target и configuration.
-
-### `make verify`
-
-Read-only aggregate verification реализованного baseline.
-
-### `make audit`
-
-Read-only security audit реализованных host controls и exposure.
-
-### `make ops-status`
-
-Bounded fallback-статус host/container.
-
-### `make ops-logs`
-
-Read-only recent logs одного явно выбранного container:
-
-```bash
-make ops-logs CONTAINER=<container-name> TAIL=100
-```
-
-Для обычной работы с logs используйте Coolify или observability UI; эта команда — diagnostic fallback.
-
-## Подсистемы хоста
-
-Normal install использует `make apply`, `make secure` и `make platform`. Более узкие targets полезны при намеренной работе с одной subsystem:
-
-| Apply target | Read-only verifier |
+| Команда | Когда применять |
 | --- | --- |
-| `make firewall` | `make verify-firewall` |
-| `make updates` | `make verify-updates` |
-| `make docker` | `make verify-docker` |
-| `make ssh-harden` | `make verify-ssh` |
-| `make coolify` | `make verify-coolify` |
+| `make paths` | Узнать пути к исходникам, конфигурации, инвентарю и состоянию |
+| `make controller-check` | Проверить готовность контроллера к установке |
+| `make ssh-key` | Создать или выбрать ключ контроллера. Для входа со своего компьютера нужен отдельный ключ |
+| `make init` | Создать недостающие файлы конфигурации и инвентаря вне Git |
+| `make human-admin-key-file` | Импортировать **открытый** ключ администратора из указанного файла `.pub` |
+| `make human-admin-key-stdin` | Прочитать тот же открытый ключ из стандартного ввода |
+| `make use-bootstrap` / `make use-admin` | Для диагностики переключить инвентарь на начальную запись или администратора. При обычной установке это делает `make apply` |
 
-`make bootstrap` применяет текущий host bootstrap baseline, но **не активирует SSH hardening** и **не устанавливает Coolify**. Это lower-level recovery/engineering surface; first-time users должны предпочитать `make apply`.
+Если контроллер работает на самом VPS, следуйте [инструкции по передаче ключа](admin-access.md). Закрытый ключ должен остаться на рабочем компьютере.
 
-## Команды backup
+## Диагностика и проверка
 
-До использования настройте off-site storage и credentials по [руководству restic backup](backups-restic.md).
+Выполняйте проверки с действующего контроллера.
 
-| Команда | Поведение |
+| Что проверить | Команда без изменений |
 | --- | --- |
-| `make backup-readiness` | local/source-policy readiness; без обращения к storage |
-| `make backup-tooling` | установить только pinned restic binary |
-| `make verify-backup-tooling` | проверить restic tooling |
-| `make backup-runtime` | установить root-only runtime + timer units; timer автоматически не включается |
-| `make verify-backup-runtime` | проверить runtime files/timer state |
-| `make backup-repository-init` | **external write** — инициализировать новый пустой encrypted repository |
-| `make backup-repository-adopt` | прочитать/проверить существующий repository до adoption |
-| `make backup-status` | read-only repository/freshness summary |
-| `make backup-check` | read-only integrity + freshness check |
-| `make backup-now` | **external write** — создать один off-site snapshot |
-| `make backup` | выполнить настроенный backup и проверить repository/freshness |
-| `make backup-restore-test` | восстановить latest matching snapshot во временное test tree |
-| `make backup-retention-plan` | read-only retention dry run |
-| `make backup-retention-apply` | **destructive external write** — применить reviewed forget/prune policy |
+| Почему прервалась установка? | `make doctor` проверяет контроллер и доступ к серверу |
+| Подходит ли сервер? | `make preflight` проверяет систему и конфигурацию |
+| Работает ли установка? | `make verify` запускает общую проверку |
+| Какие ограничения действуют? | `make audit` проверяет доступ и открытые порты |
+| Какие контейнеры запущены? | `make ops-status` показывает имена и использование ресурсов |
 
-Scheduling включается отдельно:
+Скопируйте имя контейнера из `make ops-status`. В Bash на контроллере выполните блок ниже и введите это имя по запросу. Параметр `TAIL` принимает от 1 до 1000 строк. Перед отправкой кому-либо проверьте, нет ли в журнале секретов.
 
 ```bash
-make backup-schedule-enable
+read -r -p 'Container name: ' CONTAINER
+make ops-logs CONTAINER="$CONTAINER" TAIL=100
 ```
 
-Weekly retention/prune также требует отдельного reviewed path; не включайте destructive maintenance только потому, что snapshots работают.
+## Отдельные компоненты сервера
 
-## Database backup и restore
+Если проблема касается одного компонента, начните с правого столбца. Команды слева меняют настройки сервера. Сначала откройте соответствующее руководство.
 
-Coolify владеет PostgreSQL logical backup schedule для Coolify-managed databases. Solo VPS не добавляет второй dump scheduler.
+| Изменение | Проверка |
+| --- | --- |
+| [`make firewall`](firewall.md) | `make verify-firewall` |
+| [`make updates`](automatic-updates.md) | `make verify-updates` |
+| [`make docker`](docker-host.md) | `make verify-docker` |
+| [`make ssh-harden`](ssh-hardening.md) | `make verify-ssh` |
+| [`make coolify`](coolify-installation.md) | `make verify-coolify` |
 
-Полезные targets:
+`make bootstrap` выполняет только базовую настройку. Защита SSH и установка Coolify идут отдельно. При первой установке используйте `make apply`.
 
-```bash
-make database-backup-plan
-make database-backup-configure
-make database-backup-trigger
-make database-backup-verify
-```
+## Копии файлов через restic
 
-Restore exercise намеренно отделён и destructive для **disposable target database**:
+Сначала [настройте хранилище и доступ для restic](backups-restic.md). Снимок охватывает выбранные файлы. Для баз данных нужны отдельные дампы.
 
-```bash
-make database-restore-inspect
-make database-restore-exercise
-```
+| Команда | Действие |
+| --- | --- |
+| `make backup-readiness` | Проверяет локальные правила без подключения к хранилищу |
+| `make backup-tooling` / `make verify-backup-tooling` | Устанавливает или проверяет закреплённую версию restic |
+| `make backup-runtime` / `make verify-backup-runtime` | Устанавливает или проверяет закрытые файлы и таймеры. Расписание включается отдельно |
+| `make backup-repository-init` | **Пишет в хранилище.** Создаёт новый зашифрованный репозиторий |
+| `make backup-repository-adopt` | Проверяет существующий репозиторий перед подключением |
+| `make backup-status` / `make backup-check` | Показывает возраст снимка или проверяет его целостность и свежесть |
+| `make backup-now` / `make backup` | Создаёт снимок. Вторая команда также проверяет результат |
+| `make backup-restore-test` | Восстанавливает последний подходящий снимок во временный каталог |
+| `make backup-schedule-enable` | Включает ежедневный таймер после успешной проверки |
+| `make backup-retention-plan` | Показывает, какие снимки могут быть удалены |
+| `make backup-retention-apply` | **Удаляет данные из внешнего хранилища.** Требует явного подтверждения проверенных правил |
 
-Следуйте [руководству PostgreSQL backup и restore](database-backups.md), а не запускайте restore targets по памяти.
+## Копии и восстановление PostgreSQL
 
-## Recovery
+[Расписанием управляет Coolify](database-backups.md). В руководстве указано, где взять идентификаторы базы и хранилища. Выберите команду для своего этапа.
 
-### `make recover`
+- `make database-backup-plan` показывает расписание без сети. `make database-backup-adopt` сохраняет локальную запись о существующем подходящем расписании.
+- `make database-backup-configure` меняет расписание. `make database-backup-trigger` запускает копирование. `make database-backup-verify` проверяет последний запуск.
+- `make database-restore-inspect` проверяет скачанный архив. **`make database-restore-exercise` меняет содержимое тестовой базы.** Укажите отдельную пустую базу, которую можно удалить.
 
-Печатает safety-gated entry point lost-VPS recovery. Сам по себе host не изменяет.
+## Восстановление
 
-Full-host recovery требует больше, чем restic snapshot: следуйте [Disaster recovery](disaster-recovery.md), включая recovery inputs database экземпляра Coolify и application databases.
+`make recover` только выводит инструкции. Для [восстановления на новом VPS](disaster-recovery.md) нужны файлы, база самой панели, базы приложений и ключи.
 
-## Platform lifecycle и upgrades
+## Обновления платформы
 
-### `make update`
+Перед изменениями [проверьте поддерживаемый переход](upgrades.md).
 
-Read-only review entry point для source-контракта Solo VPS и lifecycle Docker/Coolify. Команда **не** выполняет `git pull` и не обновляет хост вслепую.
+| Команда | Действие |
+| --- | --- |
+| `make update` | Показывает план обновления исходников и платформы без изменений сервера |
+| `make source-update-plan` | Объясняет, как подготовить отдельную копию исходников по проверенному тегу |
+| `make platform-lifecycle-plan` | Показывает поддерживаемые версии Docker и Coolify |
+| `make coolify-upgrade-preflight` | Проверяет совместимость без обновления |
+| `make coolify-upgrade` | Обновляет Coolify после проверки копий и явного подтверждения |
+| `make coolify-upgrade-resume` | Продолжает известное прерванное обновление без отката |
 
-### `make source-update-plan`
+## Мониторинг
 
-Печатает контракт обновления исходников через reviewed tag и новый checkout. Исполняемый пример и границы rollback находятся в [руководстве по обновлению Solo VPS и Coolify](upgrades.md).
+- [Доступность](operations/external-uptime.md). `make uptime-plan UPTIME_HEALTH_URL=https://app.example.com/healthz` показывает план проверки. `make uptime-evidence` сохраняет результат проведённой вами проверки сбоя и восстановления.
+- [История логов](operations/observability.md). Подготовьте доступ через `make observability-secrets-init`, проверьте его командой `make observability-secrets-check` и передайте данные через `make observability-secrets-push`. Запустите `make verify-observability-credentials` перед `make observability-runtime`. Завершите проверкой `make verify-observability-runtime`.
+- [Метрики VPS](operations/metrics.md). Пройдите те же этапы с `make metrics-secrets-init`, `make metrics-secrets-check`, `make metrics-secrets-push`, `make verify-metrics-credentials`, `make metrics-runtime` и `make verify-metrics-runtime`. Отдельно проверьте доставку уведомлений.
 
-### `make platform-lifecycle-plan`
+## Доступ для CI/CD
 
-Показывает reviewed Docker/Coolify support window.
+[Для связи GitHub Actions и Coolify](ci-ghcr.md) нужна отдельная учётная запись SSH только для перенаправления трафика. `make plan-ci-deploy-transport` показывает правила. `make ci-deploy-transport` применяет их после подтверждения. Проверьте результат командой `make verify-ci-deploy-transport`.
 
-### `make coolify-upgrade-preflight`
+## Сборка документации
 
-Read-only preflight для единственного поддерживаемого previous → current Coolify transition.
+На рабочем компьютере с Node.js 24, npm и Python запустите `make docs` для локального просмотра. `make docs-build` собирает COSS UI и выполняет `mkdocs build --strict` для всех трёх языков. См. [инструкцию по сборке сайта](https://github.com/paracosm17/solo-vps/blob/main/docs/documentation-site.ru.md).
 
-### `make coolify-upgrade`
+## Проверка проекта
 
-**Mutating, confirmation-gated** поддерживаемое обновление Coolify. Требует backup checks и точных acknowledgements.
-
-### `make coolify-upgrade-resume`
-
-Явно продолжает известное interrupted supported upgrade. Это никогда не означает «автоматически downgrade».
-
-Перед любым mutating upgrade target прочитайте [руководство по обновлению](upgrades.md).
-
-## External uptime
-
-Показать provider-neutral monitor policy без создания ресурсов:
-
-```bash
-make uptime-plan UPTIME_HEALTH_URL=https://app.example.com/healthz
-```
-
-После реального external outage/recovery exercise `make uptime-evidence` записывает sanitized operator-attested summary вне tracked source. См. [External uptime](operations/external-uptime.md).
-
-## Optional retained logs
-
-Если вы намеренно включаете Grafana Cloud retained logs:
-
-```bash
-make observability-secrets-init
-make observability-secrets-check
-make observability-secrets-push
-make verify-observability-credentials
-make observability-runtime
-make verify-observability-runtime
-```
-
-Сначала прочитайте [главу 3: история логов](operations/observability.md). Core Quick Start этот module не требует.
-
-## Optional метрики VPS
-
-Если вы включаете профиль Grafana Cloud host metrics из главы 7:
-
-```bash
-make metrics-secrets-init
-make metrics-secrets-check
-make metrics-secrets-push
-make verify-metrics-credentials
-make metrics-runtime
-make verify-metrics-runtime
-```
-
-Полный путь с credentials, интерфейсом Grafana и реальной проверкой alert описан в [главе 7: метрики VPS](operations/metrics.md).
-
-## CI/CD transport
-
-Для application path GitHub Actions → Coolify:
-
-```bash
-make plan-ci-deploy-transport
-make ci-deploy-transport
-make verify-ci-deploy-transport
-```
-
-Команды устанавливают отдельную forwarding-only deployment identity; они не входят в `make bootstrap`. См. [GitHub Actions + GHCR](ci-ghcr.md).
-
-## Документация
-
-### `make docs`
-
-Создаёт/обновляет isolated documentation environment и запускает локальный preview server Material for MkDocs. Сайт собирается на английском и русском; язык переключается в header.
-
-### `make docs-build`
-
-Собирает обе локали через `mkdocs build --strict`. Используйте перед documentation commit.
-
-См. [Сайт документации](https://github.com/paracosm17/solo-vps/blob/main/docs/documentation-site.md) для ручного setup и публикации GitHub Pages.
-
-## Project validation
-
-Для обычной local source validation:
-
-```bash
-make validate
-```
-
-Когда установлен pinned QA environment:
-
-```bash
-make qa-check
-make qa-static
-```
-
-Maintainers могут посмотреть полный validator/test catalog:
-
-```bash
-make help-dev
-make help-all
-```
-
-Полный internal target list намеренно не дублируется здесь: `make help-all` остаётся executable source of truth и уменьшает documentation drift.
+`make validate` запускает локальные проверки. Если установлено окружение для тестирования, доступны `make qa-check` и `make qa-static`. Список проверок выводит `make help-dev`, все команды — `make help-all`.

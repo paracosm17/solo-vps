@@ -7,6 +7,15 @@ sys.path.insert(0, str(ROOT))
 from scripts.coolify_release import load_release  # noqa: E402
 
 
+def on_pre_build(config):
+    from mkdocs.exceptions import PluginError
+
+    assets = ROOT / "docs/assets/ui"
+    for name in ("docs.js", "main.css", "icons.svg"):
+        if not (assets / name).is_file():
+            raise PluginError(f"Missing docs UI asset {name}. Run make docs-install or docs.bat build.")
+
+
 def on_page_markdown(markdown, page, config, files):
     release = load_release(ROOT / "config/coolify-release.yml")
     replacements = {

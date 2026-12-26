@@ -1,11 +1,22 @@
-# Постоянное состояние и source checkout
+# Файлы и состояние установки
 
-Solo VPS намеренно разделяет **заменяемый source code** и **installation state, принадлежащий оператору**. Обновление или повторный clone репозитория не должны уничтожать config, inventory, encrypted secret bundles или recovery metadata.
+Клонирование репозитория вернёт исходники проекта. Чтобы управлять действующим сервером, нужны также его конфигурация, инвентарь и история операций. Данные приложений хранятся на самом VPS.
 
-## Структура Linux по умолчанию
+## Где искать файлы
+
+На контроллере Linux откройте проект под пользователем, который выполнял настройку. Во время первой установки контроллером может служить сам VPS. Перед сменой каталога или пользователя проверьте пути.
+
+```bash
+make paths
+```
+
+Сверьте строки `source`, `data`, `config`, `inventory` и `state`. У каждого пользователя свой домашний каталог. Если путь незнакомый, проверьте имя пользователя и переменные окружения до запуска `make init` или регистрации сервера.
+
+## Структура каталогов Linux
+
+В примере проект лежит в `~/solo-vps`. По умолчанию данные хранятся в `$XDG_DATA_HOME/solo-vps` или `~/.local/share/solo-vps`. Свой путь можно задать через `SOLO_VPS_DATA_DIR`. Часть каталогов появится только после настройки соответствующих функций.
 
 ```text
-~/solo-vps/                              Git checkout
 ~/.local/share/solo-vps/
 ├── config/
 │   ├── config.yml
@@ -14,80 +25,41 @@ Solo VPS намеренно разделяет **заменяемый source cod
 ├── sops/
 ├── secrets/
 │   ├── backup.enc.yaml
+│   ├── metrics.enc.yaml
 │   └── observability.enc.yaml
 ├── evidence/
 │   └── disposable-clean-target/
 └── state/
+    ├── cli/
     └── database-backups/
 ```
 
-Выполните:
+- В `config/` лежат параметры установки и список хостов Ansible. Храните оба файла вне Git.
+- В `toolchain/` установлены локальные инструменты. В `sops/` записаны правила и открытые ключи получателей. В `secrets/` лежат зашифрованные файлы. Храните [закрытый ключ age](secrets-sops-age.md) отдельно.
+- `evidence/disposable-clean-target/` содержит результаты испытаний на одноразовом сервере, если вы запускали такие проверки.
+- В `state/database-backups/` хранится информация о расписаниях резервного копирования Coolify под управлением Solo VPS. Паролей баз данных и ключей S3 там нет.
 
-```bash
-make paths
-```
+## Что сохраняет CLI
 
-чтобы увидеть реальные active paths, а не полагаться на defaults.
+В каталоге `$SOLO_VPS_STATE_DIR/cli/` файл `installation.json` указывает зарегистрированный выпуск и пути к исходникам, конфигурации, инвентарю и окружению Ansible. Версия самой утилиты в `~/.local/lib/solo-vps-cli/` может быть новее. См. [регистрацию CLI](command-reference.md).
 
-## Что хранится в source checkout
+Права на каталог CLI — `0700`, на файлы — `0600`. Указатель `reports/latest` ведёт к последнему завершённому отчёту. В `reports/.metadata/` хранятся результаты в JSON и данные для проверки целостности. Если запись первого отчёта прервалась, повторная регистрация с теми же параметрами позволяет завершить её.
 
-Git checkout содержит публичный/reviewable source продукта: Ansible, scripts, templates, example config, docs, tests и contracts.
+Если есть `operation-journal.json`, сохраните его. Более новая версия формата журнала блокирует планирование. Перед следующим изменением [проверьте последнюю операцию](operations/status-and-logs.md).
 
-Не создавайте mutable installation config или plaintext credentials внутри checkout.
+## Что находится на VPS
 
-## Что остаётся вне Git
+| Путь | Назначение |
+| --- | --- |
+| `/data/coolify/` | Файлы панели и её служб |
+| `/etc/solo-vps/backup/` | Настройки и ключи резервного копирования, доступные только root |
+| `/run/solo-vps-docker-api/` | Сокет для сбора логов |
+| `/etc/tmpfiles.d/solo-vps-observability.conf` | Правила создания каталога сокета при загрузке |
 
-Persistent Solo VPS data включает:
+## Как сменить каталог с исходниками
 
-- активные `config.yml` и inventory;
-- pinned controller toolchain state;
-- SOPS policy/public recipient metadata;
-- encrypted backup/observability secret bundles;
-- local validation evidence, включая `evidence/disposable-clean-target/`, если используется этот maintainer harness;
-- небольшие operator ownership/state records.
+1. Сохраните прежние исходники и резервную копию данных контроллера. Оставьте на месте файлы мастера и записи незавершённых операций.
+2. По [руководству по обновлению](upgrades.md) подготовьте проверенный выпуск в отдельном каталоге. Сравните вывод `make paths` из обоих каталогов под одним пользователем.
+3. Проверьте контроллер и запустите `make doctor` перед изменением сервера. Если пути или версии расходятся с ожиданиями, остановитесь и выясните причину.
 
-Directory `state/database-backups/` хранит небольшие ownership records для Solo VPS-managed Coolify backup schedules. **Database или S3 credentials там не хранятся**.
-
-
-## Runtime state VPS — отдельный слой
-
-Часть runtime state не относится ни к Git, ни к controller data directory:
-
-```text
-/data/coolify/                 Coolify runtime/application state
-/etc/solo-vps/backup/         root-only backup runtime credentials/config
-/run/solo-vps-docker-api/     optional observability runtime socket/state
-/etc/tmpfiles.d/solo-vps-observability.conf
-```
-
-## Обновления source
-
-Source update не должен молча заменять persistent config. Нормальный pattern:
-
-```text
-review new Solo VPS source
-→ run source validation
-→ inspect upgrade/release notes
-→ use existing persistent state
-→ run doctor/verify before mutation
-```
-
-Удаление `~/solo-vps` не удаляет `~/.local/share/solo-vps/`, `/data/coolify/` или root-only runtime credentials.
-
-## Переезд в новый checkout
-
-До удаления старого checkout:
-
-1. выполните `make paths`;
-2. убедитесь, что external data directory зарезервирован согласно вашей policy;
-3. clone/extract проверенный replacement source;
-4. выполните `make setup` / controller checks против существующего state;
-5. выполните `make doctor` до target mutation.
-
-Предыдущий checkout не является generic runtime rollback mechanism. См. [руководство по обновлению](upgrades.md).
-
-## Состояние CLI
-
-В `$SOLO_VPS_STATE_DIR/cli/installation.json` записываются идентификатор установки, выбранный релиз и пути к исходникам, конфигурации, inventory и окружению Ansible. Повтор регистрации с теми же входами восстанавливает незавершённую публикацию первого отчёта. Права каталога — `0700`, файлов — `0600`. `reports/` хранит приватные отчёты, `latest` указывает на последний завершённый. Копия команд CLI хранится отдельно от активного checkout в `~/.local/lib/solo-vps-cli/`. Инструкция по регистрации приведена в [справочнике команд](command-reference.md).
-
-Для каждого нового Markdown-отчёта в `reports/.metadata/` хранится приватный JSON со структурированным результатом и сведениями для проверки целостности. Журнал восстановления при наличии хранится отдельно в `operation-journal.json`. Если версия схемы журнала новее поддерживаемой, CLI сохраняет файл и останавливает планирование.
+Возврат к старым исходникам оставит контейнеры и базы данных в их текущем состоянии. Если VPS потерян, следуйте [руководству по восстановлению](disaster-recovery.md).

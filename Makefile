@@ -308,23 +308,25 @@ help: ## Show the supported operator command surface
 		'  make help-all    Complete documented Make target catalog' \
 		'' \
 		'Documentation:' \
-		'  make docs        Start the local Material for MkDocs preview' \
+		'  make docs        Start the local COSS UI + MkDocs preview' \
 		'  make docs-build  Build documentation in strict mode'
 
-docs-install: ## Create/update the isolated Material for MkDocs environment
+docs-install: ## Create/update the isolated COSS UI + MkDocs environment
+	@npm --prefix docs-ui ci --no-audit --no-fund
+	@npm --prefix docs-ui run build
 	@test -x "$(DOCS_VENV)/bin/python" || $(PYTHON) -m venv "$(DOCS_VENV)"
 	@"$(DOCS_VENV)/bin/python" -m pip install --disable-pip-version-check -r "$(DOCS_REQUIREMENTS)"
 
 
-validate-docs-i18n: ## Validate complete English/Russian public documentation pairing
+validate-docs-i18n: ## Validate English, Russian and Simplified Chinese guides and README links
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(DOCS_I18N_VALIDATOR) .
 
 
-docs: validate-docs-i18n docs-install ## Start the local Material for MkDocs preview server
+docs: validate-docs-i18n docs-install ## Start the local COSS UI + MkDocs preview server
 	@NO_MKDOCS_2_WARNING=1 "$(DOCS_MKDOCS)" serve
 
 
-docs-build: validate-docs-i18n docs-install ## Build the Material for MkDocs site with strict validation
+docs-build: validate-docs-i18n docs-install ## Build the COSS UI + MkDocs site with strict validation
 	@NO_MKDOCS_2_WARNING=1 "$(DOCS_MKDOCS)" build --strict --site-dir "$(DOCS_SITE_DIR)"
 
 

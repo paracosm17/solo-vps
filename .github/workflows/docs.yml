@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "docs/**"
+      - "docs-ui/**"
       - "config/coolify-release.yml"
       - "scripts/coolify_release.py"
       - "overrides/**"
@@ -16,6 +17,7 @@ on:
       - main
     paths:
       - "docs/**"
+      - "docs-ui/**"
       - "config/coolify-release.yml"
       - "scripts/coolify_release.py"
       - "overrides/**"
@@ -40,6 +42,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: docs-ui/package-lock.json
+      - name: Build COSS UI components
+        run: |
+          npm --prefix docs-ui ci
+          npm --prefix docs-ui run build
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
