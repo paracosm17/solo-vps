@@ -1,5 +1,7 @@
 # 6. Move backups off the VPS
 
+These standalone commands apply to **single**. On an enrolled [Mini](../mini.md) use `bin/solo-vps mini status --profile "$profile"`. Leave single-host writers disabled.
+
 The local backup from chapter 4 helps after an application mistake or a bad migration. If the VPS or its disk is lost, the local copy disappears with it.
 
 In this chapter, save three kinds of recovery data to S3-compatible storage. Keep the keys separately, then check that the PostgreSQL archive and restic snapshot restore.

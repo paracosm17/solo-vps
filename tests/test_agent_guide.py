@@ -1,0 +1,91 @@
+"""Filesystem tests use a directory descriptor, never the machine's /etc."""
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts import agent_guide as guide
+
+
+class GuideTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, self.fd)
+        original = guide.read
+        self.enterContext(patch.object(guide, "read", lambda fd, name: original(fd, name, uid=os.getuid())))
+        self.enterContext(patch.object(guide, "directory", self.folder))
+
+    @contextmanager
+    def folder(self, *args, **kwargs):
+        yield self.fd
+
+    def test_publish_promote_and_repeat(self):
+        self.assertEqual(guide.inspect()["reason_code"], "GUIDE_MISSING")
+        self.assertTrue(guide.reconcile(self.fd, "single", False))
+        self.assertFalse(list(self.root.iterdir()))
+        for role in ("single", "prod"):
+            self.assertTrue(guide.reconcile(self.fd, role, True))
+            self.assertEqual(guide.inspect()["role"], role)
+            before = {p: p.stat().st_ino for p in self.root.iterdir()}
+            self.assertFalse(guide.reconcile(self.fd, role, True))
+            self.assertEqual(before, {p: p.stat().st_ino for p in self.root.iterdir()})
+        with self.assertRaises(guide.Conflict):
+            guide.reconcile(self.fd, "single", True)
+
+    def test_modified_note_prevents_transition(self):
+        guide.reconcile(self.fd, "single", True)
+        note = self.root / "AGENTS.md"
+        note.write_text("owner override")
+        with self.assertRaises(guide.Conflict):
+            guide.reconcile(self.fd, "prod", True)
+        self.assertEqual(guide.inspect()["reason_code"], "GUIDE_CONFLICT")
+        self.assertEqual(note.read_text(), "owner override")
+
+    def test_links_fifo_and_unexpected_owner_content(self):
+        foreign = self.root / "mine"
+        foreign.write_text("private marker")
+        note = self.root / "INFRA.md"
+        for create in (lambda: note.symlink_to(foreign), lambda: note.hardlink_to(foreign),
+                       lambda: os.mkfifo(note), lambda: note.write_text("other")):
+            create()
+            with self.assertRaises((OSError, ValueError)):
+                guide.reconcile(self.fd, "ingress", True)
+            self.assertFalse((self.root / "AGENTS.md").exists())
+            self.assertNotIn("private marker", json.dumps(guide.inspect()))
+            self.assertEqual(foreign.read_text(), "private marker")
+            note.unlink()
+
+    def test_existing_home_file_is_preserved(self):
+        note = self.root / "AGENTS.md"
+        self.assertEqual(guide.pointer(self.root, os.getuid()), "CREATED")
+        self.assertEqual(guide.pointer(self.root, os.getuid()), "PRESENT")
+        note.write_text("owner")
+        self.assertEqual(guide.pointer(self.root, os.getuid()), "PRESERVED")
+        self.assertEqual(note.read_text(), "owner")
+
+    def test_create_race_does_not_replace(self):
+        create = guide.create_new
+        def raced(fd, name, data):
+            (self.root / name).write_text("existing")
+            create(fd, name, data)
+        with patch.object(guide, "create_new", raced):
+            self.assertEqual(guide.pointer(self.root, os.getuid()), "PRESERVED")
+        self.assertEqual((self.root / "AGENTS.md").read_text(), "existing")
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_inspect_has_one_public_result(self):
+        cli = Path(__file__).resolve().parents[1] / "bin/solo-vps"
+        result = subprocess.run([cli, "inspect", "--json"], capture_output=True, timeout=10)
+        doc = json.loads(result.stdout)
+        self.assertEqual(result.returncode, doc["exit_code"])
+        self.assertTrue(doc["read_only"])
+        self.assertEqual(doc["guide"], "/etc/solo-vps/AGENTS.md")
+        self.assertEqual(doc["guide_version"], 1)

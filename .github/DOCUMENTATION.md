@@ -102,3 +102,12 @@ The public site is [docs.solo-vps.smisla.net](https://docs.solo-vps.smisla.net/)
 4. Only after the new site is live, run the Documentation workflow manually on the same main revision. Supply the numeric ID of the successful push run as `build_run`. Keep the Worker unchanged until activation finishes. The workflow downloads the original artifact, compares the public marker, every article, scripts, styles, fonts, the sitemap and search index and checks the 404 body. A mismatch leaves the previous bookmarks in place. The compressed sitemap is an optional duplicate.
 
 For the initial move, deploy and validate the reviewed site before merging the new public links. Keep the original Pages revision and an offline copy of the public build. To recover during a Cloudflare outage, restore the last known-good pre-migration site URL and full-site Pages workflow together in a reviewed revert on main. Check the resulting legacy links before resuming the migration. For a content regression, use the previous Worker deployment with the corresponding verified bookmarks. A regional reachability check remains separate from hosted CI.
+
+Use this host-specific Workers Static Assets `_headers` setting in `assets.config` on every deployment. It keeps HTML byte-identical in regions with automatic analytics injection. Leave zone-wide settings untouched.
+
+```text
+/*
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+```

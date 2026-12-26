@@ -16,7 +16,7 @@ import time
 
 from owner_config import Stop, identity, need
 
-TAG = "v0.6.0"
+TAG = "v1.0.0"
 UPSTREAM = "https://github.com/paracosm17/solo-vps.git"
 ROOT = "/root/solo-vps"
 LAUNCH = "/usr/bin/python3 -IB /root/solo-vps/scripts/setup_agent.py"

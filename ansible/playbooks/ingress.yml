@@ -1,0 +1,80 @@
+---
+- name: Prepare one dedicated Mini ingress on a clean host
+  hosts: all
+  gather_facts: true
+  become: true
+  pre_tasks:
+    - name: Require one dedicated host and an explicit stage
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '24.04'
+          - ansible_facts.architecture == 'x86_64'
+          - solo_vps_ingress_stage | default('') in ['prepare', 'secure']
+          - solo_vps_ingress_confirm | default('') == 'I_VERIFIED_DEDICATED_INGRESS_AND_CONSOLE'
+    - name: Claim the standalone host until all changes finish
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: begin
+      tags: [always]
+    - name: Confirm dedicated access while holding the host claim
+      block:
+        - name: Check the host before the first effect
+          ansible.builtin.import_role:
+            name: operation_guard
+            tasks_from: ingress
+      rescue:
+        - name: Release only this unused claim
+          ansible.builtin.import_role:
+            name: operation_guard
+            tasks_from: end
+        - name: Stop before host changes
+          ansible.builtin.fail:
+            msg: Verify the active SSH transport and the dedicated ingress
+  roles:
+    - role: users
+      when: solo_vps_ingress_stage == 'prepare'
+    - role: updates
+      when: solo_vps_ingress_stage == 'prepare'
+    - role: ssh
+      when: solo_vps_ingress_stage == 'secure'
+  tasks:
+    - name: Set up ingress prerequisites without installing Docker
+      when: solo_vps_ingress_stage == 'prepare'
+      block:
+        - name: Install the TLS and transport packages
+          ansible.builtin.apt:
+            name: [haproxy, wireguard-tools, openssl, ufw]
+            state: present
+            update_cache: true
+            cache_valid_time: 3600
+            install_recommends: false
+        - name: Recheck the SSH transport before firewall activation
+          ansible.builtin.import_role:
+            name: operation_guard
+            tasks_from: ingress
+        - name: Preserve SSH and allow the HTTPS listener
+          community.general.ufw:
+            rule: allow
+            port: "{{ item }}"
+            proto: tcp
+          loop: ['22', '443']
+        - name: Deny other inbound traffic by default
+          community.general.ufw:
+            direction: incoming
+            policy: deny
+            state: enabled
+        - name: Prepare the owner-managed certificate directory
+          ansible.builtin.file:
+            path: /etc/solo-vps
+            state: directory
+            owner: root
+            group: root
+            mode: '0755'
+  post_tasks:
+    - name: Release the standalone writer
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: end
+      tags: [always]

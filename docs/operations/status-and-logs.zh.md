@@ -1,10 +1,12 @@
 # 服务器状态和日志
 
+此处独立命令用于 **single**。[Mini](../mini.md) 请使用 `bin/solo-vps mini status --profile "$profile"`。不要在成员上执行单机写入。
+
 Coolify 或 Grafana 无法访问时，可以在当前 Linux 控制端的代码目录中运行以下只读检查。常规发布、实时日志和应用配置请使用[日常运维界面](operator-ui.md)。
 
 ## 查找下一步操作
 
-必要时先[注册安装](../command-reference.md#register)，然后在控制端的 v0.6.0 代码目录中运行：
+必要时先[注册安装](../command-reference.md#register)，然后在控制端的 v1.0.0 代码目录中运行：
 
 ```bash
 bin/solo-vps next

@@ -4,5 +4,19 @@
   gather_facts: false
   become: true
 
+  pre_tasks:
+    - name: Refuse standalone changes to Mini members or unverified targets
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: begin
+      tags: [always]
+
   roles:
     - role: firewall
+
+  post_tasks:
+    - name: Release the single-host writer
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: end
+      tags: [always]

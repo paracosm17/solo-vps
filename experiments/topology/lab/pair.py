@@ -52,6 +52,14 @@ def start(node, base, *, routing=False):
         (w / "seed.iso").unlink()
         lab.run("cloud-localds", "--network-config=network-config", "seed.iso", "user-data", "meta-data", cwd=w)
     lab.run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", base, "os.qcow2", "50G", cwd=w)
+    launch(node, routing=routing)
+
+
+def launch(node, *, routing=False):
+    w = lab.owned(work(node))
+    name = token(node)
+    edge = node == "edge"
+    lab.require(lab.stopped(w), "guest already running")
     mac = "52:54:00:57:12:" if edge else "52:54:00:57:11:"
     links = []
     if node != "probe":

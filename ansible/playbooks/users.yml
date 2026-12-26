@@ -4,5 +4,46 @@
   gather_facts: false
   become: true
 
+  pre_tasks:
+    - name: Check canonical guide ownership before granting access
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -IB, "-", check-single]
+        stdin: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../scripts/agent_guide.py', rstrip=false) }}"
+      changed_when: false
+      check_mode: false
+      tags: [always]
+
+    - name: Refuse standalone changes to Mini members or unverified targets
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: begin
+      tags: [always]
+
   roles:
     - role: users
+
+  tasks:
+    - name: Publish the local Solo VPS guide and preserve existing home instructions
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -IB
+          - "-"
+          - single
+          - "{{ admin.user }}"
+        stdin: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../scripts/agent_guide.py', rstrip=false) }}"
+      register: solo_vps_guide_result
+      changed_when: (solo_vps_guide_result.stdout | from_json).changed
+      when: not ansible_check_mode
+
+    - name: Report a preserved home instruction
+      ansible.builtin.debug:
+        msg: "POINTER_CONFLICT. Use /etc/solo-vps/AGENTS.md directly."
+      when: not ansible_check_mode and (solo_vps_guide_result.stdout | from_json).reason_code == 'POINTER_CONFLICT'
+
+  post_tasks:
+    - name: Release the single-host writer
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: end
+      tags: [always]

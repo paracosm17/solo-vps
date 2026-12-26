@@ -1,6 +1,6 @@
 # 使用安装向导
 
-在第一个会话中配置 Ubuntu、管理员访问权限和 Docker。在第二个会话中安装 Coolify、注册所有者，并验证是否能通过 HTTPS 访问控制台。v0.6.0 安装向导将配置和主机清单存放在源码目录之外。
+在第一个会话中配置 Ubuntu、管理员访问权限和 Docker。在第二个会话中安装 Coolify、注册所有者，并验证是否能通过 HTTPS 访问控制台。v1.0.0 安装向导将配置和主机清单存放在源码目录之外。
 
 **验证情况。** Ubuntu 24.04 的协助安装在 Coolify 4.7.10 上达到 **Dashboard ready**，由所有者手动注册。在隔离的 Ubuntu 26.04 虚拟机上，使用测试账号也完成了这一阶段。
 
@@ -9,7 +9,7 @@
 - 使用全新安装 Ubuntu 26.04 LTS 或 24.04 LTS 的服务器，要求 systemd、cgroup v2、2 vCPU、2 GiB 内存及**根文件系统 `/` 上 30 GiB 可用空间**。为软件包和工具预留额外空间。确保可访问服务商的恢复控制台，并允许入站 TCP 22、80 和 443。
 - 使用直接分配给这台服务器的公网 IPv4、由你控制的控制台域名，以及一条未启用代理的 A 记录。向导会核对 VPS 上解析的结果。这套流程适用于没有 NAT、域名只有一个地址、没有 AAAA 记录且未启用 DNS 代理的场景。
 - 使用本地电脑上已有的 Ed25519 密钥，或按[管理员密钥说明](quick-start.md#human-admin-key)创建密钥。将两个密钥文件保留在电脑上，等待向导要求输入公钥行。安装期间只安排一名运维人员操作。
-- 在 VPS 上以 root 身份，将**经审核的 v0.6.0 完整源码**放到空的 `/root/solo-vps` 目录。可从官方仓库检出经审核的提交，或使用经审核的源码归档。解压前，对照可信副本校验归档摘要。仅有启动器压缩包缺少 Ansible 角色和 Makefile。向导会检查本地源码是否发生变化，由你验证归档来源。
+- 在 VPS 上以 root 身份，将**经审核的 v1.0.0 完整源码**放到空的 `/root/solo-vps` 目录。可从官方仓库检出经审核的提交，或使用经审核的源码归档。解压前，对照可信副本校验归档摘要。仅有启动器压缩包缺少 Ansible 角色和 Makefile。向导会检查本地源码是否发生变化，由你验证归档来源。
 
 在 root 的 SSH 会话中安装依赖。如果完整源码已位于 `/root/solo-vps`，安装软件包后直接进入第 1 步。否则，请从官方仓库获取源码。
 
@@ -20,11 +20,11 @@ apt-get update && apt-get install -y --no-install-recommends make git python3 py
 在 VPS 上的同一会话中运行：
 
 ```bash
-git clone --branch v0.6.0 --single-branch https://github.com/paracosm17/solo-vps.git /root/solo-vps &&
+git clone --branch v1.0.0 --single-branch https://github.com/paracosm17/solo-vps.git /root/solo-vps &&
 git -C /root/solo-vps rev-parse HEAD
 ```
 
-将完整的提交 SHA 与 [v0.6.0 发布说明](https://github.com/paracosm17/solo-vps/releases/tag/v0.6.0)中的值对照。源码应由 root 所有，其他用户只读。验证完成前，请保持两份项目副本原样。
+将完整的提交 SHA 与 [v1.0.0 发布说明](https://github.com/paracosm17/solo-vps/releases/tag/v1.0.0)中的值对照。源码应由 root 所有，其他用户只读。验证完成前，请保持两份项目副本原样。
 
 ## 1. 准备服务器
 

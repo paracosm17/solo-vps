@@ -6,8 +6,27 @@
   hosts: all
   become: true
   gather_facts: true
+  pre_tasks:
+    - name: Reserve lifecycle changes to storage or schedules
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: begin
+      tags: [always]
+      when: >-
+        solo_vps_backup_operation | default('') in
+        ['repository-init', 'retention-apply', 'restore-staging', 'schedule-enable', 'maintenance-schedule-enable']
   tasks:
     - name: Execute the selected backup operation
       ansible.builtin.import_role:
         name: backup
         tasks_from: operation
+
+  post_tasks:
+    - name: Release the backup lifecycle writer
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: end
+      tags: [always]
+      when: >-
+        solo_vps_backup_operation | default('') in
+        ['repository-init', 'retention-apply', 'restore-staging', 'schedule-enable', 'maintenance-schedule-enable']

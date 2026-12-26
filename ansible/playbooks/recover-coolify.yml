@@ -11,8 +11,20 @@
       ansible.builtin.import_role:
         name: operation_guard
         tasks_from: inspect
+    - name: Refuse standalone changes to Mini members or unverified targets
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: begin
+      tags: [always]
   tasks:
     - name: Recover only an exactly verified interrupted first-install transaction
       ansible.builtin.import_role:
         name: coolify
         tasks_from: recover
+
+  post_tasks:
+    - name: Release the single-host writer
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: end
+      tags: [always]

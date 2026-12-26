@@ -1,0 +1,36 @@
+---
+- name: Reconcile an interrupted standalone play after proven shutdown
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Read the exact play claim
+      ansible.builtin.stat:
+        path: /var/lib/solo-vps/operation-guard/ansible-writer.json
+        checksum_algorithm: sha256
+        follow: false
+      register: solo_vps_claim
+    - name: Verify one private regular receipt
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - solo_vps_claim.stat.isreg
+          - solo_vps_claim.stat.uid == 0
+          - solo_vps_claim.stat.mode == '0600'
+          - solo_vps_claim.stat.nlink == 1
+    - name: Show the receipt fingerprint for operator review
+      ansible.builtin.debug:
+        msg: "sha256:{{ solo_vps_claim.stat.checksum }}"
+    - name: Release just the interrupted play after reboot
+      when: not ansible_check_mode
+      block:
+        - name: Require independent controller shutdown and exact review
+          ansible.builtin.assert:
+            that:
+              - solo_vps_play_recovery_confirm | default('') == 'I_STOPPED_ALL_CONTROLLERS_AND_REVIEWED_EFFECTS'
+              - solo_vps_play_receipt | default('') == 'sha256:' ~ solo_vps_claim.stat.checksum
+        - name: Confirm the boot changed and preserve the lifecycle reservation
+          solo_vps_operation_guard:
+            mode: recover_play
+            receipt: "{{ solo_vps_play_receipt }}"
+          changed_when: true

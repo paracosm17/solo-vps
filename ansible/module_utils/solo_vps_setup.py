@@ -200,6 +200,7 @@ class FirstInstall:
                 "--unit=" + ticket["scope_id"], "--working-directory=" + str(directory),
                 "--uid=" + user, "--setenv=HOME=" + str(directory.parent),
                 "--setenv=DEBIAN_FRONTEND=noninteractive",
+                "--setenv=SOLO_VPS_SETUP_OWNER=" + ticket["operation_id"],
             ]
             if stage == "platform":
                 # Only this first-install play runs locally, in the reserved cgroup.

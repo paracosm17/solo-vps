@@ -589,7 +589,7 @@ validate-operator-surface: ## Validate the CRIT-006/CRIT-007 primary lifecycle/h
 .PHONY: test-operator-cli
 test-operator-cli: ## Run offline registration, reports, observation, executor and update planning tests
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_stable_updates tests.test_recover_management
-	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_setup tests.test_agent_setup tests.test_operator_move tests.test_operator_versions tests.test_operator_next tests.test_operator_workflows
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_setup tests.test_agent_setup tests.test_agent_guide tests.test_mini tests.test_autopilot tests.test_operator_move tests.test_operator_versions tests.test_operator_next tests.test_operator_workflows
 	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(ANSIBLE_PLAYBOOK)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_operator_executor tests.test_proxy_operation tests.test_proxy_operation_entry tests.test_proxy_operation_controller tests.test_proxy_completion_adapter tests.test_proxy_docker_outcome tests.test_proxy_native_batch tests.test_proxy_native_php tests.test_runtime_environment tests.test_prepare_source_update
 
 test-operator-surface: ## Run positive/negative tests for the primary operator command surface
@@ -1332,7 +1332,7 @@ backup-readiness: doctor-admin-local check-backup-policy ## Read-only M14 local-
 
 .PHONY: backup-wizard-check
 backup-wizard-check: doctor-admin-local check-backup-policy
-	@$(ANSIBLE_PLAYBOOK) -i $(INVENTORY) $(PLAYBOOK_DIR)/backup-runtime.yml -e @$(CONFIG) -e solo_vps_backup_wizard=true --tags backup_wizard_check
+	@$(ANSIBLE_PLAYBOOK) -i $(INVENTORY) $(PLAYBOOK_DIR)/backup-runtime.yml -e @$(CONFIG) -e solo_vps_backup_wizard=true --check --tags backup_wizard_check
 
 backup-runtime: doctor-admin-local check-backup-policy validate-backup-runtime ## Install root-only M14 restic runtime + daily timer units; timer is not auto-enabled
 	@$(ANSIBLE_PLAYBOOK) -i $(INVENTORY) $(PLAYBOOK_DIR)/backup-runtime.yml -e @$(CONFIG) $(if $(filter 1,$(BACKUP_WIZARD)),-e solo_vps_backup_wizard=true)

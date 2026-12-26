@@ -11,6 +11,12 @@
       ansible.builtin.import_role:
         name: operation_guard
         tasks_from: first-install
+    - name: Refuse standalone changes to Mini members or unverified targets
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: begin
+      tags: [always]
+      when: lookup('ansible.builtin.env', 'SOLO_VPS_SETUP_PLATFORM') != '1'
   tasks:
     - name: Validate Coolify integration contract inputs
       ansible.builtin.import_role:
@@ -124,3 +130,11 @@
         path: "{{ solo_vps_coolify_pending_marker }}"
         state: absent
       when: solo_vps_platform_patch.selected | length == 0
+
+  post_tasks:
+    - name: Release the single-host writer
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: end
+      tags: [always]
+      when: lookup('ansible.builtin.env', 'SOLO_VPS_SETUP_PLATFORM') != '1'

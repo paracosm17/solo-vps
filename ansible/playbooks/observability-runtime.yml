@@ -3,8 +3,21 @@
   hosts: all
   become: true
   gather_facts: true
+  pre_tasks:
+    - name: Refuse standalone changes to Mini members or unverified targets
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: begin
+      tags: [always]
   tasks:
     - name: Install and start the reviewed retained-log runtime
       ansible.builtin.import_role:
         name: observability
         tasks_from: install-runtime.yml
+
+  post_tasks:
+    - name: Release the single-host writer
+      ansible.builtin.import_role:
+        name: operation_guard
+        tasks_from: end
+      tags: [always]

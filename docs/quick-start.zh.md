@@ -52,23 +52,23 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
 第一条命令更新软件包索引，第二条安装获取和配置项目所需的工具。
 
-两个 Ubuntu 版本均使用 [Solo VPS v0.6.0](https://github.com/paracosm17/solo-vps/releases/tag/v0.6.0)。可以使用 Git 或 ZIP 安装。
+两个 Ubuntu 版本均使用 [Solo VPS v1.0.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.0.0)。可以使用 Git 或 ZIP 安装。
 
 === "Git"
 
     **在 VPS 上以 root 身份运行：**
 
     ```bash
-    git clone --branch v0.6.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
+    git clone --branch v1.0.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
     cd solo-vps &&
     git rev-parse HEAD
     ```
 
-    将最后一行的全部 40 个字符与[发布说明](https://github.com/paracosm17/solo-vps/releases/tag/v0.6.0)中的提交 SHA 对照。如果不一致，停止操作。检出标签时显示 detached HEAD 属正常情况。
+    将最后一行的全部 40 个字符与[发布说明](https://github.com/paracosm17/solo-vps/releases/tag/v1.0.0)中的提交 SHA 对照。如果不一致，停止操作。检出标签时显示 detached HEAD 属正常情况。
 
 === "ZIP"
 
-    在本地电脑上将 [v0.6.0 源码归档](https://github.com/paracosm17/solo-vps/archive/refs/tags/v0.6.0.zip)保存为 `solo-vps.zip`。其中包含 `solo-vps-0.6.0` 目录。另一个归档 `solo-vps-setup.zip` 只包含智能体技能。
+    在本地电脑上将 [v1.0.0 源码归档](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.0.0.zip)保存为 `solo-vps.zip`。其中包含 `solo-vps-1.0.0` 目录。另一个归档 `solo-vps-setup.zip` 只包含智能体技能。
 
     **在 VPS 上以 root 身份运行：**
 
@@ -95,9 +95,9 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
     **回到 VPS 上的 root 终端：**
 
     ```bash
-    test ! -e /root/solo-vps && test ! -e /root/solo-vps-0.6.0 &&
+    test ! -e /root/solo-vps && test ! -e /root/solo-vps-1.0.0 &&
     unzip -q /root/solo-vps.zip -d /root &&
-    mv -T /root/solo-vps-0.6.0 /root/solo-vps &&
+    mv -T /root/solo-vps-1.0.0 /root/solo-vps &&
     cd /root/solo-vps && ls Makefile scripts ansible
     ```
 

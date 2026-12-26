@@ -1,0 +1,15 @@
+---
+- name: Establish an exclusive single-host writer
+  tags: [always]
+  block:
+    - name: Reserve the node through the last handler
+      solo_vps_operation_guard:
+        mode: baseline
+        setup_owner: "{{ lookup('ansible.builtin.env', 'SOLO_VPS_SETUP_OWNER') }}"
+      register: solo_vps_play_writer
+      changed_when: false
+      no_log: true
+  rescue:
+    - name: Stop without exposing a private receipt
+      ansible.builtin.fail:
+        msg: Single-host play blocked by membership or another operation

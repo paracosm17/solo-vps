@@ -12,6 +12,12 @@ import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
 
+V1_CONTRACT = {
+    "releases/v1.0.0.md": ("REPLACEMENT_READY", "24.04", "26.04"),
+    "reviews/v1-acceptance.md": ("Mini", "Autopilot", "Recovery", "V3"),
+    "docs/mini.md": ("replacement-plan", "I_STOPPED_ALL_CONTROLLERS_AND_REVIEWED_EFFECTS"),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v1.0.0"',),
+}
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"
 REQUIRED_TRACKED = {
@@ -75,10 +81,12 @@ def run_git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedP
 
 
 def validate_version(version: str) -> str:
+    if version == "v1.0.0":
+        return version[1:]
     match = VERSION_RE.fullmatch(version)
     if not match:
         raise ReleaseCheckError(
-            "release version must match initial-development tag form v0.MINOR.PATCH; v1+ is blocked by the ROADMAP release gate"
+            "expected v0.MINOR.PATCH or the qualified v1.0.0 baseline"
         )
     if int(match.group(1)) == 0:
         raise ReleaseCheckError("the first public release must start no lower than v0.1.0")
@@ -91,6 +99,15 @@ def require_release_files(root: Path, version_without_v: str) -> None:
         raise ReleaseCheckError(
             "root LICENSE is required before a public release; the selected project license must be published in the repository"
         )
+
+    if version_without_v == "1.0.0":
+        for name, required in V1_CONTRACT.items():
+            source = root / name
+            if source.is_symlink() or not source.is_file() or any(
+                    word not in source.read_text(encoding="utf-8") for word in required):
+                raise ReleaseCheckError(f"incomplete v1 release contract in {name}")
+            if run_git(root, "ls-files", "--error-unmatch", "--", name, check=False).returncode:
+                raise ReleaseCheckError(f"untracked v1 contract file: {name}")
 
     changelog_path = root / "CHANGELOG.md"
     if not changelog_path.is_file():

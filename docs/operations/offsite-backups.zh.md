@@ -1,5 +1,7 @@
 # 6. 将备份保存到 VPS 之外
 
+此处独立命令用于 **single**。[Mini](../mini.md) 请使用 `bin/solo-vps mini status --profile "$profile"`。不要在成员上执行单机写入。
+
 第 4 章的本地备份可用于处理应用误操作或迁移失败。如果 VPS 或其磁盘丢失，本地副本也可能一并丢失。
 
 本章将三类恢复材料保存到兼容 S3 的存储中。单独保存密钥，并验证 PostgreSQL 归档和 restic 快照可以恢复。
