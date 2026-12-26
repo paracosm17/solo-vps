@@ -10,7 +10,7 @@ Linux 需要系统 Python 3.12 或更高版本以及 `python3-yaml`。
 bin/solo-vps fleet demo
 ```
 
-`SIMULATED` 表示模拟数据。检查 `reason_code`、`gaps`、`live_probe` 和 `authority`。退出码为 2 时停止。使用 Git、Coolify 和运行状态目录之外的绝对路径，目录权限为 0700，普通文件为 0600，禁止链接。每次写入前审阅计划，将本次 `plan_id` 赋给对应变量。计划哈希不授予权限。
+`SIMULATED` 表示模拟数据。检查 `reason_code`、`gaps`、`live_probe` 和 `authority`。退出码为 2 时停止。使用 Git、Coolify 和运行状态目录之外的绝对路径，目录权限为 0700，普通文件为 0600，禁止链接。对于需要 `--approve-plan` 的命令，请审阅计划，将本次 `plan_id` 赋给对应变量。计划哈希不授予权限。
 
 ## 1. 先保存管理记录
 
@@ -19,6 +19,8 @@ bin/solo-vps fleet demo
 1. 在独立设备上生成 age 密钥并保留私钥。在主机上设置已验证的公钥接收者 `AGE_RECIPIENT`。安装 age 并使用完整、已验证的 v1.1.0 源码。
 2. 以 root 创建私有目录 `/root/material/sources` 和 `/root/solo-custody`。`/root/material/toolchain.json` 只包含两个字符串字段，`root_commit` 为原始 root 仓库的完整提交号，`ansible_core` 为准确版本。对 root 和两份注册记录中的每个不同版本，使用检出到相应提交的完整可信仓库。即使在线仓库是浅克隆，也要从完整仓库创建归档。设置 umask 077，执行 `git bundle create "/root/material/sources/$(git rev-parse HEAD).bundle" HEAD`。输入总量上限 48 MiB。
 3. 与各方协调暂停写操作，包括旧版 CLI、部署、证书续期、备份和定时任务。确认没有未完成的操作。`--paused` 表示已由操作者完成协调，工具不会暂停外部程序。以下命令在应用主机上执行。
+
+仅从经过验证、由 root 拥有的 v1.1.0 仓库运行特权命令。请将 `--stable` 示例替换为原始、未更改的 root 仓库的绝对路径。向导中的存储示例地址不指定服务商。
 
 ```bash
 umask 077
@@ -66,9 +68,13 @@ bin/solo-vps fleet status --summary "$REPORT" --state "$STATE"
 
 接受后只写入本地凭据。状态仅对应**所提供的文件**。时间下限固定在首次接受时。如果之后出现失败，900 秒内的旧成功报告仍可能被接受。独立确认预期批次和报告哈希。遇到 `BASELINE_DRIFT`、`DRIFT`、`STALE` 或 `INCOMPLETE` 时联系相应负责人。
 
+请单独核对每个应用的镜像版本，基准不会比较它们。
+
 ## 3. 比较在线状态读取器
 
 获得主机访问授权后，以原普通管理员身份操作。在克隆前设置 umask 077，使用主目录内干净完整的 Git 仓库。将已验证的 v1.1.0 提交号赋给 `PIN`。保留原活动仓库和 Ansible 环境。使用真实且已接受的报告。**计划和状态也会通过回环 SSH 运行 Ansible。** 实验室选项 `--lab` 接受模拟报告，但仍使用真实 SSH。
+
+报告和观察目录应归同一管理员所有。`versions.reader` 指原始注册，选择后仍为 `0.5.0`。报告有效期为 900 秒，副本有效期从创建快照起算 24 小时。
 
 ```bash
 bin/solo-vps reader plan --summary "$REPORT" --state "$STATE" --commit "$PIN"

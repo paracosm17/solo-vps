@@ -10,7 +10,7 @@ Use system Python 3.12 or newer with `python3-yaml` installed on Linux.
 bin/solo-vps fleet demo
 ```
 
-`SIMULATED` identifies a fixture. Read `reason_code`, `gaps`, `live_probe` and `authority`. Stop on exit code 2. Use absolute paths outside Git, Coolify and live state. Create private directories (0700) and ordinary single-link files (0600). Review each plan before supplying its exact `plan_id` in the corresponding shell variable. A hash conveys no permission.
+`SIMULATED` identifies a fixture. Read `reason_code`, `gaps`, `live_probe` and `authority`. Stop on exit code 2. Use absolute paths outside Git, Coolify and live state. Create private directories (0700) and ordinary single-link files (0600). For commands with `--approve-plan`, review the plan before supplying its exact `plan_id` in the corresponding shell variable. A hash conveys no permission.
 
 ## 1. Protect management records first
 
@@ -19,6 +19,8 @@ The tested profile is **Ubuntu 24.04 amd64**, a recovered v0.5.0 installation wi
 1. Generate an age identity on a separate system. Keep the private key there. Set `AGE_RECIPIENT` to its verified public recipient on the host. Install age and use a verified full v1.1.0 checkout.
 2. As root, prepare private `/root/material/sources` and `/root/solo-custody`. In `/root/material/toolchain.json` store only `root_commit` (the original root checkout's full Git commit) and `ansible_core` (the exact installed version string). For each distinct root and registered revision use a verified full repository detached at that commit, even when a live clone is shallow. Run `git bundle create "/root/material/sources/$(git rev-parse HEAD).bundle" HEAD` there with umask 077. Total input limit is 48 MiB.
 3. Arrange a quiet window with every writer, including older CLIs, deployments, renewals, backups and timers. Check for incomplete operations. `--paused` confirms your assertion for this run. It cannot pause external tools. Run on the application host.
+
+Run privileged commands only from a verified root-owned v1.1.0 checkout. Replace the `--stable` example with the absolute path of the original unchanged root checkout. A placeholder backup endpoint in the wizard profile does not select a provider.
 
 ```bash
 umask 077
@@ -66,9 +68,13 @@ bin/solo-vps fleet status --summary "$REPORT" --state "$STATE"
 
 Acceptance writes a local receipt. Status compares **the supplied snapshot**. The time floor stays at initial acceptance. A newer failing report does not invalidate an earlier one still within 900 seconds. Pin the expected generation and report hash independently. Investigate `BASELINE_DRIFT`, `DRIFT`, `STALE` or `INCOMPLETE` with the reporting owner.
 
+Review individual application images separately. Their versions are outside the baseline.
+
 ## 3. Compare live status readers
 
 Only with explicit host access approval, use the original unprivileged admin, a clean full Git checkout under their home (umask 077 before cloning) and the verified v1.1.0 commit in `PIN`. Keep the original active checkout and Ansible environment. Use the real accepted report. **Even plan and status run Ansible over SSH to loopback.** The lab-only `--lab` accepts simulated reports and still uses real SSH.
+
+Use the same admin account for the private report and observer directory. `versions.reader` stays `0.5.0` after selection because it describes the registration. The 900-second limit applies to reports and the 24-hour limit starts at snapshot capture.
 
 ```bash
 bin/solo-vps reader plan --summary "$REPORT" --state "$STATE" --commit "$PIN"

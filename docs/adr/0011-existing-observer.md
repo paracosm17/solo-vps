@@ -17,6 +17,6 @@ An externally managed entry host can already serve several SNI names, forward th
 
 ## Consequences
 
-A controller can compare a recovered pair without changing Docker, SSH, routing, backup retention or deployment ownership. A new application version, a different route policy or identity requires renewed review. An observer is reversible even while the reader is offline. Remove only the matching local selection and then the registration. Examine disconnected home pointers separately.
+A controller can compare a recovered pair without changing Docker, SSH, routing, backup retention or deployment ownership. Review application image changes manually. The baseline tracks component versions, project and workload counts, route policy and identity. It cannot detect an image-only application change. An observer is reversible even while the reader is offline. Remove only the matching local selection and then the registration. Examine disconnected home pointers separately.
 
 The cost is a deliberately narrow recovered profile and a trusted input boundary. The observer cannot assert service availability, prevent concurrent deployments, reopen a lost application host, replace the default writer, fail over DNS or infer a provider restore from object timestamps. Expanding these guarantees needs a separate decision and independent service evidence.
