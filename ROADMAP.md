@@ -1,7 +1,7 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2026-12-26
-> **v1.0.0 scope** · [Release notes](releases/v1.0.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
+> **v1.1.0 scope** · [Release notes](releases/v1.1.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
@@ -11,6 +11,12 @@
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
 ## Delivery plan
+
+### v1.1.0 · Existing infrastructure
+
+[Controlled rehearsal](reviews/v1.1-acceptance.md) · V3 for custody, isolated restore, the recovered status reader and agent guides on Ubuntu 24.04 amd64. Offline owner evidence, route comparison and local registration retain their own V2 boundary. [ADR-0011](docs/adr/0011-existing-observer.md) separates observation from platform ownership.
+
+Next, qualify independent exporters, authenticated provider receipts and a second cold move from an already recovered host. Production observation, live DNS, storage providers and any transfer of write authority require separate approval and evidence.
 
 ### v1.0.0 acceptance
 

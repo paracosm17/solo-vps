@@ -6,6 +6,15 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+if sys.argv[1:2] in (["fleet"], ["custody"], ["reader"]):
+    try:
+        import yaml
+    except ModuleNotFoundError:
+        import json
+        print("Install python3-yaml for /usr/bin/python3 before retrying.", file=sys.stderr)
+        print(json.dumps(dict(schema="solo-vps." + sys.argv[1] + ".v1", request_ok=False,
+                              exit_code=2, reason_code="PREREQUISITES")))
+        raise SystemExit(2)
 if sys.argv[1:2] == ["setup"]:
     try:
         import yaml

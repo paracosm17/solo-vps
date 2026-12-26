@@ -99,6 +99,7 @@ plugins:
             Reference: Справочник
             Commands: Команды
             AI agents: ИИ-агенты
+            Existing infrastructure: Действующая инфраструктура
             Mini and Autopilot: Mini и Autopilot
             Files and state: Файлы и состояние
             Architecture: Архитектура
@@ -166,6 +167,7 @@ plugins:
             Reference: 参考手册
             Commands: 命令参考
             AI agents: AI 智能体
+            Existing infrastructure: 现有基础设施
             Mini and Autopilot: Mini 与 Autopilot
             Files and state: 文件与状态
             Architecture: 系统架构
@@ -215,7 +217,7 @@ validation:
     anchors: warn
 
 extra:
-  version: v1.0.0
+  version: v1.1.0
   icons:
     index: BookOpen
     quick-start: Rocket
@@ -307,6 +309,7 @@ nav:
   - Reference:
       - Commands: command-reference.md
       - AI agents: agents.md
+      - Existing infrastructure: existing.md
       - Mini and Autopilot: mini.md
       - Files and state: state-layout.md
       - Architecture: architecture.md

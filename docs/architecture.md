@@ -1,5 +1,7 @@
 # Solo VPS architecture
 
+For externally operated ingress, [inspect the supplied owner snapshot](existing.md) first. Keep both controller registrations.
+
 One Ubuntu VPS runs Docker, Coolify and the applications. A controller runs the management commands. It can be the VPS itself during setup. The owner keeps an independent way to log in and recover data from a workstation.
 
 ## Source-of-truth hierarchy
@@ -15,7 +17,7 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 - **GitHub Actions** builds and tests application images outside the VPS. **GHCR** stores the images.
 - **SOPS + age** protects infrastructure credentials. **restic + off-site storage** protects selected files. Database dumps and control-panel exports have separate recovery paths.
 
-## First installation in v1.0.0
+## First installation in v1.1.0
 
 The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
 

@@ -18,6 +18,17 @@ V1_CONTRACT = {
     "docs/mini.md": ("replacement-plan", "I_STOPPED_ALL_CONTROLLERS_AND_REVIEWED_EFFECTS"),
     "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v1.0.0"',),
 }
+V11_CONTRACT = {
+    **V1_CONTRACT,
+    "releases/v1.1.0.md": ("STATUS_ONLY", "REPLACEMENT_READY", "24.04", "26.04"),
+    "reviews/v1.1-acceptance.md": ("4.7.13", "V3", "restic", "SIMULATED"),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v1.1.0"',),
+    **{"docs/existing" + suffix + ".md": ("fleet demo", "reader plan", "custody collect")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/operator_reader.py": ("STATUS_ONLY", "recovered_controller"),
+    "scripts/operator_custody.py": ("METADATA_RESTORED", "recovery_evidence"),
+    "scripts/operator_fleet.py": ("OBSERVE", "BASELINE_DRIFT"),
+}
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"
 REQUIRED_TRACKED = {
@@ -81,12 +92,12 @@ def run_git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedP
 
 
 def validate_version(version: str) -> str:
-    if version == "v1.0.0":
+    if version == "v1.0.0" or version == "v1.1.0":
         return version[1:]
     match = VERSION_RE.fullmatch(version)
     if not match:
         raise ReleaseCheckError(
-            "expected v0.MINOR.PATCH or the qualified v1.0.0 baseline"
+            "expected v0.MINOR.PATCH or qualified v1.0.0 / v1.1.0"
         )
     if int(match.group(1)) == 0:
         raise ReleaseCheckError("the first public release must start no lower than v0.1.0")
@@ -100,8 +111,9 @@ def require_release_files(root: Path, version_without_v: str) -> None:
             "root LICENSE is required before a public release; the selected project license must be published in the repository"
         )
 
-    if version_without_v == "1.0.0":
-        for name, required in V1_CONTRACT.items():
+    if version_without_v in ("1.0.0", "1.1.0"):
+        contract = V1_CONTRACT if version_without_v == "1.0.0" else V11_CONTRACT
+        for name, required in contract.items():
             source = root / name
             if source.is_symlink() or not source.is_file() or any(
                     word not in source.read_text(encoding="utf-8") for word in required):

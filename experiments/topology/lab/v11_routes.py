@@ -243,6 +243,7 @@ def origin_denial(port=443):
     # Bracket the unchanged -315 guest filter with counter-only chains, without adding any verdict.
     need(port in (443, 18081), "reserved port")
     run(P, f"""nft -f - <<'EOF'
+create table inet lab11_watch
 table inet lab11_watch {{
  chain before {{
   type filter hook prerouting priority -316; policy accept;

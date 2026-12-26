@@ -83,7 +83,7 @@ If automation uses a fixed path such as `~/solo-vps` on the VPS, move the old ch
 
 ## Docker Engine and Compose
 
-Release v1.0.0 supports **Docker 29.x** on Ubuntu 26.04 and 24.04. If only an unreviewed **Docker 30** is available, the role must **fail closed** and stop before installation.
+Release v1.1.0 supports **Docker 29.x** on Ubuntu 26.04 and 24.04. If only an unreviewed **Docker 30** is available, the role must **fail closed** and stop before installation.
 
 The Docker role uses package state `present`. Therefore **`make docker` does not upgrade an already-installed Docker Engine** merely because a newer package is available.
 
@@ -280,7 +280,7 @@ After:
 The supported update scope is:
 
 - source updates use published tags and a new checkout; installation state stays in the external data directory;
-- Docker support for v1.0.0 covers 29.x on Ubuntu 26.04 and 24.04 without automatic major upgrades,
+- Docker support for v1.1.0 covers 29.x on Ubuntu 26.04 and 24.04 without automatic major upgrades,
 - only the manifest-selected Coolify transition is represented by the current lifecycle source;
 - optional modules retain separate lifecycle contracts.
 

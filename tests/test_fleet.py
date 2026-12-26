@@ -147,3 +147,11 @@ class External(unittest.TestCase):
         with self.assertRaises((Stop, OSError)):
             fleet.receipt(self.state)
         self.assertTrue(self.file.exists())
+
+    def test_missing_system_yaml(self):
+        for group in ("fleet", "custody", "reader"):
+            proc = subprocess.run(["/usr/bin/python3", "-ISB", ROOT/"bin/solo-vps", group, "--help"],
+                                  capture_output=True, timeout=10)
+            self.assertEqual(proc.returncode, 2)
+            self.assertEqual(json.loads(proc.stdout)["reason_code"], "PREREQUISITES")
+            self.assertIn(b"python3-yaml", proc.stderr)
