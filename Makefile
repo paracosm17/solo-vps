@@ -742,6 +742,7 @@ qa-check: ## Verify exact persistent QA tool and Ansible collection versions wit
 
 qa-static: qa-check ## Run yamllint, real Ansible syntax checks, and ansible-lint using only the pinned local QA environment
 	@$(QA_YAMLLINT) -c .yamllint $(QA_YAML_PATHS)
+	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(abspath $(QA_ANSIBLE_PLAYBOOK))" PYTHONDONTWRITEBYTECODE=1 $(QA_PYTHON) -m unittest tests.test_operator_workflows.BackupTests.test_wizard_unit_gate_with_real_ansible_and_synthetic_service_states
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_PYTHON) -m unittest tests.test_operator_observation tests.test_ubuntu_targets tests.test_docker_version_templates tests.test_firewall_listener_templates tests.test_coolify_release_templates
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(MAKE) --no-print-directory ansible-syntax ANSIBLE_PLAYBOOK="$(abspath $(QA_ANSIBLE_PLAYBOOK))" ANSIBLE_DOC="$(abspath $(QA_ANSIBLE_DOC))"
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_ANSIBLE_LINT) --offline ansible/
