@@ -4,7 +4,7 @@ Coolify 或 Grafana 无法访问时，可以在当前 Linux 控制端的代码�
 
 ## 查找下一步操作
 
-必要时先[注册安装](../command-reference.md#register)，然后在控制端的 v0.5.0 代码目录中运行：
+必要时先[注册安装](../command-reference.md#register)，然后在控制端的 v0.6.0 代码目录中运行：
 
 ```bash
 bin/solo-vps next

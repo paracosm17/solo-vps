@@ -2,11 +2,11 @@
 
 Before releasing the original VPS, check that every application database, uploaded file and mounted directory can be recovered elsewhere. Leave the original host running while you inventory copies and try an isolated move using the same Ubuntu LTS, Coolify version and Solo VPS revision.
 
-The v0.5.0 move planner checks a local inventory and the recovery kit. Declare every resource you need before using the report to plan a rehearsal. If the original VPS is already lost, follow the [lost-VPS recovery guide](disaster-recovery.md).
+The v0.6.0 move planner checks a local inventory and the recovery kit. Declare every resource you need before using the report to plan a rehearsal. If the original VPS is already lost, follow the [lost-VPS recovery guide](disaster-recovery.md).
 
 ## 1. Describe the applications
 
-On the **Linux workstation or WSL**, open the reviewed v0.5.0 checkout with system Python 3.11+ and PyYAML. Use your regular account. No registration or connection to a VPS is required.
+On the **Linux workstation or WSL**, open the reviewed v0.6.0 checkout with system Python 3.11+ and PyYAML. Use your regular account. No registration or connection to a VPS is required.
 
 ```bash
 bin/solo-vps move --init
@@ -87,7 +87,7 @@ Exit 2 lists repairs only for a readable inventory. At exit 0 isolate a replacem
 
 ## Recover management after a cold move
 
-**Experimental in v0.5.0 on Ubuntu 24.04 amd64.** Use this only if Coolify Stable 4.7.11 works on the new VPS, `/var/lib/solo-vps` is missing and the old VPS is offline. The wizard installed 4.7.10 before the original Stable update. Keep the same panel domain and administrator. For an empty replacement see [disaster recovery](disaster-recovery.md).
+**Experimental in v0.6.0 on Ubuntu 24.04 amd64.** Use this only if Coolify Stable 4.7.11 works on the new VPS, `/var/lib/solo-vps` is missing and the old VPS is offline. The wizard installed 4.7.10 before the original Stable update. Keep the same panel domain and administrator. For an empty replacement see [disaster recovery](disaster-recovery.md).
 
 `recover-management` restores management metadata only. It leaves Docker, workloads, networks, secrets, DNS and Tunnel unchanged. Do not rerun setup. Pause deployments and all other writers. Verify independent console access, a recent snapshot and off-host workload backups. Record application and data checks to repeat afterwards.
 
@@ -96,7 +96,7 @@ Exit 2 lists repairs only for a readable inventory. At exit 0 isolate a replacem
 - Authenticate the original backup first. Inspect **every entry**, including hidden files, under the archived `/var/lib/solo-vps/operation-guard`. Expect `setup.json` and `stable.json`. Only `setup.log` and `.reservation.json.lock` may also be present. Stop if anything else appears. Never filter out a conflicting record to make a check pass. The two records alone cannot authenticate the backup.
 - Once the inventory matches, transfer **only the original `setup.json` and `stable.json`** over a trusted private connection. Keep them outside the active guard in a separate, root-owned `/root/solo-vps-evidence` directory (`0700`) as root-owned files (`0600`). Leave the log and old lock in the backup. The records contain private host details. Keep them out of chats and repositories.
 - Preserve the administrator's original registration under `~/.local/share/solo-vps/state/cli`. Check the current `config/config.yml`, `config/hosts.yml` and Ansible tools under the same data root. Both files must identify the new host and administrator. Check key login at `127.0.0.1:22` and `sudo -n true`. Never restore the old machine identity, installation ID, private host keys or SSH pin as the new host's identity.
-- Run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in the provider console. Set Bash variable `FINGERPRINT` to the confirmed fingerprint including `SHA256:`. Set `COMMIT` to the full [release commit](https://github.com/paracosm17/solo-vps/releases/tag/v0.5.0) and `NEW_IP` to the new VPS's locally assigned public IPv4.
+- Run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in the provider console. Set Bash variable `FINGERPRINT` to the confirmed fingerprint including `SHA256:`. Set `COMMIT` to the full [release commit](https://github.com/paracosm17/solo-vps/releases/tag/v0.6.0) and `NEW_IP` to the new VPS's locally assigned public IPv4.
 
 ### 2. Register the new controller
 
@@ -109,14 +109,14 @@ Set `umask 077` before cloning. Recovery rejects group-writable files and direct
 ```bash
 umask 077
 export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/state-recovered"
-src="$HOME/solo-vps-controller-0.5.0"
-root_src=/root/solo-vps-management-0.5.0
+src="$HOME/solo-vps-controller-0.6.0"
+root_src=/root/solo-vps-management-0.6.0
 repo=https://github.com/paracosm17/solo-vps.git
-git clone --depth 1 --branch v0.5.0 "$repo" "$src"
-sudo git clone --depth 1 --branch v0.5.0 "$repo" "$root_src"
+git clone --depth 1 --branch v0.6.0 "$repo" "$src"
+sudo git clone --depth 1 --branch v0.6.0 "$repo" "$root_src"
 test "$(git -C "$src" rev-parse HEAD)" = "$COMMIT" &&
   test "$(sudo git -C "$root_src" rev-parse HEAD)" = "$COMMIT" &&
-  "$src/bin/solo-vps" register --source "$src" --tag v0.5.0 --commit "$COMMIT" \
+  "$src/bin/solo-vps" register --source "$src" --tag v0.6.0 --commit "$COMMIT" \
     --host-public-key /etc/ssh/ssh_host_ed25519_key.pub \
     --confirm-host-key "$FINGERPRINT" --connect-host 127.0.0.1 --connect-port 22
 ```

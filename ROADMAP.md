@@ -1,7 +1,7 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2026-12-26
-> **v0.5.0 scope** · [Release notes](releases/v0.5.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source. Automatic host activation stays disabled.
+> **v0.6.0 scope** · [Release notes](releases/v0.6.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source. Automatic host activation stays disabled.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
@@ -12,10 +12,12 @@ This file is intentionally short. See the [product review and acceptance scenari
 
 ## Delivery plan
 
+**v0.6.0 topology experiments** · [P0–P5 evidence and limits](reviews/agent-topology/PLAN.md) · V2 offline planning and simulated discovery. V3 on disposable Ubuntu 24.04 amd64 guests for the guarded transition, private routing, S3 recovery with operator intervention and client traffic rehearsal. The [P5 sample](experiments/topology/lab/MIGRATION.md) includes one failed request. Independent provider recovery, real Cloudflare, DNS cutover and multi-host production support remain open. The proposal does not change the single-host release gates.
+
 | Priority | Outcome | State and acceptance gate |
 | --- | --- | --- |
 | 1 | Ask once, understand the host | DONE · V2 · Human status and [versioned JSON](docs/agents.md) for status, update preview and latest history. Unknown state, pending work and unavailable execution are distinct. |
-| 2 | Reach the dashboard without CI/CD | EN/RU/ZH docs DONE · V2 · [Quick Start](docs/quick-start.md) ends at verified Coolify over HTTPS. The v0.5.0 guide covers both LTS releases. A fresh user replay remains open. |
+| 2 | Reach the dashboard without CI/CD | EN/RU/ZH docs DONE · V2 · [Quick Start](docs/quick-start.md) ends at verified Coolify over HTTPS. The v0.6.0 guide covers both LTS releases. A fresh user replay remains open. |
 | 3 | Guided fresh installation | [Wizard](docs/setup.md) V3 through `Dashboard ready` on an assisted Ubuntu 24.04 host and in the [Ubuntu 26.04 terminal lab](reviews/2026-12-17-solo-vps-test-lab.md). [Agent](docs/agents.md) SSH and browser steps reached V3 on a private 24.04 guest. The full published installer and an unaided walkthrough remain open. |
 | 4 | Know what survives a move | [Offline inventory, local comparison and ordered rehearsal](docs/move.md) IMPLEMENTED · V2 · Rehearse one application, PostgreSQL and an upload volume on a disposable replacement with the same LTS and Coolify version before changing the recovery contract. |
 | 5 | Stay current after missing releases | [Version comparison](docs/operations/updates.md) V2 for source staging and skipped patches. [Stable interruption and resume](reviews/2026-12-17-solo-vps-test-lab.md) V3 for the single 4.7.10 → 4.7.11 pair on Ubuntu 24.04. |
@@ -106,7 +108,7 @@ CLI-11/12 remain open. [D4](reviews/2026-12-01-cli12-dynamic-network-admission-p
 - The [release process](docs/release-process.md) retains the earlier V3 scope for unchanged host operations. Confirm tag resolution and the installed launcher after publication.
 - Repeat affected clean-host scenarios before extending support. Keep the [original V4 replay](reviews/2026-09-28-clean-user-replay.md) distinct from later controlled tests.
 - Require hosted CI, Pages, exact-source history and archive checks including independent secret scanning, release dry-run and review before tagging a new release.
-- The setup skill targets v0.5.0 on Ubuntu 24.04 amd64 only. Check the packaged files, checksum and tag resolution separately from the full private-file installation.
+- The setup skill targets v0.6.0 on Ubuntu 24.04 amd64 only. Check the packaged files, checksum and tag resolution separately from the full private-file installation.
 - Keep recovery, optional services, IPv6 reachability and browser walkthrough evidence separate. Historical [backup export](reviews/2026-10-10-coolify-backup-export-runtime.md) and [local capture](reviews/2026-10-10-local-coolify-backup-runtime.md) qualify only those scenarios.
 
 ### Explicitly deferred

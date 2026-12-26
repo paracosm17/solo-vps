@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "mode": "mini",
+  "prod": [
+    "one"
+  ],
+  "ingress": "edge",
+  "controller": "one",
+  "routes": [
+    {
+      "kind": "wildcard",
+      "name": "*.demo.example.org",
+      "policy": "direct",
+      "service": "demo",
+      "target": "one"
+    },
+    {
+      "kind": "exact",
+      "name": "panel.example.org",
+      "policy": "tunnel_prod",
+      "service": "panel",
+      "target": "one"
+    },
+    {
+      "kind": "exact",
+      "name": "hook.example.org",
+      "policy": "tunnel_prod",
+      "service": "webhook",
+      "target": "one"
+    }
+  ],
+  "observations": {
+    "generation": 1,
+    "as_of": 2,
+    "observed": 1,
+    "expires": 3,
+    "version": "fixture-v1",
+    "nodes": {
+      "one": {
+        "machine": "m-one",
+        "pin": "k-one",
+        "expected_machine": "m-one",
+        "expected_pin": "k-one",
+        "role": "controller"
+      },
+      "edge": {
+        "machine": "m-edge",
+        "pin": "k-edge",
+        "expected_machine": "m-edge",
+        "expected_pin": "k-edge",
+        "role": "ingress"
+      }
+    },
+    "current": [],
+    "backup": "verified",
+    "active": false,
+    "evidence": {
+      "*.demo.example.org": {
+        "owner": "managed",
+        "revision": 1,
+        "proofs": [
+          "origin_tls",
+          "renewal",
+          "ownership",
+          "wildcard_san",
+          "dns01",
+          "one_label",
+          "dedicated_zone",
+          "authority_isolation"
+        ]
+      },
+      "panel.example.org": {
+        "owner": "managed",
+        "revision": 1,
+        "proofs": [
+          "origin_tls",
+          "renewal",
+          "ownership",
+          "connector",
+          "route_binding",
+          "access",
+          "authority_isolation"
+        ]
+      },
+      "hook.example.org": {
+        "owner": "managed",
+        "revision": 1,
+        "proofs": [
+          "origin_tls",
+          "renewal",
+          "ownership",
+          "connector",
+          "route_binding",
+          "signed_webhook",
+          "authority_isolation"
+        ]
+      }
+    }
+  },
+  "require_restore": true
+}

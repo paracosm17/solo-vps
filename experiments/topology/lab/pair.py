@@ -1,0 +1,199 @@
+"""Controller for the disposable two-guest lab. Only local QMP + pinned loopback SSH."""
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess as sp
+import sys
+import time
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT))
+from scripts import solo_lab as lab
+
+BASE = "d19f2c2458ae6fb57ed8db0a37a2ff4d1d58b5c0"
+HOME = Path(os.environ["LAB"])
+os.umask(0o077)
+lab.private(HOME)
+lab.require((HOME / ".own-lab").is_file() and HOME.name.startswith("solo-p2."), "lab directory")
+NODES = ("prod", "edge")
+
+
+def work(node):
+    lab.require(node in NODES, "role")
+    return HOME / node
+
+
+def token(node):
+    return (lab.owned(work(node)) / "owner").read_text()
+
+
+def port(node, tls=False):
+    return (28440 if tls else 28220) + NODES.index(node)
+
+
+def start(node, base, *, routing=False):
+    root = work(node)
+    root.mkdir(mode=0o700)
+    w = root / "current"
+    w.mkdir()
+    name = "svlab-" + secrets.token_hex(8)
+    (w / "owner").write_text(name)
+    (root / ".guest").write_text(f"{w.stat().st_dev}:{w.stat().st_ino}:{name}")
+    lab.seed(w, name)
+    lab.proof.generate_key(w / "admin", "disposable-admin")
+    edge = node == "edge"
+    if edge:
+        cfg = w / "network-config"
+        cfg.write_text(cfg.read_text().replace("192.168.247.2/", "192.168.247.1/")
+                       .replace("57:11:", "57:12:"))
+        (w / "seed.iso").unlink()
+        lab.run("cloud-localds", "--network-config=network-config", "seed.iso", "user-data", "meta-data", cwd=w)
+    lab.run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", base, "os.qcow2", "50G", cwd=w)
+    mac = "52:54:00:57:12:" if edge else "52:54:00:57:11:"
+    links = []
+    if node != "probe":
+        links.extend(["-netdev", "stream,id=lab,addr.type=unix,addr.path=" + str(HOME / "pair.sock")
+                      + (",server=off" if edge else ",server=on"),
+                      "-device", "virtio-net-pci,netdev=lab,mac=" + mac + "02"])
+    if routing:
+        for i, peer in enumerate(("edge", "prod")):
+            if node in (peer, "probe"):
+                endpoint = "server=on" if node == peer else "server=off"
+                suffix = "01" if node == peer else "02"
+                links.extend(["-netdev", f"stream,id={peer},addr.type=unix,addr.path={HOME}/{peer}.sock,{endpoint}",
+                              "-device", f"virtio-net-pci,netdev={peer},mac=52:54:00:57:2{i}:{suffix}"])
+    lab.run("qemu-system-x86_64", "-name", name, "-machine", "q35,accel=kvm", "-cpu", "host",
+            "-smp", "4" if node == "prod" else "2", "-m", {"prod":"6144","edge":"2304","probe":"1536"}[node],
+            "-display", "none", "-monitor", "none", "-nodefaults",
+            "-drive", "file=os.qcow2,if=virtio,format=qcow2",
+            "-drive", "file=seed.iso,if=virtio,format=raw,readonly=on",
+            "-netdev", f"user,id=wan,ipv6=off,hostfwd=tcp:127.0.0.1:{port(node)}-:22,"
+            f"hostfwd=tcp:127.0.0.1:{port(node, True)}-:443",
+            "-device", "virtio-net-pci,netdev=wan,mac=" + mac + "01",
+            *links,
+            "-chardev", "socket,id=console,path=console,server=on,wait=off,logfile=serial.log",
+            "-serial", "chardev:console", "-qmp", "unix:qmp,server=on,wait=off",
+            "-pidfile", "qemu.pid", "-daemonize", cwd=w)
+    lab.require(lab.monitor(w, "query-status")["running"], "not running")
+    print("BOOT", node)
+
+
+def pin(node):
+    w = lab.owned(work(node))
+    for _ in range(180):
+        match = lab.FINGERPRINT.search((w / "serial.log").read_text(errors="replace"))
+        if match:
+            lab.require(match[1] == token(node), "serial owner")
+            line = lab.output("ssh-keyscan", "-T", "10", "-p", str(port(node)), "-t", "ed25519", "127.0.0.1")
+            fingerprint = lab.output("ssh-keygen", "-lf", "-", input=line + "\n").split()[1]
+            lab.require(match[2] == fingerprint, "serial pin")
+            path = w / "pins"
+            if path.exists():
+                lab.require(path.read_text() == line + "\n", "pin changed")
+            else:
+                path.write_text(line + "\n")
+            print("PIN", node)
+            return
+        time.sleep(1)
+    raise RuntimeError("serial timeout")
+
+
+def invoke(node, command, data=b"", *, root=False, timeout=1800, check=True):
+    w = lab.owned(work(node))
+    lab.require(lab.monitor(w, "query-status")["running"], "stopped")
+    stamp = "test \"$(cat /root/.solo-vps-disposable-clean-target)\" = " + token(node)
+    prefix = "" if root else "sudo -n "
+    # A failed guard must also stop multiline scripts and later shell lists.
+    cmd = prefix + "sh -c '" + stamp + "' || exit 91\n" + command
+    proc = sp.run(["ssh", "-F", "/dev/null", "-p", str(port(node)), "-T", "-oBatchMode=yes",
+                   "-oIdentitiesOnly=yes", "-oIdentityAgent=none", "-oStrictHostKeyChecking=yes",
+                   "-oGlobalKnownHostsFile=/dev/null", "-oUserKnownHostsFile=" + str(w / "pins"),
+                   "-oConnectTimeout=10", "-i", str(w / ("bootstrap" if root else "admin")),
+                   ("root" if root else "ops") + "@127.0.0.1", cmd],
+                  input=data, capture_output=True, timeout=timeout)
+    if check and proc.returncode:
+        (w / "error").write_bytes(proc.stdout[-2048:] + proc.stderr[-4096:])
+        raise RuntimeError(f"{node} failed {proc.returncode} (private diagnostic)")
+    return proc
+
+
+def login(node):
+    lab.require(invoke(node, "sudo -n true && id -un").stdout.strip() == b"ops", "admin")
+    p = invoke(node, "true", root=True, check=False)
+    lab.require(p.returncode == 255 and b"Permission denied" in p.stderr, "root access")
+    print("PASS", node, "fresh ops sudo and root denied")
+
+
+def setup(stage, expected):
+    w = lab.owned(work("prod"))
+    request = dict(commit=BASE, host=lab.GUEST, admin="ops", domain="panel.solo.test",
+                   public_key=(w / "admin.pub").read_text().strip(), recovery=True, stage=stage,
+                   login_proved=stage != "prepare")
+    root = stage in ("prepare", "secure")
+    cmd = ("" if root else "sudo -n ") + "/usr/bin/python3 -IB /opt/solo-lab/tests/lab_guided.py "
+    out = invoke("prod", cmd + token("prod") + " setup", json.dumps(request).encode(),
+                 root=root, timeout=3600).stdout.decode().strip()
+    lab.require(out == expected, "unexpected setup stage")
+    print("PASS", stage, out)
+
+
+def fixture(*actions):
+    lab.require(all(re.fullmatch("[a-z-]+", name) for name in actions), "fixture")
+    result = invoke("prod", "sudo -n /usr/bin/python3 -IBu /opt/solo-lab/tests/lab_guest.py " +
+                    token("prod") + " " + " ".join(actions))
+    print("PASS fixture", *actions)
+
+
+def provision(*, replacement=False):
+    lab.require(lab.output("git", "rev-parse", "--verify", BASE + "^{commit}", cwd=ROOT) == BASE,
+                "fetch the qualified baseline first")
+    print("install single via guided setup")
+    invoke("prod", f"""set -eu
+umask 077
+export DEBIAN_FRONTEND=noninteractive GIT_TERMINAL_PROMPT=0
+apt-get -qq -o Acquire::Retries=3 update
+apt-get -y --no-install-recommends install make git python3 python3-yaml sudo ca-certificates openssh-client iproute2
+mkdir /root/solo-vps
+cd /root/solo-vps
+git init -q
+git remote add origin https://github.com/paracosm17/solo-vps.git
+git fetch -q --depth 1 --no-tags origin {BASE}
+git checkout -q --detach {BASE}
+test "$(git rev-parse HEAD)" = {BASE}
+test -z "$(git status --porcelain --ignored)"
+install -d -m 0700 /opt/solo-lab
+git archive HEAD scripts ansible config tests/lab_guest.py tests/lab_guided.py | tar xf - -C /opt/solo-lab
+""", root=True)
+    check = invoke("prod", "cd /root/solo-vps && (bin/solo-vps setup --check --json || test $? = 2)", root=True)
+    lab.require(json.loads(check.stdout)["reason_code"] == "ADDRESS", "address guard")
+    setup("prepare", "APPLIED")
+    invoke("prod", "sudo -n true")
+    setup("secure", "SECURED")
+    login("prod")
+    setup("platform", "PLATFORM_READY")
+    fixture("empty" if replacement else "owner", "proxy", "route", "sentinel")
+    setup("verify", "DASHBOARD_READY")
+    if not replacement:
+        fixture("application")
+
+
+if __name__ == "__main__":
+    action, = sys.argv[1:]
+    if action == "boot":
+        base, digest = lab.image(HOME, "24.04")
+        print(digest)
+        for node in NODES:
+            start(node, base)
+    elif action == "single":
+        for node in NODES:
+            pin(node)
+        provision()
+    elif action == "destroy":
+        for node in reversed(NODES):
+            if work(node).exists() and (work(node) / ".guest").exists():
+                lab.destroy(work(node))
+    else:
+        raise SystemExit(2)

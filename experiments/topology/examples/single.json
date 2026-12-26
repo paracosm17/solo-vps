@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "mode": "single",
+  "prod": [
+    "one"
+  ],
+  "ingress": null,
+  "controller": "one",
+  "routes": [
+    {
+      "kind": "exact",
+      "name": "app.example.org",
+      "policy": "direct",
+      "service": "app",
+      "target": "one"
+    }
+  ],
+  "observations": {
+    "generation": 1,
+    "as_of": 2,
+    "observed": 1,
+    "expires": 3,
+    "version": "fixture-v1",
+    "nodes": {
+      "one": {
+        "machine": "m-one",
+        "pin": "k-one",
+        "expected_machine": "m-one",
+        "expected_pin": "k-one",
+        "role": "controller"
+      }
+    },
+    "current": [
+      {
+        "kind": "exact",
+        "name": "app.example.org",
+        "policy": "direct",
+        "service": "app",
+        "target": "one"
+      }
+    ],
+    "backup": "optional",
+    "active": false,
+    "evidence": {
+      "app.example.org": {
+        "owner": "managed",
+        "revision": 1,
+        "proofs": [
+          "origin_tls",
+          "renewal",
+          "ownership"
+        ]
+      }
+    }
+  },
+  "require_restore": false
+}

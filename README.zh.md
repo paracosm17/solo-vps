@@ -43,7 +43,7 @@ Solo VPS 可以在一台全新的 Ubuntu 服务器上安装并验证 Coolify。�
 | 工作站 | 支持 SSH 和 SCP 的 Windows PowerShell 或 Linux/WSL |
 | 域名 | 可修改 DNS 记录 |
 
-以下方式**任选其一**。[v0.5.0](releases/v0.5.0.md) 的手动安装和安装向导均支持上述两个 Ubuntu 版本。
+以下方式**任选其一**。[v0.6.0](releases/v0.6.0.md) 的手动安装和安装向导均支持上述两个 Ubuntu 版本。
 
 - **[手动配置 VPS 和 Coolify](https://paracosm17.github.io/solo-vps/zh/quick-start/)**。逐条执行命令，按步骤完成配置并验证管理员登录。
 - **[使用安装向导](docs/setup.zh.md)**。按提示在两个 SSH 会话中操作。保持服务商控制台可用，在浏览器中注册首个所有者账户。
@@ -58,11 +58,13 @@ make setup → make apply → make secure → make platform → make verify
 
 ### 维护与实验性功能
 
-在已注册的 Linux 控制端上，进入已验证的 v0.5.0 源码目录，运行 `bin/solo-vps next` 查看当前状态和上次报告。若操作中断，请保留操作日志，先[检查原因](docs/agents.zh.md)再重试。
+在已注册的 Linux 控制端上，进入已验证的 v0.6.0 源码目录，运行 `bin/solo-vps next` 查看当前状态和上次报告。若操作中断，请保留操作日志，先[检查原因](docs/agents.zh.md)再重试。
 
 默认的 **Reviewed** 通道安装 [Coolify 4.7.10](config/coolify-release.yml)。实验性的**智能体安装技能和 Coolify Stable 通道仅支持 Ubuntu 24.04 amd64**。Stable 仅用于可随时重建的测试主机。[私有虚拟机测试](reviews/2026-12-17-solo-vps-test-lab.md)覆盖了从 4.7.10 到 4.7.11 的补丁升级。如果已对正常运行的 4.7.11 面板执行冷迁移，请核对[恢复管理能力的前提条件](https://paracosm17.github.io/solo-vps/zh/move/#recover-management)。
 
-若要用新的测试 VPS 试用安装技能，请[下载 v0.5.0 安装包](https://github.com/paracosm17/solo-vps/releases/download/v0.5.0/solo-vps-setup.zip)，然后[验证文件并准备私有配置](docs/agents.zh.md)。只向智能体提供文件路径。使用公网 DNS 的完整 `--apply` 流程仍待验证。
+若要用新的测试 VPS 试用安装技能，请[下载 v0.6.0 安装包](https://github.com/paracosm17/solo-vps/releases/download/v0.6.0/solo-vps-setup.zip)，然后[验证文件并准备私有配置](docs/agents.zh.md)。只向智能体提供文件路径。使用公网 DNS 的完整 `--apply` 流程仍待验证。
+
+**试用[拓扑规划器](experiments/topology/README.md)。** 使用示例 JSON 文件即可预览独立的 HTTPS 入口和应用服务器。离线规划无需服务器或凭据。正式安装仍然只管理一台 VPS。
 
 ## 文档
 
@@ -72,7 +74,7 @@ make setup → make apply → make secure → make platform → make verify
 | 规划后续配置 | [首次安装之后](https://paracosm17.github.io/solo-vps/zh/operations/after-basic-setup/) |
 | 备份数据库或服务器 | [PostgreSQL](https://paracosm17.github.io/solo-vps/zh/operations/postgresql-backups/) · [异地备份](https://paracosm17.github.io/solo-vps/zh/operations/offsite-backups/) |
 | 确认迁移后能保留哪些数据 | [离线迁移清单](docs/move.zh.md)（预览） |
-| 比较当前版本、已审核版本和上游版本 | [跨版本更新](docs/operations/updates.zh.md)（v0.5.0 CLI） |
+| 比较当前版本、已审核版本和上游版本 | [跨版本更新](docs/operations/updates.zh.md)（v0.6.0 CLI） |
 | 设置告警、历史日志或主机指标 | [可用性](https://paracosm17.github.io/solo-vps/zh/operations/external-uptime/) · [日志](https://paracosm17.github.io/solo-vps/zh/operations/observability/) · [指标](https://paracosm17.github.io/solo-vps/zh/operations/metrics/) |
 | 更新或恢复已有安装 | [更新步骤](https://paracosm17.github.io/solo-vps/zh/operations/updates/) · [原主机丢失后的恢复](https://paracosm17.github.io/solo-vps/zh/disaster-recovery/) |
 | 查找命令 | [命令参考](https://paracosm17.github.io/solo-vps/zh/command-reference/) |

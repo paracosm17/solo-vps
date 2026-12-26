@@ -2,11 +2,11 @@
 
 退还原 VPS 之前，确认每个应用数据库、上传文件和挂载目录都能在其他主机上恢复。保留原主机运行，清点备份，再使用同一 Ubuntu LTS、同一 Coolify 版本和同一 Solo VPS 修订进行隔离演练。
 
-v0.5.0 的迁移规划命令会检查本地清单和恢复包。先在清单中列全所需资源，再根据报告准备演练。如果原 VPS 已丢失，请按 [VPS 丢失后的恢复指南](disaster-recovery.md)操作。
+v0.6.0 的迁移规划命令会检查本地清单和恢复包。先在清单中列全所需资源，再根据报告准备演练。如果原 VPS 已丢失，请按 [VPS 丢失后的恢复指南](disaster-recovery.md)操作。
 
 ## 1. 登记应用和资源
 
-在 **Linux 或 WSL 工作电脑**上，以日常使用的账户打开经过核验的 v0.5.0 项目副本。需要系统 Python 3.11 或更高版本以及 PyYAML。无需注册或连接 VPS。
+在 **Linux 或 WSL 工作电脑**上，以日常使用的账户打开经过核验的 v0.6.0 项目副本。需要系统 Python 3.11 或更高版本以及 PyYAML。无需注册或连接 VPS。
 
 ```bash
 bin/solo-vps move --init
@@ -87,7 +87,7 @@ bin/solo-vps move --brief \
 
 ## 冷迁移后恢复管理 {#recover-management}
 
-**v0.5.0 实验功能，适用于 Ubuntu 24.04 amd64。** 仅当新 VPS 上 Coolify Stable 4.7.11 正常、缺少 `/var/lib/solo-vps` 且旧 VPS 已离线时使用。源端曾由向导安装 4.7.10，后来通过 Stable 更新。保留相同的面板域名和管理员。如果替代 VPS 还未安装，请使用[灾难恢复流程](disaster-recovery.md)。
+**v0.6.0 实验功能，适用于 Ubuntu 24.04 amd64。** 仅当新 VPS 上 Coolify Stable 4.7.11 正常、缺少 `/var/lib/solo-vps` 且旧 VPS 已离线时使用。源端曾由向导安装 4.7.10，后来通过 Stable 更新。保留相同的面板域名和管理员。如果替代 VPS 还未安装，请使用[灾难恢复流程](disaster-recovery.md)。
 
 `recover-management` 仅恢复管理记录。Docker、工作负载、网络、密钥、DNS 和 Cloudflare Tunnel 保留当前设置。不要重复运行安装向导。暂停部署和其他写入操作。验证独立控制台访问权限、近期快照和主机外的应用备份。记录当前应用及数据状态，操作后再重复检查。
 
@@ -96,7 +96,7 @@ bin/solo-vps move --brief \
 - 首先验证备份来源和完整性。检查归档中 `/var/lib/solo-vps/operation-guard` 下的**全部条目**，包括隐藏文件。应有 `setup.json` 和 `stable.json`，此外只允许出现 `setup.log` 和 `.reservation.json.lock`。发现其他条目时应停止。不要筛掉冲突记录来让检查通过。仅有这两个记录不足以确认备份的真实性。
 - 条目无误后，通过可信的私有连接**仅传输原始 `setup.json` 和 `stable.json`**。将文件保存在活动操作目录之外的 `/root/solo-vps-evidence`。目录和文件均由 root 所有，权限分别为 `0700` 和 `0600`。旧日志和锁文件留在备份中。记录含主机的私有信息，请远离聊天记录和代码仓库。
 - 保留管理员在 `~/.local/share/solo-vps/state/cli` 中的原注册记录。检查同一数据根目录下现有的 `config/config.yml`、`config/hosts.yml` 和 Ansible 工具。两个文件都应指向新主机和管理员。测试 `127.0.0.1:22` 的密钥登录及 `sudo -n true`。请勿在新主机上复用旧主机的机器标识、安装 ID、主机私钥或已固定的 SSH 主机密钥指纹。
-- 在服务商控制台运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`。将包括 `SHA256:` 前缀的已核对指纹设为 Bash 变量 `FINGERPRINT`。将 `COMMIT` 设为[发布版本的完整提交哈希](https://github.com/paracosm17/solo-vps/releases/tag/v0.5.0)，并将 `NEW_IP` 设为新 VPS 本机已配置的公网 IPv4。
+- 在服务商控制台运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`。将包括 `SHA256:` 前缀的已核对指纹设为 Bash 变量 `FINGERPRINT`。将 `COMMIT` 设为[发布版本的完整提交哈希](https://github.com/paracosm17/solo-vps/releases/tag/v0.6.0)，并将 `NEW_IP` 设为新 VPS 本机已配置的公网 IPv4。
 
 ### 2. 注册新控制端
 
@@ -109,14 +109,14 @@ bin/solo-vps move --brief \
 ```bash
 umask 077
 export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/state-recovered"
-src="$HOME/solo-vps-controller-0.5.0"
-root_src=/root/solo-vps-management-0.5.0
+src="$HOME/solo-vps-controller-0.6.0"
+root_src=/root/solo-vps-management-0.6.0
 repo=https://github.com/paracosm17/solo-vps.git
-git clone --depth 1 --branch v0.5.0 "$repo" "$src"
-sudo git clone --depth 1 --branch v0.5.0 "$repo" "$root_src"
+git clone --depth 1 --branch v0.6.0 "$repo" "$src"
+sudo git clone --depth 1 --branch v0.6.0 "$repo" "$root_src"
 test "$(git -C "$src" rev-parse HEAD)" = "$COMMIT" &&
   test "$(sudo git -C "$root_src" rev-parse HEAD)" = "$COMMIT" &&
-  "$src/bin/solo-vps" register --source "$src" --tag v0.5.0 --commit "$COMMIT" \
+  "$src/bin/solo-vps" register --source "$src" --tag v0.6.0 --commit "$COMMIT" \
     --host-public-key /etc/ssh/ssh_host_ed25519_key.pub \
     --confirm-host-key "$FINGERPRINT" --connect-host 127.0.0.1 --connect-port 22
 ```

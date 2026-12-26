@@ -9,6 +9,8 @@
 
 Solo VPS is an opinionated open-source path from a clean Ubuntu VPS to a small, reproducible application platform for a solo developer operating it directly.
 
+The [topology lab](experiments/topology/README.md) explores splitting HTTPS ingress from the application VPS. Its planner, discovery profiles, recovery fixtures and client switch remain outside the maintained single-host contract. No installation, upgrade or skill opts into a cluster.
+
 The project optimizes for **one operator workstation + one Ubuntu VPS**, boring technology, explicit recovery, and a small public operator surface. It is not a multi-node platform and should not grow into one accidentally.
 
 ---

@@ -1,6 +1,6 @@
 # Install with the setup wizard
 
-Use the first session to configure Ubuntu, administrator access and Docker. In the second session install Coolify, register the owner and verify the dashboard over HTTPS. The v0.5.0 wizard stores settings and host inventory outside the checkout.
+Use the first session to configure Ubuntu, administrator access and Docker. In the second session install Coolify, register the owner and verify the dashboard over HTTPS. The v0.6.0 wizard stores settings and host inventory outside the checkout.
 
 **Verification to date.** An assisted Ubuntu 24.04 installation reached **Dashboard ready** on Coolify 4.7.10 with manual owner registration. The same stage passed on an isolated Ubuntu 26.04 VM with a test account.
 
@@ -9,7 +9,7 @@ Use the first session to configure Ubuntu, administrator access and Docker. In t
 - Use a fresh Ubuntu 26.04 LTS or 24.04 LTS server with systemd, cgroup v2, 2 vCPU, 2 GiB RAM and **30 GiB free on /**. Leave extra space for packages and tools. Keep the provider recovery console available and allow TCP 22, 80 and 443.
 - Use a public IPv4 assigned directly to this server, a dashboard name you control and one unproxied A record. The wizard checks the addresses resolved on the VPS. Hosts behind NAT, multiple addresses for this name, AAAA records and DNS proxies are outside this guided path.
 - Use an existing workstation Ed25519 key or create one using [the administrator key instructions](quick-start.md#human-admin-key). Keep both key files on the workstation until the wizard asks for the public line. Reserve this setup window for one operator.
-- On the VPS as root, place the **reviewed full source for v0.5.0** in an empty `/root/solo-vps`. Use a clean checkout from the official repository at the reviewed commit, or a reviewed source archive. Check the archive digest against your trusted copy before extraction. The launcher bundle alone lacks the roles and Makefile. The wizard checks local source continuity. It cannot establish the origin of an archive.
+- On the VPS as root, place the **reviewed full source for v0.6.0** in an empty `/root/solo-vps`. Use a clean checkout from the official repository at the reviewed commit, or a reviewed source archive. Check the archive digest against your trusted copy before extraction. The launcher bundle alone lacks the roles and Makefile. The wizard checks local source continuity. It cannot establish the origin of an archive.
 
 In the root SSH session, install the prerequisites. If the full source is already in `/root/solo-vps`, continue to step 1 after installing the packages. Otherwise, get it from the official repository.
 
@@ -20,11 +20,11 @@ apt-get update && apt-get install -y --no-install-recommends make git python3 py
 In the same session on the VPS:
 
 ```bash
-git clone --branch v0.5.0 --single-branch https://github.com/paracosm17/solo-vps.git /root/solo-vps &&
+git clone --branch v0.6.0 --single-branch https://github.com/paracosm17/solo-vps.git /root/solo-vps &&
 git -C /root/solo-vps rev-parse HEAD
 ```
 
-Compare the full commit SHA with the one in the [v0.5.0 release notes](https://github.com/paracosm17/solo-vps/releases/tag/v0.5.0). Keep the source owned by root and read-only to other users. Keep both project copies unchanged until verification finishes.
+Compare the full commit SHA with the one in the [v0.6.0 release notes](https://github.com/paracosm17/solo-vps/releases/tag/v0.6.0). Keep the source owned by root and read-only to other users. Keep both project copies unchanged until verification finishes.
 
 ## 1. Prepare the server
 

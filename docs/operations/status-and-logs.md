@@ -4,7 +4,7 @@ When Coolify or Grafana is unavailable, use these read-only checks from the acti
 
 ## Find the next action
 
-If needed, [register the installation](../command-reference.md#register) first. Run this command from the v0.5.0 checkout on the controller.
+If needed, [register the installation](../command-reference.md#register) first. Run this command from the v0.6.0 checkout on the controller.
 
 ```bash
 bin/solo-vps next

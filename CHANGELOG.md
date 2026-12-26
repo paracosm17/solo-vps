@@ -6,6 +6,12 @@ Solo VPS is an alpha project. Published versions are listed in [GitHub Releases]
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-26
+
+- Explore a separate HTTPS entry point with the [offline topology planner](experiments/topology/README.md). Use sample JSON to preview routes and agent instructions. The [discovery demo](experiments/topology/discovery/README.md) shows what happens when an inventory is stale, incomplete or unavailable.
+- Add disposable KVM exercises for routing, recovery and migration. These tools live under `experiments/`. The public CLI, Ansible roles and setup skill continue to target one VPS.
+- Use the redesigned English, Russian and Simplified Chinese guides with search, language switching, copyable commands and recovery worksheets. The [setup skill](skills/solo-vps-setup/SKILL.md) now selects v0.6.0. See [release scope](releases/v0.6.0.md).
+
 ## [0.5.0] - 2026-12-21
 
 - Add [management recovery after a cold move](docs/move.md#recover-management-after-a-cold-move) for a healthy Coolify Stable 4.7.11 installation on Ubuntu 24.04 amd64. Preview, approve an exact plan, verify the new registration and roll back its metadata before another operation starts.
