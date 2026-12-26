@@ -2,7 +2,7 @@
 
 Use restic to save the Coolify filesystem files needed for recovery in S3-compatible storage. Off-site storage does not mean a second VPS. [Chapter 6: off-site backups](operations/offsite-backups.md) walks through the separate database copies and restore tests. Use this reference when operating an existing restic repository or configuring a different provider.
 
-## Guided setup in v0.5.0
+## Guided setup in v0.6.0
 
 Preview on your controller from a full reviewed checkout. Run `bin/solo-vps backup` for questions or specify the choices directly.
 

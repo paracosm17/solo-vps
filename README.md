@@ -43,7 +43,7 @@ The maintained setup uses **one application VPS**. Solo VPS configures the host.
 | Workstation | Windows PowerShell or Linux/WSL with SSH and SCP |
 | Domain | Permission to update DNS records |
 
-Choose **one** installation path. Both the manual guide and wizard in [v0.5.0](releases/v0.5.0.md) support both Ubuntu releases.
+Choose **one** installation path. Both the manual guide and wizard in [v0.6.0](releases/v0.6.0.md) support both Ubuntu releases.
 
 - **[Set up the VPS and Coolify](https://paracosm17.github.io/solo-vps/quick-start/)** to work through the commands yourself. The guide includes the configuration and administrator-login check between stages.
 - **[Use the wizard](docs/setup.md)** for prompts in two SSH sessions. Keep the provider console available. Register the first owner in your browser.
@@ -58,11 +58,13 @@ make setup → make apply → make secure → make platform → make verify
 
 ### Maintenance and experimental features
 
-On a registered Linux controller, run `bin/solo-vps next` from a verified v0.5.0 checkout. This reads the current state and last report. For an interrupted operation, preserve the journal and [inspect the reason](docs/agents.md) before retrying.
+On a registered Linux controller, run `bin/solo-vps next` from a verified v0.6.0 checkout. This reads the current state and last report. For an interrupted operation, preserve the journal and [inspect the reason](docs/agents.md) before retrying.
 
 The default **Reviewed** channel installs [Coolify 4.7.10](config/coolify-release.yml). The experimental **setup skill and Coolify Stable require Ubuntu 24.04 amd64**. Use Stable only on disposable hosts. [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) covered the 4.7.10 → 4.7.11 patch. After a cold move of a working 4.7.11 panel, check the [management recovery prerequisites](docs/move.md#recover-management-after-a-cold-move).
 
-For a new test VPS, [download the v0.5.0 skill](https://github.com/paracosm17/solo-vps/releases/download/v0.5.0/solo-vps-setup.zip), [verify it and prepare a private file](docs/agents.md). Share only the file path with the agent. A full `--apply` with public DNS remains unverified.
+For a new test VPS, [download the v0.6.0 skill](https://github.com/paracosm17/solo-vps/releases/download/v0.6.0/solo-vps-setup.zip), [verify it and prepare a private file](docs/agents.md). Share only the file path with the agent. A full `--apply` with public DNS remains unverified.
+
+**Try the [topology lab](experiments/topology/README.md).** Preview a separate HTTPS entry point and one application server with a sample JSON file. The offline planner needs no server or credentials. The supported installation still manages one VPS.
 
 ## Documentation
 
@@ -72,7 +74,7 @@ For a new test VPS, [download the v0.5.0 skill](https://github.com/paracosm17/so
 | Plan the next setup steps | [After basic setup](https://paracosm17.github.io/solo-vps/operations/after-basic-setup/) |
 | Back up a database or the server | [PostgreSQL](https://paracosm17.github.io/solo-vps/operations/postgresql-backups/) · [Off-site backups](https://paracosm17.github.io/solo-vps/operations/offsite-backups/) |
 | Check what would survive a move | [Offline move inventory](docs/move.md) (preview) |
-| Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v0.5.0 CLI) |
+| Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v0.6.0 CLI) |
 | Add alerts, log history or metrics | [Uptime](https://paracosm17.github.io/solo-vps/operations/external-uptime/) · [Logs](https://paracosm17.github.io/solo-vps/operations/observability/) · [Metrics](https://paracosm17.github.io/solo-vps/operations/metrics/) |
 | Update or recover an installation | [How to update](https://paracosm17.github.io/solo-vps/operations/updates/) · [Lost VPS recovery](https://paracosm17.github.io/solo-vps/disaster-recovery/) |
 | Look up a command | [Command reference](https://paracosm17.github.io/solo-vps/command-reference/) |

@@ -85,7 +85,7 @@ make audit
 
 ## Docker Engine 和 Compose
 
-v0.5.0 支持在 Ubuntu 26.04 和 24.04 上使用 **Docker 29.x**。如果软件源仅提供尚未审核的 **Docker 30**，Ansible 角色必须在安装前停止。
+v0.6.0 支持在 Ubuntu 26.04 和 24.04 上使用 **Docker 29.x**。如果软件源仅提供尚未审核的 **Docker 30**，Ansible 角色必须在安装前停止。
 
 Docker 角色将软件包状态设为 `present`。因此，即使出现更新的软件包，**`make docker` 也不会自动升级已安装的 Docker Engine**。
 
@@ -280,7 +280,7 @@ make verify-backup-tooling
 ## 当前限制
 
 - 源码更新使用已发布的标签和独立目录，安装状态保留在外部数据目录。
-- v0.5.0 在 Ubuntu 26.04 和 24.04 上支持 Docker 29.x，不自动升级主版本。
+- v0.6.0 在 Ubuntu 26.04 和 24.04 上支持 Docker 29.x，不自动升级主版本。
 - 当前生命周期流程仅支持清单指定的 Coolify 版本组合。
 - 各可选模块独立维护自己的升级和恢复流程。
 

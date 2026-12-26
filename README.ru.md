@@ -43,7 +43,7 @@ Solo VPS помогает пройти путь от чистого сервер
 | Компьютер | Windows PowerShell или Linux/WSL с SSH и SCP |
 | Домен | Возможность редактировать записи DNS |
 
-Выберите **один** путь установки. В [v0.5.0](releases/v0.5.0.md) ручная установка и мастер поддерживают оба выпуска Ubuntu.
+Выберите **один** путь установки. В [v0.6.0](releases/v0.6.0.md) ручная установка и мастер поддерживают оба выпуска Ubuntu.
 
 - **[Настройте VPS и Coolify вручную](https://paracosm17.github.io/solo-vps/ru/quick-start/)**, если хотите контролировать каждый шаг. В инструкции указано, когда заполнить конфигурацию и проверить вход администратора.
 - **[Запустите мастер](docs/setup.ru.md)**, если удобнее отвечать на вопросы в терминале. Понадобятся два сеанса SSH и доступ к консоли провайдера. Первого владельца зарегистрируйте в браузере.
@@ -58,11 +58,13 @@ make setup → make apply → make secure → make platform → make verify
 
 ### Обслуживание и экспериментальные функции
 
-На зарегистрированном контроллере Linux из проверенной копии v0.5.0 запустите `bin/solo-vps next`. Команда проверит текущее состояние и последний отчёт. Если операция прервалась, сохраните журнал и [выясните причину](docs/agents.ru.md) перед повтором.
+На зарегистрированном контроллере Linux из проверенной копии v0.6.0 запустите `bin/solo-vps next`. Команда проверит текущее состояние и последний отчёт. Если операция прервалась, сохраните журнал и [выясните причину](docs/agents.ru.md) перед повтором.
 
 По умолчанию канал **Reviewed** устанавливает [Coolify 4.7.10](config/coolify-release.yml). Экспериментальные **навык установки и Coolify Stable требуют Ubuntu 24.04 amd64**. Применяйте Stable только на одноразовых серверах. Переход 4.7.10 → 4.7.11 проверяли [на частных виртуальных машинах](reviews/2026-12-17-solo-vps-test-lab.md). Если действующую панель 4.7.11 уже перенесли, проверьте [условия восстановления управления](https://paracosm17.github.io/solo-vps/ru/move/#recover-management).
 
-Для нового тестового VPS можно [скачать навык v0.5.0](https://github.com/paracosm17/solo-vps/releases/download/v0.5.0/solo-vps-setup.zip), [проверить его и подготовить приватный файл](docs/agents.ru.md). Передайте агенту только путь к файлу. Полную установку с `--apply` и публичным DNS ещё предстоит проверить.
+Для нового тестового VPS можно [скачать навык v0.6.0](https://github.com/paracosm17/solo-vps/releases/download/v0.6.0/solo-vps-setup.zip), [проверить его и подготовить приватный файл](docs/agents.ru.md). Передайте агенту только путь к файлу. Полную установку с `--apply` и публичным DNS ещё предстоит проверить.
+
+**Попробуйте [планировщик топологии](experiments/topology/README.md).** На примере JSON посмотрите, как будет устроен отдельный HTTPS-вход к серверу приложений. Для расчёта не нужны серверы и ключи. Штатная установка по-прежнему управляет одним VPS.
 
 ## Документация
 
@@ -72,7 +74,7 @@ make setup → make apply → make secure → make platform → make verify
 | Выбрать следующие шаги настройки | [После базовой настройки](https://paracosm17.github.io/solo-vps/ru/operations/after-basic-setup/) |
 | Сделать копию базы или сервера | [PostgreSQL](https://paracosm17.github.io/solo-vps/ru/operations/postgresql-backups/) · [Внешние копии](https://paracosm17.github.io/solo-vps/ru/operations/offsite-backups/) |
 | Проверить, что сохранится при переезде | [Опись для переезда](docs/move.ru.md) (предварительная версия) |
-| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v0.5.0) |
+| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v0.6.0) |
 | Добавить уведомления, историю логов или метрики | [Uptime](https://paracosm17.github.io/solo-vps/ru/operations/external-uptime/) · [Логи](https://paracosm17.github.io/solo-vps/ru/operations/observability/) · [Метрики](https://paracosm17.github.io/solo-vps/ru/operations/metrics/) |
 | Обновить или восстановить установку | [Как обновиться](https://paracosm17.github.io/solo-vps/ru/operations/updates/) · [Восстановление VPS](https://paracosm17.github.io/solo-vps/ru/disaster-recovery/) |
 | Найти нужную команду | [Справочник команд](https://paracosm17.github.io/solo-vps/ru/command-reference/) |

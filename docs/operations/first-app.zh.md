@@ -8,10 +8,10 @@ GitHub Actions 检查代码并构建镜像，GHCR 存储镜像，Coolify 部署�
 
 ## 开始之前
 
-本地电脑需要安装 Git 和 Python 3.12 或更新版本，并准备完整的 Solo VPS 源码，版本与服务器上安装的一致。如果已有源码，请打开包含 `Makefile` 和 `scripts` 的目录。对于 v0.5.0 的安装，可以用 Git 获取干净的源码副本：
+本地电脑需要安装 Git 和 Python 3.12 或更新版本，并准备完整的 Solo VPS 源码，版本与服务器上安装的一致。如果已有源码，请打开包含 `Makefile` 和 `scripts` 的目录。对于 v0.6.0 的安装，可以用 Git 获取干净的源码副本：
 
 ```bash
-git clone --branch v0.5.0 https://github.com/paracosm17/solo-vps.git solo-vps
+git clone --branch v0.6.0 https://github.com/paracosm17/solo-vps.git solo-vps
 ```
 
 如果目标目录已存在，请选择未使用的路径。也可以将已审核的源码归档解压到单独的目录。
