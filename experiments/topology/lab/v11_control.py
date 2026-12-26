@@ -71,7 +71,7 @@ def cli(*args, root=False, expected=0):
 def witnesses():
     rows = guest("""set -o pipefail\ncd ~/.local/share/solo-vps
 for d in state/cli state-recovered/cli config /var/lib/solo-vps/operation-guard; do
-    sudo -n find "$d" -type f -printf '%p %m %U %G %i %T@\\n' -exec sha256sum '{}' \\; | LC_ALL=C sort
+    sudo -n find "$d" -type f -printf '%p %m %U %G %i %T@\\n' -exec sha256sum '{}' + | LC_ALL=C sort
 done
 ids=$(sudo -n docker ps -q)
 test -n "$ids"

@@ -1,5 +1,6 @@
 """Existing-network rehearsal. Only the isolated guests from pair.py are accepted."""
 import hashlib
+import http.client
 import json
 from pathlib import Path
 import shlex
@@ -57,7 +58,7 @@ def setup():
         run(node, f"""test "$(systemd-detect-virt)" = kvm
 grep -q '^VERSION_ID="24.04"' /etc/os-release
 mkdir -m700 {BASE}""", cwd=False)
-    run(E, """! command -v docker
+    run(E, """if command -v docker; then exit 1; fi
 useradd -m -s /bin/bash relay11
 install -d -m700 -o relay11 -g relay11 /home/relay11/.ssh""")
     run(P, """ssh-keygen -q -t ed25519 -N '' -f relay
@@ -222,7 +223,88 @@ def request(host, path="/", headers=(), node=E):
     return status, body
 
 
+def rejected_sni(host):
+    # Require a close before any server TLS bytes. A certificate failure is not a rejection.
+    outbound = ssl.MemoryBIO()
+    client = ssl.create_default_context(cafile=CERTS).wrap_bio(ssl.MemoryBIO(), outbound, server_hostname=host)
+    try:
+        client.do_handshake()
+    except ssl.SSLWantReadError:
+        pass
+    with socket.create_connection(("127.0.0.1", p.port(E, True)), timeout=4) as tcp:
+        tcp.sendall(outbound.read())
+        try:
+            return tcp.recv(1) == b""
+        except ConnectionResetError:
+            return True
+
+
+def origin_denial(port=443):
+    # Bracket the unchanged -315 guest filter with counter-only chains, without adding any verdict.
+    need(port in (443, 18081), "reserved port")
+    run(P, f"""nft -f - <<'EOF'
+table inet lab11_watch {{
+ chain before {{
+  type filter hook prerouting priority -316; policy accept;
+  ip saddr {EDGE} ip daddr 192.168.247.2 tcp dport {port} counter
+ }}
+ chain after {{
+  type filter hook prerouting priority -314; policy accept;
+  ip saddr {EDGE} ip daddr 192.168.247.2 tcp dport {port} counter
+ }}
+}}
+EOF""")
+    try:
+        run(E, f"""python3 -IB - <<'PY'
+import socket
+with socket.socket() as client:
+    client.settimeout(2)
+    try:
+        client.connect(('192.168.247.2', {port}))
+    except TimeoutError:
+        pass
+    else:
+        raise SystemExit("unexpected reachable TCP listener")
+PY""")
+        entries = json.loads(run(P, "nft -j list table inet lab11_watch"))["nftables"]
+        counts = {v["rule"]["chain"]: v["rule"]["expr"][-1]["counter"]["packets"]
+                  for v in entries if "rule" in v}
+        need(counts["before"] > 0 and counts["after"] == 0, "no transport drop")
+    finally:
+        run(P, "nft delete table inet lab11_watch")
+
+
+def proxy_identity():
+    # Hold the same HTTP/1 session while reading its peer from HAProxy's kernel socket.
+    context = ssl.create_default_context(cafile=CERTS)
+    with socket.create_connection(("127.0.0.1", p.port(E, True)), timeout=6) as tcp:
+        with context.wrap_socket(tcp, server_hostname=GUEST) as client:
+            peer = run(E, """ss -4ntHp state established '( sport = :443 )' | awk '/haproxy/ {print $4}'""")
+            addr, = peer.strip().splitlines()
+            addr = addr.rsplit(b":", 1)[0]
+            need(addr and addr not in (b"127.0.0.1", b"198.51.100.1"), "ambiguous peer")
+            client.sendall(b"GET /identity HTTP/1.1\r\nHost: guest.solo.test\r\n"
+                           b"X-Real-IP: 198.51.100.1\r\nConnection: close\r\n\r\n")
+            response = http.client.HTTPResponse(client)
+            response.begin()
+            need(response.status == 200 and response.read(8192) == addr, "guest peer")
+    without = run(P, "curl -qfsS --noproxy '*' --cacert ca.crt --connect-to guest.solo.test:443:127.0.0.1:18444 https://guest.solo.test/identity")
+    need(without == b"127.0.0.1" and without != addr, "missing negative PROXY control")
+    print("PASS PROXY v2 matches independent HAProxy peer, direct loopback differs")
+
+
 def matrix():
+    origin_denial()
+    proxy_identity()
+    need(not rejected_sni(HUB), "positive SNI control")
+    wrong = ssl.create_default_context(cadata=run(E, "cat ca.crt").decode())
+    with socket.create_connection(("127.0.0.1", p.port(E, True)), timeout=4) as tcp:
+        try:
+            wrong.wrap_socket(tcp, server_hostname=HUB)
+        except ssl.SSLCertVerificationError:
+            print("PASS reachable mismatched issuer classified separately")
+        else:
+            raise ValueError("wrong issuer accepted")
     need(request(HUB) == (b"200 2", b"home"), "HTTPS/h2")
     need(request(HUB, "/large") == (b"200 2", b"synthetic"*131072), "large asset")
     for name in (GUEST, HUB, "panel.solo.test"):
@@ -231,7 +313,7 @@ def matrix():
     for current, other in ((HUB, GUEST), (GUEST, HUB)):
         need(request(current, headers=["Host: "+other])[0] == b"421 2", "misdirected h2")
     for host in ("panel.solo.test", "unknown.solo.test", "more.demo."+HUB):
-        need(request(host) is None, "unexpected route")
+        need(rejected_sni(host), "unexpected route")
     for name in ("stats", "preview", "demo"):
         host = name+".solo.test"
         need(request(host, headers=["Forwarded: bad", "X-Test-Override: bad"]) == (b"200 2", b"exception"),
@@ -262,13 +344,14 @@ def matrix():
 
 def administrative():
     # Stand in for the independent connector using a request inside the guest.
-    run(P, """curl -qfsS --noproxy '*' --resolve panel.solo.test:443:127.0.0.1 https://panel.solo.test/api/health >/dev/null
+    run(P, """test "$(curl -qfsS --noproxy '*' --resolve panel.solo.test:443:127.0.0.1 -w '%{http_code}' https://panel.solo.test/api/health)" = OK200
 test "$(curl -qfsS -H 'Host: assets.solo.test' http://127.0.0.1:18300/images/test)" = asset
 test "$(curl -qfsS -H 'Host: hooks.solo.test' -H 'X-Fixture: valid' http://127.0.0.1:18300/hook/one)" = accepted-without-delivery
 for path in hook/one hook/one/more; do
     test "$(curl -qs -o /dev/null -w '%{http_code}' -H 'Host: hooks.solo.test' http://127.0.0.1:18300/$path)" = 404
 done
-nft list chain inet fixture_origin sealed |grep -q drop
+test "$(curl -qs -o /dev/null -w '%{http_code}' -H 'X-Fixture: valid' -H 'Host: hooks.solo.test' http://127.0.0.1:18300/hook/one/more)" = 404
+nft list chain inet fixture_origin sealed |grep -F 'fib daddr type local tcp dport { 80, 443, 6001, 6002, 8000, 18081, 18300, 18443, 18444 } drop' >/dev/null
 test "$(docker port coolify 8080)" = 127.0.0.1:8000""")
     print("PASS local panel and independent simulated connector paths")
 
@@ -288,6 +371,7 @@ def failures():
         try:
             need(request(HUB) is None and request(HUB, node=P) is None, "open path")
             administrative()
+            origin_denial()
         finally:
             run(node, f"systemctl start lab11-{unit_name}")
         wait_for_route()
@@ -296,7 +380,7 @@ def failures():
 sleep 2
 curl -qs --max-time 5 http://127.0.0.1:18081/ >/dev/null""")
     try:
-        run(E, "if curl -q --max-time 3 -s http://192.168.247.2:18081/; then exit 1; fi")
+        origin_denial(18081)
     finally:
         run(P, "docker stop lab11-extra")
     print("PASS broken relay, stopped ingress, independent panel, extra Docker port blocked")
@@ -322,8 +406,14 @@ mv -T next.yaml dynamic/routes.yaml""")
         if leaf() != previous:
             break
         time.sleep(1)
+    verify_leaf()
     need(leaf() != previous and request(HUB) == (b"200 2", b"home"), "renewal")
     print("PASS mismatched pair rejected before switch and live TLS leaf changed")
+
+
+def verify_leaf():
+    expected = hashlib.sha256(run(P, "openssl x509 -in renewed.crt -outform DER")).digest()
+    need(leaf() == expected, "wrong live leaf")
 
 
 def reboot(node):
@@ -341,5 +431,14 @@ def reboot(node):
     need(old != run(node, "cat /proc/sys/kernel/random/boot_id"), "boot")
     wait_for_route()
     administrative()
-    need(request(HUB, node=P) is None and request("panel.solo.test") is None, "post-boot bypass")
+    origin_denial()
+    verify_leaf()
+    need(request(HUB, node=P) is None and rejected_sni("panel.solo.test"), "post-boot bypass")
     print("PASS reboot", node, "strict TLS, independent panel and origin denial")
+
+
+if __name__ == "__main__":
+    for name in sys.argv[1:]:
+        {"setup": setup, "backend": backend, "front": front, "matrix": matrix, "admin": administrative,
+         "failures": failures, "renewal": renewal, "verify-leaf": verify_leaf,
+         "edge-boot": lambda: reboot(E), "origin-boot": lambda: reboot(P)}[name]()

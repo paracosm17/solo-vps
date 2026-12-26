@@ -11,7 +11,15 @@ from scripts.existing_common import save, digest
 
 
 def round_trip():
-    run(P, """mkdir -m700 datasets
+    run(P, """if test -d datasets; then
+  test -d isolated
+  previous=$(mktemp -d -p . old-round.XXXXXXXX)
+  mv datasets isolated "$previous/"
+else
+  docker exec solo-lab-db psql -X -U postgres -v ON_ERROR_STOP=1 -c \
+    'CREATE ROLE lab_reader NOLOGIN; GRANT SELECT ON lab_data TO lab_reader;'
+fi
+mkdir -m700 datasets
 cd datasets
 cp ../tls/renewed.crt ../tls/renewed.key .
 cp /opt/solo-lab/uploads/canary .
@@ -19,8 +27,6 @@ sqlite3 state.sqlite "CREATE TABLE state(k TEXT PRIMARY KEY,v INTEGER);
  INSERT INTO state VALUES ('revoked',1);"
 sqlite3 state.sqlite '.backup audit.db'
 unlink state.sqlite
-docker exec solo-lab-db psql -X -U postgres -v ON_ERROR_STOP=1 -c \
- 'CREATE ROLE lab_reader NOLOGIN; GRANT SELECT ON lab_data TO lab_reader;'
 docker exec solo-lab-db pg_dumpall -U postgres --roles-only --no-role-passwords |
   grep -E '^(CREATE|ALTER) ROLE lab_reader[ ;]' >roles.sql
 grep -Eq '^CREATE ROLE lab_reader;' roles.sql
@@ -65,6 +71,8 @@ read_lab_database() { docker exec -i lab11-postgres psql -XAt -v ON_ERROR_STOP=1
 read_lab_database < roles.sql
 docker exec -i lab11-postgres pg_restore --exit-on-error -U postgres -d postgres <app.dump
 test "$(echo 'SET ROLE lab_reader; SELECT count(*) FROM lab_data;'|read_lab_database|tail -1)" = 42
+test "$(echo 'SET ROLE lab_reader; SELECT n FROM lab_data ORDER BY n;'|read_lab_database|tail -n +2)" = "$(seq 1 42)"
+test "$(echo "SELECT NOT (rolcanlogin OR rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls OR has_table_privilege('lab_reader','lab_data','INSERT,UPDATE,DELETE,TRUNCATE')) FROM pg_roles WHERE rolname='lab_reader'"|read_lab_database)" = t
 echo 'BEGIN; INSERT INTO lab_data VALUES (43); COMMIT;'|read_lab_database
 test "$(echo 'SELECT count(*) FROM lab_data WHERE n=43;'|read_lab_database)" = 1
 test "$(docker exec solo-lab-db psql -XAt -U postgres -c 'SELECT count(*) FROM lab_data')" = 42

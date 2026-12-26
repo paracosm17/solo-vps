@@ -38,7 +38,11 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 code = 403
         elif host == "guest.solo.test":
-            code, body = (200, b"guest") if self.headers.get("X-Real-Ip") != "198.51.100.1" else (400, b"spoof")
+            value = self.headers.get_all("X-Real-Ip", [])
+            if len(value) == 1 and value[0] != "198.51.100.1":
+                code, body = 200, b"guest"
+                if self.path == "/identity":
+                    body = value[0].encode("ascii")
         elif host in ("preview.solo.test", "stats.solo.test", "demo.solo.test") and self.path == "/":
             if self.headers.get("X-Test-Override") or self.headers.get("Forwarded"):
                 code = 400
