@@ -76,7 +76,7 @@ def selection(args, home, dirs, observer, existing):
     fingerprint = digest(encode(docs))
     packet = decode(read(args.summary))
     report, _ = fleet.inspect(packet, observer)
-    require(not report["gaps"] and report["source"] == ("SIMULATED" if args.lab else "OWNER"), "CHECK_EVIDENCE")
+    require(not report["gaps"] and report["source"] == ("SIMULATED" if args.lab else "REPORTED"), "CHECK_EVIDENCE")
     require(packet["inventory"]["pair"] == digest(encode(["observer", fingerprint])), "WRONG_PAIR")
     require(report["versions"]["reader"] == "0.5.0", "UNSUPPORTED_READER")
     src = Path(current["source"])

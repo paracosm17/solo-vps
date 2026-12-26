@@ -56,7 +56,7 @@ def private_dir(path):
 def workspace(path, purpose):
     private_dir(path)
     excluded = {"solo-vps", "operation-guard", ".git", "coolify", "state", "state-recovered",
-                "cli", "solo-custody", "solo-observer", "solo-exports", "solo-reader"}
+                "cli", "solo-custody", "solo-observer", "solo-inputs", "solo-exports", "solo-reader"}
     require(path.name == purpose and not excluded.intersection(path.parent.parts)
             and not path.is_relative_to(Path(__file__).resolve().parents[1])
             and not any(os.path.lexists(parent / ".git") for parent in (path, *path.parents)), "STAGING_REQUIRED")

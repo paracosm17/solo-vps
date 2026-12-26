@@ -94,7 +94,7 @@ def header(entry, group, public):
     extra = {"inventory": ("versions", "projects", "applications", "platform", "owners", "expected_routes", "policy"),
              "routes": ("routes",), "backups": ("copies",), "operations": ()}[group]
     exact(entry, ("schema", "group", "pair", "generation", "observed", "source", "coverage", "checks", *extra))
-    require(entry["schema"] == SCOPE and entry["group"] == group and entry["source"] in ("OWNER", "SIMULATED")
+    require(entry["schema"] == SCOPE and entry["group"] == group and entry["source"] in ("REPORTED", "SIMULATED")
             and entry["coverage"] in ("COMPLETE", "PARTIAL", "QUOTA", "DENIED", "UNKNOWN"), "SCHEMA_MISMATCH")
     token(entry["pair"])
     token(entry["generation"])

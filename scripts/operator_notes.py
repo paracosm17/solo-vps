@@ -29,7 +29,7 @@ Never apply Mini, standalone setup, DNS, proxy, SSH, firewall, backup retention 
 database restore from these notes. Stop on conflicting evidence or pending work.
 Ask the responsible owner for a fresh export and an approved maintenance window.
 
-https://docs.solo-vps.smisla.net/existing/
+https://github.com/paracosm17/solo-vps/blob/v1.1.0/docs/existing.md
 https://github.com/paracosm17/solo-vps/tree/v1.1.0
 """,
         "INFRA.md": f"""# Solo VPS {RELEASE} / external guide v1

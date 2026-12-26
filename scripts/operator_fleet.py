@@ -18,7 +18,7 @@ def receipt(folder):
     saved = decode(read(filename))
     facts.exact(saved, ("schema", "baseline", "accepted", "floor", "mode", "source"))
     require(saved["schema"] == SCHEMA and saved["mode"] == "OBSERVE"
-            and saved["source"] in ("SIMULATED", "OWNER"), "OBSERVER_CONFLICT")
+            and saved["source"] in ("SIMULATED", "REPORTED"), "OBSERVER_CONFLICT")
     for key in ("baseline", "accepted"):
         facts.token(saved[key])
     facts.exact(saved["floor"], facts.GROUPS)
@@ -59,6 +59,13 @@ def inspect(data, registration=None):
 def observe(args):
     if args.action.startswith("guide-"):
         return operator_notes.operation(args)
+    if args.action == "sample":
+        workspace(args.into, "solo-inputs")
+        with lock(args.into):
+            require(not list(args.into.iterdir()), "DESTINATION_EXISTS")
+            for key, value in example().items():
+                save(args.into / (key + ".json"), encode(value))
+        return dict(reason_code="SIMULATED", live_probe=False, changes=len(facts.GROUPS), authority="NONE")
     if args.action == "export":
         workspace(args.out.parent, "solo-exports")
         require(args.out.name.endswith(".json") and args.out.name != MARK
@@ -112,6 +119,8 @@ def parser(commands):
     export.add_argument("--inputs", type=Path, required=True)
     export.add_argument("--out", type=Path, required=True)
     actions.add_parser("demo", allow_abbrev=False)
+    sample = actions.add_parser("sample", help="write synthetic owner inputs in an empty solo-inputs directory")
+    sample.add_argument("--into", type=Path, required=True)
     operator_notes.parser(actions)
     for name in ("plan", "accept", "status", "forget-plan", "forget"):
         mode = actions.add_parser(name, allow_abbrev=False)
@@ -139,6 +148,26 @@ def demo():
     packet["backups"]["copies"] = {k: dict(captured=now-180, restored=now-60, proof="PASS")
                                      for k in facts.COPY_CLASSES}
     return packet
+
+
+def example():
+    groups = demo()
+    rows = []
+    for kind, host, path in (("passthrough", "hub", "/"), ("guest", "guest", "/"),
+                             ("wildcard", "*.hub", "/"), ("exception", "preview", "/"),
+                             ("panel", "panel", "/"), ("webhook", "hooks", "/events/one"),
+                             ("assets", "cdn", "/only/images")):
+        rows.append(dict(kind=kind, host=host+".example.org", path=path, proxy_v2=kind == "guest",
+                         access={"panel": "owner", "webhook": "signed", "assets": "readonly",
+                                 "wildcard": "one_label_tickets"}.get(kind, "public"),
+                         tls="edge" if kind == "exception" else "origin",
+                         transport="tunnel" if kind in ("panel", "webhook", "assets") else "reverse_ssh",
+                         checks=dict.fromkeys(("certificate", "response", "denied", "trusted_hop"), "PASS")))
+    groups["routes"]["routes"] = rows
+    groups["inventory"]["policy"] = facts.route_summary(rows)["policy"]
+    for item in groups["backups"]["copies"].values():
+        item.update(snapshot="b"*64, external="b"*64, isolated="b"*64, verified=item.pop("proof"))
+    return groups
 
 
 def command(args):

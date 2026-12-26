@@ -14,24 +14,7 @@ from scripts.fleet_evidence import adapt, evaluate, route_summary
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def example():
-    groups = fleet.demo()
-    rows = []
-    for kind, host, path in (("passthrough", "hub", "/"), ("guest", "guest", "/"),
-                             ("wildcard", "*.hub", "/"), ("exception", "preview", "/"),
-                             ("panel", "panel", "/"), ("webhook", "hooks", "/events/one"),
-                             ("assets", "cdn", "/only/images")):
-        rows.append(dict(kind=kind, host=host+".example.org", path=path, proxy_v2=kind == "guest",
-                         access={"panel": "owner", "webhook": "signed", "assets": "readonly",
-                                 "wildcard": "one_label_tickets"}.get(kind, "public"),
-                         tls="edge" if kind == "exception" else "origin",
-                         transport="tunnel" if kind in ("panel", "webhook", "assets") else "reverse_ssh",
-                         checks=dict.fromkeys(("certificate", "response", "denied", "trusted_hop"), "PASS")))
-    groups["routes"]["routes"] = rows
-    groups["inventory"]["policy"] = route_summary(rows)["policy"]
-    for item in groups["backups"]["copies"].values():
-        item.update(snapshot="b"*64, external="b"*64, isolated="b"*64, verified=item.pop("proof"))
-    return groups
+example = fleet.example
 
 
 class External(unittest.TestCase):
@@ -90,7 +73,7 @@ class External(unittest.TestCase):
             now = data["inventory"]["observed"]
             data["inventory"]["observed"] += skew
             self.assertTrue(evaluate(data, now)["gaps"])
-        for field, value in (("generation", "0"*64), ("source", "OWNER"), ("unknown", True), ("observed", True)):
+        for field, value in (("generation", "0"*64), ("source", "REPORTED"), ("unknown", True), ("observed", True)):
             data = fleet.demo()
             data["inventory"][field] = value
             with self.assertRaises(Stop):
@@ -139,6 +122,24 @@ class External(unittest.TestCase):
         self.assertFalse(fleet.inspect(groups, registration)[0]["gaps"])
         groups["inventory"]["observed"] -= 5
         self.assertEqual(fleet.inspect(groups, registration)[0]["reason_code"], "STALE")
+
+    def test_distinct_export_scope_and_policy(self):
+        source, out = self.folder/"solo-inputs", self.folder/"solo-exports"
+        source.mkdir(mode=0o700)
+        out.mkdir(mode=0o700)
+        fleet.observe(argparse.Namespace(action="sample", into=source))
+        args = argparse.Namespace(action="export", inputs=source, out=self.state/"observer.json")
+        with self.assertRaises(Stop):
+            fleet.observe(args)
+        args.out = out/"test.json"
+        self.assertEqual(fleet.observe(args)["reason_code"], "SIMULATED")
+        with self.assertRaises(Stop):
+            fleet.observe(args)
+        path = source/"routes.json"
+        raw = path.read_bytes()
+        save(path, raw.replace(
+            b"cdn.example.org", b"other.example.org"), previous=raw)
+        self.assertIn("routes.inventory.FAIL", evaluate(adapt(source))["gaps"])
 
     def test_foreign_state(self):
         save(self.file, encode(fleet.demo()))

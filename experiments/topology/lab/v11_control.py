@@ -69,11 +69,17 @@ def cli(*args, root=False, expected=0):
 
 
 def witnesses():
-    return hashlib.sha256(guest("""cd ~/.local/share/solo-vps
+    rows = guest("""set -o pipefail\ncd ~/.local/share/solo-vps
 for d in state/cli state-recovered/cli config /var/lib/solo-vps/operation-guard; do
     sudo -n find "$d" -type f -printf '%p %m %U %G %i %T@\\n' -exec sha256sum '{}' \\; | LC_ALL=C sort
 done
-sudo -n docker ps --no-trunc --format '{{.Names}} {{.ID}}'|LC_ALL=C sort""")).digest()
+ids=$(sudo -n docker ps -q)
+test -n "$ids"
+sudo -n docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $ids|LC_ALL=C sort""")
+    need(all(value in rows for value in (b"/coolify ", b"/solo-lab-app ", b"recovered.json",
+                                         b"stable.json", b"state/cli/installation.json",
+                                         b"state-recovered/cli/installation.json", b"config/config.yml")), "witnesses")
+    return hashlib.sha256(rows).digest()
 
 
 def compare():
