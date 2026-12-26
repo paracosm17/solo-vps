@@ -6,6 +6,8 @@
 
 Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on Ubuntu 24.04 amd64. A trusted executor can run an approved plan. The default installation remains single.
 
+Already have your own ingress and backups? [Compare an existing installation](existing.md) using the offline demo.
+
 ## Start here
 
 For your first Solo VPS installation, use a fresh VPS running **Ubuntu 26.04 LTS** (recommended) or **24.04 LTS**. Keep the provider console open until you have verified the new SSH login.
