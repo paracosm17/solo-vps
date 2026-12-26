@@ -55,7 +55,10 @@ printf '%s\\n' subjectAltName=DNS:app.solo.test extendedKeyUsage=serverAuth > na
 openssl x509 -req -in server.csr -CA spare-ca.crt -CAkey issuer.key -CAcreateserial -days 2 \
   -extfile names -out server.crt
 cat server.crt server.key >ingress.pem
-rm issuer.key server.key
+openssl req -new -newkey rsa:2048 -nodes -subj '/CN=app.solo.test' -keyout second.key -out second.csr
+openssl x509 -req -in second.csr -CA spare-ca.crt -CAkey issuer.key -days 2 -extfile names -out second.crt
+cat second.crt second.key >second.pem
+rm issuer.key server.key second.key
 cat spare-ca.crt
 """)
     dest = LAB / "spare-ca.pem"

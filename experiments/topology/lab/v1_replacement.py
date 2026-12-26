@@ -1,6 +1,7 @@
 """Cold private spare with the actual primary guest paused via QMP."""
 import json
 import os
+import subprocess
 import sys
 import time
 from unittest.mock import patch
@@ -25,6 +26,46 @@ docker exec solo-lab-db psql -XAt -U postgres -d postgres -c 'select count(*) fr
 """)
 
 
+def spare_cmd(command):
+    with patch.object(p, "NODES", (*p.NODES, "probe")):
+        return run("probe", "cd /etc/solo-vps\n" + command)
+
+
+def disposable_boot(*, snapshot):
+    """Rehearse in a throwaway QEMU overlay before using the prepared disk."""
+    with patch.object(p, "NODES", (*p.NODES, "probe")):
+        work = p.lab.owned(p.work("probe"))
+        if snapshot:
+            run("probe", "test ! -e /var/lib/solo-vps/operation-guard/reservation.json")
+        run("probe", "systemd-run --quiet --on-active=1 /usr/bin/systemctl poweroff")
+        for _ in range(120):
+            time.sleep(2)
+            if p.lab.stopped(work):
+                break
+        need(p.lab.stopped(work), "spare not stopped")
+        real = p.lab.run
+
+        def launch(cmd, *args, **kw):
+            need(cmd == "qemu-system-x86_64" and kw["cwd"] == work, "unexpected VM")
+            return real(cmd, "-snapshot", *args, **kw)
+
+        with patch.object(p.lab, "run", launch if snapshot else real):
+            p.launch("probe", routing=True)
+        for _ in range(60):
+            time.sleep(3)
+            try:
+                result = p.invoke("probe", "sudo -n systemctl is-active wg-quick@wgspare",
+                                  timeout=12, check=False)
+                if not result.returncode:
+                    p.login("probe")
+                    run("probe", "test ! -e /var/lib/solo-vps/operation-guard/reservation.json")
+                    print("PASS spare boot", "temporary overlay" if snapshot else "prepared disk")
+                    return
+            except (ValueError, subprocess.TimeoutExpired):
+                pass
+        raise RuntimeError("no standby return")
+
+
 def exercise(interrupt):
     bind()
     with patch.object(p, "NODES", (*p.NODES, "probe")), patch.dict(HOSTS, probe="10.66.8.1"):
@@ -33,12 +74,13 @@ def exercise(interrupt):
         p.login("probe")
     primary = p.lab.owned(p.work("edge"))
     before = witness()
-    args = ("--permit", PERMIT)
+    permit = p.HOME / "rehearsal.json" if interrupt else PERMIT
+    args = ("--permit", permit)
     plan = command("replacement-plan")
-    test = p.HOME / "healthy.json"
+    test = permit.with_suffix(".healthy")
     sign(plan["permit"], test)
     need(command("recover", "--permit", test, expected=2)["reason_code"] == "PRIMARY_HEALTHY", "active primary")
-    old = p.HOME / "expired.json"
+    old = permit.with_suffix(".expired")
     sign(dict(plan["permit"], expires=int(time.time())+1), old)
     time.sleep(2)
     start = time.monotonic()
@@ -47,7 +89,7 @@ def exercise(interrupt):
         need(command("recover", "--permit", old, expected=2)["reason_code"] == "PERMIT_EXPIRED", "expired")
         outage = command("replacement-plan")
         need(outage["plan_id"] == plan["plan_id"], "incident planning changed")
-        sign(outage["permit"], PERMIT)
+        sign(outage["permit"], permit)
         if interrupt:
             child = os.fork()
             if child == 0:
@@ -55,7 +97,7 @@ def exercise(interrupt):
                     if (step, phase) == (2, "before_receipt"):
                         os._exit(73)
                 try:
-                    recovery.execute(PROFILE, "recover", auto.Grant(PERMIT, auto.REPLACE), hook=stop)
+                    recovery.execute(PROFILE, "recover", auto.Grant(permit, auto.REPLACE), hook=stop)
                 finally:
                     os._exit(74)
             need(os.waitpid(child, 0)[1] == 73 << 8, "interruption missed")
@@ -63,11 +105,19 @@ def exercise(interrupt):
             need(command("replacement-status", expected=2)["completed"] == 2, "missing cursor")
             need(command("recover", "--permit", test, expected=2)["reason_code"] == "PERMIT_MISMATCH",
                  "foreign operation")
+            spare_cmd("cp second.pem renew.pem && mv renew.pem ingress.pem")
+            need(command("recover", *args, expected=2)["reason_code"] == "PERMIT_MISMATCH",
+                 "stale leaf was accepted")
             resumed = command("replacement-plan")
             need(resumed["permit"]["operation"] == outage["permit"]["operation"], "new operation")
             approved = p.HOME / "renewal.json"
             sign(resumed["permit"], approved)
             args = ("--permit", approved)
+            need(command("recover", *args, expected=2)["reason_code"] == "CERT_NOT_LOADED",
+                 "unloaded certificate")
+            spare_cmd("haproxy -c -f ingress.cfg && systemctl reload solo-ingress")
+            time.sleep(2)
+            print("PASS standby renewal requires new approval and actual reload")
         ready = command("recover", *args)
         need(ready["reason_code"] == "REPLACEMENT_READY" and ready["traffic"] == "UNCHANGED"
              and ready["old_ingress"] == "FENCING_UNPROVEN", "unsafe result")
@@ -86,5 +136,9 @@ def exercise(interrupt):
 
 
 if __name__ == "__main__":
-    need(sys.argv[1:] in (["interrupt"], ["cold"]), "choose mode")
+    need(sys.argv[1:] in (["interrupt"], ["cold"], ["cold-only"]), "choose mode")
+    if sys.argv[1:] == ["cold"]:
+        disposable_boot(snapshot=True)
+        exercise(True)
+        disposable_boot(snapshot=False)
     exercise(sys.argv[1:] == ["interrupt"])
