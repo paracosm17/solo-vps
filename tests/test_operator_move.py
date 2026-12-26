@@ -371,10 +371,22 @@ class MoveTests(unittest.TestCase):
         self.kit.unlink()
         self.check_reason("KIT_MISSING", "kit")
 
+    def replace_kit(self, created=None):
+        # Match the report's clock even if several exports span a second boundary.
+        self.kit.unlink()
+        with patch("scripts.recovery_kit.datetime") as clock:
+            clock.now.return_value = created or self.now
+            export_kit(self.data, self.kit, source_revision="v0.2.9")
+        self.doc["kit_sha256"] = hashlib.sha256(self.kit.read_bytes()).hexdigest()
+
+    def test_future_kit_is_invalid_before_credential_checks(self):
+        (self.data / "secrets/backup.enc.yaml").unlink()
+        self.replace_kit(self.now + timedelta(microseconds=1))
+        self.check_reason("KIT_INVALID", "kit")
+
     def test_config_only_kit_does_not_cover_restic_access(self):
         (self.data / "secrets/backup.enc.yaml").unlink()
-        self.kit.unlink()
-        export_kit(self.data, self.kit, source_revision="v0.2.9")
+        self.replace_kit()
         self.check_reason("KIT_CREDENTIALS", "kit")
 
     def test_kit_needs_both_sops_shape_and_owner_check(self):
@@ -383,9 +395,7 @@ class MoveTests(unittest.TestCase):
         for text in ("synthetic: PRIVATE-MARKER", SOPS_SHAPE.replace("mac:", "unused:"),
                      SOPS_SHAPE.replace("RESTIC_PASSWORD: ENC[fixture]", "RESTIC_PASSWORD: missing")):
             (self.data / "secrets/backup.enc.yaml").write_text(text)
-            self.kit.unlink()
-            export_kit(self.data, self.kit, source_revision="v0.2.9")
-            self.doc["kit_sha256"] = hashlib.sha256(self.kit.read_bytes()).hexdigest()
+            self.replace_kit()
             self.check_reason("KIT_CREDENTIALS", "kit")
 
     def test_bounded_kit_inspection_includes_expanded_size_and_count(self):
