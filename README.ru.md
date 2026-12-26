@@ -5,15 +5,15 @@
 <p align="center"><strong>Один VPS для ваших приложений и готовых сервисов.</strong></p>
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
-  <a href="https://paracosm17.github.io/solo-vps/ru/"><img src="https://img.shields.io/badge/docs-EN%20%2F%20RU%20%2F%20ZH-3273dc" alt="Документация на русском, английском и китайском"></a>
-  <a href="https://paracosm17.github.io/solo-vps/ru/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
+  <a href="https://docs.solo-vps.smisla.net/ru/"><img src="https://img.shields.io/badge/docs-EN%20%2F%20RU%20%2F%20ZH-3273dc" alt="Документация на русском, английском и китайском"></a>
+  <a href="https://docs.solo-vps.smisla.net/ru/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2ea44f" alt="Лицензия Apache-2.0"></a>
 </p>
 
 <p align="center">
-  <a href="https://paracosm17.github.io/solo-vps/ru/quick-start/"><strong>Начать установку</strong></a> ·
-  <a href="https://paracosm17.github.io/solo-vps/ru/">Документация</a> ·
+  <a href="https://docs.solo-vps.smisla.net/ru/quick-start/"><strong>Начать установку</strong></a> ·
+  <a href="https://docs.solo-vps.smisla.net/ru/">Документация</a> ·
   <a href="https://github.com/paracosm17/solo-vps/issues">Сообщить об ошибке</a> ·
   <a href="README.md">English</a> ·
   <a href="README.zh.md">简体中文</a>
@@ -45,7 +45,7 @@ Solo VPS помогает пройти путь от чистого сервер
 
 Выберите **один** путь установки. В [v0.6.0](releases/v0.6.0.md) ручная установка и мастер поддерживают оба выпуска Ubuntu.
 
-- **[Настройте VPS и Coolify вручную](https://paracosm17.github.io/solo-vps/ru/quick-start/)**, если хотите контролировать каждый шаг. В инструкции указано, когда заполнить конфигурацию и проверить вход администратора.
+- **[Настройте VPS и Coolify вручную](https://docs.solo-vps.smisla.net/ru/quick-start/)**, если хотите контролировать каждый шаг. В инструкции указано, когда заполнить конфигурацию и проверить вход администратора.
 - **[Запустите мастер](docs/setup.ru.md)**, если удобнее отвечать на вопросы в терминале. Понадобятся два сеанса SSH и доступ к консоли провайдера. Первого владельца зарегистрируйте в браузере.
 
 При ручной установке Make и Ansible работают на VPS. Между этапами меняется учётная запись и выполняются проверки из инструкции.
@@ -54,13 +54,13 @@ Solo VPS помогает пройти путь от чистого сервер
 make setup → make apply → make secure → make platform → make verify
 ```
 
-**Базовая установка завершена, когда панель Coolify доступна по HTTPS и проверки прошли.** Добавьте сервис в панели или [разверните приложение и подключите CI/CD](https://paracosm17.github.io/solo-vps/ru/operations/first-app/) через GitHub Actions и GHCR. Откат версии возвращает образ приложения. Миграции базы и изменения данных останутся в силе.
+**Базовая установка завершена, когда панель Coolify доступна по HTTPS и проверки прошли.** Добавьте сервис в панели или [разверните приложение и подключите CI/CD](https://docs.solo-vps.smisla.net/ru/operations/first-app/) через GitHub Actions и GHCR. Откат версии возвращает образ приложения. Миграции базы и изменения данных останутся в силе.
 
 ### Обслуживание и экспериментальные функции
 
 На зарегистрированном контроллере Linux из проверенной копии v0.6.0 запустите `bin/solo-vps next`. Команда проверит текущее состояние и последний отчёт. Если операция прервалась, сохраните журнал и [выясните причину](docs/agents.ru.md) перед повтором.
 
-По умолчанию канал **Reviewed** устанавливает [Coolify 4.7.10](config/coolify-release.yml). Экспериментальные **навык установки и Coolify Stable требуют Ubuntu 24.04 amd64**. Применяйте Stable только на одноразовых серверах. Переход 4.7.10 → 4.7.11 проверяли [на частных виртуальных машинах](reviews/2026-12-17-solo-vps-test-lab.md). Если действующую панель 4.7.11 уже перенесли, проверьте [условия восстановления управления](https://paracosm17.github.io/solo-vps/ru/move/#recover-management).
+По умолчанию канал **Reviewed** устанавливает [Coolify 4.7.10](config/coolify-release.yml). Экспериментальные **навык установки и Coolify Stable требуют Ubuntu 24.04 amd64**. Применяйте Stable только на одноразовых серверах. Переход 4.7.10 → 4.7.11 проверяли [на частных виртуальных машинах](reviews/2026-12-17-solo-vps-test-lab.md). Если действующую панель 4.7.11 уже перенесли, проверьте [условия восстановления управления](https://docs.solo-vps.smisla.net/ru/move/#recover-management).
 
 Для нового тестового VPS можно [скачать навык v0.6.0](https://github.com/paracosm17/solo-vps/releases/download/v0.6.0/solo-vps-setup.zip), [проверить его и подготовить приватный файл](docs/agents.ru.md). Передайте агенту только путь к файлу. Полную установку с `--apply` и публичным DNS ещё предстоит проверить.
 
@@ -70,16 +70,16 @@ make setup → make apply → make secure → make platform → make verify
 
 | Задача | Инструкция |
 | --- | --- |
-| Управлять деплоями, переменными и текущими логами | [Ежедневная работа](https://paracosm17.github.io/solo-vps/ru/operations/operator-ui/) |
-| Выбрать следующие шаги настройки | [После базовой настройки](https://paracosm17.github.io/solo-vps/ru/operations/after-basic-setup/) |
-| Сделать копию базы или сервера | [PostgreSQL](https://paracosm17.github.io/solo-vps/ru/operations/postgresql-backups/) · [Внешние копии](https://paracosm17.github.io/solo-vps/ru/operations/offsite-backups/) |
+| Управлять деплоями, переменными и текущими логами | [Ежедневная работа](https://docs.solo-vps.smisla.net/ru/operations/operator-ui/) |
+| Выбрать следующие шаги настройки | [После базовой настройки](https://docs.solo-vps.smisla.net/ru/operations/after-basic-setup/) |
+| Сделать копию базы или сервера | [PostgreSQL](https://docs.solo-vps.smisla.net/ru/operations/postgresql-backups/) · [Внешние копии](https://docs.solo-vps.smisla.net/ru/operations/offsite-backups/) |
 | Проверить, что сохранится при переезде | [Опись для переезда](docs/move.ru.md) (предварительная версия) |
 | Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v0.6.0) |
-| Добавить уведомления, историю логов или метрики | [Uptime](https://paracosm17.github.io/solo-vps/ru/operations/external-uptime/) · [Логи](https://paracosm17.github.io/solo-vps/ru/operations/observability/) · [Метрики](https://paracosm17.github.io/solo-vps/ru/operations/metrics/) |
-| Обновить или восстановить установку | [Как обновиться](https://paracosm17.github.io/solo-vps/ru/operations/updates/) · [Восстановление VPS](https://paracosm17.github.io/solo-vps/ru/disaster-recovery/) |
-| Найти нужную команду | [Справочник команд](https://paracosm17.github.io/solo-vps/ru/command-reference/) |
+| Добавить уведомления, историю логов или метрики | [Uptime](https://docs.solo-vps.smisla.net/ru/operations/external-uptime/) · [Логи](https://docs.solo-vps.smisla.net/ru/operations/observability/) · [Метрики](https://docs.solo-vps.smisla.net/ru/operations/metrics/) |
+| Обновить или восстановить установку | [Как обновиться](https://docs.solo-vps.smisla.net/ru/operations/updates/) · [Восстановление VPS](https://docs.solo-vps.smisla.net/ru/disaster-recovery/) |
+| Найти нужную команду | [Справочник команд](https://docs.solo-vps.smisla.net/ru/command-reference/) |
 
-Проверки компонентов и границы восстановления описаны в [подробном справочнике обновлений](https://paracosm17.github.io/solo-vps/ru/upgrades/).
+Проверки компонентов и границы восстановления описаны в [подробном справочнике обновлений](https://docs.solo-vps.smisla.net/ru/upgrades/).
 
 ## Участие и поддержка
 

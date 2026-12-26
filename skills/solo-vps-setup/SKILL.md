@@ -5,7 +5,7 @@ description: Set up one fresh Ubuntu 24.04 amd64 VPS with Solo VPS v0.6.0 and Co
 
 # Solo VPS first installation
 
-Run on the owner's trusted, single-user Linux workstation or WSL. This experimental installer targets one empty Ubuntu 24.04 amd64 VPS. Use the [guided wizard](https://paracosm17.github.io/solo-vps/setup/) on Ubuntu 26.04. SSH and browser onboarding were exercised on a private VM. A full private-file installation with public DNS and certificate issuance remains unverified.
+Run on the owner's trusted, single-user Linux workstation or WSL. This experimental installer targets one empty Ubuntu 24.04 amd64 VPS. Use the [guided wizard](https://docs.solo-vps.smisla.net/setup/) on Ubuntu 26.04. SSH and browser onboarding were exercised on a private VM. A full private-file installation with public DNS and certificate issuance remains unverified.
 
 ## Understand the request
 
@@ -53,4 +53,4 @@ Keep the process running. The helper checks the official published tag, pins the
 
 - On host key, DNS, existing state, unknown screen or access errors, stop. Never override a pin, weaken SSH, clear a reservation, retry a writer, recreate an account or change a conflicting DNS record. A newly created DNS record can remain after failure.
 - After hardening, an SSH failure requires a fresh independent administrator login or the provider console. Review `sudo -n /root/solo-vps/bin/solo-vps setup --check --json` with the owner. Preserve the original sources and pending state.
-- Only after `OWNER_SESSION` and a confirmed completed platform on an empty server, use `--finish` in place of `--apply` for an authorized continuation. It authenticates the existing owner, rechecks the original identity and completes outstanding dashboard work. It never signs up another user or writes DNS. Omit bootstrap and DNS credentials when no longer needed. For any uncertain result follow the [guided recovery steps](https://paracosm17.github.io/solo-vps/setup/).
+- Only after `OWNER_SESSION` and a confirmed completed platform on an empty server, use `--finish` in place of `--apply` for an authorized continuation. It authenticates the existing owner, rechecks the original identity and completes outstanding dashboard work. It never signs up another user or writes DNS. Omit bootstrap and DNS credentials when no longer needed. For any uncertain result follow the [guided recovery steps](https://docs.solo-vps.smisla.net/setup/).

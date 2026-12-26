@@ -91,3 +91,12 @@ Before finishing a documentation change:
 4. Record what has actually been tested and the remaining operator replay in `ROADMAP.md`.
 
 When user feedback exposes a missing command or ambiguous UI location, correct the canonical page before continuing to rely on chat-only instructions. Update this policy if the feedback changes the general writing contract.
+
+## Publication
+
+The public site is [docs.solo-vps.smisla.net](https://docs.solo-vps.smisla.net/). GitHub Pages serves redirects for old article bookmarks only. Each redirect has a fixed destination and preserves the section anchor in browsers with JavaScript enabled. Query strings are discarded.
+
+1. Build a clean reviewed revision with `make docs-build DOCS_SITE_DIR="$PWD/site"`. Run `python3 scripts/docs_redirects.py site redirects --revision "$(git rev-parse HEAD)"` with a new output directory and the browser check in [the build guide](../docs/documentation-site.md). For publication prefer the corresponding `documentation-<commit>` artifact from the successful Documentation run on main. It includes the revision and content digest.
+2. Publish only the contents of `site/` to the dedicated Cloudflare Workers Static Assets project, using [direct upload](https://developers.cloudflare.com/workers/static-assets/direct-upload/) with directory indexes, trailing slashes and a real 404 page. Keep credentials outside the repository. Record the deployed version and previous version for rollback.
+3. Check HTTPS, the three home pages, search, deep links, canonical URLs and a missing path on the public domain. Revert to the previous Worker version if a check fails. Confirm legacy bookmark redirects separately. A successful GitHub workflow alone does not publish the Cloudflare site.
+4. Only after the new site is live, run the Documentation workflow manually on the same main revision. It compares the public marker, every article, CSS, JavaScript and search index against the build before publishing the redirect pages. A mismatch leaves the previous bookmarks in place. Keep a copy of the last working site and its redirects for rollback.

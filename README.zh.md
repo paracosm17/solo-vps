@@ -5,15 +5,15 @@
 <p align="center"><strong>用一台 VPS 部署自己的应用和自托管服务。</strong></p>
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="仓库持续集成"></a>
-  <a href="https://paracosm17.github.io/solo-vps/zh/"><img src="https://img.shields.io/badge/docs-EN%20%2F%20RU%20%2F%20ZH-3273dc" alt="英文、俄文和简体中文文档"></a>
-  <a href="https://paracosm17.github.io/solo-vps/zh/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
+  <a href="https://docs.solo-vps.smisla.net/zh/"><img src="https://img.shields.io/badge/docs-EN%20%2F%20RU%20%2F%20ZH-3273dc" alt="英文、俄文和简体中文文档"></a>
+  <a href="https://docs.solo-vps.smisla.net/zh/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2ea44f" alt="Apache-2.0 许可证"></a>
 </p>
 
 <p align="center">
-  <a href="https://paracosm17.github.io/solo-vps/zh/quick-start/"><strong>快速入门</strong></a> ·
-  <a href="https://paracosm17.github.io/solo-vps/zh/">文档</a> ·
+  <a href="https://docs.solo-vps.smisla.net/zh/quick-start/"><strong>快速入门</strong></a> ·
+  <a href="https://docs.solo-vps.smisla.net/zh/">文档</a> ·
   <a href="https://github.com/paracosm17/solo-vps/issues">报告问题</a> ·
   <a href="README.ru.md">Русский</a> ·
   <a href="README.md">English</a>
@@ -45,7 +45,7 @@ Solo VPS 可以在一台全新的 Ubuntu 服务器上安装并验证 Coolify。�
 
 以下方式**任选其一**。[v0.6.0](releases/v0.6.0.md) 的手动安装和安装向导均支持上述两个 Ubuntu 版本。
 
-- **[手动配置 VPS 和 Coolify](https://paracosm17.github.io/solo-vps/zh/quick-start/)**。逐条执行命令，按步骤完成配置并验证管理员登录。
+- **[手动配置 VPS 和 Coolify](https://docs.solo-vps.smisla.net/zh/quick-start/)**。逐条执行命令，按步骤完成配置并验证管理员登录。
 - **[使用安装向导](docs/setup.zh.md)**。按提示在两个 SSH 会话中操作。保持服务商控制台可用，在浏览器中注册首个所有者账户。
 
 手动安装时，Make 和 Ansible 在 VPS 上按下列顺序运行。请按指南在各阶段之间切换账户并完成检查。
@@ -54,13 +54,13 @@ Solo VPS 可以在一台全新的 Ubuntu 服务器上安装并验证 Coolify。�
 make setup → make apply → make secure → make platform → make verify
 ```
 
-**能通过 HTTPS 登录 Coolify 面板且验证通过后，基础安装即告完成。** 你可以直接添加服务，或使用 GitHub Actions 和 GHCR [部署应用并启用 CI/CD](https://paracosm17.github.io/solo-vps/zh/operations/first-app/)。回滚部署只会切换镜像，无法撤销数据库迁移或数据变更。
+**能通过 HTTPS 登录 Coolify 面板且验证通过后，基础安装即告完成。** 你可以直接添加服务，或使用 GitHub Actions 和 GHCR [部署应用并启用 CI/CD](https://docs.solo-vps.smisla.net/zh/operations/first-app/)。回滚部署只会切换镜像，无法撤销数据库迁移或数据变更。
 
 ### 维护与实验性功能
 
 在已注册的 Linux 控制端上，进入已验证的 v0.6.0 源码目录，运行 `bin/solo-vps next` 查看当前状态和上次报告。若操作中断，请保留操作日志，先[检查原因](docs/agents.zh.md)再重试。
 
-默认的 **Reviewed** 通道安装 [Coolify 4.7.10](config/coolify-release.yml)。实验性的**智能体安装技能和 Coolify Stable 通道仅支持 Ubuntu 24.04 amd64**。Stable 仅用于可随时重建的测试主机。[私有虚拟机测试](reviews/2026-12-17-solo-vps-test-lab.md)覆盖了从 4.7.10 到 4.7.11 的补丁升级。如果已对正常运行的 4.7.11 面板执行冷迁移，请核对[恢复管理能力的前提条件](https://paracosm17.github.io/solo-vps/zh/move/#recover-management)。
+默认的 **Reviewed** 通道安装 [Coolify 4.7.10](config/coolify-release.yml)。实验性的**智能体安装技能和 Coolify Stable 通道仅支持 Ubuntu 24.04 amd64**。Stable 仅用于可随时重建的测试主机。[私有虚拟机测试](reviews/2026-12-17-solo-vps-test-lab.md)覆盖了从 4.7.10 到 4.7.11 的补丁升级。如果已对正常运行的 4.7.11 面板执行冷迁移，请核对[恢复管理能力的前提条件](https://docs.solo-vps.smisla.net/zh/move/#recover-management)。
 
 若要用新的测试 VPS 试用安装技能，请[下载 v0.6.0 安装包](https://github.com/paracosm17/solo-vps/releases/download/v0.6.0/solo-vps-setup.zip)，然后[验证文件并准备私有配置](docs/agents.zh.md)。只向智能体提供文件路径。使用公网 DNS 的完整 `--apply` 流程仍待验证。
 
@@ -70,16 +70,16 @@ make setup → make apply → make secure → make platform → make verify
 
 | 任务 | 指南 |
 | --- | --- |
-| 管理部署、环境变量和实时日志 | [日常操作](https://paracosm17.github.io/solo-vps/zh/operations/operator-ui/) |
-| 规划后续配置 | [首次安装之后](https://paracosm17.github.io/solo-vps/zh/operations/after-basic-setup/) |
-| 备份数据库或服务器 | [PostgreSQL](https://paracosm17.github.io/solo-vps/zh/operations/postgresql-backups/) · [异地备份](https://paracosm17.github.io/solo-vps/zh/operations/offsite-backups/) |
+| 管理部署、环境变量和实时日志 | [日常操作](https://docs.solo-vps.smisla.net/zh/operations/operator-ui/) |
+| 规划后续配置 | [首次安装之后](https://docs.solo-vps.smisla.net/zh/operations/after-basic-setup/) |
+| 备份数据库或服务器 | [PostgreSQL](https://docs.solo-vps.smisla.net/zh/operations/postgresql-backups/) · [异地备份](https://docs.solo-vps.smisla.net/zh/operations/offsite-backups/) |
 | 确认迁移后能保留哪些数据 | [离线迁移清单](docs/move.zh.md)（预览） |
 | 比较当前版本、已审核版本和上游版本 | [跨版本更新](docs/operations/updates.zh.md)（v0.6.0 CLI） |
-| 设置告警、历史日志或主机指标 | [可用性](https://paracosm17.github.io/solo-vps/zh/operations/external-uptime/) · [日志](https://paracosm17.github.io/solo-vps/zh/operations/observability/) · [指标](https://paracosm17.github.io/solo-vps/zh/operations/metrics/) |
-| 更新或恢复已有安装 | [更新步骤](https://paracosm17.github.io/solo-vps/zh/operations/updates/) · [原主机丢失后的恢复](https://paracosm17.github.io/solo-vps/zh/disaster-recovery/) |
-| 查找命令 | [命令参考](https://paracosm17.github.io/solo-vps/zh/command-reference/) |
+| 设置告警、历史日志或主机指标 | [可用性](https://docs.solo-vps.smisla.net/zh/operations/external-uptime/) · [日志](https://docs.solo-vps.smisla.net/zh/operations/observability/) · [指标](https://docs.solo-vps.smisla.net/zh/operations/metrics/) |
+| 更新或恢复已有安装 | [更新步骤](https://docs.solo-vps.smisla.net/zh/operations/updates/) · [原主机丢失后的恢复](https://docs.solo-vps.smisla.net/zh/disaster-recovery/) |
+| 查找命令 | [命令参考](https://docs.solo-vps.smisla.net/zh/command-reference/) |
 
-各组件的检查步骤和恢复限制见[组件升级指南](https://paracosm17.github.io/solo-vps/zh/upgrades/)。
+各组件的检查步骤和恢复限制见[组件升级指南](https://docs.solo-vps.smisla.net/zh/upgrades/)。
 
 ## 贡献和支持
 

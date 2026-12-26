@@ -52,4 +52,4 @@ python -m playwright install chromium
 python scripts/check_docs_routes.py site
 ```
 
-The test serves the output under `/solo-vps/` and checks desktop and mobile routes, search, language changes, the theme, code tabs and worksheets. A local pass says nothing about a real server installation. The Documentation workflow builds pull requests and publishes GitHub Pages only after a matching push to `main`.
+The test serves the site at `/` and checks navigation on phones and desktops, search, language changes, themes, code tabs and worksheets. Publish the strict build to [the documentation domain](https://docs.solo-vps.smisla.net/). Only redirects for existing bookmarks belong on GitHub Pages. See the [publication checklist](../.github/DOCUMENTATION.md#publication).
