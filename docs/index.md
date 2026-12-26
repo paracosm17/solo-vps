@@ -4,6 +4,8 @@
 
 <div class="intro-actions" markdown="span">[Quick start](quick-start.md) [Commands](command-reference.md)</div>
 
+Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on Ubuntu 24.04 amd64. A trusted executor can run an approved plan. The default installation remains single.
+
 ## Start here
 
 For your first Solo VPS installation, use a fresh VPS running **Ubuntu 26.04 LTS** (recommended) or **24.04 LTS**. Keep the provider console open until you have verified the new SSH login.

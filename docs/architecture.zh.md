@@ -8,14 +8,14 @@
 
 ## 基本架构
 
-标准安装管理一台应用服务器。原主机需要恢复时，可临时使用替代主机。路由规划、资源发现和多台隔离虚拟机的实验仍在进行中，当前 CLI 不支持集群管理。
+**[Mini](mini.md)** 在 Ubuntu 24.04 amd64 上为一台应用服务器增加一个独立 HTTPS 入口。可信执行器可以运行已签署的计划。默认仍为单机安装。
 
 - **Ansible** 配置登录权限、Ubuntu、防火墙和 Docker，并执行主机检查。
 - **Coolify** 管理应用、域名、HTTPS、数据库、部署和实时日志。
 - **GitHub Actions** 在 VPS 外构建并测试应用镜像，**GHCR** 存储镜像。
 - **SOPS 和 age** 保护基础设施凭据。**restic 和异地存储** 保护选定的文件。数据库转储和控制面板导出文件分别有自己的恢复流程。
 
-## v0.6.0 首次安装
+## v1.0.0 首次安装
 
 [工作站上的智能体技能](agents.md)在本机读取私有配置文件。服务器端仅接收公开的安装字段，并检查同一份安装历史。在尚未部署应用的主机上，程序按摘要锁定正在运行的代理镜像，并在任务完成前独占共享的操作位置。中断后必须先检查原因。此安装方式无法用于升级已有部署。
 
@@ -76,7 +76,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0007`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | 已采纳 | 提供稳定的运维 CLI，保留现有 Make 入口，`make update` 只生成计划 |
 | [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | 已采纳 | 将更新操作绑定到已注册的安装、目标主机上的操作保留记录以及已记录的源码和运行环境标识 |
 | [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | 已采纳 | 操作结果包含格式版本，过滤隐私信息，区分操作结论、主机变更和观测结果 |
-| [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | 提案 | 可选入口节点、受限的代理权限和独立的恢复检查 |
+| [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | 已采纳 | 可选入口节点、受限的代理权限和独立的恢复检查 |
 
 ## 信任边界和网络暴露范围
 

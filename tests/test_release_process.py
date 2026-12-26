@@ -49,12 +49,13 @@ class ReleaseProcessContractTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             validate(temp)
 
-    def test_v1_is_rejected_by_pre_alpha_dry_run(self) -> None:
-        with self.assertRaises(ReleaseCheckError):
-            validate_version("v1.0.0")
+    def test_v1_requires_its_release_contract(self) -> None:
+        self.assertEqual(validate_version("v1.0.0"), "1.0.0")
+        with self.assertRaisesRegex(ReleaseCheckError, "incomplete v1 release contract"):
+            run_checks(self._fixture_repo(), "v1.0.0")
 
     def test_version_requires_v_prefix_and_three_components(self) -> None:
-        for candidate in ("0.1.0", "v0.1", "v0.1.0-rc.1", "v0.0.0", "v0.0.1"):
+        for candidate in ("0.1.0", "v0.1", "v0.1.0-rc.1", "v0.0.0", "v0.0.1", "v1.0.0-rc.1", "v1.0.1", "v2.0.0"):
             with self.subTest(candidate=candidate):
                 with self.assertRaises(ReleaseCheckError):
                     validate_version(candidate)

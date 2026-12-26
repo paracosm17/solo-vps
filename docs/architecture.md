@@ -8,14 +8,14 @@ Check the code, tests and recorded runs for actual behavior. `README.md` describ
 
 ## Accepted baseline
 
-The supported installation manages one application server. A replacement is a recovery destination. Experiments with route planning, discovery and multiple isolated virtual machines do not extend the supported CLI to a cluster.
+Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on Ubuntu 24.04 amd64. A trusted executor can run an approved plan. The default installation remains single.
 
 - **Ansible** configures access, Ubuntu, the firewall, Docker and host checks.
 - **Coolify** manages applications, domains, HTTPS, databases, deployments and live logs.
 - **GitHub Actions** builds and tests application images outside the VPS. **GHCR** stores the images.
 - **SOPS + age** protects infrastructure credentials. **restic + off-site storage** protects selected files. Database dumps and control-panel exports have separate recovery paths.
 
-## First installation in v0.6.0
+## First installation in v1.0.0
 
 The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
 
@@ -74,7 +74,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0007`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | **Accepted** | Add a stable operator CLI while preserving plan-only `make update` and existing Make entry points |
 | [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | **Accepted** | Bind update operations to a registered installation, a target reservation and the recorded source/runtime identity |
 | [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | **Accepted** | Use a versioned, privacy-filtered operation result that separates outcome, host change and observation |
-| [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | **Proposed** | One optional ingress, scoped agent authority and independent recovery gates |
+| [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | **Accepted** | One optional ingress, scoped agent authority and independent recovery gates |
 
 ## Trust and exposure boundaries
 

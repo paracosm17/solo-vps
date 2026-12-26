@@ -1,6 +1,6 @@
 # ADR-0010: An explicit two-node profile with one application owner
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -17,6 +17,12 @@ Publish root-owned, non-secret AGENTS.md and INFRA.md under /etc/solo-vps. Provi
 Agent Autopilot runs the same engine under an explicit short-lived, action-specific owner mandate. Stop on expiry, changed identity, conflicting plans, ambiguous state or unavailable coordination. Default to read-only planning. Do not grant general shell access, DNS, purchases, deletion or implicit update rights from a profile.
 
 Automatic Recovery starts with a prepared replacement ingress. The application node remains the single writer. A replacement application node requires independent fencing, a verified recovery set, isolation across reboot, fresh identity, exact data checks and a separate release of traffic. A timeout alone never proves the previous writer is dead. Keep data recovery gates separate from routing recovery.
+
+## v1 operating contract
+
+[Mini](../mini.md) uses an eight-step receipt. The final receipt binds both node identities, the public projection of the profile and any predeclared standby. Both ingress machines are trusted at the network layer. The WireGuard peers can reach the origin's shared Traefik listener, including the panel virtual host. Only the application authority is forwarded to clients. The standby service exposes TLS solely over an administrator-owned Unix socket.
+
+The [owner](../agents.md) signs each action outside the agent. A privileged local executor enforces a short admission window. The immutable replacement intent permits a newly signed plan after standby certificate renewal or expiry. It never authorises a different peer, controller revision or operation. The application node's verified receipt permits checking membership while the primary ingress is absent. A completed remote receipt and successful readback are authoritative after a lost response, even when no local completion was recorded.
 
 ## Consequences
 

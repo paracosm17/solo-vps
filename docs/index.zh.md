@@ -4,6 +4,8 @@
 
 <div class="intro-actions" markdown="span">[快速入门](quick-start.md) [命令参考](command-reference.md)</div>
 
+**[Mini](mini.md)** 在 Ubuntu 24.04 amd64 上为一台应用服务器增加一个独立 HTTPS 入口。可信执行器可以运行已签署的计划。默认仍为单机安装。
+
 ## 从哪里开始
 
 首次安装请准备一台全新的 VPS，系统使用 **Ubuntu 26.04 LTS**（推荐）或 **24.04 LTS**。在确认新管理员可以通过 SSH 登录之前，请保持服务商的控制台处于打开状态。

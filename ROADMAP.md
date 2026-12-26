@@ -1,12 +1,12 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2026-12-26
-> **v0.6.0 scope** · [Release notes](releases/v0.6.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source. Automatic host activation stays disabled.
+> **v1.0.0 scope** · [Release notes](releases/v1.0.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source. Automatic host activation stays disabled.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Implement and verify the [two-node Mini profile](docs/adr/0010-mini-and-agent-control.md) on isolated Ubuntu guests, including the transition from an existing single installation.
+> **Next action** · Complete the [acceptance record](reviews/v1-acceptance.md) and independently verify the release commit and documentation. Provider traffic handoff, reversal and additional application nodes require new decisions.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
@@ -16,12 +16,12 @@ This file is intentionally short. See the [product review and acceptance scenari
 
 | Order | Scope | Evidence required |
 | --- | --- | --- |
-| 1 | Production Mini · IN_PROGRESS | Fresh and existing single to 1+1. One panel, protected origin, HTTPS, matching authority, access after reboot, agent notes, drift and concurrent writer rejection. |
-| 2 | Agent Autopilot · PLANNED | Owner mandate, offline preview, expiry and identity checks, interruption at each effect, no duplicate actions, one compact result. |
-| 3 | Automatic Recovery · PLANNED | Replace a lost ingress without intervention. Prove a single writer, real restore rehearsal and isolation independently before extending automation to application data. |
-| 4 | Stable release · PLANNED | Publish the compatibility matrix and exclusions. Recheck clean setup, application delivery, upgrade, backup, restore, docs domain, packaged skill, independent review, hosted CI and exact release history under the [release process](docs/release-process.md). |
+| 1 | Production Mini · V3, bounded profile | Fresh and existing single to 1+1. One panel, protected origin, HTTPS, matching authority, access after reboot, agent notes, drift and concurrent writer rejection. |
+| 2 | Agent Autopilot · V3, signed activation | Owner mandate, offline preview, expiry and identity checks, interruption at each effect, no duplicate actions, one compact result. |
+| 3 | Automatic Recovery · V3, private standby | Prepare and probe the replacement privately. Stop at REPLACEMENT_READY. Prove a single writer, real restore rehearsal and isolation independently before extending automation to application data. |
+| 4 | Stable release · candidate | Publish the compatibility matrix and exclusions. Recheck clean setup, application delivery, upgrade, backup, restore, docs domain, packaged skill, independent review, hosted CI and exact release history under the [release process](docs/release-process.md). |
 
-**v0.6.0 topology experiments** · [P0–P5 evidence and limits](reviews/agent-topology/PLAN.md) · V2 offline planning and simulated discovery. V3 on disposable Ubuntu 24.04 amd64 guests for the guarded transition, private routing, S3 recovery with operator intervention and client traffic rehearsal. The [P5 sample](experiments/topology/lab/MIGRATION.md) includes one failed request. Independent provider recovery, real Cloudflare, DNS cutover and multi-host production support remain open. The proposal does not change the single-host release gates.
+**Historical v0.6.0 topology experiments** · [P0–P5 evidence and limits](reviews/agent-topology/PLAN.md) · V2 offline planning and simulated discovery. V3 on disposable Ubuntu 24.04 amd64 guests for the guarded transition, private routing, S3 recovery with operator intervention and client traffic rehearsal. The [P5 sample](experiments/topology/lab/MIGRATION.md) includes one failed request. Independent provider recovery, real Cloudflare, DNS cutover and additional application nodes remain open. The proposal does not change the single-host release gates.
 
 | Priority | Outcome | State and acceptance gate |
 | --- | --- | --- |

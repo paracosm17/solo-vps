@@ -69,7 +69,7 @@ A public release is blocked unless all applicable checks below are true:
 10. the release notes preserve supported scope, known limitations and ROADMAP blockers;
 11. the exact set of Git refs/history intended for publication has been scanned for local state and private-key material, followed by an independent secret scanner such as Gitleaks before the first push;
 12. the requested tag does not already exist;
-13. `make release-dry-run RELEASE_VERSION=v0.x.y` passes;
+13. `make release-dry-run RELEASE_VERSION=v1.0.0` passes for this baseline;
 14. the owner explicitly approves the actual tag/release/publish action.
 
 The v0.1.0 candidate also needs the ROADMAP gates that a source dry run cannot prove: an independent clean-host replay of the rendered public Quick Start, a successful GitHub Pages deployment with correct EN/RU links, and an enabled private vulnerability-reporting channel whose public **Report a vulnerability** entry point is visible. The [core clean-user replay](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-09-28-clean-user-replay.md) at `0fdba7f` passed: logged bootstrap, SSH hardening, `verify-coolify`, full `verify`, `audit`, and a second `make platform` with `changed=0`, plus owner-reported HTTPS application and automatic deployment. Changes through `659a5a7` affect documentation, CSS, release metadata and a documentation-validator test only; the core V4 evidence carries forward. Review later candidate diffs for operational equivalence and repeat affected clean-host evidence if operational behavior changes. Lost-VPS reconstruction and the `4.1.2` → `4.3.21` transition retain their separate V3 evidence.
@@ -167,4 +167,8 @@ A source release does not automatically prove the host/bootstrap/Coolify/backup/
 
 ## v1.0 boundary
 
-Before `v1.0.0`, define a stable support and compatibility contract and record its acceptance gates in ROADMAP. Written automation alone is not sufficient: clean-VPS bootstrap, access/recovery behavior, Docker/Coolify, application deployment, off-site backup, restore/DR, CI, license and operational verification must be demonstrated rather than inferred.
+The [v1 acceptance record](../reviews/v1-acceptance.md) and [compatibility matrix](../releases/v1.0.0.md) define the supported profiles. The dry run checks the tagged skill, scope, recovery limit and documentation. Preserve the independent gates above. Written automation alone is not sufficient: clean-VPS bootstrap, access/recovery behavior, Docker/Coolify, application deployment, off-site backup, restore/DR, CI, license and operational verification must be demonstrated rather than inferred.
+
+A verified single host is the default. Mini supports only its documented inputs, eight-step transition and private readiness procedure. Keep the versioned CLI response schemas and reason codes compatible within this baseline. An operator must retain the exact controller code until an unfinished operation closes. A later compatible release can add fields or commands. Removing an existing public operation or changing ownership requires migration guidance and a new major version.
+
+For this release, build the canonical documentation for the domain root. Verify the published revision against its immutable workflow artifact before changing legacy redirects. Keep the previous Worker revision and documentation download available for rollback. Recheck search, localized deep links and a real 404.
