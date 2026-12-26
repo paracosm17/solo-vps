@@ -106,10 +106,13 @@ Expect `ACTIVE`, then `OK` with 8/8 steps and zero remaining changes. Verify HTT
 
 ### Agent Autopilot
 
+Use Bash and jq. Sign only the specific request you reviewed. Signed activation can resume within its original permit. After activation expiry or a certificate change, stop automation and hand off to a trusted operator for manual Mini review and resume. Never give an agent a wrapper that accepts arbitrary paths, arguments or shell commands.
+
 Use a dedicated trusted executor account. Only it holds SSH keys and the private profile. Keep the signing key offline with the owner. Install the owner’s verified Ed25519 public key as `~/.config/solo-vps/autopilot/owner.pub` on the executor with directory 0700 and file 0600. Use a persistent local filesystem supporting file locks and O_TMPFILE. Keep the clock correct. An untrusted agent may receive filtered JSON or invoke a fixed approved wrapper. Giving it the executor account or arbitrary sudo lets it bypass this policy.
 
 ```bash
 umask 077
+set -C
 permit="$HOME/.config/solo-vps/activation.json"
 set -o pipefail
 bin/solo-vps autopilot plan --profile "$profile" |

@@ -10,7 +10,7 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 - Keep one Coolify server or add [one dedicated HTTPS entry point](docs/mini.md) for an application on the qualified Ubuntu 24.04 amd64 profile.
 - Leave local AGENTS.md and INFRA.md notes and inspect them without fetching secrets. Preserve existing home-directory notes.
-- Approve an exact Mini plan with a short-lived owner signature. Resume interrupted work and reconcile completed operations without replaying them.
+- Approve an exact Mini plan with a short-lived owner signature. Resume during the approval window and reconcile completed operations without replaying them. After expiry the owner reviews and resumes an interrupted activation manually.
 - Prepare a predeclared replacement over a private Unix socket. Check the live application while the main entry point is unavailable. The owner retains public traffic transfer and data recovery.
 - Keep single-host plays mutually exclusive with Mini through the last handler. Recover an interrupted claim after verified controller shutdown, receipt review and reboot.
 - Read the [new documentation](https://docs.solo-vps.smisla.net/) in three languages and [check the supported versions](releases/v1.0.0.md).

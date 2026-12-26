@@ -106,10 +106,13 @@ bin/solo-vps mini plan --profile "$profile"
 
 ### Agent Autopilot
 
+示例使用 Bash 和 jq。只签署已核实的请求。签名激活只能在原授权期内续作。授权过期或证书变更后须停止自动化，由可信操作员手动检查并继续 Mini 操作。切勿允许代理传入任意路径、参数或 shell 命令。
+
 使用专用可信执行账户保存 SSH 密钥和私有配置。所有者离线保管签名私钥。将核实过的 Ed25519 公钥保存到执行账户的 `~/.config/solo-vps/autopilot/owner.pub`，目录权限 0700，文件权限 0600。持久本地文件系统需支持文件锁和 O_TMPFILE，时钟应准确。不受信任的代理只接收过滤后的 JSON 或通过固定入口调用。直接授予执行账户或任意 sudo 可绕过这些限制。
 
 ```bash
 umask 077
+set -C
 permit="$HOME/.config/solo-vps/activation.json"
 set -o pipefail
 bin/solo-vps autopilot plan --profile "$profile" |
