@@ -1,5 +1,4 @@
-"""Narrow Coolify 4.7.13 API. Loopback on the controller, no redirects or retries."""
-import http.client
+"""Narrow Coolify 4.7.13 API. Loopback inside the pinned panel container, no redirects or retries."""
 import re
 import time
 from pathlib import Path
@@ -11,38 +10,79 @@ from scripts.node_inventory import UUID, pin, unique
 MAX_BODY = 2 * 1024 * 1024
 
 
+DOCKER = ["/usr/bin/docker", "--host=unix:///var/run/docker.sock"]
+ENV = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LANG": "C.UTF-8"}
+
+# No shell, token in argv, proxy environment, host listener or redirect. The trusted
+# local Docker daemon addresses this exact running instance by immutable full ID.
+REQUEST = r"""
+[$path, $headers, $body, $limit, $timeout] = json_decode(stream_get_contents(STDIN), true, 16, JSON_THROW_ON_ERROR);
+$ch = curl_init('http://127.0.0.1:8080/api/v1/'.$path);
+$data = '';
+$partial = false;
+curl_setopt_array($ch, [
+    CURLOPT_PROXY => '', CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT_MS => $timeout,
+    CURLOPT_HTTPHEADER => $headers,
+    CURLOPT_HEADERFUNCTION => function($ch, $line) use (&$partial) {
+        if (preg_match('/^(Link|Content-Range):/i', $line)) $partial = true;
+        return strlen($line);
+    },
+    CURLOPT_WRITEFUNCTION => function($ch, $chunk) use (&$data, $limit) {
+        if (strlen($data) + strlen($chunk) > $limit) return 0;
+        $data .= $chunk;
+        return strlen($chunk);
+    }
+]);
+if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+if (!curl_exec($ch)) exit(2);
+echo curl_getinfo($ch, CURLINFO_RESPONSE_CODE), ' ', (int)$partial, "\n", $data;
+"""
+
+
+def panel_id():
+    result = subprocess.run([*DOCKER, "inspect", "--type=container", "--format",
+                             "{{.Id}} {{.Name}} {{.State.Running}} {{.HostConfig.NetworkMode}}",
+                             "coolify"], capture_output=True, env=ENV, timeout=5)
+    match = re.fullmatch(rb"([0-9a-f]{64}) /coolify true ([a-zA-Z0-9_.-]+)\n", result.stdout)
+    require(not result.returncode and match and match[2] not in (b"host", b"none"), "PANEL_UNAVAILABLE")
+    return match[1].decode()
+
+
 class Panel:
     def __init__(self, state):
         raw = read(state / "api-token", 512)
         require(re.fullmatch(rb"[0-9]+\|[a-zA-Z0-9_-]{20,480}\n?", raw), "TOKEN_INVALID")
         self.headers = {"Authorization": "Bearer " + raw.decode().rstrip("\n"),
                         "Content-Type": "application/json", "Accept": "application/json"}
+        self.container = panel_id()
         self.deadline = time.monotonic() + 60
 
     def request(self, path, body=None):
         wait = min(8, self.deadline - time.monotonic())
         require(wait > 0, "PANEL_TIMEOUT")
-        conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=wait)
+        write = body is not None
+        require(not write or path == "servers" or
+                (re.fullmatch(r"servers/[A-Za-z0-9_-]{12,64}/validate", path) and body == {"install": False}),
+                "UNSUPPORTED_ACTION")
+        headers = [f"{k}: {v}" for k, v in self.headers.items()]
+        request = encode([path, headers, encode(body).decode() if write else None,
+                          MAX_BODY, max(1, int(wait * 1000))])
         try:
-            write = body is not None
-            require(not write or path == "servers" or
-                    (re.fullmatch(r"servers/[A-Za-z0-9_-]{12,64}/validate", path) and body == {"install": False}),
-                    "UNSUPPORTED_ACTION")
-            conn.request("POST" if write else "GET", "/api/v1/" + path,
-                         encode(body) if write else None, self.headers)
-            response = conn.getresponse()
-            require(response.status == (201 if write else 200), "PANEL_REFUSED")
-            require(not response.getheader("Link") and not response.getheader("Content-Range"),
-                    "INCOMPLETE_RESPONSE")
-            raw = response.read(MAX_BODY + 1)
-            require(0 < len(raw) <= MAX_BODY and time.monotonic() <= self.deadline, "INCOMPLETE_RESPONSE")
-            if path == "version" and raw.strip() == b"4.7.13":
-                return "4.7.13"
-            return decode(raw)
-        except (OSError, http.client.HTTPException):
+            result = subprocess.run([*DOCKER, "exec", "-i", self.container, "php", "-r", REQUEST],
+                                    input=request, capture_output=True, timeout=wait, env=ENV)
+        except subprocess.TimeoutExpired:
+            raise Stop("PANEL_TIMEOUT") from None
+        except OSError:
             raise Stop("PANEL_UNAVAILABLE") from None
-        finally:
-            conn.close()
+        require(not result.returncode, "PANEL_UNAVAILABLE")
+        meta, _, raw = result.stdout.partition(b"\n")
+        status, _, partial = meta.partition(b" ")
+        require(status == (b"201" if write else b"200"), "PANEL_REFUSED")
+        require(partial == b"0" and 0 < len(raw) <= MAX_BODY and time.monotonic() <= self.deadline,
+                "INCOMPLETE_RESPONSE")
+        if path == "version" and raw.strip() == b"4.7.13":
+            return "4.7.13"
+        return decode(raw)
 
 
 def check_controller(spec):
@@ -61,8 +101,8 @@ def check_worker(node):
             " ".join(lines[0].split()[1:]) == node["ssh_host_key"], "WORKER_HOST_CHANGED")
 
 
-def require_strict_mode(spec):
-    """Read the running panel config. Only worker creation requires local Docker access."""
+def require_strict_mode(spec, api):
+    """Read effective SSH policy from the same container that handles the request."""
     code = r"""<?php
 require '/var/www/html/vendor/autoload.php';
 $app = require '/var/www/html/bootstrap/app.php';
@@ -71,9 +111,8 @@ if (config('constants.coolify.version') !== '4.7.13'
     || config('constants.ssh.host_key_checking') !== 'enforce') exit(2);
 echo App\Models\Server::whereKey(0)->where('ip', 'host.docker.internal')->sole()->uuid;
 """
-    result = subprocess.run(["/usr/bin/docker", "--host=unix:///var/run/docker.sock", "exec", "-i",
-                             "coolify", "php"], input=code.encode(), capture_output=True, timeout=10,
-                            env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LANG": "C.UTF-8"})
+    result = subprocess.run([*DOCKER, "exec", "-i", api.container, "php"], input=code.encode(),
+                            capture_output=True, timeout=10, env=ENV)
     require(not result.returncode and result.stdout == spec["controller_uuid"].encode(), "SSH_ENFORCEMENT_REQUIRED")
 
 
@@ -95,8 +134,7 @@ def observe(api, spec):
     return rows
 
 
-def key_identity(api, node):
-    keys = api.request("security/keys")
+def key_identity(keys, node):
     require(type(keys) is list and all("private_key" not in k for k in keys), "USE_LIMITED_TOKEN")
     matches = [k for k in keys if k["uuid"] == node["private_key_uuid"]]
     require(len(matches) == 1 and matches[0]["is_weak"] is False, "KEY_REQUIRED")

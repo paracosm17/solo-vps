@@ -311,12 +311,12 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     if argv[:1] == ["nodes"]:
         if not (ROOT / "scripts/operator_nodes.py").is_file():
-            print('{"reason_code":"FULL_SOURCE","exit_code":2}')
+            print('{"schema":"solo-vps.nodes.v1","request_ok":false,"reason_code":"FULL_SOURCE","exit_code":2}')
             return 2
         from scripts import operator_nodes
         operator_nodes.parser(commands)
         return operator_nodes.command(parser.parse_args(argv))
-    commands.add_parser("nodes", help="inventory clusters and register prepared Coolify workers")
+    commands.add_parser("nodes", help="inventory groups and register prepared Coolify workers (full source checkout only)")
     if argv[:1] in (["custody"], ["fleet"], ["reader"]):
         from scripts.operator_bootstrap import EXISTING_FILES
         if any(not (ROOT / name).is_file() for name in EXISTING_FILES):

@@ -5,6 +5,7 @@ import copy
 import io
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import time
 import unittest
@@ -32,6 +33,8 @@ class Fake:
         if body is not None and path.endswith("/validate"):
             assert path == "servers/" + self.servers[-1]["uuid"] + "/validate" and body == {"install": False}
             self.validations += 1
+            if self.fail == 'validation':
+                raise Stop('PANEL_TIMEOUT')
             return {}
         if body is not None:
             assert path == "servers" and body["server_role"] == "deployment" and not body["instant_validate"]
@@ -230,29 +233,86 @@ class Nodes(unittest.TestCase):
     def test_api_boundary(self):
         token = self.state / "api-token"
         save(token, b"11|" + b"q"*32)
-        with patch("http.client.HTTPConnection") as connection:
-            conn = connection.return_value
-            response = conn.getresponse.return_value
-            response.status = 302
+        with patch.object(transport, "panel_id", return_value="a"*64), patch("subprocess.run") as run:
             client = transport.Panel(self.state)
+            run.return_value = Namespace(returncode=0, stdout=b"302 0\n{}")
             with self.assertRaisesRegex(Stop, "PANEL_REFUSED"):
                 client.request("servers")
-            self.assertEqual(connection.call_args.args, ("127.0.0.1", 8000))
-            self.assertEqual(conn.request.call_count, 1)
-            response.status = 200
-            response.getheader.return_value = "next"
+            self.assertEqual(run.call_count, 1)
+            self.assertIn("a"*64, run.call_args.args[0])
+            self.assertNotIn("q"*32, str(run.call_args.args))
+            self.assertIn(b"q"*32, run.call_args.kwargs["input"])
+            run.return_value.stdout = b"200 1\n[]"
             with self.assertRaisesRegex(Stop, "INCOMPLETE_RESPONSE"):
                 client.request("servers")
-            response.getheader.return_value = None
-            response.read.return_value = b'{"name":"x","name":"y"}'
+            run.return_value.stdout = b'200 0\n{"name":"x","name":"y"}'
             with self.assertRaises(Stop):
                 client.request("servers")
             with self.assertRaisesRegex(Stop, "UNSUPPORTED_ACTION"):
                 client.request("servers/anotherpanel1/validate", dict(install=True))
-            self.assertEqual(conn.request.call_count, 3)
+            self.assertEqual(run.call_count, 3)
+            client.deadline = time.monotonic() + 2
+            run.side_effect = subprocess.TimeoutExpired("docker", 2)
+            with self.assertRaisesRegex(Stop, "PANEL_TIMEOUT"):
+                client.request("servers")
+            self.assertLessEqual(run.call_args.kwargs["timeout"], 2)
         token.chmod(0o644)
         with self.assertRaisesRegex(Stop, "UNSAFE_FILE"):
             transport.Panel(self.state)
+
+    def test_no_bearer_before_panel_is_bound(self):
+        save(self.state / "api-token", b"11|" + b"q"*32)
+        for mode in ("false bridge", "true host", "true container:other", "true none"):
+            info = Namespace(returncode=0, stdout=("a"*64 + " /coolify " + mode + "\n").encode())
+            with patch("subprocess.run", return_value=info) as run, self.assertRaisesRegex(Stop, "PANEL_UNAVAILABLE"):
+                transport.Panel(self.state)
+            self.assertEqual(run.call_count, 1)
+            self.assertNotIn("input", run.call_args.kwargs)
+
+    def test_lost_journal_before_visibility(self):
+        self.api.fail = "before"
+        plan = self.call("plan")["plan_id"]
+        with self.assertRaisesRegex(Stop, "OUTCOME_UNKNOWN"):
+            self.call("apply", plan)
+        journal = self.state / "registrations.json"
+        journal.unlink()
+        for contents in (None, b"{}"):
+            if contents:
+                save(journal, contents)
+            with self.assertRaisesRegex(Stop, "JOURNAL_MISSING"):
+                self.call("apply", plan)
+        self.assertEqual(self.api.posts, 1)
+
+    def test_expired_while_checking_worker(self):
+        with patch.object(time, "time", side_effect=[self.worker["prepared_until"]-5,
+                                                    self.worker["prepared_until"]]):
+            with self.assertRaisesRegex(Stop, "PREPARATION_REQUIRED"):
+                self.call("plan")
+        self.assertFalse((self.state / "registrations.json").exists())
+
+    def test_no_repeat_after_failed_or_revoked_validation(self):
+        args = Namespace(state=self.state, action="plan", node="apps", exclusive=True, validate=True)
+        args.approve_plan = cli.execute(args)["plan_id"]
+        args.action = "apply"
+        self.api.fail = "validation"
+        self.assertEqual(cli.execute(args)["reason_code"], "CHECK_VALIDATION")
+        self.assertEqual(cli.execute(args)["reason_code"], "NO_OP")
+        self.assertEqual((self.api.posts, self.api.validations), (1, 1))
+
+    def test_readiness_withdrawn_after_commit(self):
+        args = Namespace(state=self.state, action="plan", node="apps", exclusive=True, validate=True)
+        args.approve_plan = cli.execute(args)["plan_id"]
+        args.action = "apply"
+
+        def revoke(*args):
+            if self.api.posts:
+                self.worker["prepared_until"] = 0
+                self.src.write_bytes(encode(self.spec))
+
+        with patch.object(cli, "check_worker", side_effect=revoke):
+            self.assertEqual(cli.execute(args)["reason_code"], "CHECK_VALIDATION")
+        self.assertEqual(cli.execute(args)["reason_code"], "NO_OP")
+        self.assertEqual((self.api.posts, self.api.validations), (1, 0))
 
     def test_wrong_worker_endpoint(self):
         with patch("subprocess.run", return_value=Namespace(returncode=0, stdout=b"address ssh-ed25519 other")):

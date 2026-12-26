@@ -24,6 +24,53 @@ def note():
     print("PASS native form and restore with API disabled")
 
 
+def outage():
+    """Disposable host only. No real credentials, just detect a stray TCP connection."""
+    p.fixture("probe")
+    try:
+        p.invoke("prod", """set -eu
+sudo -n docker stop coolify >/dev/null
+sudo -n /usr/bin/python3 -IB - <<'PY'
+import socket
+import sys
+import tempfile
+from pathlib import Path
+sys.path.insert(0, "/opt/solo-lab/nodes")
+from scripts.coolify_nodes import Panel
+from scripts.existing_common import Stop, save
+with socket.socket() as listener, tempfile.TemporaryDirectory() as temp:
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listener.bind(("127.0.0.1", 8000))
+    listener.listen()
+    listener.settimeout(0.5)
+    state = Path(temp)
+    save(state / "api-token", b"11|" + b"q"*32)
+    try:
+        Panel(state).request("version")
+    except Stop as error:
+        if str(error) != "PANEL_UNAVAILABLE":
+            raise
+    else:
+        raise RuntimeError("stopped panel accepted")
+    try:
+        listener.accept()
+    except TimeoutError:
+        pass
+    else:
+        raise RuntimeError("unexpected host connection")
+PY""")
+    finally:
+        p.invoke("prod", """set -eu
+sudo -n docker start coolify >/dev/null
+for i in $(seq 1 90); do
+    if test "$(sudo -n docker inspect -f '{{.State.Health.Status}}' coolify)" = healthy; then exit 0; fi
+    sleep 2
+done
+exit 1""")
+    p.fixture("probe")
+    print("PASS stopped panel, zero connections to substitute listener, original probe")
+
+
 def strict():
     # Disposable pair only. Preserve the private .env and the installed image.
     p.fixture("probe")
@@ -117,4 +164,4 @@ if __name__ == "__main__":
         if task in ("test", "shape", "refresh"):
             guest(task)
         else:
-            {"copy": copy, "note": note, "strict": strict, "setup": setup, "workload": workload, "mismatch": mismatch}[task]()
+            {"copy": copy, "note": note, "outage": outage, "strict": strict, "setup": setup, "workload": workload, "mismatch": mismatch}[task]()

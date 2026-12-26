@@ -42,7 +42,11 @@ def payload(n, marker):
 
 
 def receipt(path, spec, nodes):
+    # The pending journal is durable before the independent dispatch witness.
+    # Losing the file must not turn an unanswered POST into a fresh plan.
+    witnesses = list(path.parent.glob("dispatch-*.json"))
     if not os.path.lexists(path):
+        require(not witnesses, "JOURNAL_MISSING")
         return {}, None
     raw = read(path)
     records = decode(raw)
@@ -54,7 +58,24 @@ def receipt(path, spec, nodes):
                 and all(HEX.fullmatch(item[k]) for k in ("marker", "plan", "key"))
                 and (item["uuid"] is None or UUID.fullmatch(item["uuid"])), "MEMBERSHIP_DRIFT")
     require(sum(item["uuid"] is None for item in records.values()) <= 1, "JOURNAL_INVALID")
+    active = {item["marker"]: item for item in records.values()}
+    known = set()
+    for witness in witnesses:
+        marker = witness.name[9:-5]
+        require(HEX.fullmatch(marker), "JOURNAL_INVALID")
+        item = active.get(marker)
+        if item is None:
+            archived = path.parent / ("absent-" + marker + ".json")
+            require(os.path.lexists(archived), "JOURNAL_MISSING")
+            item = decode(read(archived))
+        require(item["marker"] == marker and read(witness) == dispatch_proof(item), "JOURNAL_INVALID")
+        known.add(marker)
+    require(all(not item["uuid"] or item["marker"] in known for item in records.values()), "JOURNAL_MISSING")
     return records, raw
+
+
+def dispatch_proof(item):
+    return encode({k: v for k, v in item.items() if k != "uuid"})
 
 
 def examine(api, spec, nodes, records, target):
@@ -62,6 +83,8 @@ def examine(api, spec, nodes, records, target):
     local = next(r for r in rows if r["uuid"] == spec["controller_uuid"])
     expected = {local["uuid"]}
     view = describe(nodes)
+    keys = api.request("security/keys") if records or target else None
+    details = {}
     for item in view:
         n = nodes[item["name"]]
         if n["role"] == "controller":
@@ -80,8 +103,8 @@ def examine(api, spec, nodes, records, target):
             raise Stop("OUTCOME_UNKNOWN")
         require(len(matches) == 1, "SERVER_DRIFT")
         row, = matches
-        key_id, key_hash = key_identity(api, n)
-        verify_row(api, n, record, row, key_id, key_hash)
+        key_id, key_hash = key_identity(keys, n)
+        details[row["uuid"]] = verify_row(api, n, record, row, key_id, key_hash)
         require(row["uuid"] not in expected, "SERVER_DRIFT")
         expected.add(row["uuid"])
         item.update(panel="REGISTERED" if record["uuid"] else "RECEIPT_PENDING",
@@ -94,9 +117,9 @@ def examine(api, spec, nodes, records, target):
     require(all(r["uuid"] for r in records.values()), "RECONCILE_FIRST")
     require(local["is_usable"] and local["is_reachable"], "CONTROLLER_NOT_READY")
     require(len(rows) < 128, "PANEL_LIMIT")
-    key_id, key_hash = key_identity(api, target)
+    key_id, key_hash = key_identity(keys, target)
     for row in rows:
-        server = detail(api, row)
+        server = details.get(row["uuid"]) or detail(api, row)
         require(server["private_key_id"] != key_id, "KEY_REUSED")
         require(pin(target) + " (ssh-ed25519)" not in server["settings"]["ssh_host_key_fingerprints"],
                 "HOST_CONFLICT")
@@ -114,6 +137,7 @@ def verify_row(api, node, record, row, key_id, key_hash):
             and settings["server_role"] == "deployment" and doc["proxy"]["type"] == "NONE"
             and settings["ssh_host_key_fingerprints"] == [pin(node) + " (ssh-ed25519)"]
             and settings["ssh_host_key_pending_fingerprints"] == [], "SERVER_DRIFT")
+    return doc
 
 
 def canonical_state():
@@ -184,9 +208,10 @@ def execute(args):
         now = int(time.time())
         expires = target["prepared_until"]
         require(now < expires <= now + 900, "PREPARATION_REQUIRED")
-        require_strict_mode(spec)
+        require_strict_mode(spec, api)
         check_worker(target)
         plan = digest(encode(["register-worker-v1", spec, args.node, proof, records, args.validate]))
+        require(time.time() < expires, "PREPARATION_REQUIRED")
         if args.action == "plan":
             return dict(reason_code="REGISTER_WORKER", node=args.node, cluster=target["cluster"],
                         plan_id=plan, expires=expires, changes=1, live_probe=True,
@@ -197,6 +222,9 @@ def execute(args):
                                            marker=marker, key=proof[1], uuid=None, expires=expires)
         require(time.time() < expires, "PREPARATION_REQUIRED")
         pending = persist(state, fd, spec, path, records, old)
+        same_directory(state, fd)
+        save(state / ("dispatch-" + marker + ".json"), dispatch_proof(record))
+        require(receipt(path, spec, nodes)[1] == pending, "JOURNAL_INVALID")
         try:
             require(time.time() < expires, "PREPARATION_REQUIRED")
             result = api.request("servers", payload(target, marker))
@@ -209,8 +237,10 @@ def execute(args):
         if args.validate:
             # Never issue this RPC on a replay. A lost response requires checking the panel.
             try:
-                require_strict_mode(spec)
+                require_strict_mode(spec, api)
                 check_worker(target)
+                same_directory(state, fd)
+                require(decode(read(state / "registry.json")) == spec, "PLAN_CHANGED")
                 require(time.time() < expires, "PREPARATION_REQUIRED")
                 api.request("servers/" + uuid + "/validate", {"install": False})
             except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError,
