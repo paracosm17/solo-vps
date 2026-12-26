@@ -4,5 +4,25 @@
   gather_facts: false
   become: true
 
+  pre_tasks:
+    - name: Refuse standalone changes to Mini members or unverified targets
+      solo_vps_operation_guard:
+        mode: baseline
+      tags: [always]
+
   roles:
     - role: users
+
+  tasks:
+    - name: Publish the local Solo VPS guide and preserve existing home instructions
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -IB
+          - "-"
+          - single
+          - "{{ admin.user }}"
+        stdin: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../scripts/agent_guide.py', rstrip=false) }}"
+      register: solo_vps_guide_result
+      changed_when: (solo_vps_guide_result.stdout | from_json).changed
+      when: not ansible_check_mode

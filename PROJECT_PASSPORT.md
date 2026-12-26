@@ -11,7 +11,7 @@ Solo VPS is an opinionated open-source path from a clean Ubuntu VPS to a small, 
 
 The [topology lab](experiments/topology/README.md) explores splitting HTTPS ingress from the application VPS. Its planner, discovery profiles, recovery fixtures and client switch remain outside the maintained single-host contract. No installation, upgrade or skill opts into a cluster.
 
-The project optimizes for **one operator workstation + one Ubuntu VPS**, boring technology, explicit recovery, and a small public operator surface. It is not a multi-node platform and should not grow into one accidentally.
+The default remains one operator workstation and one Ubuntu VPS. The [v1 proposal](docs/adr/0010-mini-and-agent-control.md) adds an opt-in ingress node, bounded agent operation and recovery. One Coolify instance owns the application VPS in either profile.
 
 ---
 

@@ -9,5 +9,11 @@
   gather_facts: false
   become: true
 
+  pre_tasks:
+    - name: Refuse standalone changes to Mini members or unverified targets
+      solo_vps_operation_guard:
+        mode: baseline
+      tags: [always]
+
   roles:
     - role: ssh

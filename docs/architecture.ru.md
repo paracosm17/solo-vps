@@ -74,6 +74,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0007`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | **Accepted** | Сохранить команды Make и режим планирования для `make update` при добавлении CLI |
 | [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | **Accepted** | Связать обновление с установкой, блокировкой операции и проверенными версиями исходников и запущенных компонентов |
 | [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | **Accepted** | Различать результат операции, изменение сервера и наблюдение за его состоянием в отчёте с версией формата |
+| [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | **Proposed** | Отдельный вход, ограниченные полномочия агента и независимые проверки восстановления |
 
 ## Доступ и сетевые ограничения
 

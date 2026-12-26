@@ -6,11 +6,20 @@
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Exercise the distributed skill end to end on a disposable provider host, then rehearse recovery from a Stable backup through the public workflow. Retain the independent clean-user replay as a separate gate.
+> **Next action:** Implement and verify the [two-node Mini profile](docs/adr/0010-mini-and-agent-control.md) on isolated Ubuntu guests, including the transition from an existing single installation.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
 ## Delivery plan
+
+### v1.0.0 acceptance
+
+| Order | Scope | Evidence required |
+| --- | --- | --- |
+| 1 | Production Mini · IN_PROGRESS | Fresh and existing single to 1+1. One panel, protected origin, HTTPS, matching authority, access after reboot, agent notes, drift and concurrent writer rejection. |
+| 2 | Agent Autopilot · PLANNED | Owner mandate, offline preview, expiry and identity checks, interruption at each effect, no duplicate actions, one compact result. |
+| 3 | Automatic Recovery · PLANNED | Replace a lost ingress without intervention. Prove a single writer, real restore rehearsal and isolation independently before extending automation to application data. |
+| 4 | Stable release · PLANNED | Publish the compatibility matrix and exclusions. Recheck clean setup, application delivery, upgrade, backup, restore, docs domain, packaged skill, independent review, hosted CI and exact release history under the [release process](docs/release-process.md). |
 
 **v0.6.0 topology experiments** · [P0–P5 evidence and limits](reviews/agent-topology/PLAN.md) · V2 offline planning and simulated discovery. V3 on disposable Ubuntu 24.04 amd64 guests for the guarded transition, private routing, S3 recovery with operator intervention and client traffic rehearsal. The [P5 sample](experiments/topology/lab/MIGRATION.md) includes one failed request. Independent provider recovery, real Cloudflare, DNS cutover and multi-host production support remain open. The proposal does not change the single-host release gates.
 
@@ -24,7 +33,7 @@ This file is intentionally short. See the [product review and acceptance scenari
 | 6 | Share a reproducible problem | IMPLEMENTED · V2 · [Local Markdown draft](docs/agents.md) for seven queries, including setup, move and next. Publishing requires separate owner authorization. |
 | 7 | Decide what to do after an interruption | IMPLEMENTED · V2 · [One read-only answer](docs/agents.md) compares the host and the last report. [Ten cases and agent exercise](reviews/2026-12-15-operator-next.ru.md). Diagnostics and a compact agent decision added. Owner replay pending. |
 | 8 | Reach the right guide and estimate costs | IMPLEMENTED · V2 · Eight overview links, [CI budget](docs/ci-ghcr.md) and [recovery worksheet](docs/operations/after-basic-setup.md) tested in Chrome in English, Russian and Simplified Chinese. PR cancellation needs hosted confirmation. |
-| Docs | Follow a guide on desktop or mobile | V2 · [COSS UI documentation](docs/documentation-site.md) built locally in strict mode. Checked links, anchors and layouts across 42 guides in English, Russian and Simplified Chinese (126 pages). Tested search, language switching and copying a command with a substituted IP in Chrome. A clean-host replay of the revised instructions remains open. |
+| Docs | Follow a guide on desktop or mobile | V3 · [Public guides](https://docs.solo-vps.smisla.net/) on Cloudflare Workers Static Assets. Article hashes, the search index, legacy anchor redirects and the 404 response were checked at `dd748eb`. [COSS UI documentation](docs/documentation-site.md) built locally in strict mode. Checked links, anchors and layouts across 42 guides in English, Russian and Simplified Chinese (126 pages). Tested search, language switching and copying a command with a substituted IP in Chrome. A clean-host replay of the revised instructions remains open. |
 | Parallel | Review Coolify releases | [4.7.10 → 4.7.11](reviews/2026-12-15-coolify-4711-source.ru.md) source and amd64 image review V1, offline tooling V2. Keep Reviewed at 4.7.10 pending separate qualification. |
 | Parallel | Separate maintenance work | [Six local patches](reviews/2026-12-15-maintenance.ru.md) replayed from v0.2.9 · V2. [Example container](reviews/2026-12-15-docker-lab.ru.md) built and restarted on Docker 28 and 29 in isolation · V3 for the example. Hosted CI, GHCR and Pages checks remain open. |
 | Parallel | One confirmed manual update | [Uninterrupted Stable update](reviews/2026-12-17-coolify-stable-4711.md) V3 without applications. [Private VMs](reviews/2026-12-17-solo-vps-test-lab.md) covered interruption with a file and PostgreSQL, refusal during deployment and an uninterrupted update with a Coolify-managed application. |
@@ -107,7 +116,7 @@ CLI-11/12 remain open. [D4](reviews/2026-12-01-cli12-dynamic-network-admission-p
 - A browser triggered a real deployment of a pinned Nginx image through Coolify. The private network exercises do not cover public DNS and certificate issuance, the application GitHub Actions/GHCR pipeline, off-site backup service delivery, provider rescue or independent alert delivery.
 - The [release process](docs/release-process.md) retains the earlier V3 scope for unchanged host operations. Confirm tag resolution and the installed launcher after publication.
 - Repeat affected clean-host scenarios before extending support. Keep the [original V4 replay](reviews/2026-09-28-clean-user-replay.md) distinct from later controlled tests.
-- Require hosted CI, Pages, exact-source history and archive checks including independent secret scanning, release dry-run and review before tagging a new release.
+- Require hosted CI, the documentation domain, verified legacy redirects, exact-source history and archive checks including independent secret scanning, release dry-run and review before tagging a new release.
 - The setup skill targets v0.6.0 on Ubuntu 24.04 amd64 only. Check the packaged files, checksum and tag resolution separately from the full private-file installation.
 - Keep recovery, optional services, IPv6 reachability and browser walkthrough evidence separate. Historical [backup export](reviews/2026-10-10-coolify-backup-export-runtime.md) and [local capture](reviews/2026-10-10-local-coolify-backup-runtime.md) qualify only those scenarios.
 
@@ -117,7 +126,7 @@ CLI-11/12 remain open. [D4](reviews/2026-12-01-cli12-dynamic-network-admission-p
 - optional shell tools, zsh profiles and theme catalog;
 - additional observability components;
 - Tailscale, error tracking and database administration UI;
-- multi-node, HA, Kubernetes/Nomad and self-hosted S3.
+- more than one application node, HA, Kubernetes/Nomad and self-hosted S3.
 
 ---
 

@@ -25,6 +25,26 @@ def inspect(path: str = DEFAULT_PATH, *, owner_uid: int = 0):
     return result
 
 
+def baseline(path: str = DEFAULT_PATH, *, owner_uid: int = 0):
+    """Protect pre-platform plays, including the SSH legs of guided setup."""
+    from ansible.module_utils import solo_vps_guard as guard
+    from ansible.module_utils import solo_vps_setup as setup
+
+    target = Path(path)
+    state = read_state(path, owner_uid=owner_uid)["state"]
+    if state in ("empty", "released"):
+        return state
+    if state == "active":
+        with guard._reservation_directory(target, owner_uid) as (_, fd):
+            with guard._reservation_lock(fd, target.name, owner_uid):
+                ticket = guard.read_reservation(fd, target.name, owner_uid)
+                history = setup._history(fd, owner_uid)
+                if (ticket and history and ticket.get("operation_kind") == "setup"
+                        and history["pending"] == ticket and history["completed"] in ("setup", "apply")):
+                    return "setup"
+    raise ValueError("Single-host play blocked by membership or another operation")
+
+
 def stable_identity(base, path: str = DEFAULT_PATH, *, owner_uid: int = 0):
     """Return only the installed OCI identity, never the receipt or setup session."""
     from ansible.module_utils import solo_vps_stable as stable
@@ -60,11 +80,17 @@ def main():
 
     module = AnsibleModule(
         argument_spec={
-            "mode": {"type": "str", "choices": ["gate", "observe", "first_install"], "default": "gate"},
+            "mode": {"type": "str", "choices": ["gate", "observe", "first_install", "baseline"], "default": "gate"},
             "stable_base": {"type": "dict"},
         },
         supports_check_mode=True,
     )
+    if module.params["mode"] == "baseline":
+        try:
+            state = baseline()
+        except (ValueError, OSError):
+            module.fail_json(msg="Single-host play blocked by membership or another operation", changed=False)
+        module.exit_json(changed=False, state=state)
     if module.params["mode"] == "first_install":
         from ansible.module_utils.solo_vps_setup import current_install_scope
 

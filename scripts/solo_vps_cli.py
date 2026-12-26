@@ -307,6 +307,11 @@ def main(argv=None):
 
     parser = OperatorParser(prog="solo-vps")
     commands = parser.add_subparsers(dest="command", required=True)
+    mini = commands.add_parser("mini", allow_abbrev=False, help="plan or operate a protected two-node installation")
+    mini.add_argument("action", choices=("preview", "plan", "status", "apply", "resume"))
+    mini.add_argument("--profile", type=Path, required=True)
+    mini.add_argument("--approve-plan")
+    mini.add_argument("--operation")
     setup = commands.add_parser("setup", help="guide a fresh installation from the full VPS checkout")
     setup.add_argument("--check", action="store_true", help="inspect the next step without changes")
     backup = commands.add_parser("backup", help="guide off-site backups, preview by default")
@@ -340,6 +345,8 @@ def main(argv=None):
     for key in ("config", "inventory", "playbook", "collections"):
         registration.add_argument("--" + key, type=Path)
     current = commands.add_parser("status", help="check the registered host and pending operations")
+    inspect = commands.add_parser("inspect", allow_abbrev=False, help="identify this node from its protected local guide")
+    inspect.add_argument("--json", action="store_true", help="report the guide version, paths and role")
     recover = commands.add_parser("recover-management", allow_abbrev=False,
                                   help="rebind a verified Stable installation after a cold move (root checkout)")
     recover.add_argument("--evidence", type=Path, required=True, help="private archived operation-guard directory")
@@ -381,6 +388,18 @@ def main(argv=None):
                             + (" (--plan or --progress)" if command is update else ""))
         output.add_argument("--issue", action="store_true", help="print a read-only Markdown draft without posting" + suffix)
     args = parser.parse_args(argv)
+    if args.command == "mini":
+        from scripts import operator_mini
+        return operator_mini.command(args)
+    if args.command == "inspect":
+        from scripts import agent_guide
+        guide = agent_guide.inspect()
+        if args.json:
+            print(query_output(guide, issue=False))
+        else:
+            print(guide["reason_code"], guide.get("role", "unknown"),
+                  f"guide v{guide['guide_version']}", guide["guide"], guide["infrastructure"])
+        return guide["exit_code"]
     if args.command == "recover-management":
         if ((args.json and not args.plan) or (args.edge == "cloudflare-tunnel") != (args.connector is not None)):
             parser.error("check edge, connector and output options")
@@ -468,8 +487,13 @@ def main(argv=None):
         return document["exit_code"]
     if getattr(args, "json", False) or getattr(args, "issue", False):
         document = read_json(args)
+        if args.command == "status" and args.json:
+            from scripts.agent_guide import reference
+            document["node_guide"] = reference()
         print(query_output(document, issue=args.issue))
         return document["exit_code"]
+    if args.command == "status":
+        print("Node guide v1 · /etc/solo-vps/AGENTS.md · /etc/solo-vps/INFRA.md")
     try:
         if args.command == "install":
             from scripts.operator_bootstrap import fetch_install, install

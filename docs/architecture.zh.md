@@ -76,6 +76,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0007`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | 已采纳 | 提供稳定的运维 CLI，保留现有 Make 入口，`make update` 只生成计划 |
 | [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | 已采纳 | 将更新操作绑定到已注册的安装、目标主机上的操作保留记录以及已记录的源码和运行环境标识 |
 | [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | 已采纳 | 操作结果包含格式版本，过滤隐私信息，区分操作结论、主机变更和观测结果 |
+| [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | 提案 | 可选入口节点、受限的代理权限和独立的恢复检查 |
 
 ## 信任边界和网络暴露范围
 

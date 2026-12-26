@@ -78,6 +78,8 @@ def install(source: Path, tag: str, commit: str | None = None) -> Path:
     release = verify_release(source, tag, commit)
     try:
         bundle = BUNDLE if tag in ("v0.3.0", "0.3.0") else BUNDLE + STABLE_FILES
+        if not tag.removeprefix("v").startswith("0."):
+            bundle += ("scripts/agent_guide.py", "scripts/operator_mini.py", "scripts/mini_model.py", "scripts/mini_target.py")
         files = read_blobs(source, release["commit"], bundle)
     except ReleaseError as exc:
         raise InstallationError("this release does not provide a verifiable compatible CLI bundle") from exc
