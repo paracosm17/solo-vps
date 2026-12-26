@@ -11,7 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 LOCALES = {"en": "", "ru": "ru/", "zh": "zh/"}
-ROUTES = ("quick-start/", "setup/", "agents/", "command-reference/", "operations/status-and-logs/", "operations/updates/", "move/", "disaster-recovery/")
+ROUTES = ("quick-start/", "setup/", "agents/", "mini/", "command-reference/", "operations/status-and-logs/", "operations/updates/", "move/", "disaster-recovery/")
 
 
 @contextmanager

@@ -7,10 +7,10 @@ Solo VPS configures administrative access, network exposure, deployment and back
 | Source / release | Security support |
 | --- | --- |
 | Current `main` branch | Best-effort triage |
-| Latest published `0.x` release, when available | Best-effort triage; fixes may require an upgrade |
+| Latest published release | Best-effort triage. Fixes may require an upgrade |
 | Older releases and historical snapshots | No backport commitment |
 
-There is no production-support SLA. Security fixes in `0.x` may require interface or configuration changes; review the release notes before upgrading.
+There is no production-support SLA. Review the supported platform matrix and release notes before upgrading. On Mini, treat both ingress systems as trusted infrastructure. Keep the signing identity separate from the privileged executor. A guide or plan identifier cannot authorize a change.
 
 ## What to report privately
 

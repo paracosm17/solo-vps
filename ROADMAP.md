@@ -6,7 +6,7 @@
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Complete the [acceptance record](reviews/v1-acceptance.md) and independently verify the release commit and documentation. Provider traffic handoff, reversal and additional application nodes require new decisions.
+> **Next action:** Test public address handoff and reversal on a separate disposable provider setup before extending [the verified profiles](reviews/v1-acceptance.md). Additional application nodes require a separate decision.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
@@ -19,14 +19,14 @@ This file is intentionally short. See the [product review and acceptance scenari
 | 1 | Production Mini · V3, bounded profile | Fresh and existing single to 1+1. One panel, protected origin, HTTPS, matching authority, access after reboot, agent notes, drift and concurrent writer rejection. |
 | 2 | Agent Autopilot · V3, signed activation | Owner mandate, offline preview, expiry and identity checks, interruption at each effect, no duplicate actions, one compact result. |
 | 3 | Automatic Recovery · V3, private standby | Prepare and probe the replacement privately. Stop at REPLACEMENT_READY. Prove a single writer, real restore rehearsal and isolation independently before extending automation to application data. |
-| 4 | Stable release · candidate | Publish the compatibility matrix and exclusions. Recheck clean setup, application delivery, upgrade, backup, restore, docs domain, packaged skill, independent review, hosted CI and exact release history under the [release process](docs/release-process.md). |
+| 4 | Stable release · v1.0.0 scope | Publish the compatibility matrix and exclusions. Recheck clean setup, application delivery, upgrade, backup, restore, docs domain, packaged skill, independent review, hosted CI and exact release history under the [release process](docs/release-process.md). |
 
 **Historical v0.6.0 topology experiments** · [P0–P5 evidence and limits](reviews/agent-topology/PLAN.md) · V2 offline planning and simulated discovery. V3 on disposable Ubuntu 24.04 amd64 guests for the guarded transition, private routing, S3 recovery with operator intervention and client traffic rehearsal. The [P5 sample](experiments/topology/lab/MIGRATION.md) includes one failed request. Independent provider recovery, real Cloudflare, DNS cutover and additional application nodes remain open. The proposal does not change the single-host release gates.
 
 | Priority | Outcome | State and acceptance gate |
 | --- | --- | --- |
 | 1 | Ask once, understand the host | DONE · V2 · Human status and [versioned JSON](docs/agents.md) for status, update preview and latest history. Unknown state, pending work and unavailable execution are distinct. |
-| 2 | Reach the dashboard without CI/CD | EN/RU/ZH docs DONE · V2 · [Quick Start](docs/quick-start.md) ends at verified Coolify over HTTPS. The v0.6.0 guide covers both LTS releases. A fresh user replay remains open. |
+| 2 | Reach the dashboard without CI/CD | EN/RU/ZH docs DONE · V2 · [Quick Start](docs/quick-start.md) ends at verified Coolify over HTTPS. The v1.0.0 guide covers both LTS releases. A fresh user replay remains open. |
 | 3 | Guided fresh installation | [Wizard](docs/setup.md) V3 through `Dashboard ready` on an assisted Ubuntu 24.04 host and in the [Ubuntu 26.04 terminal lab](reviews/2026-12-17-solo-vps-test-lab.md). [Agent](docs/agents.md) SSH and browser steps reached V3 on a private 24.04 guest. The full published installer and an unaided walkthrough remain open. |
 | 4 | Know what survives a move | [Offline inventory, local comparison and ordered rehearsal](docs/move.md) IMPLEMENTED · V2 · Rehearse one application, PostgreSQL and an upload volume on a disposable replacement with the same LTS and Coolify version before changing the recovery contract. |
 | 5 | Stay current after missing releases | [Version comparison](docs/operations/updates.md) V2 for source staging and skipped patches. [Stable interruption and resume](reviews/2026-12-17-solo-vps-test-lab.md) V3 for the single 4.7.10 → 4.7.11 pair on Ubuntu 24.04. |
@@ -46,7 +46,7 @@ This file is intentionally short. See the [product review and acceptance scenari
 
 **Read-only CLI evidence (2026-12-15, V2).** In an isolated test, registration used the official v0.2.9 checkout. With simulated Ansible responses, the actual launcher reported ready, active reservation, version drift, unavailable host and stale data in 656–802 bytes per JSON status. The published release plan returned `NO_OP`. Registration, journal and report files remained unchanged across reads. Source CI and strict EN/RU docs build passed. The optional Compose configuration test passed separately. The separate next-step exercise measured response tokens on simulated hosts.
 
-**Previous release.** [v0.2.9](releases/v0.2.9.md) targets Ubuntu 24.04 with Make. Coolify 4.7.8 → 4.7.10 passed [bounded production V5](reviews/2026-11-29-coolify-4710-production.md). This excludes a new clean-install V4, deployment smoke test and independent restore. A local checkpoint was retained. No additional off-site backup was created. The recorded OS reboot was pending.
+**Historical installation baseline.** [v0.2.9](releases/v0.2.9.md) targets Ubuntu 24.04 with Make. Coolify 4.7.8 → 4.7.10 passed [bounded production V5](reviews/2026-11-29-coolify-4710-production.md). This excludes a new clean-install V4, deployment smoke test and independent restore. A local checkpoint was retained. No additional off-site backup was created. The recorded OS reboot was pending.
 
 **Earlier Ubuntu 26.04 evidence.** [Ubuntu 26.04 clean setup](reviews/2026-11-27-ubuntu-lts-runtime.ru.md) reached HTTPS, Sentinel and an idempotent rerun with Coolify 4.7.8 at V3. See the [read-only CLI evidence](reviews/2026-11-27-cli-read-runtime.ru.md) and [original task plan](reviews/2026-11-27-cli-task-plan.ru.md). The launcher can fetch a verified release with a compatible CLI for installation. The v0.3.0 launcher cannot activate an update or resume a platform change through the public CLI.
 
@@ -91,10 +91,10 @@ V5  real production-use evidence
 
 ### Product boundary
 
-- **There is exactly one VPS** in the maintained compute topology.
+- **There is exactly one VPS** in the default single profile. Mini adds one trusted ingress and optionally a predeclared standby. Neither runs another Coolify instance.
 - The controller and recovery-secret source is the normal **home workstation (Windows or Linux)**.
 - GitHub/GHCR, object storage, Grafana Cloud and uptime monitoring are managed external services.
-- A disposable/replacement VPS is validation or recovery infrastructure, not a permanent second node.
+- Disposable validation guests remain separate from the supported production hosts.
 - Team access-control automation and shell customization remain post-`v0.1.0` work.
 
 ---
@@ -202,6 +202,6 @@ Use a temporary Ubuntu 26.04 VPS for the primary path and retain separate Ubuntu
 
 The disposable lifecycle, whole-target outage and lost-VPS reconstruction scenarios have V3 evidence. The independent public core route and platform idempotency have historical V4 evidence. The corrected 4.4.0 run and the assisted 4.7.10 wizard run each have separate V3 evidence. An unaided walkthrough of the current source remains open.
 
-The maintained product topology remains one VPS; another permanent or additional validation server is not required.
+A single host remains sufficient for the default profile. Mini qualification requires a separate ingress.
 
 ---

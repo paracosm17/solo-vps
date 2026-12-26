@@ -25,6 +25,10 @@ The first public release, when the project is actually ready to publish one, sho
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## v1.0.0 verification
+
+Keep the [guest evidence](../reviews/v1-acceptance.md) tied to its tested development revisions. Compare the shipped tree against each run and repeat affected checks. Verify source CI and the documentation artifact on the exact merge commit. Check the public site against that artifact before activating bookmark redirects. Download both the skill and the documentation archive from the release, compare SHA-256 values with the original files and check the skill resolves the published tag.
+
 ## v0.5.0 management recovery
 
 The [controlled cold move](https://github.com/paracosm17/solo-vps/blob/v0.5.0/reviews/2026-12-21-management-recovery.md) exercised the new behavior at `3a3d0d8` on private Ubuntu 24.04 amd64 guests. The separate Stable transition used the live channel, with encrypted backup and application checks. The earlier 4.7.11 setup used a historical feed selection. See the evidence for the address, certificate and unpublished-release fixtures.

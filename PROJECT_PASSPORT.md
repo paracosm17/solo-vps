@@ -316,7 +316,7 @@ A meaningful recovery story must answer:
 
 A release-quality claim requires a clean replacement-host exercise, not only source/unit tests.
 
-The product itself still runs on one VPS. A temporary validation/replacement VPS is test/recovery infrastructure, not a permanent second node in the product topology.
+One VPS remains the sole application and data owner. In Mini an independent TLS entry point forwards application traffic. A standby can prove private readiness while the operator retains control of public routing.
 
 ---
 
