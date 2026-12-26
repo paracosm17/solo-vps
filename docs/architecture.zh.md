@@ -17,7 +17,7 @@
 - **GitHub Actions** 在 VPS 外构建并测试应用镜像，**GHCR** 存储镜像。
 - **SOPS 和 age** 保护基础设施凭据。**restic 和异地存储** 保护选定的文件。数据库转储和控制面板导出文件分别有自己的恢复流程。
 
-## v1.1.0 首次安装
+## v1.2.0 首次安装
 
 [工作站上的智能体技能](agents.md)在本机读取私有配置文件。服务器端仅接收公开的安装字段，并检查同一份安装历史。在尚未部署应用的主机上，程序按摘要锁定正在运行的代理镜像，并在任务完成前独占共享的操作位置。中断后必须先检查原因。此安装方式无法用于升级已有部署。
 
@@ -80,6 +80,10 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | 已采纳 | 操作结果包含格式版本，过滤隐私信息，区分操作结论、主机变更和观测结果 |
 | [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | 已采纳 | 可选入口节点、受限的代理权限和独立的恢复检查 |
 | [`ADR-0011`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0011-existing-observer.md) | 已采纳 | 观察已有基础设施并保留原有管理边界 |
+
+| ADR | 状态 | 提案 |
+| --- | --- | --- |
+| [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | 已采纳 | 在一个团队中[注册应用主机](nodes.md)，入口由原负责人管理 |
 
 ## 信任边界和网络暴露范围
 

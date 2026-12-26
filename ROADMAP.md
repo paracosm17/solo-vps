@@ -1,16 +1,20 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2026-12-26
-> **v1.1.0 scope** · [Release notes](releases/v1.1.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
+> **v1.2.0 scope** · [Release notes](releases/v1.2.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Test public address handoff and reversal on a separate disposable provider setup before extending [the verified profiles](reviews/v1-acceptance.md). Additional application nodes require a separate decision.
+> **Next action:** Extend the isolated worker rehearsal to replacement and independent key revocation before supporting application moves.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
 ## Delivery plan
+
+### v1.2.0 · Experimental server inventory
+
+[One panel and multiple placement groups](docs/nodes.md) · V3 for registration, validation, replay and two deployments to one dedicated worker alongside the controller. V2 for multiple groups and interrupted requests. See [the worker checks and limits](reviews/v1.2-acceptance.md). The infrastructure owner retains ingress, private links and backups. Application placement stays in Coolify. Public address handoff and reversal still need an independent disposable provider setup.
 
 ### v1.1.0 · Existing infrastructure
 
@@ -39,7 +43,7 @@ Next, qualify independent exporters, authenticated provider receipts and a secon
 | 6 | Share a reproducible problem | IMPLEMENTED · V2 · [Local Markdown draft](docs/agents.md) for seven queries, including setup, move and next. Publishing requires separate owner authorization. |
 | 7 | Decide what to do after an interruption | IMPLEMENTED · V2 · [One read-only answer](docs/agents.md) compares the host and the last report. [Ten cases and agent exercise](reviews/2026-12-15-operator-next.ru.md). Diagnostics and a compact agent decision added. Owner replay pending. |
 | 8 | Reach the right guide and estimate costs | IMPLEMENTED · V2 · Eight overview links, [CI budget](docs/ci-ghcr.md) and [recovery worksheet](docs/operations/after-basic-setup.md) tested in Chrome in English, Russian and Simplified Chinese. PR cancellation needs hosted confirmation. |
-| Docs | Follow a guide on desktop or mobile | V3 · [Public guides](https://docs.solo-vps.smisla.net/) on Cloudflare Workers Static Assets. Article hashes, the search index, legacy anchor redirects and the 404 response were checked at `dd748eb`. [COSS UI documentation](docs/documentation-site.md) built locally in strict mode. Checked links, anchors and layouts across 42 guides in English, Russian and Simplified Chinese (126 pages). Tested search, language switching and copying a command with a substituted IP in Chrome. A clean-host replay of the revised instructions remains open. |
+| Docs | Follow a guide on desktop or mobile | V3 · [Public guides](https://docs.solo-vps.smisla.net/) on Cloudflare Workers Static Assets. Article hashes, the search index, legacy anchor redirects and the 404 response were checked at `dd748eb`. [COSS UI documentation](docs/documentation-site.md) built in strict mode with 45 guides in English, Russian and Simplified Chinese (135 pages). For v1.2, Chromium checked navigation from each homepage to the inventory guide at three widths. Earlier checks covered search, language switching and copying a command with a substituted IP. A clean-host replay of the revised instructions remains open. |
 | Parallel | Review Coolify releases | [4.7.10 → 4.7.11](reviews/2026-12-15-coolify-4711-source.ru.md) source and amd64 image review V1, offline tooling V2. Keep Reviewed at 4.7.10 pending separate qualification. |
 | Parallel | Separate maintenance work | [Six local patches](reviews/2026-12-15-maintenance.ru.md) replayed from v0.2.9 · V2. [Example container](reviews/2026-12-15-docker-lab.ru.md) built and restarted on Docker 28 and 29 in isolation · V3 for the example. Hosted CI, GHCR and Pages checks remain open. |
 | Parallel | One confirmed manual update | [Uninterrupted Stable update](reviews/2026-12-17-coolify-stable-4711.md) V3 without applications. [Private VMs](reviews/2026-12-17-solo-vps-test-lab.md) covered interruption with a file and PostgreSQL, refusal during deployment and an uninterrupted update with a Coolify-managed application. |

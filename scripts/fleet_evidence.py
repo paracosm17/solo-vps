@@ -61,9 +61,11 @@ def route_summary(routes):
                     "edge" if kind == "exception" else "origin")
         require((row["transport"], row["tls"]) == expected and type(row["proxy_v2"]) is bool and
                 (kind == "exception" or row["proxy_v2"] == (kind == "guest")), "ROUTE_POLICY")
-        policy = {"panel": "owner", "webhook": "signed", "assets": "readonly",
-                  "wildcard": "one_label_tickets"}.get(kind, "public")
-        require(row["access"] == policy, "ACCESS_POLICY")
+        # Public previews and invitation windows are distinct owner policies.
+        # access is bound into the independent expected digest, including the hostname.
+        allowed = {"panel": ("owner",), "webhook": ("signed",), "assets": ("readonly",),
+                   "wildcard": ("one_label_tickets", "one_label_public")}.get(kind, ("public",))
+        require(row["access"] in allowed, "ACCESS_POLICY")
         if kind in ("assets", "webhook"):
             require(isinstance(path, str) and re.fullmatch(r"/[a-zA-Z0-9_.-]+(?:/[a-zA-Z0-9_.-]+)*", path)
                     and not {".", ".."}.intersection(path.split("/")), "PATH_SCOPE")

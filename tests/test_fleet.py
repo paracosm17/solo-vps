@@ -55,6 +55,27 @@ class External(unittest.TestCase):
         with self.assertRaises(Stop):
             route_summary(rows+[rows[0]])
 
+    def test_public_preview_and_ticket_windows(self):
+        groups = example()
+        routes = groups["routes"]["routes"]
+        preview = dict(routes[2], host="*.demo.example.org", access="one_label_public")
+        declared = routes + [preview]
+        expected = route_summary(declared)
+        self.assertEqual(expected["counts"]["wildcard"], 2)
+        groups["inventory"].update(expected_routes=expected["counts"], policy=expected["policy"])
+        groups["routes"]["routes"] = copy.deepcopy(declared)
+        summary = self.feed(groups)
+        self.assertFalse(evaluate(summary)["gaps"])
+        switched = copy.deepcopy(declared)
+        switched[2]["access"], switched[-1]["access"] = switched[-1]["access"], switched[2]["access"]
+        summary["routes"]["routes"] = route_summary(switched)
+        self.assertIn("routes.inventory.FAIL", evaluate(summary)["gaps"])
+        for index, policy in ((2, "public"), (0, "one_label_public"), (4, "one_label_public")):
+            invalid = copy.deepcopy(declared)
+            invalid[index]["access"] = policy
+            with self.assertRaisesRegex(Stop, "ACCESS_POLICY"):
+                route_summary(invalid)
+
     def test_backup_proof(self):
         group = example()
         group["backups"]["copies"]["management"]["external"] = "a"*64
