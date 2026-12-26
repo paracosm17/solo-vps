@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import time
 
-from scripts import fleet_evidence as facts
+from scripts import fleet_evidence as facts, operator_notes
 from scripts.existing_common import decode, digest, encode, lock, read, reply, require, same_directory, save, workspace
 
 MARK = "observer.json"
@@ -53,10 +53,12 @@ def inspect(data, registration=None):
                     source=detail["source"])
     return dict(detail, reason_code=code, exit_code=2 if gaps else 0, registered=bool(registration),
                 next_action="REFRESH_EVIDENCE" if gaps else "NONE" if registration else "REVIEW_LOCAL_REGISTRATION",
-                authority="NONE", live_probe=False), proposed
+                authority="NONE", live_probe=False, snapshot_only=True), proposed
 
 
 def observe(args):
+    if args.action.startswith("guide-"):
+        return operator_notes.operation(args)
     if args.action == "export":
         workspace(args.out.parent, "solo-exports")
         require(args.out.name.endswith(".json") and args.out.name != MARK
@@ -74,6 +76,7 @@ def observe(args):
         path = args.state / MARK
         if args.action in ("forget-plan", "forget"):
             require(existing, "NOT_REGISTERED")
+            require(not os.path.lexists(args.state / "reader.json"), "READER_SELECTED")
             removal = digest(encode(["forget", existing]))
             if args.action == "forget-plan":
                 return dict(reason_code="FORGET_PLAN", plan_id=removal, authority="NONE")
@@ -109,6 +112,7 @@ def parser(commands):
     export.add_argument("--inputs", type=Path, required=True)
     export.add_argument("--out", type=Path, required=True)
     actions.add_parser("demo", allow_abbrev=False)
+    operator_notes.parser(actions)
     for name in ("plan", "accept", "status", "forget-plan", "forget"):
         mode = actions.add_parser(name, allow_abbrev=False)
         if name not in ("forget-plan", "forget"):

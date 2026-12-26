@@ -106,6 +106,13 @@ def stable_identity(base, path: str = DEFAULT_PATH, *, owner_uid: int = 0):
             # A crash can leave the job on disk before reservation or after release.
             if lease.operation or lease.job is not None:
                 return "pending"
+            if "recovered_controller" in base:
+                recovered = lease.read(stable.RECOVERED)
+                if (not recovered or "recovery" in (lease.active or {}) or lease.previous
+                        or set(os.listdir(lease.fd)) != {stable.ACTIVE, stable.RECOVERED,
+                                                        "." + reservation.name + ".lock"}
+                        or recovered["plan"]["controller"] != base["recovered_controller"]):
+                    return "invalid"
             identity = lease.session["identity"]
             os_info = platform.freedesktop_os_release()
             if (not lease.active or type(lease.active["schema"]) is not int

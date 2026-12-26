@@ -55,7 +55,8 @@ STABLE_FILES = (
 )
 
 EXISTING_FILES = ("scripts/existing_common.py", "scripts/operator_custody.py",
-                  "scripts/operator_fleet.py", "scripts/fleet_evidence.py")
+                  "scripts/operator_fleet.py", "scripts/fleet_evidence.py", "scripts/operator_reader.py",
+                  "scripts/operator_notes.py")
 
 MINI_FILES = (
     "scripts/agent_guide.py",
