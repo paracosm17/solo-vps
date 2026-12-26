@@ -34,13 +34,20 @@ def exercise(interrupt):
     primary = p.lab.owned(p.work("edge"))
     before = witness()
     args = ("--permit", PERMIT)
-    if not PERMIT.exists():
-        plan = command("replacement-plan")
-        sign(plan["permit"], PERMIT)
-        need(command("recover", *args, expected=2)["reason_code"] == "PRIMARY_HEALTHY", "active primary")
+    plan = command("replacement-plan")
+    test = p.HOME / "healthy.json"
+    sign(plan["permit"], test)
+    need(command("recover", "--permit", test, expected=2)["reason_code"] == "PRIMARY_HEALTHY", "active primary")
+    old = p.HOME / "expired.json"
+    sign(dict(plan["permit"], expires=int(time.time())+1), old)
+    time.sleep(2)
     start = time.monotonic()
     p.lab.monitor(primary, "stop")
     try:
+        need(command("recover", "--permit", old, expected=2)["reason_code"] == "PERMIT_EXPIRED", "expired")
+        outage = command("replacement-plan")
+        need(outage["plan_id"] == plan["plan_id"], "incident planning changed")
+        sign(outage["permit"], PERMIT)
         if interrupt:
             child = os.fork()
             if child == 0:
@@ -54,9 +61,18 @@ def exercise(interrupt):
             need(os.waitpid(child, 0)[1] == 73 << 8, "interruption missed")
             time.sleep(1)
             need(command("replacement-status", expected=2)["completed"] == 2, "missing cursor")
+            need(command("recover", "--permit", test, expected=2)["reason_code"] == "PERMIT_MISMATCH",
+                 "foreign operation")
+            resumed = command("replacement-plan")
+            need(resumed["permit"]["operation"] == outage["permit"]["operation"], "new operation")
+            approved = p.HOME / "renewal.json"
+            sign(resumed["permit"], approved)
+            args = ("--permit", approved)
         ready = command("recover", *args)
         need(ready["reason_code"] == "REPLACEMENT_READY" and ready["traffic"] == "UNCHANGED"
              and ready["old_ingress"] == "FENCING_UNPROVEN", "unsafe result")
+        need(ready["operation"] == outage["permit"]["operation"]
+             and ready["changes"] == (1 if interrupt else 3), "wrong coverage")
         print("Time to private standby readiness, seconds", round(time.monotonic() - start, 2))
         need(command("recover", *args)["coverage"] == "REPEAT", "replay")
         need(command("replacement-status")["changes"] == 0, "receipt")

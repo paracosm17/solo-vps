@@ -13,7 +13,7 @@ def exercise():
     play += ["-e", "solo_vps_backup_wizard=true", "--check", "--tags", "backup_wizard_check"]
 
     def receipts():
-        return run("prod", "cd /var/lib/solo-vps/operation-guard; ls -ial --full-time; sha256sum .*.lock *.json")
+        return run("prod", "cd /var/lib/solo-vps/operation-guard; ls -iAl --full-time; sha256sum .*.lock *.json")
 
     def attempt(expect, *, acquire=False):
         old = receipts()

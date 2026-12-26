@@ -3,6 +3,7 @@ from contextlib import ExitStack
 import http.client
 import os
 from pathlib import Path
+import signal
 import subprocess
 import tempfile
 import time
@@ -17,7 +18,7 @@ def isolated_test(data, trust, leaf):
     # The private Unix socket exists only inside the trusted executor.
     with mini.ssh_options("ingress", data) as ssh, tempfile.TemporaryDirectory(prefix="solo-spare-") as root:
         unix = str(Path(root) / "probe")
-        forward = [*ssh[:-1], "-N", "-oExitOnForwardFailure=yes", "-L", unix + ":127.0.0.1:443", ssh[-1]]
+        forward = [*ssh[:-1], "-N", "-oExitOnForwardFailure=yes", "-L", unix + ":" + model.PRIVATE_SOCKET, ssh[-1]]
         with subprocess.Popen(forward, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"}) as proc:
             try:
@@ -50,16 +51,25 @@ def progress(record, plan, identity):
     return cursor, op
 
 
+def expired(*_):
+    raise TimeoutError()
+
+
 def check_failure(data, trust, grant):
     # Failure here permits a private rehearsal only. Never infer fencing.
     for attempt in range(3):
         if attempt:
             time.sleep(2)
         grant.check()
+        previous = signal.signal(signal.SIGALRM, expired)
         try:
+            signal.alarm(14)
             mini.probe(data, trust, "ingress")
         except (OSError, http.client.HTTPException, Blocked):
             continue
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
         raise Blocked("PRIMARY_HEALTHY")
 
 
@@ -76,21 +86,21 @@ def execute(path, action, grant=None, *, hook=None):
     if grant:
         need(grant.data["action"] == REPLACE, "INVALID_SCOPE")
         grant.check()
-    active = mini.execute(path, "status") if planning else None
-    if planning:
-        need(active["reason_code"] == "OK", "ACTIVE_REQUIRED")
     with ExitStack() as stack:
         prod, check = stack.enter_context(mini.connection("prod", data, public, source, False))
-        member = mini.completion(prod["record"])
-        if planning:
-            need(active["membership"] == member["plan_id"] and
-                 active["last_operation"] == prod["record"]["last_operation"], "MEMBERSHIP_CONFLICT")
+        # The last verified 8/8 commit is also the outage witness. A fresh
+        # request must not depend on a connection to the unavailable primary.
+        need(isinstance(prod["record"], dict), "ACTIVE_REQUIRED")
+        peer = prod["record"].get("ingress_identity")
+        member = mini.completion(prod["record"], ingress_identity=peer)
+        need(peer and mini.membership_id(public, prod["identity"], peer) == member["plan_id"],
+             "MEMBERSHIP_CONFLICT")
         check("verify")
         mini.check_origin(data, trust)
         secondary, rpc = stack.enter_context(mini.connection("ingress", spare, remote, source, False))
         record = secondary.pop("record")
-        for obs in (prod, secondary):
-            obs.pop("pointer_conflict", None)
+        pointers = [role for role, obs in (("prod", prod), ("standby", secondary))
+                    if obs.pop("pointer_conflict", False)]
         need(prod["machine"] != secondary["machine"] and secondary["wg"] == data["standby"]["peer"]
              and prod["standby"] == secondary["peer"], "PEER_MISMATCH")
         identity = digest(encode(dict(profile=public, origin=prod["identity"], spare=secondary["identity"],
@@ -101,6 +111,11 @@ def execute(path, action, grant=None, *, hook=None):
         report = dict(plan_id=plan, completed=cursor, total=3, generation=1, traffic="UNCHANGED",
                       old_ingress="FENCING_UNPROVEN", origin="VERIFIED", restore="NOT_PERFORMED",
                       next_action="REVIEW_TRAFFIC_HANDOFF", changes=3-cursor)
+        if pointers:
+            report.update(warnings=["POINTER_CONFLICT"], preserved_home_on=pointers)
+        if operation:
+            report["operation"] = operation
+        mini.check_origin(dict(spare, prod=spare["ingress"]), dict(origin_ca=trust["standby"]))
         if cursor == 3:
             rpc("verify")
             isolated_test(spare, trust, secondary["leaf"])
@@ -109,8 +124,11 @@ def execute(path, action, grant=None, *, hook=None):
                 with grant.acquire(pending=False, completed=True) as finished:
                     report.update(coverage="REPEAT" if finished else "RECHECK")
             return dict(report, reason_code="REPLACEMENT_READY", coverage=report.get("coverage", "RECHECK"))
-        if planning and cursor == 0:
-            return dict(report, reason_code="REPLACEMENT_PLAN", permit=request(REPLACE, plan),
+        if planning:
+            permit = request(REPLACE, plan)
+            if operation:
+                permit["operation"] = operation
+            return dict(report, reason_code="REPLACEMENT_PLAN", permit=permit,
                         next_action="OWNER_SIGNATURE")
         if not writing:
             return dict(report, reason_code="RESUME_REQUIRED" if cursor else "STANDBY_INACTIVE",
@@ -148,5 +166,6 @@ def execute(path, action, grant=None, *, hook=None):
                         record = after
                         if hook:
                             hook(step, "committed")
-    return dict(report, reason_code="REPLACEMENT_READY", completed=3, coverage="RESUMED" if cursor else "FULL",
+    return dict(report, reason_code="REPLACEMENT_READY", completed=3, operation=grant.operation,
+                coverage="RESUMED" if cursor else "FULL",
                 elapsed_ms=round((time.monotonic()-start)*1000))

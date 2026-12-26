@@ -81,6 +81,35 @@ class HostOperationGuardTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_recover_only_interrupted_child_not_its_guided_parent(self):
+        guard = _GUARD_UTIL
+        parent = dict(schema_version=2, state="active", generation=1, installation_id="install",
+                      operation_id="op", scope_id="solo-vps-setup-" + "a"*64 + ".service",
+                      operation_kind="setup", request_sha256=guard.sha256(b"request"),
+                      predecessor_sha256=None)
+        claim = self.directory / guard.PLAY_WRITER
+        raw = guard.encode_json(parent)
+        self.path.write_bytes(raw)
+        self.path.chmod(0o600)
+        lock = self.directory / ("." + self.path.name + ".lock")
+        lock.touch(mode=0o600)
+        claim.write_bytes(guard.encode_json(dict(boot="00000000-0000-0000-0000-000000000001",
+                                                 owner=guard.sha256(b"owner"), reservation=guard.sha256(raw))))
+        claim.chmod(0o600)
+        receipt = guard.sha256(claim.read_bytes())
+        history = dict(completed="apply", pending=None)
+        helper = types.SimpleNamespace(_history=lambda fd, uid: history)
+        module = types.ModuleType("ansible.module_utils")
+        module.solo_vps_setup, module.solo_vps_guard = helper, guard
+        with patch.dict(sys.modules, {"ansible.module_utils": module}):
+            with self.assertRaises(guard.GuardBusy):
+                _MODULE.baseline(self.path, owner_uid=os.getuid(), recover=receipt)
+            self.assertTrue(claim.exists())
+            history["pending"] = parent
+            _MODULE.baseline(self.path, owner_uid=os.getuid(), recover=receipt)
+        self.assertFalse(claim.exists())
+        self.assertEqual(self.path.read_bytes(), raw)
+
     def test_acquire_creates_private_durable_generation(self):
         token = self.guard.acquire("install-1", "operation-1", "scope-1")
         self.assertEqual(token["generation"], 1)

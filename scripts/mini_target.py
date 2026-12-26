@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import signal
 import socket
@@ -150,7 +151,8 @@ def identity(data, role, fd, guard):
 def files(data, role):
     name = UNITS_BY_ROLE[role]
     if role == "ingress":
-        return {ETC / "ingress.cfg": m.haproxy(data), UNITS / name: m.HAPROXY}
+        service = m.PRIVATE_HAPROXY if data["policy"] == m.ISOLATED else m.HAPROXY
+        return {ETC / "ingress.cfg": m.haproxy(data), UNITS / name: service}
     return {ETC / "origin.nft": m.firewall(data), UNITS / name: m.FILTER}
 
 
@@ -190,8 +192,11 @@ def verify(data, role):
     isolated = data["policy"] == m.ISOLATED
     need(guide.inspect().get("role") == ("standby" if isolated else role), "GUIDE_CONFLICT")
     if isolated:
-        sockets = run("ss", "-Hlnt", "sport = :443").splitlines()
-        need(len(sockets) == 1 and sockets[0].split()[3] == "127.0.0.1:443", "HOST_POLICY")
+        path = Path(m.PRIVATE_SOCKET)
+        info = path.lstat()
+        need(path.resolve(strict=True) == path and stat.S_ISSOCK(info.st_mode)
+             and stat.S_IMODE(info.st_mode) == 0o600 and info.st_uid == pwd.getpwnam(data[role]["admin"]).pw_uid
+             and not run("ss", "-Hln", "sport = :443"), "HOST_POLICY")
     unit_status(role)
     if role == "prod":
         rules(data)
@@ -249,6 +254,8 @@ def serve(guard):
     with lease(guard, role, write) as (fd, record):
         observed = identity(data, role, fd, guard)
         if record is None:
+            if isolated:
+                need(not os.path.lexists(Path(m.PRIVATE_SOCKET).parent), "FILE_CONFLICT")
             for path in files(data, role):
                 need(not os.path.lexists(path), "FILE_CONFLICT")
             if role == "prod":

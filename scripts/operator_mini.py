@@ -261,15 +261,23 @@ def pending_record(record):
     return encode(record) == encode(expected)
 
 
-def completion(record):
+def membership_id(profile, prod, ingress):
+    return digest(encode(dict(profile=profile, generation=1, nodes=dict(prod=prod, ingress=ingress))))
+
+
+def completion(record, *, ingress_identity=None):
     need(isinstance(record, dict) and all(isinstance(record.get(k), str) and m.HEX.fullmatch(record[k])
          for k in ("last_operation", "plan_id")), "JOURNAL_INVALID")
     base = ticket(record["plan_id"], "prod", 8, None)
-    need(encode(record) == encode(dict(base, last_operation=record["last_operation"])), "JOURNAL_INVALID")
+    expected = dict(base, last_operation=record["last_operation"])
+    if ingress_identity is not None:
+        need(isinstance(ingress_identity, str) and m.HEX.fullmatch(ingress_identity), "JOURNAL_INVALID")
+        expected.update(ingress_identity=ingress_identity)
+    need(encode(record) == encode(expected), "JOURNAL_INVALID")
     return base
 
 
-def progress(plan_id, records, membership, *, intent=None):
+def progress(plan_id, records, membership, *, intent=None, ingress_identity=None):
     prod, edge = records["prod"], records["ingress"]
     if prod is None:
         need(edge is None, "ORPHAN_MEMBER")
@@ -277,7 +285,7 @@ def progress(plan_id, records, membership, *, intent=None):
     cursor = prod["cursor"]
     op = prod["operation"]
     if cursor == 8 and intent is not None:
-        prod = completion(prod)
+        prod = completion(prod, ingress_identity=ingress_identity)
     if cursor != 8 and intent is not None:
         need(pending_record(prod), "JOURNAL_INVALID")
         need(prod["intent"] == intent, "PLAN_DRIFT")
@@ -315,13 +323,13 @@ def execute(path, action, approval=None, *, hook=None, mandate=None, reapprove=N
             need(a["machine"] != b["machine"] and a["peer"] == b["wg"] and b["peer"] == a["wg"]
                  and a["wg"] != b["wg"], "PEER_MISMATCH")
             plan_id = digest(encode(dict(profile=public, observed=obs, code=code, generation=1)))
-            membership = digest(encode(dict(profile=public, generation=1,
-                                   nodes={role: value["identity"] for role, value in obs.items()})))
+            membership = membership_id(public, a["identity"], b["identity"])
+            witness = b["identity"] if "standby" in public else None
             # A reapproval can change only the loaded leaf. The original plan
             # and immutable intent still bind both members and controller code.
             basis = {role: dict(item, leaf=None) for role, item in obs.items()}
             intent = digest(encode(dict(profile=public, observed=basis, code=code, generation=1)))
-            index, op = progress(plan_id, records, membership, intent=intent)
+            index, op = progress(plan_id, records, membership, intent=intent, ingress_identity=witness)
             initial = records["prod"]["plan_id"] if op else plan_id
             renewal = bool(op and records["prod"]["approved"] != plan_id)
             report = dict(plan_id=plan_id, completed=index, total=len(m.STEPS), changes=len(m.STEPS)-index,
@@ -379,6 +387,8 @@ def execute(path, action, approval=None, *, hook=None, mandate=None, reapprove=N
                 new = ticket(initial if operation else membership, role, cursor, operation)
                 if role == "prod" and not operation:
                     new.update(last_operation=op)
+                    if witness:
+                        new.update(ingress_identity=witness)
                 if operation and role == "prod":
                     new.update(intent=intent, approved=plan_id)
                 if records[role] != new:

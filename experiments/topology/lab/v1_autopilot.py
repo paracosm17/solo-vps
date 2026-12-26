@@ -29,7 +29,8 @@ def command(action=None, *args, expected=0):
 def sign(data, destination):
     if not KEY.exists():
         # Workstation identity belongs to this disposable controller only.
-        need(p.HOME.parent == Path("/tmp") and not AUTH.exists(), "pre-existing signer")
+        need((p.HOME.parent == Path("/tmp") or (p.HOME.parent.parent == Path("/tmp")
+              and (p.HOME.parent / ".own-lab").is_file())) and not AUTH.exists(), "pre-existing signer")
         p.lab.proof.generate_key(KEY, "disposable-signer")
         AUTH.mkdir(mode=0o700, parents=True)
         (AUTH / "owner.pub").write_bytes(KEY.with_suffix(".pub").read_bytes())

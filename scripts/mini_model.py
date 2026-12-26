@@ -98,10 +98,14 @@ def isolated_profile(profile):
     return validate(base, isolated=True)
 
 
+PRIVATE_SOCKET = "/run/solo-vps-private/https.sock"
+
+
 def haproxy(data):
     host = data["domain"]
     origin = data["prod"]["address"]
-    listener = "127.0.0.1" if data["policy"] == ISOLATED else "0.0.0.0"
+    listener = (PRIVATE_SOCKET + " mode 0600 user " + data["ingress"]["admin"]
+                if data["policy"] == ISOLATED else "0.0.0.0:443")
     return f"""global
     user haproxy
     group haproxy
@@ -114,7 +118,7 @@ defaults
     timeout http-request 10s
     timeout tunnel 1h
 frontend solo_https
-    bind {listener}:443 ssl crt /etc/solo-vps/ingress.pem strict-sni alpn http/1.1
+    bind {listener} ssl crt /etc/solo-vps/ingress.pem strict-sni alpn http/1.1
     http-request deny deny_status 403 unless {{ ssl_fc_sni -i {host} }}
     http-request deny deny_status 403 unless {{ req.hdr_cnt(host) eq 1 }}
     http-request deny deny_status 403 unless {{ req.hdr(host) -i {host} {host}:443 }}
@@ -172,6 +176,7 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 """
+PRIVATE_HAPROXY = HAPROXY.replace(b"Type=notify", b"Type=notify\nRuntimeDirectory=solo-vps-private")
 FILTER = b"""[Unit]
 Description=Solo VPS Mini pre-DNAT origin policy
 Before=docker.service

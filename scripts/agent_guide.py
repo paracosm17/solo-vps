@@ -36,7 +36,7 @@ https://github.com/paracosm17/solo-vps/tree/{RELEASE}
 ROLES = {
     "single": "Single application VPS. This node runs Docker and the only Coolify controller.",
     "prod": "Mini application node. This node keeps Docker, Coolify and all application data.",
-    "standby": "Private replacement ingress. Only loopback TLS is authorized. Keep public traffic disabled.",
+    "standby": "Private replacement ingress. Only TLS via the private Unix socket is authorized. Keep public traffic disabled.",
     "ingress": "Mini ingress. This node runs HAProxy and handles TLS. Keep Docker and Coolify off it.",
 }
 

@@ -1,4 +1,5 @@
 """Offline verification using ephemeral local OpenSSH identities."""
+from contextlib import contextmanager
 import copy
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 from scripts import operator_autopilot as auto
 from scripts import operator_mini as mini
+from scripts import operator_replacement as reserve
 from scripts.mini_model import Blocked
 from tests import test_mini
 
@@ -124,3 +126,84 @@ class AutopilotTests(unittest.TestCase):
             with self.assertRaisesRegex(Blocked, "INVALID_SCOPE"):
                 mini.execute(None, "reapprove", mandate=grant)
         self.assertFalse(any(self.records.values()))
+
+    def spare(self):
+        sample = test_mini.sample()
+        spare = dict(sample["ingress"], host="192.0.2.3", address="10.0.2.1",
+                     host_key=sample["ingress"]["host_key"][:-2]+"BA")
+        profile = dict(sample, standby=dict(interface="wg2", ingress=spare, ca="/private/spare",
+                                            origin="10.0.2.2", peer="A"*43+"="))
+        primary = "a"*64
+        membership = mini.membership_id(profile, "origin", primary)
+        self.records["prod"] = dict(mini.ticket(membership, "prod", 8, None),
+                                    last_operation="c"*64, ingress_identity=primary)
+
+        @contextmanager
+        def connect(role, data, public, source, write):
+            prod = role == "prod"
+            if prod:
+                self.assertFalse(write)
+            else:
+                self.assertEqual(data["ingress"], spare)
+            def rpc(action, **kw):
+                self.assertTrue(write or action == "verify")
+                self.events.append((role, action))
+                if action == "record":
+                    self.assertEqual(kw["before"], self.records[role])
+                    self.records[role] = kw["after"]
+            yield dict(machine=role, identity="origin" if prod else "replacement", leaf="new",
+                       peer="prod-key", wg=profile["standby"]["peer"], standby="prod-key",
+                       record=self.records[role], pointer_conflict=not prod), rpc
+
+        self.enterContext(patch.object(mini, "connection", connect))
+        self.enterContext(patch.object(mini, "load_profile", lambda _: (profile, profile, {"standby": b""})))
+        self.enterContext(patch.object(reserve, "isolated_test"))
+        self.enterContext(patch.object(reserve, "check_failure"))
+        return profile
+
+    def test_replacement_after_outage_revalidate_membership(self):
+        profile = self.spare()
+        private = mini.m.haproxy(mini.m.isolated_profile(profile))
+        self.assertIn(b"bind /run/solo-vps-private/https.sock mode 0600 user admin ", private)
+        self.assertNotIn(b"bind 0.0.0.0", private)
+        plan = reserve.execute(None, "replacement-plan")
+        self.assertEqual(plan["preserved_home_on"], ["standby"])
+        for change in ({"domain": "other.example.org"}, {"marker": "c"*64}):
+            with patch.dict(profile, change), self.assertRaisesRegex(Blocked, "MEMBERSHIP_CONFLICT"):
+                reserve.execute(None, "replacement-plan")
+        self.records["prod"].pop("ingress_identity")
+        with self.assertRaises(Blocked):
+            reserve.execute(None, "replacement-plan")
+
+    def test_expiry_after_activation_then_explicit_reapproval_and_lost_ack(self):
+        self.spare()
+        plan = reserve.execute(None, "replacement-plan")
+        raw = plan["permit"]
+        self.sign(dict(raw, expires=raw["issued"]+30))
+        grant = auto.Grant(self.path, auto.REPLACE)
+
+        def expire(step, phase):
+            if (step, phase) == (2, "before_receipt"):
+                grant.deadline = 0
+
+        with self.assertRaisesRegex(Blocked, "PERMIT_EXPIRED"):
+            reserve.execute(None, "recover", grant, hook=expire)
+        self.assertEqual(self.records["ingress"]["cursor"], 2)
+        self.assertFalse(grant.done.exists())
+        fresh = reserve.execute(None, "replacement-plan")["permit"]
+        self.assertEqual(fresh["operation"], raw["operation"])
+        self.sign(dict(fresh, operation="c"*64))
+        with self.assertRaisesRegex(Blocked, "PERMIT_MISMATCH"):
+            reserve.execute(None, "recover", auto.Grant(self.path, auto.REPLACE))
+        self.sign(fresh)
+        def interrupt(step, phase):
+            if (step, phase) == (2, "committed"):
+                raise InterruptedError()
+        with self.assertRaises(InterruptedError):
+            reserve.execute(None, "recover", auto.Grant(self.path, auto.REPLACE), hook=interrupt)
+        after = reserve.execute(None, "replacement-status")
+        self.assertEqual((after["changes"], after["operation"]), (0, raw["operation"]))
+        for expected in ("RECHECK", "REPEAT"):
+            result = reserve.execute(None, "recover", auto.Grant(self.path, auto.REPLACE))
+            self.assertEqual(result["coverage"], expected)
+        self.assertEqual(self.events.count(("ingress", "record")), 3)

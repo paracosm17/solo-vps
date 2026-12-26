@@ -77,7 +77,12 @@ class Grant:
         self.deadline = time.monotonic() + min(LIFETIME, data["expires"] - time.time())
         self.claim = AUTHORITY / (self.operation + ".claim")
         self.done = AUTHORITY / (self.operation + ".done")
-        self.binding = encode(dict(permit=digest(raw), owner=digest(self.files[self.owner])))
+        # A new owner signature can authorize more time on the same isolated
+        # replacement. Bind all other fields and the same signer for its lifetime.
+        scope = raw
+        if action == REPLACE:
+            scope = encode({k: v for k, v in data.items() if k not in ("issued", "expires")})
+        self.binding = encode(dict(permit=digest(scope), owner=digest(self.files[self.owner])))
         self.lock = None
         self.check()
 
