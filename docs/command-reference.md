@@ -28,7 +28,7 @@ Run these commands from the reviewed v1.1.0 checkout.
 
 ### Refresh the launcher
 
-From a trusted v1.1.0 copy or compatible installed CLI, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
+From a full verified v1.1.0 checkout, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
 
 ## Operator CLI
 
@@ -95,10 +95,14 @@ Apply a patch only on a disposable test server.
 
 In v1.1.0, run `sudo bin/solo-vps update --channel stable --plan` on the guided Ubuntu 24.04 amd64 VPS. Add `--json` for a read-only report. Applying requires confirmation. For a pending plan, replace `--plan` with `--resume PLAN_ID` to continue or `--cancel-plan PLAN_ID` to abandon an untouched plan before switching. [Check the phase and recovery requirements](operations/updates.md) first.
 
-**Upgrading the launcher from 0.x.** Run the installer from the full verified v1.1.0 checkout on the controller. An older launcher can fetch a partial bundle. If status, inspect, Mini, Autopilot or Stable returns `INCOMPLETE_CONTROLLER`, use the same tag and commit below. The installer preserves the previous directory and switches to a complete v3 layout. Keep the original wizard checkout.
+**Upgrading the launcher from 0.x or 1.0.x.** Run the installer from the full verified v1.1.0 checkout on the controller. An older launcher can fetch a partial bundle. If status, inspect, fleet, Mini, Autopilot or Stable returns `INCOMPLETE_CONTROLLER`, use the same tag and commit below. The installer preserves the previous directory and switches to a complete v4 layout. Keep the original wizard checkout.
+
+The installed launcher needs v4 for `fleet`. Use a verified full checkout for `custody collect` and live `reader` operations (`FULL_SOURCE`). Finish any pending Stable operation with the exact original code. For rollback, run the new installer with the previous verified tag and commit.
 
 ```bash
 bin/solo-vps install --fetch --tag v1.1.0 --commit "$COMMIT"
+~/.local/bin/solo-vps fleet demo
+~/.local/bin/solo-vps custody check --help
 ```
 
 ### Management after a move

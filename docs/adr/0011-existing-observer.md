@@ -1,6 +1,8 @@
-# ADR 0011 · Observe an existing installation without taking ownership
+# ADR-0011: Observe an existing installation without taking ownership
 
-Accepted for v1.1.0. See [the operator guide](../existing.md) and [the controlled rehearsal](../../reviews/v1.1-acceptance.md).
+Status: Accepted
+
+For v1.1.0. See [the operator guide](../existing.md) and [the controlled rehearsal](../../reviews/v1.1-acceptance.md).
 
 ## Context
 

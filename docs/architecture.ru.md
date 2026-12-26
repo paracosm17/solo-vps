@@ -77,6 +77,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | **Accepted** | Связать обновление с установкой, блокировкой операции и проверенными версиями исходников и запущенных компонентов |
 | [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | **Accepted** | Различать результат операции, изменение сервера и наблюдение за его состоянием в отчёте с версией формата |
 | [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | **Accepted** | Отдельный вход, ограниченные полномочия агента и независимые проверки восстановления |
+| [`ADR-0011`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0011-existing-observer.md) | **Accepted** | Наблюдение действующей инфраструктуры с сохранением прежних владельцев |
 
 ## Доступ и сетевые ограничения
 

@@ -28,7 +28,7 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 ### 更新启动器
 
-从可信的 v1.1.0 副本或兼容的已安装 CLI 运行 `bin/solo-vps install --fetch`。命令会找到最新发布的稳定版，将其下载到临时存储。要限定发布版本，加入 `--tag "$CLI_TAG"`，也可指定 `--commit "$COMMIT"`。省略 `--fetch` 时，直接使用该标签对应的已验证源码安装。如果发行版不含兼容的 CLI 文件，会在切换启动器前停止。安装后运行 `~/.local/bin/solo-vps --help` 进行检查。注册信息和服务器版本独立于启动器。
+从完整可信的 v1.1.0 源码运行 `bin/solo-vps install --fetch`。命令会找到最新发布的稳定版，将其下载到临时存储。要限定发布版本，加入 `--tag "$CLI_TAG"`，也可指定 `--commit "$COMMIT"`。省略 `--fetch` 时，直接使用该标签对应的已验证源码安装。如果发行版不含兼容的 CLI 文件，会在切换启动器前停止。安装后运行 `~/.local/bin/solo-vps --help` 进行检查。注册信息和服务器版本独立于启动器。
 
 ## 运维 CLI
 
@@ -95,10 +95,14 @@ bin/solo-vps register --source "$ACTIVE_SOURCE" --tag v1.1.0 \
 
 在 v1.1.0 中，可在通过向导安装的 Ubuntu 24.04 amd64 VPS 上运行 `sudo bin/solo-vps update --channel stable --plan`。追加 `--json` 获取只读报告。应用更新需要确认。如果已有未完成的计划，可将 `--plan` 替换为 `--resume PLAN_ID` 以继续，或者用 `--cancel-plan PLAN_ID` 在切换前放弃尚未执行的计划。请先[检查所处阶段和恢复要求](operations/updates.md)。
 
-**从 0.x 更新启动器。** 在控制端使用经验证的完整 v1.1.0 源码安装。旧版启动器可能仅下载部分文件。如果 status、inspect、Mini、Autopilot 或 Stable 返回 `INCOMPLETE_CONTROLLER`，使用同一标签和提交执行下列命令。安装器保留旧目录，并切换到完整的 v3 目录。保留原向导目录。
+**从 0.x 或 1.0.x 更新启动器。** 在控制端使用经验证的完整 v1.1.0 源码安装。旧版启动器可能仅下载部分文件。如果 status、inspect、fleet, Mini、Autopilot 或 Stable 返回 `INCOMPLETE_CONTROLLER`，使用同一标签和提交执行下列命令。安装器保留旧目录，并切换到完整的 v4 目录。保留原向导目录。
+
+`fleet` 需要 v4。请从完整且已验证的源码运行 `custody collect` 和联网的 `reader` 操作（`FULL_SOURCE`）。使用原始代码完成待处理的 Stable 操作。回退时请用新安装器指定已验证的旧标签和提交。
 
 ```bash
 bin/solo-vps install --fetch --tag v1.1.0 --commit "$COMMIT"
+~/.local/bin/solo-vps fleet demo
+~/.local/bin/solo-vps custody check --help
 ```
 
 ### 迁移后恢复管理
