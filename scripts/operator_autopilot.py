@@ -134,15 +134,22 @@ def activate(profile, grant, *, hook=None):
     with grant.acquire(pending=waiting, completed=phase == "OK") as finished:
         if phase == "OK":
             return dict(status, reason_code="NO_OP", coverage="REPEAT" if finished else "RECHECK")
-        return mini.execute(profile, "resume" if waiting else "apply",
-                            grant.operation if waiting else grant.plan, mandate=grant, hook=hook)
+        result = mini.execute(profile, "resume" if waiting else "apply",
+                              grant.operation if waiting else grant.plan, mandate=grant, hook=hook)
+        field = {"ACTIVE": "operation", "NO_OP": "last_operation"}.get(result["reason_code"])
+        need(field and result.get(field) == grant.operation and result.get("plan_id") == grant.plan,
+             "PERMIT_MISMATCH")
+        return result
 
 
 def command(args):
     write = args.action in ("run", "recover")
     try:
         need(write == bool(args.permit), "PERMIT_REQUIRED")
-        if args.action == "run":
+        if args.action in ("replacement-plan", "replacement-status", "recover"):
+            from scripts import operator_replacement
+            result = operator_replacement.execute(args.profile, args.action, Grant(args.permit, REPLACE) if write else None)
+        elif args.action == "run":
             result = activate(args.profile, Grant(args.permit, ACTIVATE))
         else:
             result = mini.execute(args.profile, args.action)
@@ -155,6 +162,8 @@ def command(args):
     except (ValueError, TypeError, KeyError, RecursionError, IndexError, AttributeError,
             OSError, subprocess.SubprocessError, http.client.HTTPException):
         result = dict(reason_code="CHECK_INPUT_OR_CONNECTION", request_ok=False)
+    if args.action == "status" and "completed" not in result:
+        mini.partial_status(args.profile, result)
     ok = result.setdefault("request_ok", True)
     result.update(schema="solo-vps.autopilot.v1", exit_code=0 if ok else 2, read_only=not write,
                   node_guide=agent_guide.reference())

@@ -103,6 +103,18 @@ class AutopilotTests(unittest.TestCase):
             auto.activate(None, self.grant())
         self.assertFalse(grant.done.exists())
 
+    def test_completion_between_observation_and_apply_is_not_ours(self):
+        self.sign()
+        grant = self.grant()
+        execute = mini.execute
+        def interleave(path, action, *args, **kwargs):
+            if action == "apply":
+                execute(path, "apply", self.plan)
+            return execute(path, action, *args, **kwargs)
+        with patch.object(mini, "execute", interleave), self.assertRaisesRegex(Blocked, "PERMIT_MISMATCH"):
+            auto.activate(None, grant)
+        self.assertFalse(grant.done.exists())
+
     def test_coordinator_exclusion_and_binding(self):
         self.sign()
         grant = self.grant()

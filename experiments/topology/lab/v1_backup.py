@@ -15,9 +15,10 @@ def exercise():
     def receipts():
         return run("prod", "cd /var/lib/solo-vps/operation-guard; ls -ial --full-time; sha256sum .*.lock *.json")
 
-    def attempt(expect):
+    def attempt(expect, *, acquire=False):
         old = receipts()
-        result = subprocess.run(play, capture_output=True, cwd=p.ROOT / "ansible", timeout=90, env=env)
+        cmd = [v for v in play if not acquire or v != "--check"]
+        result = subprocess.run(cmd, capture_output=True, cwd=p.ROOT / "ansible", timeout=90, env=env)
         out = result.stdout + result.stderr
         if not (result.returncode == expect and b"changed=0" in out and b"Refuse to repoint" in out
                 and (expect == 0 or b"Backup units are active" in out)):
@@ -39,6 +40,7 @@ systemctl is-active solo-vps-backup.timer
 """)
     try:
         attempt(2)
+        attempt(2, acquire=True)
     finally:
         run("prod", """
 systemctl disable --runtime --now solo-vps-backup.timer

@@ -9,7 +9,7 @@ from v1_writers import invocation
 ROLE = "probe"
 
 
-def stage(phase):
+def stage(phase, *, mismatch=False):
     guest, args, env = invocation(ROLE, "playbooks/ingress.yml")
     root = phase == "prepare"
     p.invoke(ROLE, "test ! -e /usr/bin/docker", root=root)
@@ -31,8 +31,26 @@ def stage(phase):
         params.update(solo_vps_ssh_hardening_confirm="I_HAVE_VERIFIED_PROVIDER_RECOVERY",
                       solo_vps_ssh_human_login_confirm="I_HAVE_VERIFIED_WORKSTATION_ADMIN_LOGIN")
     args[-2] = json.dumps(params)
-    with (guest / (phase + ".log")).open("w") as log:
+    if mismatch:
+        p.invoke(ROLE, """set -eu
+test "$(sshd -T | grep '^port ')" = 'port 22'
+systemd-run --quiet --unit solo-lab-extra-socket --property=RuntimeMaxSec=120 \
+ /usr/sbin/sshd -D -e -f /dev/null -o ListenAddress=127.0.0.1 -o 'DenyUsers=*' -p 2209 -o PidFile=none
+sleep 2
+ss -Hlnpt 'sport = :2209' | grep -q '127.0.0.1:2209'
+""", root=True)
+    with (guest / (("mismatch" if mismatch else phase) + ".log")).open("w") as log:
         result = subprocess.run(args, cwd=p.ROOT / "ansible", env=env, stdout=log, stderr=log, timeout=1200)
+    if mismatch:
+        p.invoke(ROLE, """set -eu
+systemctl stop solo-lab-extra-socket
+test ! -e /var/lib/solo-vps/operation-guard/ansible-writer.json
+! id ops
+""", root=True)
+        output = (guest / "mismatch.log").read_bytes()
+        p.lab.require(result.returncode == 2 and b"ACCESS_PORT" in output and b"changed=0" in output, phase)
+        print("PASS extra loopback listener refused with no identity or firewall change")
+        return
     p.lab.require(result.returncode == 0, phase)
     p.invoke(ROLE, "sudo -n true && test ! -e /usr/bin/docker")
     if not root:
@@ -41,6 +59,11 @@ def stage(phase):
 
 
 if __name__ == "__main__":
-    p.NODES += (ROLE,)
-    for value in sys.argv[1:]:
-        stage(value)
+    p.NODES += ("probe",)
+    ROLE = sys.argv[1]
+    p.lab.require(ROLE in ("edge", "probe"), "wrong role")
+    for value in sys.argv[2:]:
+        if value == "mismatch":
+            stage("prepare", mismatch=True)
+        else:
+            stage(value)

@@ -1,0 +1,49 @@
+---
+- name: Confirm the actual SSH connection terminates on port 22
+  ansible.builtin.command: /usr/bin/printenv SSH_CONNECTION
+  become: false
+  changed_when: false
+  check_mode: false
+  no_log: true
+  register: solo_vps_ingress_session
+  failed_when: >-
+    solo_vps_ingress_session.rc != 0 or
+    solo_vps_ingress_session.stdout.split() | length != 4 or
+    solo_vps_ingress_session.stdout.split()[-1] != '22'
+
+- name: Check all live SSH listeners including socket activation
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -IB
+      - -c
+      - |
+        import subprocess
+        lines = subprocess.check_output(['/usr/bin/ss', '-Hlnpt'], text=True, timeout=10).splitlines()
+        ports = {line.split()[3].rsplit(':', 1)[-1] for line in lines if '"sshd"' in line}
+        if ports != {'22'}:
+            raise SystemExit('ACCESS_PORT')
+  changed_when: false
+  check_mode: false
+
+- name: Require SSH on its supported port before installing firewall rules
+  ansible.builtin.command: /usr/sbin/sshd -T
+  changed_when: false
+  register: solo_vps_ingress_ssh
+  check_mode: false
+  failed_when: >-
+    solo_vps_ingress_ssh.rc != 0 or
+    solo_vps_ingress_ssh.stdout_lines | select('match', '^port ') | list != ['port 22']
+
+- name: Check for an existing application host
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: solo_vps_incompatible
+  loop:
+    - /usr/bin/docker
+    - /run/docker.sock
+    - /data/coolify
+    - /var/lib/docker
+    - /var/lib/solo-vps/operation-guard/setup.json
+    - /var/lib/solo-vps/operation-guard/recovered.json
+  failed_when: solo_vps_incompatible.stat.exists

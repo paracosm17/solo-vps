@@ -138,8 +138,7 @@ def receive(proc, timeout=60):
 
 
 @contextmanager
-def connection(role, data, public, source, write):
-    import shlex
+def ssh_options(role, data):
     node = data[role]
     with tempfile.TemporaryDirectory(prefix="solo-mini-") as folder:
         pin = Path(folder) / "pins"
@@ -149,8 +148,15 @@ def connection(role, data, public, source, write):
                "-oIdentityAgent=none", "-oStrictHostKeyChecking=yes", "-oGlobalKnownHostsFile=/dev/null",
                "-oHostKeyAlgorithms=ssh-ed25519", "-oUserKnownHostsFile=" + str(pin), "-oHostKeyAlias=" + alias,
                "-oConnectTimeout=8", "-oServerAliveInterval=5", "-oServerAliveCountMax=2",
-               "-p", str(node["port"]), "-i", node["key"], node["admin"] + "@" + node["host"],
-               "sudo -n /usr/bin/python3 -IBu -c " + shlex.quote(RUNNER)]
+               "-p", str(node["port"]), "-i", node["key"], node["admin"] + "@" + node["host"]]
+        yield ssh
+
+
+@contextmanager
+def connection(role, data, public, source, write):
+    import shlex
+    with ssh_options(role, data) as options:
+        ssh = [*options, "sudo -n /usr/bin/python3 -IBu -c " + shlex.quote(RUNNER)]
         with subprocess.Popen(ssh, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               env={"PATH": "/usr/bin:/bin"}, bufsize=0) as proc:
             try:
@@ -172,12 +178,25 @@ def connection(role, data, public, source, write):
                     proc.kill()
 
 
-def probe(data, trust, role, host=None):
+def client_socket(node, unix=None):
+    if unix is None:
+        return socket.create_connection((node["host"], node["probe_port"]), 6)
+    client = socket.socket(socket.AF_UNIX)
+    client.settimeout(6)
+    try:
+        client.connect(unix)
+        return client
+    except OSError:
+        client.close()
+        raise
+
+
+def probe(data, trust, role, host=None, *, unix=None):
     node = data[role]
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.load_verify_locations(cadata=trust["ca" if role == "ingress" else "origin_ca"].decode("ascii"))
     context.set_alpn_protocols(["http/1.1"])
-    with socket.create_connection((node["host"], node["probe_port"]), 6) as tcp:
+    with client_socket(node, unix) as tcp:
         with context.wrap_socket(tcp, server_hostname=data["domain"]) as tls:
             request = ("GET " + data["path"] + " HTTP/1.1\r\nHost: " + (host or data["domain"])
                        + "\r\nConnection: close\r\n\r\n")
@@ -192,14 +211,14 @@ def probe(data, trust, role, host=None):
                 return digest(tls.getpeercert(binary_form=True))
 
 
-def check_ingress(data, trust, leaf):
-    need(probe(data, trust, "ingress") == leaf, "CERT_NOT_LOADED")
-    probe(data, trust, "ingress", data["panel"])
+def check_ingress(data, trust, leaf, *, unix=None):
+    need(probe(data, trust, "ingress", unix=unix) == leaf, "CERT_NOT_LOADED")
+    probe(data, trust, "ingress", data["panel"], unix=unix)
     node = data["ingress"]
     # A strict single-name listener must reject the panel at handshake time.
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.load_verify_locations(cadata=trust["ca"].decode("ascii"))
-    with socket.create_connection((node["host"], node["probe_port"]), 6) as tcp:
+    with client_socket(node, unix) as tcp:
         try:
             with ctx.wrap_socket(tcp, server_hostname=data["panel"]):
                 raise Blocked("PANEL_EXPOSED")
@@ -318,6 +337,8 @@ def execute(path, action, approval=None, *, hook=None, mandate=None, reapprove=N
                 calls["prod"]("verify")
                 check_origin(data, trust)
             if index == len(m.STEPS):
+                if mandate:
+                    need(records["prod"]["last_operation"] == mandate.operation, "PERMIT_MISMATCH")
                 if action == "resume":
                     raise Blocked("NO_PENDING_OPERATION")
                 if mutate:
@@ -395,6 +416,19 @@ def execute(path, action, approval=None, *, hook=None, mandate=None, reapprove=N
                         next_action="NONE", coverage="RESUMED" if index else "FULL")
 
 
+def partial_status(profile, report):
+    try:
+        data, public, _ = load_profile(profile)
+        with connection("prod", data, public, sources()[0], False) as (local, _):
+            receipt = local["record"]
+            if pending_record(receipt):
+                report.update(coverage="PROD_ONLY", completed=receipt["cursor"], total=len(m.STEPS),
+                              operation=receipt["operation"], next_action="RESTORE_PEER_AND_RECHECK")
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, OSError,
+            http.client.HTTPException, subprocess.SubprocessError):
+        pass
+
+
 def command(args):
     write = args.action in ("apply", "resume", "reapprove")
     try:
@@ -407,16 +441,7 @@ def command(args):
             http.client.HTTPException, subprocess.SubprocessError):
         report = dict(reason_code="CHECK_TARGETS" if write else "CHECK_INPUT_OR_CONNECTION", request_ok=False)
     if args.action == "status" and "completed" not in report:
-        try:
-            data, public, _ = load_profile(args.profile)
-            with connection("prod", data, public, sources()[0], False) as (local, _):
-                receipt = local["record"]
-                if pending_record(receipt):
-                    report.update(coverage="PROD_ONLY", completed=receipt["cursor"], total=len(m.STEPS),
-                                  operation=receipt["operation"], next_action="RESTORE_PEER_AND_RECHECK")
-        except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, OSError,
-                http.client.HTTPException, subprocess.SubprocessError):
-            pass
+        partial_status(args.profile, report)
     ok = report.setdefault("request_ok", True)
     if not ok:
         report.setdefault("next_action", "CHECK_STATUS" if write else "REVIEW")

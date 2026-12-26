@@ -1,5 +1,6 @@
 """Pinned SSH endpoint. All guard and file operations execute on the target."""
 from contextlib import ExitStack, contextmanager
+import http.client
 import json
 import os
 from pathlib import Path
@@ -131,6 +132,12 @@ def identity(data, role, fd, guard):
         with socket.create_connection((data["prod"]["address"], 443), 5) as conn:
             with ctx.wrap_socket(conn, server_hostname=data["domain"]) as tls:
                 origin = tls.getpeercert(binary_form=True)
+                tls.sendall(("GET " + data["path"] + " HTTP/1.1\r\nHost: " + data["domain"] +
+                             "\r\nConnection: close\r\n\r\n").encode())
+                with http.client.HTTPResponse(tls) as response:
+                    response.begin()
+                    need(response.status == 200 and digest(response.read(65537)) == data["marker"],
+                         "ORIGIN_TRUST")
         need(key != run("openssl", "x509", "-inform", "DER", "-noout", "-pubkey", stdin=origin),
              "SHARED_TLS_KEY")
         leaf = digest(ssl.PEM_cert_to_DER_cert(run("openssl", "x509", "-outform", "PEM", stdin=pem)))
@@ -279,6 +286,6 @@ def endpoint(guard):
         reply({"error": str(exc)})
     except guard.GuardError:
         reply({"error": "GUARD_CONFLICT"})
-    except (FileNotFoundError, KeyError, OSError, ValueError, subprocess.SubprocessError) as exc:
+    except (FileNotFoundError, KeyError, OSError, ValueError, subprocess.SubprocessError, http.client.HTTPException) as exc:
         reason = "GUIDE_CONFLICT" if isinstance(exc, guide.Conflict) else "TARGET_UNAVAILABLE"
         reply({"error": reason})
