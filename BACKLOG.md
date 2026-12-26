@@ -11,7 +11,7 @@ The [delivery plan](ROADMAP.md) owns priorities and evidence. [README](README.md
 | UX-03 | Get a useful summary without task logs | `diagnose` explains observed failures. `next` gives [one recommendation](docs/operations/status-and-logs.md) in text, JSON or a private draft. Observe an owner handling an interrupted update without hints. |
 | AI-01 | Let an authorized agent find the next step | [Agent guide](docs/agents.md) includes `diagnose --brief` and `next --json`. [Two independent readings and ten response measurements](reviews/2026-12-15-operator-next.ru.md) at V2. Repeat with live observations. |
 | AI-02 | Report a reproducible problem privately first | `--issue` prints a local draft. The owner checks the details and approves any external submission. No telemetry or automatic posting. |
-| DOC-01 | Find the right procedure on the first screen | [Six home links](docs/index.md) passed [browser checks](scripts/check_docs_routes.py) at three widths in English and Russian. Observe a new user before further design changes. |
+| DOC-01 | Find the right procedure on the first screen | The [overview](docs/index.md) now introduces the setup options in reading order. Keep [browser checks](scripts/check_docs_routes.py) for all three languages and observe a first-time reader on desktop and mobile. |
 
 ## Maintenance and delivery
 

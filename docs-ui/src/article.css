@@ -1,0 +1,89 @@
+article { font-size: clamp(1.1875rem, 1.35vw, 1.3125rem); line-height: 1.7; color: var(--text); overflow-wrap: anywhere }
+article :is(h1,h2,h3,h4,strong) { color: var(--foreground); font-weight: 610 }
+article :is(h1,h2,h3,h4) { line-height: 1.25; letter-spacing: -.032em; text-wrap: pretty }
+article h1 { font-size: clamp(2.2rem,3.1vw,2.875rem); margin-bottom: 20px; font-weight: 700; letter-spacing: -.045em }
+article h2 { margin: 44px 0 17px; font-size: 1.875rem; font-weight: 650 }
+article h3 { font-size: 1.5rem; margin: 32px 0 12px }
+article h4 { font-size: 1.25rem; margin-top: 24px }
+article :is(p,ul,ol,pre,details,blockquote,hr) { margin-block: 16px }
+article ul, article ol { list-style: disc; padding-left: 1.42em }
+article ol { list-style: decimal }
+article li { margin: 7px 0; padding-left: .25em }
+article li::marker { color: var(--link); font-weight: 550 }
+article li :is(ol,ul,p) { margin-block: 6px }
+article a:not([data-slot]) { color: var(--link); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb,currentColor 30%,transparent) }
+article a:hover { text-decoration-color: currentColor }
+article a.headerlink { opacity: 0; margin-left: 6px; text-decoration: none; font-size: .76em; font-weight: 450 }
+article :is(h2,h3,h4):hover .headerlink, article a.headerlink:focus { opacity: 1 }
+article h1 .headerlink { display: none }
+.overview h1 { font-size: clamp(2.6rem, 3.6vw, 3.25rem); line-height: 1.16; margin-bottom: 18px }
+.overview [data-solo-home] { margin: 0 0 26px; font-size: 1.11em; letter-spacing: -.012em; line-height: 1.6; text-wrap: pretty }
+.intro-actions { gap: 12px; flex-wrap: wrap; margin-bottom: 46px }
+.intro-actions a { height: 46px; font-size: 1.0625rem; font-weight: 550; border-radius: 9px; padding: 0 18px }
+.overview h2 { border-top: 1px solid var(--border); padding-top: 34px; margin-top: 40px }
+.dark article a:not([data-slot]) { text-decoration-color: #959595; text-underline-offset: .2em }
+.dark article a:not([data-slot]):hover { text-decoration-color: currentColor }
+article:lang(zh) { line-height: 1.85; line-break: strict }
+article:lang(zh) :is(h1,h2,h3,h4) { letter-spacing: normal }
+.table-scroll { overflow-x: auto; margin: 22px 0; border-radius: 12px; border: 1px solid var(--border) }
+article table { width: 100%; font-size: 1rem; line-height: 1.6; text-align: left }
+article :is(th,td) { padding: 12px 15px; min-width: 9rem; overflow-wrap: break-word; vertical-align: top }
+article th { background: var(--sidebar); color: var(--foreground); font-weight: 570 }
+article td { border-top: 1px solid var(--border) }
+article :is(blockquote,.admonition) { margin: 22px 0; border-left: 3px solid var(--link); border-radius: 0 10px 10px 0; padding: 14px 20px; background: color-mix(in srgb, var(--selected) 60%, var(--background)); font-size: 1.0625rem }
+article :is(.warning,.danger) { background: #f7a91114; border-color: #d68a10 }
+article .admonition-title { font-weight: 600; color: var(--foreground) }
+article :is(blockquote,.admonition) > :first-child { margin-top: 0 }
+article :is(blockquote,.admonition) > :last-child { margin-bottom: 0 }
+article :not(pre) > code { font: 500 .88em/1.5 var(--font-mono); padding: .13em .32em; border-radius: 5px; background: var(--muted); overflow-wrap: anywhere }
+/* Keep the copy control outside the scrollable code, including on narrow screens. */
+article div.highlight { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; margin-block: 16px; border: 1px solid var(--border); border-radius: 11px; background: var(--sidebar) }
+article .highlight > pre { margin: 0; min-width: 0; overflow: auto; padding: 16px 14px 16px 18px; line-height: 1.66; font-size: 1rem; tab-size: 4 }
+article pre code { display: block; width: max-content; min-width: 100% }
+article pre a:empty { display: none }
+.copy { display: flex; margin: 7px 5px 0 0; color: var(--caption) }
+.copy button { width: 44px; height: 44px; color: inherit }
+.highlight :is(.nb,.k,.kd,.kn,.kc,.ow,.solo-shell-command) { color: var(--link); font-weight: 570 }
+.highlight :is(.mi,.m,.mf,.na,.nt,.nf,.no,.nv,.solo-shell-option) { color: light-dark(#8c34b1,#dbbfaa) }
+.highlight :is(.s,.s1,.s2,.sb,.sd,.se,.sh,.si,.sr,.ss) { color: light-dark(#047151,#b5d6ba) }
+.highlight :is(.c,.c1,.cm,.cp) { color: var(--caption); font-style: italic }
+.tabbed-set { margin: 20px 0; position: relative }
+.tabbed-set > input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+.tabbed-labels { display: inline-flex; gap: 2px; padding: 4px; background: var(--muted); border-radius: 10px; flex-wrap: wrap }
+.tabbed-labels label { cursor: pointer; font-size: 1rem; padding: 4px 12px; border-radius: 7px; color: var(--caption); font-weight: 520 }
+.tabbed-block { display: none }
+.tabbed-set:has(input:nth-child(1):checked) .tabbed-block:nth-child(1),
+.tabbed-set:has(input:nth-child(2):checked) .tabbed-block:nth-child(2) { display: block }
+.tabbed-set:has(input:nth-child(1):checked) label:nth-child(1),
+.tabbed-set:has(input:nth-child(2):checked) label:nth-child(2) { background: var(--background); box-shadow: 0 1px 4px #16284b22; color: var(--foreground) }
+.tabbed-set:focus-within .tabbed-labels { outline: 2px solid var(--link) }
+.solo-operator-values, [data-solo-planner] { font-size: 1rem; padding: 14px 18px; background: var(--sidebar); border: 1px solid var(--border); border-radius: 12px; margin-block: 20px }
+.solo-operator-values summary, [data-solo-planner] legend { font-weight: 580; color: var(--foreground) }
+.solo-operator-values summary::marker { color: var(--link) }
+article label { display: block; font-size: 1rem }
+article input:not([type=radio],[type=checkbox]) { display: block; margin: 4px 0 10px; border: 1px solid var(--input); border-radius: 8px; width: 100%; min-width: 0; background: var(--background); padding: 6px 10px; font-size: 1rem }
+article input[aria-invalid=true] { border-color: #df6262 }
+.solo-choice { display: flex; align-items: baseline; gap: 10px; grid-column: 1/-1 }
+.solo-choice input { accent-color: var(--link) }
+[data-solo-planner] fieldset { min-width: 0 }
+[data-solo-planner] fieldset > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(200px,100%),1fr)); gap: 5px 16px; margin: 12px 0 }
+[data-solo-planner] output { display: block; margin-bottom: 10px }
+article :is([data-solo-planner],.solo-operator-values) button { border: 1px solid var(--input); padding: 4px 12px; border-radius: 8px; background: var(--background); font-weight: 540 }
+article :is([data-solo-planner],.solo-operator-values) button:hover { background: var(--muted) }
+.solo-delivery-flow { margin: 20px 0 }
+.solo-delivery-flow [role=listitem] { display: flex; gap: 15px; position: relative; padding-bottom: 18px }
+.solo-delivery-flow [role=listitem]:not(:last-child)::before { content:""; position: absolute; inset: 30px auto 0 15px; width: 1px; background: var(--border) }
+.solo-delivery-flow span { border-radius: 50%; background: var(--selected); color: var(--link); width: 30px; height: 30px; font: 600 14px/30px Inter; text-align: center; flex: none }
+.solo-delivery-flow p { margin: 3px 0; font-size: 1.0625rem }
+@media (max-width: 700px) {
+  article { font-size: 1.0625rem }
+  .overview h1 { font-size: 2.25rem }
+  .overview h2 { padding-top: 24px; margin: 28px 0 14px }
+  .intro-actions { gap: 9px; margin-bottom: 30px }
+  .intro-actions a { padding: 0 12px; gap: 7px; height: 44px; font-size: .9375rem }
+  article h2 { font-size: 1.5rem; margin-top: 34px }
+  article h3 { font-size: 1.25rem }
+  article h1 { font-size: 2rem }
+  article pre { font-size: .9375rem }
+  article :is(td,th) { padding: 11px; min-width: 8rem; overflow-wrap: anywhere }
+}

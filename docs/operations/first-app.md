@@ -1,25 +1,29 @@
-# 2. Deploy an application and enable CI/CD
+# Deploy an application and enable CI/CD
 
-Continue from [part one](../quick-start.md): your VPS is configured and the Coolify dashboard opens over HTTPS. Now create a demonstration application, deploy it and enable automatic delivery from GitHub. Then change an environment variable and inspect the logs.
+After the [manual setup](../quick-start.md) or the [setup wizard](../setup.md), you have access to Coolify over HTTPS. Now create a small application and release it twice. Deploy the first image manually. Then merge a change on GitHub and watch the second version reach the VPS automatically. Finally, change a setting and check the application logs.
 
-Every required action is on this page. Reference pages are for additional configuration after you finish.
+GitHub Actions checks the code and builds the image, GHCR stores it, and Coolify deploys the exact image. Choose **Docker Image** when creating the Coolify resource.
 
-Choose **Docker Image** in Coolify for this workflow: GitHub Actions tests and builds the image, GHCR stores it, and the VPS deploys its immutable digest. Git-source options and GitHub/GitLab Apps are useful when you intentionally want Coolify to build from source and manage webhooks. They are optional alternatives, with different build and deployment responsibilities. For several related containers, use Docker Compose with prebuilt pinned images.
-
-Open **Your values for commands** at the top of the page and enter your IP, administrator username and domains once. Copyable blocks use these values, kept only in this tab until it closes. Clear them with the form button. Do not enter passwords, keys or tokens. Without JavaScript, use the original commands and input prompts. Linux/WSL prompts use `printf` + `read`, compatible with Bash and zsh.
+The **Your values for commands** form fills copyable commands with your IP address, administrator username and domains. Values stay in the current tab until it closes, and the form can clear them. With JavaScript disabled, the terminal prompts for values. Store passwords, keys and tokens separately.
 
 ## Before you begin
 
-Your workstation needs Git, Python 3.12 or newer, and the same Solo VPS source you used on the server. For a ZIP, extract it into a separate `solo-vps` directory. Start commands in the directory containing `Makefile` and `scripts`.
+Your workstation needs Git, Python 3.12 or newer, and the full Solo VPS source at the same revision you installed on the server. If you already have it, open the directory containing `Makefile` and `scripts`. For a v0.5.0 installation, get a clean copy using Git:
 
-You also need a GitHub account with working `git push` authentication. This walkthrough uses a new public repository and public image, containing no private code or real secrets, so the VPS needs no additional registry credentials.
+```bash
+git clone --branch v0.5.0 https://github.com/paracosm17/solo-vps.git solo-vps
+```
+
+If that directory already exists, choose an unused destination. You can also extract a reviewed source archive into a separate directory.
+
+You need a GitHub account and working Git push authentication. Use a new public repository and a public image for the demonstration. Keep private code and real credentials out of both.
 
 | Name | Value |
 | --- | --- |
-| `SERVER_IP` | Your VPS IPv4 address from part one |
-| `ADMIN_USER` | The value of `admin.user` from part one |
+| `SERVER_IP` | Your VPS IPv4 address from server setup |
+| `ADMIN_USER` | The value of `admin.user` from server setup |
 | `APP_DOMAIN` | Your demonstration application's domain, for example `app.example.com` |
-| `GITHUB_OWNER` | Your GitHub username or organization |
+| `GITHUB_OWNER` | Your GitHub username or organization, in lowercase for the image name |
 | `APPLICATION_REPOSITORY_URL` | The new repository URL copied from GitHub |
 
 The application is named `solo-vps-demo`. Its directory will sit beside `solo-vps`, not inside it. The example does not need a database.
@@ -55,33 +59,38 @@ Keep this tab open. Use a new empty repository: an older project's files and rul
 
 Wait for `Created application:` and the new directory path before continuing. If the destination exists, the helper does not overwrite it: choose a different unused name and use that name in subsequent steps.
 
-Before committing, make sure Git has a global author name and email for the new application repository. The following commands ask only for missing values on your workstation:
-
-=== "Windows PowerShell"
-
-    ```powershell
-    if (-not (git config --global user.name)) { git config --global user.name (Read-Host 'Git author name') }
-    if (-not (git config --global user.email)) { git config --global user.email (Read-Host 'Git author email') }
-    ```
-
-=== "Linux"
-
-    ```bash
-    if ! git config --global user.name >/dev/null; then
-      printf '%s' 'Git author name: '; read -r GIT_AUTHOR_NAME
-      git config --global user.name "$GIT_AUTHOR_NAME"
-    fi
-    if ! git config --global user.email >/dev/null; then
-      printf '%s' 'Git author email: '; read -r GIT_AUTHOR_EMAIL
-      git config --global user.email "$GIT_AUTHOR_EMAIL"
-    fi
-    ```
-
 **In the same workstation terminal, PowerShell or Linux:**
 
 ```bash
 cd ../solo-vps-demo
 git init -b main
+```
+
+Git needs an author name and email to make the commit. These commands prompt for any missing value and save it in the new repository.
+
+=== "Windows PowerShell"
+
+    ```powershell
+    if (-not (git config user.name)) { git config --local user.name (Read-Host 'Git author name') }
+    if (-not (git config user.email)) { git config --local user.email (Read-Host 'Git author email') }
+    ```
+
+=== "Linux"
+
+    ```bash
+    if ! git config user.name >/dev/null; then
+      printf '%s' 'Git author name: '; read -r GIT_AUTHOR_NAME
+      git config --local user.name "$GIT_AUTHOR_NAME"
+    fi
+    if ! git config user.email >/dev/null; then
+      printf '%s' 'Git author email: '; read -r GIT_AUTHOR_EMAIL
+      git config --local user.email "$GIT_AUTHOR_EMAIL"
+    fi
+    ```
+
+**In the same terminal:**
+
+```bash
 git add .
 git commit -m "Create demo application"
 ```
@@ -108,7 +117,7 @@ Your separate repository now contains the application, Dockerfile and complete w
     git push -u origin main
     ```
 
-If `origin` already exists after a retry, inspect it with `git remote -v` instead of adding it again. Continue only when it points to your new application repository.
+If `origin` already exists from an earlier attempt, check it with `git remote -v`. Continue only when it points to your new application repository.
 
 **On GitHub, in solo-vps-demo → Actions:**
 
@@ -141,31 +150,26 @@ The example is `app.example.com`. With Cloudflare, select **DNS only**. Add an A
 
 ## 5. Create the application in Coolify
 
-**In Coolify:**
+1. Open **Projects** and create a project called `solo-vps-demo`.
+2. In its `production` environment, select **New Resource → Docker Image**. Choose the existing server named after `server.hostname` or the custom name you set in Coolify.
+3. In **Image name**, enter the part of the published reference before `@`, such as `ghcr.io/<github-owner>/solo-vps-demo`. Substitute the lowercase owner name. Select **Create application**.
 
-1. Open **Projects** and create a project named `solo-vps-demo`.
-2. Open its `production` environment.
-3. Open the environment's new-resource picker, choose **Docker Image**, then select the existing server named after `server.hostname` (or its custom UI name).
-4. Set **Image Name** to just `ghcr.io/<github-owner>/solo-vps-demo`, replacing the owner.
-5. Complete resource creation.
-
-**In the created application → Configuration → General**, set:
+In **application → Configuration → General**, set:
 
 | Field | Value |
 | --- | --- |
-| Name | `solo-vps-demo` |
-| Docker Image | The published reference before `@`: `ghcr.io/<github-owner>/solo-vps-demo` |
-| Docker Image Tag or Hash | Copy the `sha256:...` part of the published reference and replace only `:` with `-`, producing `sha256-...` |
-| Domains | `https://app.example.com`, replacing the domain |
-| Ports Exposes | `8080` |
-| Ports Mappings | Leave empty |
-| Custom Docker Options | Leave empty |
+| **Name** | `solo-vps-demo` |
+| **Image** | The published reference before `@` |
+| **Tag** | The `sha256:…` part of the reference, with the colon replaced by a hyphen to give `sha256-…` |
+| **Container → Custom Docker options** | Leave empty |
 
-For example, `@sha256:1234...` in the published image reference becomes `sha256-1234...` in **Docker Image Tag or Hash**. Keep the full digest; the shortened example is only to show the change of separator. Set this field in **Configuration → General** after creating the resource so the first deployment and later CI updates use the same image reference.
+Use all 64 characters of the digest after `sha256-`. Some builds label the image fields **Docker Image** and **Docker Image Tag or Hash**. Select **Save**.
 
-Leave the additional Coolify **Health Check** disabled: the Dockerfile already checks `/healthz`. Port `8080` is inside the container; HTTPS access does not require `8080:8080` in Ports Mappings.
+On **General → Internal access**, select **Edit networking**. If the port settings are already on **General**, use those fields directly. Set **Ports exposes** to `8080`, leave **Port mappings** empty and select **Save**. Coolify routes HTTPS requests through its proxy to port 8080 inside the container.
 
-Select **Save**.
+In the application’s settings, open **Domains → Add domain**. Choose **Protocol → https**, enter your hostname such as `app.example.com` in **Domain**, and select **Save**. If your build shows a **Domains** field on **General**, enter the full URL `https://app.example.com` there and save.
+
+Leave the additional Coolify **Health Check** disabled. The image already checks `/healthz` through its Dockerfile.
 
 ## 6. Deploy the first image
 
@@ -305,22 +309,21 @@ printf '%s' 'VPS IPv4 address: '; read -r SERVER_IP
 awk -v host="$SERVER_IP" '{print host " " $1 " " $2}' /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-Copy the entire single line `IP ssh-ed25519 ...`. This is `SOLO_VPS_SSH_KNOWN_HOSTS`. Its IP must match `SOLO_VPS_DEPLOY_HOST`.
+Copy the entire single line `IP ssh-ed25519 ...`. Use `SOLO_VPS_SSH_KNOWN_HOSTS` for this value, with no trailing newline. Its IP must match `SOLO_VPS_DEPLOY_HOST`.
 
 The first value checks the key CI uses to connect. The second lets CI recognize your server. Both are public; the private server key is not needed.
 
 ## 10. Create one Coolify API token
 
-**In Coolify as the administrator:**
+**In Coolify as the team owner or administrator:**
 
-1. Open **Settings → Configuration → Advanced**, enable **API Access** and save.
-2. Open **Keys & Tokens → API Tokens** in the team containing your application.
-3. Create `solo-vps-demo CI` with **30 days** expiry and all three permissions: **read**, **write**, **deploy**. Leave `root` and `read:sensitive` unchecked.
-4. Save the value in your password manager as `COOLIFY_API_TOKEN`; it is displayed only once.
+1. In **Settings → Configuration → Advanced**, under **API and MCP**, set **API access** to **Enabled**.
+2. In the team that owns the application, open **Keys & Tokens → API Tokens** and select **New token**.
+3. Enter `solo-vps-demo CI` in **Description** and select **30 days** under **Expires in**.
+4. Open **Selected permissions**. If **Root** is selected, clear it first. Select **Read**, **Write** and **Deploy** and leave the other permissions cleared. Under **Resources**, choose **All resources in the team** for this walkthrough. The token grants access within that Coolify team.
+5. Select **Create token**. Coolify shows the value once. Save it in your password manager as `COOLIFY_API_TOKEN`.
 
-The same token checks the application, changes its immutable image and starts deployment. Its scope is the Coolify team, not one application.
-
-Copy the application's UUID from its URL: the part after `/application/` until the next `/` or `?`. This is `COOLIFY_RESOURCE_UUID`, not a project or server UUID.
+On the application page, copy the part of the URL after `/application/` and before the next `/` or `?`. Use that application UUID for `COOLIFY_RESOURCE_UUID`. The project and server IDs appear elsewhere in the URL.
 
 ## 11. Fill in the GitHub production environment {#github-production}
 
@@ -328,7 +331,7 @@ Copy the application's UUID from its URL: the part after `/application/` until t
 
 1. Open **Settings → Environments**.
 2. Select **New environment**, enter `production`, then **Configure environment**. If it exists already, open it.
-3. Under **Environment secrets → Add Secret**, create these three secrets:
+3. Under **Environment secrets → Add Secret**, create these two secrets:
 
 | Name | Secret |
 | --- | --- |
@@ -365,7 +368,7 @@ If you previously created the key in a different directory, use its actual path:
 | `SOLO_VPS_SSH_KNOWN_HOSTS` | Second value from step 9: the complete `IP ssh-ed25519 ...` line |
 | `COOLIFY_RESOURCE_UUID` | The application UUID from step 10 |
 
-You should now have **three secrets and four variables** in `production`.
+You should now have **two secrets and four variables** in `production`.
 
 ## 12. Enable automatic deployment
 
@@ -423,12 +426,11 @@ CI/CD is working: the GitHub change passed checks and reached the VPS automatica
 
 **In Coolify → application → Environment Variables:**
 
-1. Select **+ Add** in the regular application's section, not Preview Deployments.
-2. Set **Name** to `APP_MESSAGE`.
-3. Set **Value** to `Hello from Coolify`.
-4. Enable **Available at Runtime** and disable **Available at Buildtime**.
-5. Select **Save**.
-6. Once CI has finished, select the application's **Redeploy** and wait for successful startup.
+1. Select **Add** and choose **Production** if Coolify shows an environment selector.
+2. Set **Name** to `APP_MESSAGE` and **Value** to `Hello from Coolify`.
+3. Under **Runtime**, choose **Available in the container**. Under **Build time**, choose **Not available during build**.
+4. Select **Add variable**.
+5. After the CI deployment finishes, select **Redeploy** in Coolify and wait for the application to start.
 
 Refresh `https://app.example.com/`. The version stays `2`, and the message becomes `Hello from Coolify`. No image rebuild or Git change is needed.
 
@@ -449,40 +451,24 @@ GitHub holds the two **deployment** secrets. Coolify holds the **running applica
 | Running application has an error | Coolify → application → Logs |
 | An ENV value or secret needs changing | Coolify → application → Environment Variables |
 
-## Done: the application is running with automatic delivery
+## Confirm the result
 
-After successfully completing these steps, you have a configured VPS, Coolify and an application over HTTPS, GitHub CI/CD, dedicated deployment access, runtime variables and a place for secrets, and live application logs.
+The HTTPS application URL now serves version `2` with the message `Hello from Coolify`. GitHub Actions shows a successful release after the merge. Coolify shows the deployment and the application’s HTTP request logs.
 
-You can move on to your own application. The demo has no database, and viewing live logs does not configure long-term log retention.
-
-Continue with [After basic setup](after-basic-setup.md): retained logs, backups and notifications. To understand how to operate the platform first, open [Daily operations](operator-ui.md).
-
-Choose additional tasks when needed:
-
-- [Application config and secrets](application-config-and-secrets.md) — additional runtime settings.
-- [External uptime alerts](external-uptime.md) — learn about outages independently of the VPS.
-- [Off-site backups](../backups-restic.md) — configure before storing valuable data.
-- [PostgreSQL backup and restore](../database-backups.md) — when you add a database.
-- [Retained logs and metrics](observability.md) — when you need history.
+- [Adapt the CI/CD template to your own application](../ci-ghcr.md)
+- [Configure application variables and secrets](application-config-and-secrets.md)
+- [Find the controls you use every day](operator-ui.md)
+- [Set up outage notifications](external-uptime.md), [off-site backups](../backups-restic.md), [PostgreSQL backup and restore](../database-backups.md) or [log retention](observability.md)
 
 ## If a step does not finish
 
-### Deploy failed because of the fingerprint after merge
-
-If Deploy stopped before the SSH connection after successfully publishing the image, check `SOLO_VPS_DEPLOY_SSH_FINGERPRINT`. With the older workflow, an invalid format could produce only `Process completed with exit code 1` immediately after `PASS release revision`; that exit code alone does not identify the cause.
-
-1. Open **GitHub → repository → Settings → Environments → production → Environment variables**.
-2. Edit `SOLO_VPS_DEPLOY_SSH_FINGERPRINT`: paste the entire first value from step 9, including **`SHA256:`**, and save.
-3. Open **Actions → failed run after merge → Re-run jobs → Re-run failed jobs**. Fixing the variable does not require a new PR or image rebuild.
-4. Wait for Deploy to succeed, then refresh the application URL: expect `version: "2"`. Continue with step 14.
-
-A re-run uses the original commit. If `main` has advanced, the freshness check skips the old deployment; use the run for the current `main`. If the error differs or deployment has already started in Coolify, read its log first.
+If Actions reports a `SOLO_VPS_DEPLOY_SSH_FINGERPRINT` error before connecting to the VPS, open **Settings → Environments → production → Environment variables**. Paste the complete CI-key fingerprint from step 9, including `SHA256:`. In the current `main` run, select **Re-run jobs → Re-run failed jobs**. If `main` has advanced, use the run for the newer commit. The freshness check skips deployment of an old commit.
 
 | Symptom | What to check |
 | --- | --- |
 | Starter says the directory exists | Do not blindly enter it. Choose a new directory name and create the app again |
 | Initial push is rejected | The URL should point to a new empty repository; check Git authentication and repository rules |
-| Coolify cannot pull the image | The GHCR package must be Public; recheck the name and `sha256-…` after resource creation |
+| Coolify cannot pull the image | The GHCR package must be Public; recheck **Image** and **Tag** after resource creation |
 | Domain does not open | A record, no incorrect AAAA record, provider ports 80/443, Proxy Running and deployment log |
 | Deploy job is skipped after merge | `SOLO_VPS_DEPLOY_ENABLED=true` belongs in repository variables; inspect the `main` run, not the PR |
 | CI SSH verification fails | Secret must contain the private CI key; fingerprint identifies that key; known_hosts identifies the server at the same IP |

@@ -18,7 +18,7 @@ Read these sources in order:
 4. [`docs/architecture.md`](docs/architecture.md) — concise responsibility map and accepted ADRs;
 5. the implementation/tests/docs for the subsystem you are changing.
 
-For documentation changes, read [`.github/DOCUMENTATION.md`](.github/DOCUMENTATION.md). It defines the two-part runbook, writing style, complete command/UI handoffs and EN/RU validation requirements.
+For documentation changes, read [`.github/DOCUMENTATION.md`](.github/DOCUMENTATION.md). It defines the two-part runbook, writing style, complete command/UI handoffs and EN/RU/ZH validation requirements.
 
 ## Scope discipline
 

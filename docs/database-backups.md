@@ -1,8 +1,6 @@
 # Back up and restore PostgreSQL
 
-Solo VPS delegates scheduled logical backups of **Coolify-managed PostgreSQL** to Coolify, then adds policy/verification and a deliberately separate restore exercise.
-
-The core rule is simple: **a successful backup job is not enough; recovery must restore data into a disposable database and verify an application-relevant fact.**
+Coolify schedules and writes logical backups for its PostgreSQL resources. First [restore a local copy](operations/postgresql-backups.md), then [restore the off-site copy](operations/offsite-backups.md). Use this page for archive inspection, a scripted restore exercise, and the Coolify API helper's limits.
 
 ## Responsibility boundary
 
@@ -45,10 +43,13 @@ The helper talks only to the private Coolify API (`127.0.0.1:8000`, or the revie
 Start with a non-mutating plan:
 
 ```bash
+read -r -p 'Coolify database resource UUID: ' DATABASE_UUID
+read -r -p 'Coolify S3 storage UUID: ' STORAGE_UUID
+read -r -p 'PostgreSQL database name: ' DATABASE_NAME
 make database-backup-plan \
-  DATABASE_BACKUP_DATABASE_UUID=<database-uuid> \
-  DATABASE_BACKUP_S3_STORAGE_UUID=<s3-storage-uuid> \
-  DATABASE_BACKUP_DATABASES=<database-name>
+  DATABASE_BACKUP_DATABASE_UUID="$DATABASE_UUID" \
+  DATABASE_BACKUP_S3_STORAGE_UUID="$STORAGE_UUID" \
+  DATABASE_BACKUP_DATABASES="$DATABASE_NAME"
 ```
 
 If the database already has a schedule, review/adopt it rather than creating a duplicate. Mutating configuration and trigger operations require the explicit confirmation expected by the Makefile.
@@ -57,29 +58,9 @@ The schedule UUID Solo VPS owns is stored in external controller state, not in G
 
 ## Trigger and verify a real backup
 
-After configuration:
+On the installed Coolify, open the database schedule, run **Backup Now** and wait for a successful execution with a positive archive size. Use **Backup Availability** to see whether Coolify reports an S3 copy. Then locate that object in the provider console and restore it in a fresh test database. [Off-site backup and restore](operations/offsite-backups.md)
 
-```bash
-make database-backup-trigger \
-  DATABASE_BACKUP_DATABASE_UUID=<database-uuid> \
-  DATABASE_BACKUP_S3_STORAGE_UUID=<s3-storage-uuid> \
-  DATABASE_BACKUP_DATABASES=<database-name>
-
-make database-backup-verify \
-  DATABASE_BACKUP_DATABASE_UUID=<database-uuid> \
-  DATABASE_BACKUP_S3_STORAGE_UUID=<s3-storage-uuid> \
-  DATABASE_BACKUP_DATABASES=<database-name>
-```
-
-Verification checks policy match, successful latest execution, positive archive size, freshness, and reported S3 success.
-
-It deliberately reports:
-
-```text
-S3 object independently verified: no
-```
-
-because Coolify's success record is not an independent object-store check.
+The experimental API verifier checks schedule policy, execution status, archive size, freshness and reported S3 success. Its output includes `S3 object independently verified: no`. Use the provider and restore checks to verify the copy.
 
 ## PostgreSQL archive format
 
@@ -111,15 +92,21 @@ custom-format archive
 → compare the exact expected result
 ```
 
+Run the exercise from a Linux or WSL checkout with compatible `psql` and `pg_restore` clients. Create the disposable target first, then check the connection on your isolated test instance. Supply its host, port and user explicitly if they differ from `127.0.0.1`, `5432` and `postgres`. The Make variables are `DATABASE_RESTORE_HOST`, `DATABASE_RESTORE_PORT` and `DATABASE_RESTORE_USER`. In the private password file, add the matching entry in PostgreSQL's `host:port:database:user:password` format and set permissions to `0600`.
+
 The Make target is:
 
+Use this example with the `solo_vps_backup_probe` table from Chapter 4. For a different backup, use a query and known result that check your own data.
+
 ```bash
+read -r -p 'Path to the PostgreSQL dump: ' RESTORE_ARCHIVE
+read -r -p 'Path to the private PostgreSQL password file: ' RESTORE_PGPASS
 make database-restore-exercise \
-  DATABASE_RESTORE_ARCHIVE=/path/to/database.dump \
+  DATABASE_RESTORE_ARCHIVE="$RESTORE_ARCHIVE" \
   DATABASE_RESTORE_DATABASE=solo_vps_restore_example \
-  DATABASE_RESTORE_PGPASS_FILE=/path/to/private.pgpass \
-  DATABASE_RESTORE_VERIFY_QUERY='SELECT ...' \
-  DATABASE_RESTORE_EXPECT='<expected-value>' \
+  DATABASE_RESTORE_PGPASS_FILE="$RESTORE_PGPASS" \
+  DATABASE_RESTORE_VERIFY_QUERY='SELECT value FROM solo_vps_backup_probe WHERE id = 1' \
+  DATABASE_RESTORE_EXPECT='before-backup' \
   DATABASE_RESTORE_CONFIRM=I_HAVE_VERIFIED_A_DISPOSABLE_POSTGRES_RESTORE_TARGET
 ```
 

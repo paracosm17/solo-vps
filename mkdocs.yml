@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://squidfunk.github.io/mkdocs-material/schema.json
 
 site_name: Solo VPS
-site_description: Reproducible single-VPS infrastructure for solo developers.
+site_description: Set up Ubuntu and Coolify on one VPS, deploy applications and test your recovery plan.
 docs_dir: docs
 hooks:
   - docs/hooks/coolify_release.py
@@ -9,6 +9,7 @@ site_dir: site
 
 # Release evidence stays in the repository, not in the user-facing site.
 exclude_docs: |
+  hooks/**
   clean-vps-test.md
   disposable-clean-target.md
   coolify-4.3.21-evaluation.md
@@ -35,36 +36,7 @@ theme:
   language: en
   logo: assets/brand/solo-vps-mark.svg
   favicon: assets/brand/solo-vps-mark.svg
-  # Use native system fonts. This keeps the docs crisp on Windows/macOS/Linux
-  # and avoids making the interface depend on remote Google Fonts.
   font: false
-  palette:
-    - media: "(prefers-color-scheme: light)"
-      scheme: solo-light
-      primary: custom
-      accent: custom
-      toggle:
-        icon: material/weather-night
-        name: Switch to dark mode
-    - media: "(prefers-color-scheme: dark)"
-      scheme: solo-dark
-      primary: custom
-      accent: custom
-      toggle:
-        icon: material/weather-sunny
-        name: Switch to light mode
-  features:
-    # Deliberately no navigation.tabs: the complete task navigation belongs
-    # in the left sidebar from the first screen.
-    - navigation.sections
-    - navigation.path
-    - navigation.top
-    - navigation.footer
-    - toc.follow
-    - search.suggest
-    - search.highlight
-    - content.action.edit
-    - content.code.annotate
 
 plugins:
   - search
@@ -80,85 +52,54 @@ plugins:
           name: Русский
           build: true
           site_name: Solo VPS
-          site_description: Воспроизводимая инфраструктура одного VPS для solo-разработчиков.
-          theme:
-            palette:
-              - media: "(prefers-color-scheme: light)"
-                scheme: solo-light
-                primary: custom
-                accent: custom
-                toggle:
-                  icon: material/weather-night
-                  name: Включить тёмную тему
-              - media: "(prefers-color-scheme: dark)"
-                scheme: solo-dark
-                primary: custom
-                accent: custom
-                toggle:
-                  icon: material/weather-sunny
-                  name: Включить светлую тему
+          site_description: Настройте Ubuntu и Coolify на одном VPS, разверните приложение и проверьте резервные копии.
           nav_translations:
-            Start here: Базовая настройка
+            Getting started: Начало работы
             Overview: Обзор
-            Quick Start: Быстрый старт
-            1. VPS and Coolify: 1. VPS и Coolify
-            Guided installation: Мастер первоначальной установки
-            2. Application and CI/CD: 2. Приложение и CI/CD
-            After basic setup: После базовой настройки
-            What to add next: Что добавить дальше
-            CI/CD reference: Справочник CI/CD
-            Prepare the server: Подготовка сервера
-            Preflight & doctor: Проверка окружения
-            Admin access: Доступ администратора
-            SSH hardening: Защита SSH
-            Platform setup: Платформа
-            Install Coolify: Установка Coolify
-            Coolify dashboard on HTTPS: Панель Coolify через HTTPS
-            Verify the platform: Проверка платформы
-            Deploy & operate: Приложения и эксплуатация
-            Deployment: Деплой
-            Deploy your first app: Первое приложение
-            Application config & secrets: Настройки и секреты
-            GitHub Actions & GHCR: GitHub Actions и GHCR
-            Deployment rollback: Откат деплоя
-            Operations: Эксплуатация
+            Quick start: Быстрый старт
+            Setup wizard: Мастер установки
+            First application: Первое приложение
+            Next steps: Что дальше
+            Applications: Приложения
             Daily operations: Ежедневная работа
-            3. Retained logs: 3. История логов
-            4. PostgreSQL backup & restore: 4. Backup и restore PostgreSQL
-            7. VPS metrics: 7. Метрики VPS
-            Failures & maintenance: Сбои и обслуживание
-            Status & logs: Статус и логи
-            External uptime alerts: Внешние uptime-алерты
-            Observability: Наблюдаемость
-            Backup & recovery: Резервные копии
-            Backups: Копирование
-            restic off-site backups: Внешние backup через restic
-            Encrypted Coolify export: Зашифрованная копия Coolify
-            Storage providers: Провайдеры S3
-            Backblaze B2: Backblaze B2
-            Cloudflare R2 (alternative): Cloudflare R2 (альтернатива)
-            PostgreSQL backup & restore: Backup и restore PostgreSQL
-            Recovery: Восстановление
-            Prepare for a move: Подготовка к переезду
-            Recover from a lost VPS: Восстановление после потери VPS
-            Host & security: Сервер и безопасность
-            Host: Сервер
-            Base system: Базовая система
-            Firewall: Фаервол
-            Docker host: Docker-хост
-            Automatic security updates: Автоматические обновления
-            Security: Безопасность
-            Secrets with SOPS + age: Секреты через SOPS + age
-            Security audit: Аудит безопасности
-            Maintenance: Обслуживание
+            Settings and secrets: Настройки и секреты
+            GitHub Actions and GHCR: GitHub Actions и GHCR
+            Deployment rollback: Откат версии
+            Operations: Эксплуатация
+            Status and logs: Статус и логи
             Updates: Обновления
-            Update your installation: Как обновиться
-            Detailed upgrade procedures: Подробные процедуры
-            Upgrade Solo VPS & Coolify: Обновление Solo VPS и Coolify
+            Incidents and maintenance: Сбои и обслуживание
+            Uptime alerts: Доступность сайта
+            Log history: История логов
+            Host metrics: Метрики VPS
+            Backups and recovery: Копии и восстановление
+            PostgreSQL: Копии PostgreSQL
+            Coolify export: Экспорт Coolify
+            Off-site backups: Внешние копии
+            Plan a move: Переезд на другой VPS
+            Recover a lost VPS: Восстановление VPS
+            Host and security: Сервер и безопасность
+            Preflight checks: Проверка окружения
+            Administrator access: Доступ администратора
+            SSH hardening: Защита SSH
+            Base system: Базовая система
+            Firewall: Межсетевой экран
+            Docker host: Настройка Docker
+            Security updates: Обновления Ubuntu
+            Security audit: Аудит безопасности
+            Platform: Платформа
+            Install Coolify: Установка Coolify
+            Dashboard over HTTPS: Панель по HTTPS
+            Verify the platform: Проверка платформы
+            Component upgrades: Обновление компонентов
+            Storage: Хранилище
+            Secrets with SOPS and age: Секреты в SOPS и age
+            restic snapshots: Снимки restic
+            PostgreSQL API: API PostgreSQL
             Reference: Справочник
-            Command reference: Справочник команд
-            CLI for AI agents: CLI для ИИ-агентов
-            Persistent state layout: Постоянное состояние
+            Commands: Команды
+            AI agents: ИИ-агенты
+            Files and state: Файлы и состояние
             Architecture: Архитектура
           admonition_translations:
             note: Примечание
@@ -173,6 +114,72 @@ plugins:
             bug: Баг
             example: Пример
             quote: Цитата
+        - locale: zh
+          name: 简体中文
+          build: true
+          site_name: Solo VPS
+          site_description: 在一台 VPS 上配置 Ubuntu 和 Coolify，部署应用并验证备份。
+          nav_translations:
+            Getting started: 快速入门
+            Overview: 概览
+            Quick start: 手动安装
+            Setup wizard: 安装向导
+            First application: 部署第一个应用
+            Next steps: 后续配置
+            Applications: 应用
+            Daily operations: 日常操作
+            Settings and secrets: 配置与密钥
+            GitHub Actions and GHCR: GitHub Actions 与 GHCR
+            Deployment rollback: 回滚部署
+            Operations: 运维
+            Status and logs: 状态与日志
+            Updates: 版本更新
+            Incidents and maintenance: 故障与维护
+            Uptime alerts: 可用性告警
+            Log history: 历史日志
+            Host metrics: 主机指标
+            Backups and recovery: 备份与恢复
+            PostgreSQL: PostgreSQL 备份
+            Coolify export: 导出 Coolify
+            Off-site backups: 异地备份
+            Plan a move: 迁移规划
+            Recover a lost VPS: 主机丢失后的恢复
+            Host and security: 主机与安全
+            Preflight checks: 安装前检查
+            Administrator access: 管理员访问
+            SSH hardening: SSH 加固
+            Base system: 基础系统
+            Firewall: 防火墙
+            Docker host: Docker 主机
+            Security updates: 系统安全更新
+            Security audit: 安全审计
+            Platform: 平台
+            Install Coolify: 安装 Coolify
+            Dashboard over HTTPS: 通过 HTTPS 访问面板
+            Verify the platform: 验证平台
+            Component upgrades: 组件升级
+            Storage: 存储
+            Secrets with SOPS and age: 使用 SOPS 和 age 管理密钥
+            restic snapshots: restic 快照
+            PostgreSQL API: PostgreSQL API
+            Reference: 参考手册
+            Commands: 命令参考
+            AI agents: AI 智能体
+            Files and state: 文件与状态
+            Architecture: 系统架构
+          admonition_translations:
+            note: 说明
+            abstract: 摘要
+            info: 信息
+            tip: 提示
+            success: 成功
+            question: 问题
+            warning: 警告
+            failure: 失败
+            danger: 危险
+            bug: 缺陷
+            example: 示例
+            quote: 引用
 
 markdown_extensions:
   - admonition
@@ -181,7 +188,7 @@ markdown_extensions:
   - md_in_html
   - tables
   - toc:
-      permalink: true
+      permalink: "#"
   - pymdownx.details
   - pymdownx.emoji:
       emoji_index: !!python/name:material.extensions.emoji.twemoji
@@ -205,73 +212,98 @@ validation:
     not_found: warn
     anchors: warn
 
-extra_css:
-  - stylesheets/extra.css
-
-extra_javascript:
-  - javascripts/operator-values.js
-  - javascripts/planners.js
-  - javascripts/extra.js
-
 extra:
-  generator: false
+  version: v0.5.0
+  icons:
+    index: BookOpen
+    quick-start: Rocket
+    setup: WandSparkles
+    first-app: Box
+    after-basic-setup: ListChecks
+    operator-ui: PanelsTopLeft
+    application-config-and-secrets: SlidersHorizontal
+    ci-ghcr: GitBranch
+    deployment-rollback: Undo2
+    status-and-logs: Activity
+    updates: RefreshCw
+    incidents-and-maintenance: Wrench
+    external-uptime: Bell
+    observability: Logs
+    metrics: ChartNoAxesCombined
+    postgresql-backups: Database
+    coolify-backups: Archive
+    offsite-backups: CloudUpload
+    move: ArrowLeftRight
+    disaster-recovery: LifeBuoy
+    preflight: ClipboardCheck
+    admin-access: UserRound
+    ssh-hardening: KeyRound
+    base-system: Server
+    firewall: BrickWall
+    docker-host: Container
+    automatic-updates: ShieldCheck
+    security-audit: ScanSearch
+    coolify-installation: Download
+    coolify-dashboard-domain: Globe
+    verification: CircleCheck
+    upgrades: PackageOpen
+    secrets-sops-age: LockKeyhole
+    backups-restic: HardDrive
+    database-backups: DatabaseZap
+    backup-storage-backblaze-b2: Cloud
+    backup-storage-cloudflare-r2: Cloud
+    command-reference: SquareTerminal
+    agents: Bot
+    state-layout: FolderOpen
+    architecture: Network
 
 nav:
-  - Start here:
+  - Getting started:
       - Overview: index.md
-      - 1. VPS and Coolify: quick-start.md
-      - Guided installation: setup.md
-      - 2. Application and CI/CD: operations/first-app.md
-  - After basic setup:
-      - What to add next: operations/after-basic-setup.md
+      - Quick start: quick-start.md
+      - Setup wizard: setup.md
+      - First application: operations/first-app.md
+      - Next steps: operations/after-basic-setup.md
+  - Applications:
       - Daily operations: operations/operator-ui.md
-      - 3. Retained logs: operations/observability.md
-      - 4. PostgreSQL backup & restore: operations/postgresql-backups.md
-      - 5. External uptime alerts: operations/external-uptime.md
-      - 6. Off-site backups: operations/offsite-backups.md
-      - 7. VPS metrics: operations/metrics.md
-  - Deploy & operate:
-      - Deployment:
-          - Application config & secrets: operations/application-config-and-secrets.md
-          - CI/CD reference: ci-ghcr.md
-          - Deployment rollback: operations/deployment-rollback.md
-      - Operations:
-          - Status & logs: operations/status-and-logs.md
-  - Updates:
-      - Update your installation: operations/updates.md
-      - Detailed upgrade procedures: upgrades.md
-  - Backup & recovery:
-      - Backups:
-          - Encrypted Coolify export: operations/coolify-backups.md
-          - restic off-site backups: backups-restic.md
-          - Storage providers:
-              - Backblaze B2: backup-storage-backblaze-b2.md
-              - Cloudflare R2 (alternative): backup-storage-cloudflare-r2.md
-          - PostgreSQL backup & restore: database-backups.md
-      - Recovery:
-          - Prepare for a move: move.md
-          - Recover from a lost VPS: disaster-recovery.md
-  - Host & security:
-      - Host:
-          - Base system: base-system.md
-          - Firewall: firewall.md
-          - Docker host: docker-host.md
-          - Automatic security updates: automatic-updates.md
-      - Security:
-          - Secrets with SOPS + age: secrets-sops-age.md
-          - Security audit: security-audit.md
-      - Maintenance:
-          - Failures & maintenance: operations/incidents-and-maintenance.md
+      - Settings and secrets: operations/application-config-and-secrets.md
+      - GitHub Actions and GHCR: ci-ghcr.md
+      - Deployment rollback: operations/deployment-rollback.md
+  - Operations:
+      - Status and logs: operations/status-and-logs.md
+      - Updates: operations/updates.md
+      - Incidents and maintenance: operations/incidents-and-maintenance.md
+      - Uptime alerts: operations/external-uptime.md
+      - Log history: operations/observability.md
+      - Host metrics: operations/metrics.md
+  - Backups and recovery:
+      - PostgreSQL: operations/postgresql-backups.md
+      - Coolify export: operations/coolify-backups.md
+      - Off-site backups: operations/offsite-backups.md
+      - Plan a move: move.md
+      - Recover a lost VPS: disaster-recovery.md
+  - Host and security:
+      - Preflight checks: preflight.md
+      - Administrator access: admin-access.md
+      - SSH hardening: ssh-hardening.md
+      - Base system: base-system.md
+      - Firewall: firewall.md
+      - Docker host: docker-host.md
+      - Security updates: automatic-updates.md
+      - Security audit: security-audit.md
+  - Platform:
+      - Install Coolify: coolify-installation.md
+      - Dashboard over HTTPS: operations/coolify-dashboard-domain.md
+      - Verify the platform: verification.md
+      - Component upgrades: upgrades.md
+  - Storage:
+      - Secrets with SOPS and age: secrets-sops-age.md
+      - restic snapshots: backups-restic.md
+      - PostgreSQL API: database-backups.md
+      - Backblaze B2: backup-storage-backblaze-b2.md
+      - Cloudflare R2: backup-storage-cloudflare-r2.md
   - Reference:
-      - Prepare the server:
-          - Preflight & doctor: preflight.md
-          - Admin access: admin-access.md
-          - SSH hardening: ssh-hardening.md
-      - Platform setup:
-          - Install Coolify: coolify-installation.md
-          - Coolify dashboard on HTTPS: operations/coolify-dashboard-domain.md
-          - Verify the platform: verification.md
-      - Command reference: command-reference.md
-      - CLI for AI agents: agents.md
-      - Persistent state layout: state-layout.md
+      - Commands: command-reference.md
+      - AI agents: agents.md
+      - Files and state: state-layout.md
       - Architecture: architecture.md

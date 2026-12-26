@@ -1,27 +1,18 @@
 # Upgrade guide
 
-For an existing installation, start with [Update Solo VPS, Coolify and Traefik](operations/updates.md). This reference explains component checks, recovery and host/dependency maintenance in detail.
+Use the [platform update walkthrough](operations/updates.md) for a working Solo VPS. This reference covers host and tool updates and describes what to do when an upgrade stops.
 
-Update each component through its documented procedure. Check the supported versions, prepare recovery inputs, apply the change and verify the result.
+Record which component changes before entering a maintenance window. A Solo VPS source checkout, a Coolify update, a Traefik image change and a Docker package change have separate procedures.
 
 ## Upgrade safety model
 
-Use this sequence for any runtime-sensitive change:
+1. Record the exact installed versions and choose a release that supports the planned transition.
+2. Confirm administrator SSH and provider console access. Verify a recent off-host backup and an isolated restore.
+3. Run the component's read-only preflight. If it reports unexpected versions, active work or a pending transaction, stop and investigate.
+4. Change one component, then verify it before moving to the next one.
+5. Run `make verify` and `make audit`. Open the dashboard and the actual application URLs and confirm expected behavior.
 
-```text
-identify exact current + target versions
--> read the component's recovery boundary
--> prove required backups/recovery inputs
--> run read-only preflight
--> change one subsystem
--> verify that subsystem
--> make verify
--> make audit
-```
-
-If a change cannot describe its recovery path, it is not ready for production execution.
-
-A previous project checkout is **not** a generic runtime rollback. Reverting source does not undo packages, database migrations, or external state changes.
+If a change cannot describe its recovery path, it is not ready for production execution. A previous project checkout is **not** a generic runtime rollback. Use the component's own recovery path for package changes, database migrations and external state.
 
 ## Check for updates
 
@@ -44,9 +35,12 @@ Solo VPS source is updated by opening a **new checkout of a reviewed release**, 
 This procedure updates between published releases. Choose a target from [GitHub Releases](https://github.com/paracosm17/solo-vps/releases), then run the following in the **old checkout**, replacing the example with that published tag:
 
 ```bash
-make source-update-prepare RELEASE_VERSION=v0.2.3
-cd ../solo-vps-v0.2.3
+read -r -p 'Published Solo VPS tag: ' RELEASE_VERSION
+make source-update-prepare RELEASE_VERSION="$RELEASE_VERSION" &&
+  cd "../solo-vps-$RELEASE_VERSION"
 ```
+
+For example, if the published tag you chose is `v0.2.3`, the equivalent command is `make source-update-prepare RELEASE_VERSION=v0.2.3`.
 
 The command refuses a dirty old checkout or an existing target directory, clones the exact tag into a sibling directory, and verifies that tag. It does not modify the VPS. Then verify the new source before it changes the VPS:
 
@@ -83,7 +77,9 @@ Compare your persistent configuration with `config/config.example.yml` when the 
 
 ### Retest an existing VPS after a source fix
 
-Keep the existing configuration and inventory, run `make setup` and `make doctor`, then apply only the subsystem named in the release notes. Finish with `make verify`, `make audit` and application health checks. Keep the previous checkout and backups until verification passes.
+Keep the current configuration and inventory. From the new checkout, run `make setup` and `make doctor`, then run only the operation named in the release notes. Finish with `make verify`, `make audit` and application health checks.
+
+If automation uses a fixed path such as `~/solo-vps` on the VPS, move the old checkout to a separate unused directory before placing the verified checkout at that path. Check any controller registration before renaming directories. Maintain both directories until verification completes. Keep the config and inventory in their existing external data directory.
 
 ## Docker Engine and Compose
 

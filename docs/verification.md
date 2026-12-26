@@ -1,54 +1,27 @@
 # Verify the managed platform
 
-`make verify` is the normal read-only confidence check after installation and after meaningful host/platform changes.
-
-## Run verification
-
-**Where: managed VPS/controller**
+Run from the active controller checkout after setup, a platform change, or recovery:
 
 ```bash
 make verify
 ```
 
-The target runs local capability diagnostics first, then verifies the implemented host/platform state without changing desired configuration.
+Verification starts with local controller and target preflight. It checks the base system, administrator, firewall, security updates and Docker. It then checks the completed managed SSH and Coolify phases and prints a platform summary. On a new installation, complete HTTPS and Sentinel onboarding before expecting the final Coolify checks to pass.
 
-## What it covers
+## Narrow down a failure
 
-The composed verification checks the pieces Solo VPS currently owns or can safely inspect, including the managed administrator, SSH-related state, firewall/update baseline, Docker host, and installed platform state.
+| Suspected area | Read-only check |
+| --- | --- |
+| Controller, inventory, privilege or connection | `make doctor` |
+| Hardened OpenSSH policy | `make verify-ssh` |
+| UFW rules, listeners and persistent activation | `make verify-firewall` |
+| APT timers and unattended update policy | `make verify-updates` |
+| Docker host packages, version and configuration | `make verify-docker` |
+| Coolify integration, health and private ports | `make verify-coolify` |
+| Security controls and exposure | `make audit` |
 
-Use the subsystem checks when you need a narrower answer:
+Start with the first failing task. Compare the target address, login and active state reported by `make paths` before investigating a configuration mismatch. Follow the relevant [command reference](command-reference.md) or recovery guide if a managed operation is unfinished.
 
-```bash
-make verify-ssh
-make verify-coolify
-```
+## Verify what users depend on
 
-## Verification is not an availability test
-
-A passing `make verify` does not prove that:
-
-- your public DNS is correct;
-- the application serves real traffic;
-- an external monitor can see the service;
-- off-site backups exist;
-- a restore succeeds;
-- a destroyed VPS can be recovered.
-
-Those require external/application-specific proof.
-
-## Pair verification with the security audit
-
-After provisioning, upgrades, recovery, or networking changes, run:
-
-```bash
-make verify
-make audit
-```
-
-Both are intended to be read-only. The audit focuses on exposure and security controls rather than duplicating every verification check.
-
-## Related
-
-- [Security audit](security-audit.md)
-- [External uptime](operations/external-uptime.md)
-- [Backup and recovery](backups-restic.md)
+Open the public dashboard and application from outside the server. Check the application’s documented health endpoint and confirm that the expected version is serving traffic. Check [external uptime alerts](operations/external-uptime.md) and [backup and restore](backups-restic.md) independently if configured. Host verification shows managed state. Those checks establish whether external requests, alerts, and recovery actually work.

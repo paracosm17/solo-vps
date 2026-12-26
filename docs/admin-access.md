@@ -1,86 +1,70 @@
 # Configure administrative access
 
-Solo VPS creates one managed non-root administrator and keeps two SSH identities separate:
+The managed administrator is the account you use for day-to-day maintenance. Solo VPS authorizes two distinct public keys for that account: the controller’s automation key and your workstation’s login key. Keep your workstation’s private key on the workstation.
 
-- **automation identity** — used by the controller;
-- **human workstation identity** — used by you for normal SSH access.
+## Add your workstation public key
 
-The human private key must remain on your workstation.
+Run `make setup` and configure `server.host` and `admin.user` in the active configuration before importing the key. Use `make paths` to locate that configuration. If you still need a workstation key, follow the key-generation step in [Quick Start](quick-start.md).
 
-## Before `make apply`
+For the same-VPS setup, run the command from your workstation. When prompted, enter the provider’s bootstrap login and your VPS address, followed by the path to your existing OpenSSH public key (the `.pub` file).
 
-Run `make setup` and edit the persistent config first. Then configure your human public key through the supported helper.
+=== "Linux / macOS"
 
-### Same-VPS/root-first flow
+    ```bash
+    read -r -p 'Provider login: ' BOOTSTRAP_USER
+    read -r -p 'VPS address: ' SERVER_IP
+    read -r -p 'Public-key file (full path): ' PUBLIC_KEY
+    ssh "${BOOTSTRAP_USER}@${SERVER_IP}" 'cd ~/solo-vps && make human-admin-key-stdin' < "$PUBLIC_KEY"
+    ```
 
-**Where: workstation**
+=== "Windows PowerShell"
 
-Linux/macOS shell:
+    ```powershell
+    $BootstrapUser = Read-Host 'Provider login'
+    $ServerIp = Read-Host 'VPS address'
+    $PublicKey = Read-Host 'Public-key file (full path)'
+    Get-Content -Raw -LiteralPath $PublicKey | ssh "${BootstrapUser}@${ServerIp}" "cd ~/solo-vps && make human-admin-key-stdin"
+    ```
 
-```bash
-cat ~/.ssh/id_ed25519.pub | ssh <provider-user>@<server> 'cd ~/solo-vps && make human-admin-key-stdin'
-```
-
-PowerShell:
-
-```powershell
-Get-Content -Raw "$HOME\.ssh\id_ed25519.pub" | ssh <provider-user>@<server> "cd ~/solo-vps && make human-admin-key-stdin"
-```
-
-### Separate controller checkout
-
-**Where: controller/workstation**
+If the Linux controller is a separate machine and already has the public key file, run this in its checkout:
 
 ```bash
-make human-admin-key-file HUMAN_SSH_PUBLIC_KEY_FILE=~/.ssh/id_ed25519.pub
+read -r -p 'Public-key file (full path): ' PUBLIC_KEY
+make human-admin-key-file HUMAN_SSH_PUBLIC_KEY_FILE="$PUBLIC_KEY"
 ```
 
-The helper accepts exactly one OpenSSH public-key line, updates the persistent config atomically, and rejects private-key material.
+The helper accepts one OpenSSH public-key line, rejects private keys, and updates `admin.human_ssh_public_key` in the active configuration atomically.
 
-## What `make apply` creates
+## Verify the new login
 
-The configured `admin.user` receives:
+After `make apply`, the configured account has a home directory and Bash shell, belongs to the `sudo` group, and can run sudo without a password through a validated file in `/etc/sudoers.d/`. Solo VPS sets `0700` on the account’s `.ssh` directory and `0600` on `authorized_keys`. It adds both public keys and preserves existing access during this phase.
 
-- a normal home directory and `/bin/bash` login shell;
-- membership in Ubuntu's `sudo` group;
-- `~/.ssh` mode `0700`;
-- both configured public keys in `authorized_keys` mode `0600`;
-- a managed `/etc/sudoers.d/90-solo-vps-<user>` fragment granting passwordless sudo after `visudo` validation.
+Keep the provider session open. In a fresh workstation terminal, connect using the value of `admin.user`. If SSH offers the wrong identity by default, pass your workstation key with `ssh -i`.
 
-This stage is intentionally additive. It does not harden the SSH daemon, disable root login, disable passwords, or delete pre-existing admin keys.
+=== "Linux / macOS"
 
-## Prove the human login before hardening
+    ```bash
+    read -r -p 'Configured administrator: ' ADMIN_USER
+    read -r -p 'VPS address: ' SERVER_IP
+    ssh "${ADMIN_USER}@${SERVER_IP}"
+    ```
 
-After `make apply`, open a **new** workstation session:
+=== "Windows PowerShell"
+
+    ```powershell
+    $AdminUser = Read-Host 'Configured administrator'
+    $ServerIp = Read-Host 'VPS address'
+    ssh "${AdminUser}@${ServerIp}"
+    ```
+
+In that new SSH session, run:
 
 ```bash
-ssh <admin.user>@<server>
 sudo -n id -u
 ```
 
-Expected output:
+Expect `0` without a password prompt. Also confirm access to the provider console or rescue mode. Continue with [SSH hardening](ssh-hardening.md) only after both checks succeed.
 
-```text
-0
-```
+## If the new login fails
 
-Also verify that provider console/rescue access is available. Keep the current working session open.
-
-Only then continue to [SSH hardening](ssh-hardening.md).
-
-## If the workstation login fails
-
-Do not repair `authorized_keys` ad hoc. Re-run the public-key helper through a working provider/recovery path, then re-apply the additive identity state:
-
-```bash
-make bootstrap
-make verify
-```
-
-If you are already using the five-command lifecycle, `make apply` is the preferred normal entry point.
-
-## Security boundary
-
-The automation and human keys must be distinct on same-VPS installs. A controller private key may exist on the VPS for local automation; the human private key must not.
-
-Solo VPS preserves existing access during the additive stage because deleting an unknown working key before a new path is proven could create a lockout. SSH restrictions are applied only in the separate, safety-gated hardening step.
+Keep the working provider or recovery session. Check that you used the configured administrator and the private key that matches the imported public key. If you imported the wrong public key, import the correct one through the working access path, then rerun `make apply` in the active controller checkout and test a fresh login again. Use the project configuration to reapply the entries that Solo VPS installs in `authorized_keys`. If an unwanted old key remains authorized, remove it only after confirming that your current key works.

@@ -1,41 +1,30 @@
-# Cloudflare R2 для внешних backup
+# Внешние резервные копии в Cloudflare R2
 
-> **Альтернативный provider.** Основной пошаговый маршрут Solo VPS использует [Backblaze B2](backup-storage-backblaze-b2.md), потому что для его бесплатного старта не нужна банковская карта. Если ваш Cloudflare account просит добавить способ оплаты для активации R2, используйте основной B2-маршрут.
+> **Альтернативный провайдер.** Здесь описано подключение закрытого бакета Cloudflare R2 к restic. В [пошаговом руководстве по внешним копиям](operations/offsite-backups.md) используется [Backblaze B2](backup-storage-backblaze-b2.md). Перед созданием учётных данных S3 активируйте R2 в своём аккаунте Cloudflare.
 
-Cloudflare R2 — один конкретный вариант managed S3-compatible storage для restic backup Solo VPS. Второй VPS **не нужен**: единственным compute host остаётся ваш application VPS.
+Храните копии в бакете за пределами VPS. Coolify и приложения продолжат работать на текущем сервере.
 
-Эта страница описывает только настройку провайдера. Общий backup workflow находится в [руководстве по внешним restic backup](backups-restic.md).
+## 1. Создайте закрытый бакет
 
-## 1. Создайте приватный bucket
+Откройте раздел **R2** в панели Cloudflare.
 
-**Где: Cloudflare dashboard → R2**
+Создайте отдельный закрытый бакет для репозитория restic.
 
-Создайте отдельный bucket для backup repository Solo VPS. Оставьте его приватным.
+Выберите имя для резервных копий и сохраните его для настройки Solo VPS.
 
-Достаточно generic имени; не копируйте личное имя bucket в публичные файлы проекта.
+## 2. Ограничьте ключ доступа одним бакетом
 
-## 2. Создайте credentials, ограниченные bucket
+В **Cloudflare → R2 object storage → Account Details → API Tokens** нажмите **Manage** и создайте токен. Выберите **Object Read & Write** и ограничьте доступ бакетом резервных копий. Перед тем как закрыть страницу, сохраните **Access Key ID** и **Secret Access Key** в менеджере паролей. Второе значение показывается один раз. Оба значения S3 понадобятся при настройке restic. [Аутентификация R2](https://developers.cloudflare.com/r2/api/tokens/)
 
-Создайте R2 S3 API token со следующими правами:
+## 3. Укажите адрес хранилища в Solo VPS
 
-```text
-permission: Object Read & Write
-scope:      specific backup bucket
-```
-
-Сохраните сгенерированные Access Key ID и Secret Access Key в password manager/secret workflow. Secret показывается только при создании.
-
-Не коммитьте ни одно из этих значений.
-
-## 3. В Solo VPS config храните только координаты repository
-
-S3 endpoint R2 имеет вид:
+Найдите в Cloudflare адрес S3 для вашего аккаунта. Пример адреса
 
 ```text
 https://<ACCOUNT_ID>.r2.cloudflarestorage.com
 ```
 
-В постоянной конфигурации Solo VPS укажите **несекретные** metadata:
+В конфигурации Solo VPS укажите адрес, имя бакета, префикс и регион.
 
 ```yaml
 backup:
@@ -46,35 +35,28 @@ backup:
     region: auto
 ```
 
-`region: auto` — S3-compatible значение R2, используемое в этом примере.
+Для R2 укажите `region: auto`.
 
-## 4. Создайте зашифрованные backup credentials
+Если у бакета задана юрисдикция, используйте адрес этой юрисдикции из Cloudflare. Оставьте `region: auto`. Измените существующий раздел `backup.repository` и сохраните остальные настройки резервного копирования. [Адреса по юрисдикциям](https://developers.cloudflare.com/r2/api/tokens/)
 
-Не добавляйте S3 credentials или restic password в `config.yml`.
+## 4. Зашифруйте учётные данные
 
-Используйте workstation flow из [руководства по внешним restic backup](backups-restic.md): создайте зашифрованный bundle `backup.enc.yaml` и доставьте на VPS только runtime credentials.
+Храните учётные данные S3 и пароль restic отдельно от `config.yml`.
 
-## 5. Перейдите к инициализации repository
+На рабочем компьютере создайте зашифрованный файл `backup.enc.yaml`, затем передайте на VPS данные для подключения. [Настройка учётных данных restic](backups-restic.md)
 
-В общем backup guide выполните readiness, установите backup runtime, затем выберите **ровно один** путь владения repository:
+## 5. Подключите репозиторий
 
-- инициализировать новый пустой restic repository; или
-- принять существующий repository после read-only verification.
+На VPS проверьте готовность и установите службу резервного копирования. Затем выберите один вариант.
 
-## Чего эта страница не доказывает
+- Если репозиторий создаётся впервые, инициализируйте его в пустом месте.
+- Если репозиторий уже существует, проверьте, что он открывается, и подключите его.
 
-Создание bucket и token не доказывает, что:
+## Проверьте копии и восстановление
 
-- VPS может аутентифицироваться;
-- restic repository инициализирован;
-- существует свежий snapshot;
-- restore работает;
-- backup переживает уничтожение VPS.
-
-Это отдельные verification/recovery шаги.
-
+На VPS сделайте снимок, проверьте доступ к репозиторию restic и восстановите снимок в закрытую временную папку. В кабинете провайдера можно убедиться, что файлы появились. Проверка восстановления покажет, что restic может их прочитать и вернуть с вашими учётными данными. [Проверка восстановления restic](backups-restic.md)
 
 ## Справка
 
-- Cloudflare R2 S3 API: <https://developers.cloudflare.com/r2/get-started/s3/>
-- R2 authentication: <https://developers.cloudflare.com/r2/api/tokens/>
+- API S3 в Cloudflare R2: <https://developers.cloudflare.com/r2/get-started/s3/>
+- Ключи доступа к R2: <https://developers.cloudflare.com/r2/api/tokens/>

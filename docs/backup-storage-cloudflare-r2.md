@@ -1,10 +1,8 @@
 # Use Cloudflare R2 for off-site backups
 
-> **Alternative provider.** The main Solo VPS guided path uses [Backblaze B2](backup-storage-backblaze-b2.md) because its free start does not require a credit card. If your Cloudflare account asks for a payment method to activate R2, use the default B2 path instead.
+> **Alternative provider.** Use this page to connect a private Cloudflare R2 bucket to restic. The main [off-site backup walkthrough](operations/offsite-backups.md) uses [Backblaze B2](backup-storage-backblaze-b2.md). R2 requires activation on your Cloudflare account before you can create its S3 credentials.
 
-Cloudflare R2 is one concrete managed S3-compatible storage option for Solo VPS restic backups. It does **not** require a second VPS: the only compute host remains your application VPS.
-
-This page covers provider setup only. The generic backup workflow is in [restic off-site backups](backups-restic.md).
+Choose a bucket outside the VPS. Keep using your current server for Coolify and the applications.
 
 ## 1. Create a private bucket
 
@@ -16,16 +14,7 @@ A generic name is enough; do not copy a personal bucket name into public project
 
 ## 2. Create bucket-scoped credentials
 
-Create an R2 S3 API token with:
-
-```text
-permission: Object Read & Write
-scope:      specific backup bucket
-```
-
-Record the generated Access Key ID and Secret Access Key in your password manager/secret workflow. The secret is shown only at creation time.
-
-Do not commit either value.
+In **Cloudflare → R2 object storage → Account Details → API Tokens**, select **Manage** and create an API token. Choose **Object Read & Write** and restrict it to the backup bucket. Copy the generated **Access Key ID** and **Secret Access Key** to your password manager before leaving the page. The latter is shown once. The restic setup asks for these two S3 values. [R2 authentication](https://developers.cloudflare.com/r2/api/tokens/)
 
 ## 3. Put only repository coordinates in Solo VPS config
 
@@ -48,6 +37,8 @@ backup:
 
 `region: auto` is the R2 S3-compatible value used by this provider example.
 
+For a bucket restricted to a jurisdiction, use the endpoint for that jurisdiction shown in Cloudflare. Keep `region: auto`. Edit the existing `backup.repository` section and retain the other backup settings. [Jurisdiction-specific endpoints](https://developers.cloudflare.com/r2/api/tokens/)
+
 ## 4. Create encrypted backup credentials
 
 Do not add S3 credentials or the restic password to `config.yml`.
@@ -63,16 +54,7 @@ Back in the generic backup guide, run readiness, install the backup runtime, the
 
 ## What this page does not prove
 
-Creating a bucket and token does not prove:
-
-- the VPS can authenticate;
-- the restic repository was initialized;
-- a fresh snapshot exists;
-- a restore works;
-- the backup survives VPS destruction.
-
-Those are separate verification/recovery steps.
-
+From the VPS, create a snapshot, check that the repository opens and restore the snapshot into a private temporary directory. The storage console can confirm that files arrived. The restore test confirms that restic can read and recover them with your credentials. [restic restore test](backups-restic.md)
 
 ## References
 

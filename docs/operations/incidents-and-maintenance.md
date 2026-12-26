@@ -1,326 +1,113 @@
-# Handle failures and routine maintenance
+# Handle application incidents and planned maintenance
 
-Use this runbook when a CI run is red, a deployment fails, an application is unavailable, or the server needs planned maintenance.
+Start with the last known working state. Record the time, the affected application or host, the most recent deployment or configuration change, and the first error. Check the public application health URL from outside the VPS and look for an in-progress operation before attempting a fix.
 
-You do not need to deliberately break the working VPS to complete this guide. The goal is to know **what changed, what is still healthy, and where to inspect the cause** before clicking Restart, Redeploy, or starting another deployment.
+## Choose the place to investigate
 
-Complete lost-VPS recovery, replacement-host reconstruction, and Coolify version upgrades are separate procedures.
+| What you see | Where to start |
+| --- | --- |
+| A pull request check is red | In GitHub, open the failed PR check and read its first failed step. Fix the branch and wait for green checks before merging. |
+| A `main` run fails during tests, migration preflight, publishing, or digest verification | In GitHub Actions, identify the failed job. Check that the previous version still responds publicly. The candidate has not reached **Deploy immutable image to Coolify**. |
+| **Deploy immutable image to Coolify** failed | Check the helper result and Coolify **Deployments** before making another deployment. |
+| Health checks fail with no new release | Check the public URL, Coolify application **Logs**, and available external history. If SSH is also unreachable, use the provider console. |
+| Coolify is unavailable while SSH is working | Use [host status and container logs](status-and-logs.md), then check the managed platform. |
 
-## Before you start
+## A deployment failed or stopped responding
 
-At minimum, complete [part 1](../quick-start.md) and [part 2](first-app.md). Depending on the optional capabilities you configured, you may also have:
+In GitHub Actions, open the failed deployment job. In Coolify, open **Application → Deployments** for the same release.
 
-- Grafana for retained logs and host metrics;
-- UptimeRobot for an independent `/healthz` check;
-- PostgreSQL backup/restore;
-- off-site backup in S3-compatible storage.
+- `DEPLOY_FAILED_ROLLBACK_OK`: the helper restored the prior immutable image and verified it healthy. Confirm the previous release at the public application URL and check `/healthz`. CI stays red for the failed candidate.
+- `DEPLOY_FAILED_ROLLBACK_FAILED`: preserve the deployment error and check the running application and exact image. When Coolify shows that the previous operation has finished, follow the [failed-deployment recovery reference](deployment-rollback.md) using the known-good digest printed by CI.
+- Timeout or unknown result: wait for an authoritative final state in Coolify. The original deployment may still be running. Keep additional deployments paused while its outcome is unknown.
 
-Not every application needs every service. In the commands below, run checks only for components you actually configured.
+Image rollback restores the container image. Check database migrations, data changes and side effects through their own recovery plans. Fix the failed candidate in a new PR once the working service is confirmed.
 
-## 1. Know the four different release failures
+## The application is down without a new release
 
-A red GitHub Actions run does not always mean production is broken.
+1. Open the public `/healthz` URL. If configured, compare it with UptimeRobot’s current status.
+2. In Coolify, inspect the application status, recent **Deployments** and **Logs**. If it is stopped and there is no active deployment, select **Start** and check `/healthz` again.
+3. If the failure began after editing **Environment Variables**, restore the previous value, using your secret store for sensitive values. Select **Save** and redeploy after any active deployment completes. Wait for **Running (healthy)** and check the affected application behavior.
+4. In Grafana, use **Drilldown → Logs** for the incident window and **Drilldown → Metrics** for CPU, memory and free disk on `/`.
 
-| Where it failed | What happened to production | What to do |
-| --- | --- | --- |
-| Pull request: tests/lint/build | Nothing. Production did not change | Fix the branch and push another commit |
-| `main`: tests, migration preflight, publish, or image verification | Deployment did not start. The old version keeps running | Fix the cause and make the next normal release |
-| The new image deployment is confirmed failed | The helper attempts to restore the previous immutable image | Wait for rollback to finish and verify the application |
-| Deployment times out or has an unknown result | The operation may still be running | **Do not start a second deployment.** Open Coolify → Deployments first |
-
-Until GitHub reaches **Deploy immutable image to Coolify**, there is no production deployment to roll back.
-
-## 2. If a pull request is red
-
-**In GitHub → application repository → Pull requests → your PR:**
-
-1. Open the failed check.
-2. Find the first failed step and read its error.
-3. Fix the code in the same branch.
-4. Commit and `git push` again.
-5. Wait for green checks before selecting **Merge**.
-
-Do not fix this through Coolify. The PR has not changed production.
-
-## 3. If `main` is red before deployment
-
-**In GitHub → Actions → the run for the `main` commit:**
-
-Check which job failed. If **Application tests**, **Application migration preflight**, **Publish main image**, or **Verify published image by digest** is red, **Deploy immutable image to Coolify** should not release that candidate.
-
-Open the public application and `/healthz`. They should still show the previous working version.
-
-Fix the cause through a normal PR. Do not click **Redeploy** in Coolify just because CI never reached the deployment step.
-
-## 4. If the deployment itself failed
-
-**In GitHub → Actions → the red `Deploy immutable image to Coolify` job:**
-
-Find the final deployment-helper result.
-
-### `DEPLOY_FAILED_ROLLBACK_OK`
-
-This means:
-
-```text
-new image failed
-→ helper restored the previous exact image
-→ previous version is running:healthy again
-→ CI stays red because the new release still failed
-```
-
-Now:
-
-1. Open **Coolify → application → Deployments** and confirm all operations have finished.
-2. Open the public `/healthz`.
-3. Open `/` and confirm the expected previous version still works.
-4. If needed, inspect Grafana Logs around the failed deployment time.
-5. Fix the candidate in a new normal PR. Do not try to make the red workflow green with a manual Redeploy of the old image.
-
-Rollback restores **only the container image**. It does not reverse database migrations, data changes, sent messages, or other external side effects. Risky schema/data changes need a compatible migration plan and a backup before deployment.
-
-### `DEPLOY_FAILED_ROLLBACK_FAILED`
-
-The new image failed and automatic restoration of the previous image also did not complete.
-
-1. Do not start another CI deployment.
-2. In **Coolify → application → Deployments**, wait for the current operation to finish and inspect its final error.
-3. Check the current application status in Coolify.
-4. On the VPS run read-only diagnostics:
+When those checks point to the host, run from the controller:
 
 ```bash
-cd ~/solo-vps
-make ops-status
-make verify-coolify
-```
-
-5. Use the exact known-good recovery path printed by CI and the [failed-deployment recovery reference](deployment-rollback.md). Do not substitute `latest` for an immutable digest.
-
-### Timeout or unknown result
-
-If the helper reports an unknown outcome, automatic rollback intentionally does not start: the first deployment may still be running.
-
-Open **Coolify → Deployments** and wait for a final state. Only then decide whether you need a new release or recovery. Two concurrent writers — CI and a manual Redeploy — make recovery harder.
-
-## 5. If the application is down without a new release
-
-First determine whether the problem is the application or the whole VPS.
-
-**From outside the server:**
-
-1. Open `https://app.example.com/healthz`.
-2. Check UptimeRobot. If it also says DOWN, the failure is visible independently of your browser.
-
-**In Coolify:**
-
-3. Open the application and check its status.
-4. Open **Logs** and recent **Deployments**.
-5. If the application is simply stopped and no deployment is active, select **Start** or **Restart**, then check `/healthz` again.
-
-**In Grafana, when configured:**
-
-6. In **Drilldown → Logs**, select the time when the incident started and inspect the latest application errors.
-7. In **Drilldown → Metrics**, check CPU, memory, and free space on `/`.
-
-If the UI is not enough, run on the VPS:
-
-```bash
-cd ~/solo-vps
 make ops-status
 make verify
 make audit
 ```
 
-`make ops-status`, `make verify`, and `make audit` do not automatically fix the server. They preserve the state you need to understand before making manual changes.
+In audit output, `UNAVAILABLE` marks an evidence boundary. Use `make verify-coolify` for Coolify runtime and `make backup-status` for a configured off-site repository. Workstation-only SOPS tooling can appear unconfigured on the VPS. If SSH is unavailable, open the provider console and investigate the host state before changing access rules.
 
-In the `make audit` summary, `UNAVAILABLE` means **“this particular command did not check it”**, not that the component is broken. Use `make verify-coolify` for Coolify and `make backup-status` for a configured off-site repository. When audit runs directly on the VPS, the capability report may also show the workstation-only SOPS policy/toolchain as `NOT_CONFIGURED` / `NOT_INSTALLED`: by design the private age key and SOPS policy stay on your workstation and are not copied to the VPS.
+## Restart a collector or check backup status
 
-If SSH itself is unavailable, use your VPS provider's console/rescue access. Do not blindly weaken the firewall or SSH policy just to regain a login.
+If the application still responds and only Grafana data stopped, diagnose the corresponding collector on the VPS in `~/solo-vps`.
 
-## 6. If an ENV change broke the application
-
-If the application failed immediately after an Environment Variables change, the image itself may still be healthy.
-
-**In Coolify → application → Environment Variables:**
-
-1. Restore the previous value.
-2. Select **Save**.
-3. Confirm no other deployment is running.
-4. Select **Redeploy**.
-5. Wait for `Running (healthy)` and check the function that uses the variable.
-
-For a secret, do not copy an old value from application logs. Use your password manager or another authoritative secret store.
-
-## 7. Restart collectors separately from the application
-
-A Grafana problem does not mean Coolify or the application needs a restart.
-
-If **logs** stop arriving, on the VPS:
+For retained logs:
 
 ```bash
-cd ~/solo-vps
 sudo systemctl restart solo-vps-alloy.service
 make verify-observability-runtime
 ```
 
-Then make one new application request and find it in Grafana Logs.
+Make a fresh application request and find the new record in Grafana.
 
-If **metrics** stop arriving:
+For metrics:
 
 ```bash
-cd ~/solo-vps
 sudo systemctl restart solo-vps-metrics.service
 make verify-metrics-runtime
 ```
 
-Wait one scrape interval, then select **↻ Refresh** in Grafana Metrics Drilldown.
+Wait for a fresh sample and use **Refresh** in Metrics Drilldown.
 
-If a backup fails, do not restart unrelated services. Start with:
+For off-site backups, start with `make backup-status`. When a new snapshot is needed, `make backup` writes to the configured repository and checks it. Use [Off-site backups](offsite-backups.md) for repository and restore checks.
+
+## Replace the CI deployment token
+
+If you used the 30-day token in [chapter 2](first-app.md), rotate it before expiry.
+
+1. In Coolify, open **Keys & Tokens → API Tokens**. Create a replacement with `read`, `write` and `deploy` permissions. Leave `root` and `read:sensitive` off. Save the new value in your password manager.
+2. In GitHub, open **Settings → Environments → production → Environment secrets** and update `COOLIFY_API_TOKEN`.
+3. Verify the next ordinary release, then revoke the previous token. If a token was exposed, revoke it immediately and update the GitHub secret with a new token.
+
+## Prepare for a planned reboot
+
+Ubuntu security updates run through `unattended-upgrades`. Keep Coolify’s own **Automatic security updates** switch off under this policy. If Ubuntu requests a reboot, choose a window when the provider console is available and you can verify the host afterward.
+
+On the VPS, inspect whether UFW can restart on boot:
 
 ```bash
-cd ~/solo-vps
-make backup-status
+systemctl show ufw.service -p LoadState -p UnitFileState -p ActiveState
 ```
 
-To create one explicit new off-site snapshot:
+Expect `loaded`, `enabled` and `active`. If UFW is masked, keep a working SSH session and the provider console open. Check the saved IPv4/IPv6 rules and TCP `22` before restoring activation. Repeat the fresh-login check after repair and after reboot.
 
-```bash
-make backup
-```
-
-This command writes to external storage. Use it only after off-site backup is configured in chapter 6.
-
-## 8. Replace the Coolify API token before they expire
-
-Chapter 2 created one CI token with a 30-day lifetime. Replace it before it expires.
-
-**In Coolify:**
-
-1. Open **Keys & Tokens → API Tokens**.
-2. Create one replacement token with `read`, `write`, `deploy`. Leave `root` and `read:sensitive` off.
-3. Save the new value in your password manager. Keep the old token for now unless it is compromised.
-
-**In GitHub → application repository → Settings → Environments → production:**
-
-4. Under **Environment secrets**, update `COOLIFY_API_TOKEN`.
-5. The next normal release should complete deployment successfully.
-6. After a successful deployment, delete the old token in Coolify.
-
-If a token leaked, revoke that token immediately, create its scoped replacement, and update the matching GitHub secret. Do not keep a compromised credential alive just to make validation easier.
-
-## 9. Prepare for a planned reboot
-
-In v0.5.0, `make verify` and `make audit` check the live UFW policy, the systemd service and persistent activation in `/etc/ufw/ufw.conf`. Some VPS images mask the service. Rules can then work until the first reboot.
-
-On the VPS, run `systemctl show ufw.service -p LoadState -p UnitFileState -p ActiveState`. Expect `loaded`, `enabled` and `active`. Otherwise keep a working SSH session and provider console open. Before enabling the unit confirm SSH uses TCP 22 and the saved IPv4 and IPv6 rules allow that port and only the chosen web ports. Review custom rules separately. After repair, verify a fresh key login and repeat checks after reboot. Do not reset UFW. A second controlled reboot [confirmed automatic activation](https://github.com/paracosm17/solo-vps/blob/v0.3.0/reviews/2026-12-17-guided-ubuntu-24.md#maintenance-follow-up) after a masked service was restored on Ubuntu 24.04.
-
-Solo VPS already enables Ubuntu security updates through `unattended-upgrades`. Coolify's **Automatic security updates: Off** describes its own optional controller, not the host's existing policy; leave that switch off. General package updates are separate operator maintenance and can restart Docker/system services. A temporary `coolify-redis` DNS error during a Docker restart requires a post-update health check, not immediate reinstallation.
-
-If a package remains **kept back**, inspect its dependency plan first. For example, a split `linux-firmware` package can require additional packages that `apt-get upgrade` will not install:
+For a held package, inspect the dependency plan and available space first. For example, this simulates upgrading `linux-firmware`:
 
 ```bash
 sudo apt-get -s --no-remove install --only-upgrade linux-firmware
 ```
 
-Review added packages, required disk space and service restarts before explicitly installing that package. Do not run `autoremove` or a broad `full-upgrade` merely to clear the dashboard badge. An available update is distinct from an incomplete/broken package transaction; check `sudo dpkg --audit` when an update fails.
+Review planned additions and service restarts. If a previous package transaction failed, use `sudo dpkg --audit` to check its state.
 
-Solo VPS does not enable automatic reboot after Ubuntu security updates. If the system says a reboot is required, choose a maintenance window when you can verify the server immediately afterward.
+### Before reboot
 
-**Before reboot, on the VPS:**
+1. Confirm that GitHub and Coolify have no active deployment.
+2. Check `/healthz` from outside the VPS.
+3. From the controller, run `make verify` and `make audit`. If off-site backup is configured, check `make backup-status` and confirm the latest required PostgreSQL backup completed.
+4. During the window, run `sudo reboot` on the VPS. Your SSH session will disconnect.
 
-```bash
-cd ~/solo-vps
-make verify
-make audit
-```
+### After reboot
 
-If chapter 6 is configured:
+1. Reconnect as the configured administrator and run `make verify` and `make audit` in the active checkout.
+2. For the optional collectors you enabled, use `make verify-observability-runtime` and `make verify-metrics-runtime` and confirm fresh data in Grafana.
+3. If off-site backup is configured, run `make backup-status` and check its timer with `systemctl list-timers solo-vps-backup.timer --no-pager`.
+4. Recheck the external health URL and ensure the uptime monitor is **Up**. Resume the monitor if you paused it.
 
-```bash
-make backup-status
-```
+!!! note "Rehearse on a disposable VPS"
+    Use this checklist on production when a reboot is needed. Use a disposable VPS for a maintenance rehearsal.
 
-Also:
+## Check component versions before upgrading
 
-1. confirm there is no active GitHub/Coolify deployment;
-2. confirm the latest required PostgreSQL backup completed successfully;
-3. check `/healthz` before the maintenance window begins.
-
-Only then run:
-
-```bash
-sudo reboot
-```
-
-The SSH session will disconnect. Wait for the host to boot and reconnect as the configured administrator.
-
-**After reboot:**
-
-```bash
-cd ~/solo-vps
-make verify
-make audit
-```
-
-If chapters 3, 6, and 7 are configured, also run:
-
-```bash
-make verify-observability-runtime
-make verify-metrics-runtime
-make backup-status
-systemctl list-timers solo-vps-backup.timer --no-pager
-```
-
-Then verify externally:
-
-- application `/healthz`;
-- UptimeRobot has returned to **UP**;
-- fresh logs and metrics appear in Grafana.
-
-!!! note "Do not reboot production just to practise"
-    Do not reboot a working production VPS only to tick a documentation box. Use this checklist when a reboot is actually required. Use a disposable/test VPS for a separate rehearsal.
-
-## 10. Do not upgrade Docker and Coolify "while you are here"
-
-Review the currently supported lifecycle with the read-only command:
-
-```bash
-cd ~/solo-vps
-make update
-```
-
-It **does not upgrade** Docker or Coolify.
-
-Ubuntu security updates are handled separately and automatic reboot is disabled. Change Docker major versions and Coolify only through the [upgrade guide](../upgrades.md) and inside the version window supported by the current Solo VPS release.
-
-Do not enable a floating `latest`, unattended Coolify upgrades, or a manual Docker package upgrade simply because an upstream version appeared. A control-plane change needs backup/recovery prerequisites and a clear verification path first.
-
-## 11. A short incident sequence
-
-When something breaks, use the same order every time:
-
-```text
-1. What is unavailable: the app, Coolify, SSH, or the whole VPS?
-2. Was there a deploy, ENV change, update, or reboot just before it?
-3. Is an operation still active? If yes, do not start another one.
-4. Do GitHub/Coolify show a release error or a runtime error?
-5. Do Grafana Logs explain the application failure?
-6. Do Grafana Metrics show CPU/RAM/disk exhaustion?
-7. What do make ops-status / make verify / make audit report?
-8. Only then make the smallest corrective change.
-```
-
-Do not begin an incident with `docker rm`, `chmod -R`, deleting `/data/coolify`, disabling the firewall, or recreating secrets. Those actions destroy evidence and can turn a local fault into a recovery problem.
-
-## Done
-
-This chapter is complete when these boundaries are clear:
-
-- a red PR or build before deployment does not change production;
-- `DEPLOY_FAILED_ROLLBACK_OK` restores the previous image, not database state or external side effects;
-- timeout/unknown deployment status means you wait for the first operation before starting another;
-- the application, retained logs, metrics, and backup runtime are verified independently;
-- planned maintenance has a baseline and recovery material before the change, then verification afterward;
-- a Docker/Coolify upgrade is not an ordinary "while I am here" package update.
-
-For a planned release update, start with [Update Solo VPS, Coolify and Traefik](updates.md). Detailed [component upgrade procedures](../upgrades.md) and [lost-VPS recovery](../disaster-recovery.md) are separate guides.
+From the controller, `make update` shows the available lifecycle actions. Use [Update Solo VPS, Coolify and Traefik](updates.md) to choose the registered channel and [the upgrade guide](../upgrades.md) for component prerequisites. If the VPS must be rebuilt, follow [lost-VPS recovery](../disaster-recovery.md).

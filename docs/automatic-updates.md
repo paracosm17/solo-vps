@@ -1,39 +1,21 @@
 # Automatic security updates
 
-Solo VPS enables unattended Ubuntu security updates while deliberately leaving automatic reboot disabled.
+Solo VPS enables Ubuntu’s `unattended-upgrades` during `make apply`. APT uses the Ubuntu release and security origins, including the relevant Ubuntu ESM security origins when available. The automatic policy excludes general `-updates`, `-proposed`, `-backports`, PPAs and third-party repositories. Docker and Coolify follow the separate [upgrade procedure](upgrades.md).
 
-## Policy
+## Check the live policy
 
-The managed unattended-upgrades policy allows the Ubuntu release/security origins used by the host baseline and excludes broad `-updates`, `-proposed`, `-backports`, PPAs, and unrelated third-party repositories from the automatic security path.
-
-Docker and Coolify use separate, explicit lifecycle policies; they are not silently upgraded by Ubuntu unattended-upgrades.
-
-## Reboot policy
-
-Automatic reboot is disabled. If Ubuntu reports that a reboot is required, schedule it when you can verify the platform afterward.
-
-After a reboot:
+Run from the controller checkout:
 
 ```bash
-make verify
-make audit
+make verify-updates
 ```
 
-and confirm your public application health endpoint externally.
+The check reads the effective APT policy and confirms that `apt-daily.timer` and `apt-daily-upgrade.timer` are active and enabled. Its report includes `reboot_required` and the update log directory, `/var/log/unattended-upgrades`. A passing check confirms configuration and timer state. Inspect the logs on the VPS if you need to know whether a particular update installed successfully.
 
-## Apply and verify
+Coolify’s **Automatic security updates** switch controls its own updater. Leave it off when Solo VPS manages the host with APT.
 
-The update policy is part of the normal host lifecycle:
+## Schedule a required reboot
 
-```bash
-make apply
-make verify
-```
+The host keeps running when Ubuntu creates `/var/run/reboot-required`. Schedule the reboot for a time when you can reconnect and verify the server. Follow the checklist in [Incidents and maintenance](operations/incidents-and-maintenance.md), including an external application health check after reboot.
 
-## Why this is conservative
-
-Security patches should arrive without turning host/platform version changes into an unreviewed chain reaction. Docker major versions, Coolify versions, and project dependencies therefore remain explicit upgrade decisions.
-
-## References
-
-- Ubuntu unattended-upgrades documentation: <https://help.ubuntu.com/community/AutomaticSecurityUpdates>
+If verification reports extra APT origins or inactive timers, compare the effective configuration with `/etc/apt/apt.conf.d/99zz-solo-vps-unattended-upgrades` and inspect any local overrides. Keep Docker and Coolify version changes in the explicit lifecycle.

@@ -60,3 +60,6 @@ ansible/inventories/local/
 # Documentation build
 .venv-docs/
 site/
+
+/docs-ui/node_modules/
+/docs/assets/ui/

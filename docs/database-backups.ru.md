@@ -1,143 +1,128 @@
-# Backup и restore PostgreSQL
+# Резервное копирование и восстановление PostgreSQL
 
-Solo VPS делегирует плановые logical backup **PostgreSQL под управлением Coolify** самому Coolify, а сверху добавляет policy/verification и намеренно отдельное restore exercise.
+Coolify создаёт логические копии своих баз PostgreSQL по расписанию. Сначала [проверьте восстановление локальной копии](operations/postgresql-backups.md), затем [восстановите внешнюю копию](operations/offsite-backups.md). Здесь описаны проверка архива, пробное восстановление из терминала и ограничения работы через API.
 
-Главное правило простое: **успешной backup job недостаточно; recovery должен восстановить данные в disposable database и проверить факт, значимый для приложения.**
+## Как распределены обязанности
 
-## Граница ответственности
+Coolify запускает резервное копирование по расписанию и создаёт логические дампы. Утилита Solo VPS подключается к локальному API и управляет одним явно выбранным расписанием Coolify. Дампы по этому расписанию по-прежнему создаёт Coolify.
 
-Coolify отвечает за backup schedule и logical dumps. В Solo VPS есть helper для одного явно принадлежащего проекту schedule через loopback API; он **не запускает второй database dump scheduler**.
-
-> **API-помощник резервных копий:** проверка соответствия хранилища пока не подтверждена для текущего релиза. Используйте [панель Coolify и процедуру восстановления](operations/offsite-backups.md). Помощник отклоняет ответы, по которым нельзя доказать выбор нужного хранилища.
+> **Работа через API.** Проверка выбранного хранилища пока не подтверждена для текущего релиза. Если ответ API не позволяет сверить хранилище, утилита останавливается. Настраивайте копирование через панель. [Настройка и проверка внешних копий](operations/offsite-backups.md)
 
 ```text
 Coolify
-  → database lifecycle
-  → pg_dump/custom-format backup
-  → S3 upload and schedule
+  → запуск и обслуживание базы
+  → создание логического архива pg_dump
+  → расписание и отправка копии в S3
 
 Solo VPS
-  → desired schedule/retention policy
-  → loopback-only API ownership and verification
-  → archive inspection
-  → disposable restore safety checks
-  → application-relevant read-only verification query
+  → правила расписания и хранения
+  → управление одним расписанием через локальный API
+  → проверка структуры архива
+  → проверка отдельной базы перед восстановлением
+  → проверка восстановленных данных запросом на чтение
 ```
 
 ## Политика по умолчанию
 
-Текущая стартовая policy:
+Для планирования утилита использует следующие значения по умолчанию.
 
-```text
-frequency:            daily
-S3 copy:              enabled
-local copies:         2
-S3 retention:         30 days
-freshness threshold:  36 hours
-```
+| Параметр | Значение |
+| --- | --- |
+| Периодичность | Ежедневно (`daily`) |
+| Копия в S3 | Включена |
+| Число локальных копий | 2 |
+| Хранение копий в S3 | 30 дней |
+| Допустимый возраст копии | 36 часов |
 
-Эти defaults не доказывают, что реальный внешний object существует.
+Появление объекта в хранилище проверьте отдельно после запуска копирования.
 
-## Условный helper Coolify API
+## Проверка расписания через API Coolify
 
-Helper обращается только к приватному Coolify API (`127.0.0.1:8000` или проверенному local-forward endpoint). API token передаётся через environment и не является аргументом команды.
+Утилита обращается к закрытому API Coolify по `127.0.0.1:8000` или через проверенное локальное перенаправление порта. Передавайте токен API через переменную окружения.
 
-Начните с non-mutating plan:
+Для просмотра политики сначала получите план. Эта команда работает без токена и обращения к Coolify.
 
 ```bash
+read -r -p 'Coolify database resource UUID: ' DATABASE_UUID
+read -r -p 'Coolify S3 storage UUID: ' STORAGE_UUID
+read -r -p 'PostgreSQL database name: ' DATABASE_NAME
 make database-backup-plan \
-  DATABASE_BACKUP_DATABASE_UUID=<database-uuid> \
-  DATABASE_BACKUP_S3_STORAGE_UUID=<s3-storage-uuid> \
-  DATABASE_BACKUP_DATABASES=<database-name>
+  DATABASE_BACKUP_DATABASE_UUID="$DATABASE_UUID" \
+  DATABASE_BACKUP_S3_STORAGE_UUID="$STORAGE_UUID" \
+  DATABASE_BACKUP_DATABASES="$DATABASE_NAME"
 ```
 
-Если у database уже есть schedule, проверьте/adopt его вместо создания duplicate. Mutating configuration и trigger operations требуют явного confirmation, предусмотренного Makefile.
+Если у базы уже есть расписание, используйте его и проверьте настройки в панели. Изменение расписания и ручной запуск через утилиту требуют подтверждения в Makefile.
 
-UUID schedule, которым владеет Solo VPS, хранится во внешнем controller state, а не в Git.
+Идентификатор расписания, принятого под управление Solo VPS, хранится во внешнем каталоге состояния контроллера.
 
-## Запустите и проверьте реальный backup
+## Проверьте фактическую копию
 
-После настройки:
+В Coolify откройте расписание базы, нажмите **Backup Now** и дождитесь успешного запуска с размером архива больше нуля. В **Backup Availability** проверьте, сообщает ли Coolify о копии в S3. Затем найдите этот объект у провайдера и восстановите его в новой тестовой базе. [Внешнее копирование и восстановление](operations/offsite-backups.md)
 
-```bash
-make database-backup-trigger \
-  DATABASE_BACKUP_DATABASE_UUID=<database-uuid> \
-  DATABASE_BACKUP_S3_STORAGE_UUID=<s3-storage-uuid> \
-  DATABASE_BACKUP_DATABASES=<database-name>
+Проверка через экспериментальный API сверяет политику расписания, результат запуска, размер, давность и статус загрузки в S3. В отчёте выводится `S3 object independently verified: no`. Саму копию проверяйте через хранилище и восстановление.
 
-make database-backup-verify \
-  DATABASE_BACKUP_DATABASE_UUID=<database-uuid> \
-  DATABASE_BACKUP_S3_STORAGE_UUID=<s3-storage-uuid> \
-  DATABASE_BACKUP_DATABASES=<database-name>
-```
+## Проверьте структуру архива PostgreSQL
 
-Verification проверяет совпадение policy, успешный latest execution, положительный размер archive, freshness и reported S3 success.
-
-Она намеренно сообщает:
-
-```text
-S3 object independently verified: no
-```
-
-потому что success record Coolify не является независимой проверкой object store.
-
-## Формат PostgreSQL archive
-
-Документированный PostgreSQL backup Coolify использует custom-format archive с отключённым восстановлением ownership/ACL. Скачанный archive можно проверить без restore:
+Coolify сохраняет дамп PostgreSQL в архиве для `pg_restore`. При пробном восстановлении владельцы и права доступа из копии не переносятся. Скачанный архив можно проверить отдельно.
 
 ```bash
 make database-restore-inspect DATABASE_RESTORE_ARCHIVE=/path/to/database.dump
 ```
 
-Archive inspection доказывает только структуру.
+Эта команда проверяет структуру архива. Для проверки данных восстановите его и прочитайте нужную запись.
 
-## Disposable restore exercise
+## Восстановите архив в отдельной базе
 
-Восстанавливайте в database, созданную специально для упражнения. Её имя должно начинаться с:
+Создайте отдельную пустую базу для упражнения. Её имя должно начинаться с
 
 ```text
 solo_vps_restore_
 ```
 
-Target должен быть пустым. Credentials должны поступать через приватный `PGPASSFILE`; helper отклоняет password command-line options и не использует `PGPASSWORD`.
+Храните пароль в закрытом файле `PGPASSFILE`. Команда принимает путь к этому файлу.
 
-Настоящее доказательство выглядит так:
+Последовательность проверки
 
 ```text
-custom-format archive
-→ prove target DB is empty
-→ pg_restore
-→ run one application-relevant read-only SELECT
-→ compare the exact expected result
+Логический архив PostgreSQL
+→ Проверка, что тестовая база пуста
+→ Восстановление через pg_restore
+→ Запрос SELECT к нужным данным приложения
+→ Сверка с точным ожидаемым ответом
 ```
 
-Make target:
+Запустите проверку из каталога Solo VPS в Linux или WSL с совместимыми клиентами `psql` и `pg_restore`. Сначала создайте отдельную пустую базу и проверьте подключение к тестовому экземпляру. Если адрес, порт или пользователь отличаются от `127.0.0.1`, `5432` и `postgres`, укажите значения через `DATABASE_RESTORE_HOST`, `DATABASE_RESTORE_PORT` и `DATABASE_RESTORE_USER`. Добавьте соответствующую запись в закрытый файл паролей в формате PostgreSQL `host:port:database:user:password` и установите права `0600`.
+
+Пример рассчитан на таблицу `solo_vps_backup_probe` из главы 4. Для другой копии подставьте запрос к своим данным и известный ожидаемый результат.
 
 ```bash
+read -r -p 'Path to the PostgreSQL dump: ' RESTORE_ARCHIVE
+read -r -p 'Path to the private PostgreSQL password file: ' RESTORE_PGPASS
 make database-restore-exercise \
-  DATABASE_RESTORE_ARCHIVE=/path/to/database.dump \
+  DATABASE_RESTORE_ARCHIVE="$RESTORE_ARCHIVE" \
   DATABASE_RESTORE_DATABASE=solo_vps_restore_example \
-  DATABASE_RESTORE_PGPASS_FILE=/path/to/private.pgpass \
-  DATABASE_RESTORE_VERIFY_QUERY='SELECT ...' \
-  DATABASE_RESTORE_EXPECT='<expected-value>' \
+  DATABASE_RESTORE_PGPASS_FILE="$RESTORE_PGPASS" \
+  DATABASE_RESTORE_VERIFY_QUERY='SELECT value FROM solo_vps_backup_probe WHERE id = 1' \
+  DATABASE_RESTORE_EXPECT='before-backup' \
   DATABASE_RESTORE_CONFIRM=I_HAVE_VERIFIED_A_DISPOSABLE_POSTGRES_RESTORE_TARGET
 ```
 
 Проверьте запросом конкретные данные приложения. После успешного восстановления запишите SHA-256 проверенного архива и время проверки в [опись для переезда](move.md).
 
-## Собственная database Coolify — отдельный ресурс
+## Резервная копия самой панели Coolify
 
-При потере VPS нужен также **backup database самого Coolify**, потому что в ней содержатся dashboard/resource metadata. Это отдельный recovery input от PostgreSQL archives приложений.
+При потере VPS нужна отдельная копия базы Coolify. В ней хранятся проекты, ресурсы и настройки панели. Данные приложений PostgreSQL восстанавливаются из других архивов.
 
-## Граница application migration
+## Изменения схемы и данных приложения
 
-`Application tests` и rollback container image не доказывают database recovery. Шаблон GitHub Actions содержит отдельный application-owned migration preflight; irreversible schema/data changes всё равно требуют backup/restore или forward-fix plan.
+Шаг `Application tests` проверяет приложение. Откат контейнера возвращает образ предыдущей версии. Шаблон GitHub Actions предусматривает отдельную проверку миграций на стороне приложения. Перед необратимым изменением схемы или данных подготовьте восстановление из копии либо последующую исправляющую миграцию.
 
-## Никогда не делайте так
+## Правила работы с копиями
 
-- не копируйте raw live PostgreSQL data directories через restic как database strategy;
-- не создавайте duplicate host-level database dump scheduler;
-- не храните database/S3 passwords в public config;
-- не публикуйте Coolify API для backup automation;
-- не считайте наличие archive или `pg_restore --list` успешным restore;
-- не выполняйте restore proof в непустую production database.
+- Для работающего PostgreSQL создавайте логические копии. Копия файлов работающей базы не заменяет логический дамп.
+- Управляйте расписанием в Coolify. Второе расписание на VPS приведёт к повторному созданию дампов.
+- Храните пароли PostgreSQL и ключи S3 вне открытой конфигурации.
+- Оставляйте API Coolify для резервного копирования доступным только локально.
+- Проверяйте чтение данных после восстановления. Наличие архива и вывод `pg_restore --list` показывают только, что его можно открыть.
+- Для пробного восстановления выделяйте отдельную пустую базу.

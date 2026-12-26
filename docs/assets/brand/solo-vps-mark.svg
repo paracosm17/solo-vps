@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Solo VPS">
-  <rect x="5" y="7" width="38" height="14" rx="4" fill="none" stroke="#58A6FF" stroke-width="3"/>
-  <rect x="5" y="27" width="38" height="14" rx="4" fill="none" stroke="#58A6FF" stroke-width="3"/>
-  <circle cx="12" cy="14" r="2" fill="#58A6FF"/>
-  <circle cx="12" cy="34" r="2" fill="#58A6FF"/>
-  <path d="M19 14h15M19 34h15" stroke="#58A6FF" stroke-width="3" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" role="img" aria-label="Solo VPS">
+  <rect width="36" height="36" rx="10" fill="#2164ef"/>
+  <g fill="none" stroke="white" stroke-width="2" stroke-linejoin="round">
+    <rect x="7.8" y="8.5" width="20.4" height="7.3" rx="2.4"/>
+    <rect x="7.8" y="20.2" width="20.4" height="7.3" rx="2.4"/>
+    <path d="M12.2 12.15h.3m-.3 11.7h.3" stroke-linecap="round"/>
+  </g>
 </svg>

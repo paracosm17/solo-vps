@@ -1,138 +1,50 @@
 # Install and access Coolify
 
-Solo VPS installs Coolify without giving the upstream installer ownership of SSH, Docker, or firewall configuration. The host stays Ansible-owned; Coolify owns application/runtime state under `/data/coolify`.
+Follow [Quick Start](quick-start.md) for the complete installation, from a clean Ubuntu VPS through the first HTTPS login. This page explains the Coolify stage, how to check it, and what to do if it stops partway.
 
-## Current pinned platform
+## Prepare the host
 
-```text
-Coolify:           {{ solo_vps_coolify_target }}
-image:             docker.io/coollabsio/coolify:{{ solo_vps_coolify_target }}
-Docker support:    29.x
-management bind:   127.0.0.1
-management ports:  8000, 6001, 6002
-data root:          /data/coolify
-```
+Complete `make apply`, prove the workstation and provider recovery access paths, and finish [SSH hardening](ssh-hardening.md). Reconnect as the configured administrator. The standard first-install gate expects at least 2 vCPU, 2 GiB nominal RAM, 30 GiB free on the root filesystem, Docker Engine 29.x, and Compose 2.24.4 or later. Ports `8000/6001/6002` must be free, and the host must have no unrelated Coolify installation under `/data/coolify`.
 
-The version and first-install artifacts are project dependencies, not per-host configuration knobs.
+For a separate read-only check before installation, run `make coolify-readiness` from the controller checkout. If it reports existing state, identify its origin before changing any files.
 
-## Before installation
+## Start the pinned release
 
-Complete the host and SSH stages first:
-
-```bash
-make apply
-make secure
-```
-
-Reconnect as `admin.user`, then run:
-
-```bash
-make doctor
-make verify
-make audit
-```
-
-The fresh-install path expects `/data/coolify` to be unused by an unrelated Coolify installation.
-
-## Install the platform
-
-**Where: managed VPS/controller as `admin.user`**
+From the active controller checkout, after reconnecting as the administrator on the same-VPS path, run:
 
 ```bash
 make platform
 ```
 
-On a fresh host, `make platform` performs readiness checks, installs the pinned release and verifies its bootstrap health and private ports. Complete the first account, HTTPS dashboard and Sentinel setup before `make verify-coolify`. On a previously managed host, `make platform` also runs the full verification.
+Solo VPS starts the pinned `docker.io/coollabsio/coolify:{{ solo_vps_coolify_target }}` Compose model, generates first-install secrets and the local SSH identity, and records ownership after health and exposure checks pass. Solo VPS manages the host SSH, Docker and firewall. Coolify manages its runtime and application state under `/data/coolify`.
 
-The separate Coolify Traefik proxy is restricted to public **TCP 80/443**. Solo VPS persists the port policy through Coolify’s native proxy configuration before first-install verification. Host port 8080 and UDP 443 are not published; HTTP/3 is outside this core network profile. Coolify continues to own routing, certificates and the base proxy configuration.
+A successful fresh run reports healthy bootstrap with management ports bound to `127.0.0.1`. These are the web/API on `8000` and realtime ports `6001/6002`. Leave them private. The public Coolify Traefik proxy exposes TCP `80/443` for routing and certificates. TCP `8080` and UDP `443` are outside the supported public proxy profile.
 
-On an older installation, `make platform` also repairs a running proxy with extra published ports. This recreates the proxy and briefly interrupts HTTP/HTTPS traffic. It does not pull a new proxy image, restart application containers or regenerate Coolify credentials. If the saved Compose model would change the image or drop extra application networks, automatic recreation stops for review; restart through Coolify's proxy UI after reviewing its configuration, then rerun verification.
+## Sign in and verify
 
-The readiness gate checks the current admin identity, supported Docker/Compose versions, host Docker config, minimum CPU/memory/disk, management-port availability, and existing Coolify state.
+Use the workstation SSH tunnel in [Quick Start](quick-start.md) to open `http://127.0.0.1:18000`. Keep the tunnel open while creating the first account. On **Welcome to Coolify**, choose **Skip Setup**. Use the existing local server. Follow Quick Start and [Dashboard domain](operations/coolify-dashboard-domain.md) to set the HTTPS dashboard URL and configure Sentinel on that server. Keep Sentinel’s port `8888` private.
 
-## What the installer owns
-
-Solo VPS creates the pinned Coolify filesystem/runtime skeleton, generates first-install secrets without printing them, creates the localhost SSH identity used by Coolify, starts the pinned Compose model, and writes the managed marker only after health and exposure checks pass.
-
-It deliberately keeps the management/realtime publications on loopback:
-
-```text
-127.0.0.1:8000 → Coolify web/API
-127.0.0.1:6001 → realtime service
-127.0.0.1:6002 → realtime service
-```
-
-Do not add public firewall rules for those ports.
-
-## Create the first Coolify account
-
-**Where: workstation**
-
-Open an SSH tunnel from PowerShell or a Linux/macOS terminal. Local port 18000 leaves port 8000 available for the documentation site:
-
-```bash
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18000:127.0.0.1:8000 -L 127.0.0.1:6001:127.0.0.1:6001 -L 127.0.0.1:6002:127.0.0.1:6002 <admin.user>@<server>
-```
-
-Then open:
-
-```text
-http://127.0.0.1:18000
-```
-
-Keep the tunnel terminal open; `-N` does not open a remote shell, so waiting without a prompt is normal. If SSH reports a forwarding error, resolve the local port conflict before opening the page. Create the first account through this private path.
-
-After you configure a normal HTTPS dashboard domain, set **Servers → `server.hostname` → Sentinel → Configuration → Coolify URL** to that URL, leave debug off, enable and sync Sentinel, and wait for **Sentinel In Sync**. Raw management ports and Sentinel port `8888` remain private. See [Coolify dashboard domain and browser terminal](operations/coolify-dashboard-domain.md).
-
-## Verify Coolify
-
-**Where: VPS/controller**
+Wait for **Sentinel In Sync**, then run from the active controller checkout:
 
 ```bash
 make verify-coolify
-make audit
 ```
 
-Run this after Sentinel onboarding. Verification checks the managed marker, pinned Coolify and Sentinel identities, health endpoints, HTTPS Sentinel push configuration, localhost SSH integration, bounded filesystem permissions, Docker daemon ownership boundary, and loopback-only publications without printing secret values. Confirm **Sentinel In Sync** in the dashboard as the final delivery check.
+The check reads the managed marker, checks Coolify and Sentinel image identities and service health, confirms the Sentinel HTTPS configuration and local SSH integration, and verifies the private port publications and host integration. Confirm that the HTTPS dashboard opens independently of the workstation tunnel.
 
-## Idempotent second run
+## Diagnose a stopped or repeated run
 
-Once the installation is marked as Solo VPS-managed, a second:
+| What you observe | What to do |
+| --- | --- |
+| Local port forwarding fails | Keep the existing dashboard settings. Free the workstation port named by SSH and reopen the tunnel with `ExitOnForwardFailure=yes`. |
+| Fresh-run check reports used ports or data | Identify the listener or existing installation first. Preserve `/data/coolify` while you establish which installer and revision created it. |
+| A known first install stopped with `.solo-vps-installing` | Retry `make platform` with the original installation identity. The managed resume path preserves existing secrets and the local SSH key. |
+| An older Solo VPS first install stopped without a marker | Review the [command reference](command-reference.md) for the explicit `make coolify-recover` procedure. It requires a known, reviewed interrupted install. |
+| A managed runtime or local backup path reports `Permission denied` | Use the supported reconciliation via `make platform` then `make verify-coolify`. Preserve the exact error if it persists. Avoid recursive ownership or mode changes under `/data/coolify`. |
+| An upgrade remains in progress | Inspect the original [update channel and phase](operations/updates.md). Use the Stable plan or Reviewed upgrade-resume procedure according to that channel. |
 
-```bash
-make platform
-```
+## Reconcile an existing installation
 
-reconciles only the supported integration state and verifies it. It does not intentionally regenerate first-install secrets or treat a rerun as an upgrade.
+On an existing supported installation, `make platform` verifies the recorded release and can reconcile supported integration state. For older reviewed installs with extra proxy publications, this may recreate Traefik and briefly interrupt HTTP/HTTPS. If the saved model would change the image or drop additional application networks, reconciliation stops for review. Inspect the Coolify proxy configuration, then use its supported restart path and verify again.
 
-
-## If proxy/resource paths show permission errors
-
-Do not recursively `chmod` or `chown` `/data/coolify` and do not repair one resource UUID manually.
-
-Reconcile the supported integration:
-
-```bash
-make platform
-make verify-coolify
-```
-
-If the failure is a local backup error containing `/data/coolify/backups/...: Permission denied`, the same `make platform`/`make verify-coolify` path restores the separate private write+traverse boundary required by non-root backup jobs. Do not broaden permissions across all of `/data/coolify`.
-
-If the error remains, preserve the exact Coolify deployment/proxy/backup log and use it as a reproducible bug report.
-
-## Interrupted first install
-
-An interrupted unmarked first install is a recovery case, not a normal rerun. Use the explicit, reviewed recovery path documented in the command reference; never adopt unknown `/data/coolify` state automatically.
-
-## Upgrades
-
-A normal `make platform` does not upgrade Coolify. The supported alpha lifecycle is previous-supported `{{ solo_vps_coolify_origin }}` → current-supported `{{ solo_vps_coolify_target }}`; use the [Upgrade guide](upgrades.md) for the safety-gated procedure.
-
-## Related
-
-- [Deploy your first application](operations/first-app.md)
-- [Daily operator UI](operations/operator-ui.md)
-- [Architecture](architecture.md)
-
-On repeated `make platform`, first-install readiness is skipped for a completed platform. Its own interrupted install with `.solo-vps-installing` resumes automatically, preserving existing secrets and the SSH key. Older transactions use the bounded recovery path. If the marker is absent or identity differs, inspect the original revision/config; unknown `/data/coolify` is not adopted. Interrupted upgrades require the separate `make coolify-upgrade-resume` path.
+Version changes use the [Upgrade guide](upgrades.md) and [current update procedure](operations/updates.md). The reviewed transition is `{{ solo_vps_coolify_origin }}` → `{{ solo_vps_coolify_target }}`. For an installed Stable patch, follow the registered Stable channel and its receipt.

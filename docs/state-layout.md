@@ -1,11 +1,22 @@
-# Persistent state and source checkout
+# Files and installation state
 
-Solo VPS deliberately separates **replaceable source code** from **operator-owned installation state**. Updating or recloning the repository should not destroy your config, inventory, encrypted secret bundles, or recovery metadata.
+A fresh clone gives you the project files. To manage an existing VPS you also need its configuration, inventory and operation records. Application data lives on the VPS itself.
+
+## Find your files
+
+On the Linux controller, open the project as the account used for setup. During the first installation the VPS itself may be the controller. Run the following before switching directories or users.
+
+```bash
+make paths
+```
+
+Check `source`, `data`, `config`, `inventory` and `state`. Each user has a different home directory. If a path looks wrong, check the current account and environment before running `make init` or registering a server.
 
 ## Default Linux layout
 
+The example assumes a checkout at `~/solo-vps` and no environment overrides. The default data root is `$XDG_DATA_HOME/solo-vps` or `~/.local/share/solo-vps`. You can override it with `SOLO_VPS_DATA_DIR`. Some directories appear only after you enable the corresponding feature.
+
 ```text
-~/solo-vps/                              Git checkout
 ~/.local/share/solo-vps/
 ├── config/
 │   ├── config.yml
@@ -14,80 +25,41 @@ Solo VPS deliberately separates **replaceable source code** from **operator-owne
 ├── sops/
 ├── secrets/
 │   ├── backup.enc.yaml
+│   ├── metrics.enc.yaml
 │   └── observability.enc.yaml
 ├── evidence/
 │   └── disposable-clean-target/
 └── state/
+    ├── cli/
     └── database-backups/
 ```
 
-Use:
-
-```bash
-make paths
-```
-
-to print the active paths rather than assuming defaults.
-
-## What belongs in the source checkout
-
-The Git checkout contains public/reviewable product source: Ansible, scripts, templates, example config, docs, tests, and contracts.
-
-Do not create mutable installation config or plaintext credentials inside the checkout.
-
-## What stays outside Git
-
-Persistent Solo VPS data includes:
-
-- active `config.yml` and inventory;
-- pinned controller toolchain state;
-- SOPS policy/public recipient metadata;
-- encrypted backup/observability secret bundles;
-- local validation evidence, including `evidence/disposable-clean-target/` when that maintainer harness is used;
-- small operator ownership/state records.
-
-The `state/database-backups/` directory stores small ownership records for Solo VPS-managed Coolify backup schedules. It **does not store database or S3 credentials there**.
-
-
-## VPS runtime state is separate again
-
-Some runtime state belongs neither in Git nor in the controller data directory:
-
-```text
-/data/coolify/                 Coolify runtime/application state
-/etc/solo-vps/backup/         root-only backup runtime credentials/config
-/run/solo-vps-docker-api/     optional observability runtime socket/state
-/etc/tmpfiles.d/solo-vps-observability.conf
-```
-
-## Source updates
-
-A source update must not silently replace persistent config. The normal pattern is:
-
-```text
-review new Solo VPS source
-→ run source validation
-→ inspect upgrade/release notes
-→ use existing persistent state
-→ run doctor/verify before mutation
-```
-
-Deleting `~/solo-vps` does not delete `~/.local/share/solo-vps/`, `/data/coolify/`, or root-only runtime credentials.
-
-## Moving to a replacement checkout
-
-Before deleting an old checkout:
-
-1. run `make paths`;
-2. confirm the external data directory is backed up as required;
-3. clone/extract the reviewed replacement source;
-4. run `make setup` / controller checks against the existing state;
-5. run `make doctor` before target mutation.
-
-A previous checkout is not a generic runtime rollback mechanism. See [Upgrade guide](upgrades.md).
+- `config/` holds installation settings and the Ansible inventory. Keep both outside Git.
+- `toolchain/` contains the local tools. `sops/` records policy and public recipients. `secrets/` contains encrypted bundles. Keep the [private age key](secrets-sops-age.md) separately.
+- `evidence/disposable-clean-target/` belongs to the optional maintainer test environment.
+- `state/database-backups/` holds small ownership records for Solo VPS-managed Coolify backup schedules. Solo VPS does not store database or S3 credentials there.
 
 ## CLI state
 
-`$SOLO_VPS_STATE_DIR/cli/installation.json` records the installation ID, selected release, and paths to source, configuration, inventory and Ansible runtime. Repeating registration with identical inputs can finish publication of the first report after an interruption. The CLI directory uses mode `0700` and files use `0600`. Private reports reside under `reports/`, with `latest` pointing to the last completed report. The CLI bundle lives independently of the active checkout under `~/.local/lib/solo-vps-cli/`. See the [registration instructions](command-reference.md).
+Under `$SOLO_VPS_STATE_DIR/cli/`, `installation.json` identifies the registered release and points to its source, configuration, inventory and Ansible environment. The launcher bundle in `~/.local/lib/solo-vps-cli/` can be newer. See [registration](command-reference.md).
 
-Each new Markdown report has a private JSON file in `reports/.metadata/` containing the structured result and its integrity information. The recovery journal, when present, is stored separately in `operation-journal.json`. A newer journal schema blocks planning and preserves the original file.
+The CLI directory is private (`0700`) and its files use `0600`. `reports/latest` points to the last completed report. `reports/.metadata/` holds the corresponding structured results and integrity information. If the first report was interrupted, identical registration inputs can finish publishing it locally.
+
+If `operation-journal.json` exists, preserve it. An unsupported newer journal format blocks planning. Inspect [the last operation](operations/status-and-logs.md) before trying another change.
+
+## Files on the VPS
+
+| Path | Purpose |
+| --- | --- |
+| `/data/coolify/` | Files used by the panel and its services |
+| `/etc/solo-vps/backup/` | Backup settings and credentials accessible only to root |
+| `/run/solo-vps-docker-api/` | Socket for the optional log collector |
+| `/etc/tmpfiles.d/solo-vps-observability.conf` | Rules that recreate the socket directory at boot |
+
+## Change the checkout safely
+
+1. Keep the original checkout and back up the controller state. Preserve the wizard’s original files and any unfinished operation records.
+2. Follow the [upgrade guide](upgrades.md) to prepare a separate, verified release. Compare `make paths` from both directories under the same account.
+3. Check the controller and run `make doctor` before a host change. If paths or versions differ unexpectedly, stop and resolve the discrepancy.
+
+Reverting the source directory leaves running containers and databases unchanged. For a lost VPS use the [recovery guide](disaster-recovery.md).

@@ -1,67 +1,37 @@
-# Coolify dashboard через HTTPS
+# Настройте HTTPS для панели Coolify
 
-После первой регистрации через SSH tunnel используйте отдельный HTTPS hostname для обычного доступа к Coolify. Raw management ports должны оставаться приватными.
+После регистрации владельца Coolify через SSH-туннель задайте домен панели в настройках экземпляра. Затем проверьте вход в браузере и работу терминала, если он вам нужен.
 
-## 1. Создайте DNS record
+## Задайте адрес панели
 
-Используйте hostname, например:
+1. В панели DNS создайте **A**-запись для домена панели, например `coolify.example.com`, с публичным IPv4 вашего VPS. В Cloudflare выберите **DNS only**. Добавляйте AAAA-запись только при рабочем IPv6 и доступности HTTPS по этому адресу.
+2. В левом меню Coolify откройте **Settings → Configuration → General**.
+3. В поле **URL** введите полный адрес, например `https://coolify.example.com`, и нажмите **Save**. Поле **IP Address/Domain** на странице сервера отвечает за SSH. Для встроенного сервера в нём остаётся `host.docker.internal`.
+4. Откройте HTTPS-адрес в новой вкладке. Убедитесь, что браузер доверяет сертификату. Войдите в Coolify, прежде чем закрывать SSH-туннель.
 
-```text
-coolify.example.com
-```
+Если сервер показывает **Proxy changes not applied**, проверьте его настройки и нажмите **Restart proxy**. Дождитесь **Proxy Running**. На сервере с работающими приложениями перезапуск кратковременно прерывает трафик через прокси.
 
-Направьте его на VPS в соответствии с вашим DNS/proxy provider.
+Если вы меняете адрес действующей панели, обновите **Servers → имя сервера → Sentinel → Configuration → Coolify URL**. Примените изменения через **Sync** или **Restart** и дождитесь **Sentinel In Sync**.
 
-## 2. Укажите URL экземпляра Coolify
+## Проверьте сервер
 
-**Где: Coolify → Settings → Configuration → General**
-
-Установите:
-
-```text
-https://coolify.example.com
-```
-
-Используйте этот HTTPS-домен для обычной панели, live logs, realtime features и browser terminal.
-
-Необязательная настройка интерфейса: в **Settings → Configuration → Advanced** установите **Sponsorship reminders** в **Disabled**, если не хотите видеть периодическое sponsor-окно Coolify. Это только настройка панели; она не связана с **Anonymous telemetry** / Do Not Track и не меняет поведение Solo VPS.
-
-## Контракт безопасности
-
-Предполагаемая exposure остаётся такой:
-
-```text
-public TCP:       22, 80, 443
-loopback/private: 8000, 6001, 6002
-```
-
-**Raw management ports остаются приватными.** Не публикуйте `8000`, `6001` или `6002`, чтобы исправить browser-проблему.
-
-## Сначала проверьте server-side path
-
-**Где: VPS/контроллер**
+На VPS в каталоге Solo VPS под настроенным администратором выполните:
 
 ```bash
 make verify-coolify
 make audit
 ```
 
-Verifier проверяет loopback health endpoints и подтверждает, что raw `8000/6001/6002` недоступны через управляемый public target address.
+Команды проверяют локальные точки входа панели, журналов и терминала, а также доступность этих портов через управляемый адрес VPS. Служебные порты остаются закрытыми для внешних подключений.
 
-## Включите browser terminal
+| Назначение | Порты TCP |
+| --- | --- |
+| Публичный SSH и прокси HTTP/HTTPS | 22, 80, 443 |
+| Доступ к панели и её службам на локальном интерфейсе | 8000, 6001, 6002 |
 
-**Где: Coolify**
+## Проверьте терминал в браузере
 
-```text
-Servers
-→ server.hostname
-→ Security
-→ Terminal Access
-```
-
-Включайте terminal access только если собираетесь им пользоваться. Открывайте terminal приложения/контейнера через HTTPS dashboard domain.
-
-Минимальная non-mutating проверка:
+Откройте **Servers → имя сервера → Security → General** и найдите **Terminal access**. Если вам нужен терминал, нажмите **Enable terminal**. Откройте вкладку **Terminal** работающего приложения и выполните команды, которые только выводят сведения:
 
 ```sh
 id
@@ -69,19 +39,12 @@ pwd
 printf 'terminal-ok\n'
 ```
 
-Terminal использует HTTPS/realtime **websocket** path; публиковать raw realtime ports для этого не нужно.
+Терминал покажет пользователя и рабочий каталог выбранного контейнера, затем строку `terminal-ok`. Соединение WebSocket идёт через тот же HTTPS-адрес, по которому открывается панель.
 
-## Если browser terminal не работает
+## Если что-то не работает
 
-1. выполните `make verify-coolify`;
-2. убедитесь, что Terminal Access включён;
-3. проверьте failed browser WebSocket request/status в developer tools;
-4. не делитесь cookies, XSRF tokens, authorization headers, SSH keys или private API responses;
-5. завершите любое проверенное server-side изменение командой `make audit`.
+- **Панель не открывается по HTTPS.** Проверьте A-запись, AAAA-запись, если она есть, порты 80/443 у провайдера и статус **Proxy Running**. Сверьте адрес в браузере с полем **URL**. Оставьте SSH-туннель открытым на время проверки.
+- **Панель открывается, терминал не работает.** Запустите `make verify-coolify`, проверьте **Terminal access** и найдите сбойный запрос WebSocket в инструментах разработчика браузера. Если серверные проверки прошли, проверьте маршрут через HTTPS-прокси и сеанс. Порт 6002 оставьте закрытым, а из отчёта уберите cookies, заголовки и токены.
+- **Sentinel не синхронизируется.** Проверьте, что заданный в Sentinel HTTPS-адрес открывается с VPS и сервер доверяет цепочке сертификатов.
 
-Server-side readiness PASS при ошибке browser websocket указывает на HTTPS proxy/session path, а не на необходимость публичного `6002`.
-
-## Справка
-
-- Coolify DNS configuration: <https://coolify.io/docs/knowledge-base/dns-configuration>
-- Coolify terminal documentation: <https://coolify.io/docs/core/infrastructure/servers/web-terminal>
+См. документацию Coolify о [настройке DNS](https://coolify.io/docs/knowledge-base/dns-configuration) и [терминале в браузере](https://coolify.io/docs/core/infrastructure/servers/web-terminal).

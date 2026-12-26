@@ -1,37 +1,24 @@
-# 1. Set up the VPS and Coolify
+# Set up the VPS and Coolify
 
-On a new VPS, use the [wizard](setup.md) or follow the manual Make steps on this page. On Ubuntu 24.04 amd64 you can also try the experimental [setup skill](agents.md).
+Use the steps on this page to control each stage of installation. You will finish with a verified host and a Coolify dashboard you can sign in to over HTTPS. For a guided terminal session, use the [setup wizard](setup.md). The experimental [agent skill](agents.md) is also available on Ubuntu 24.04 amd64.
 
-This guide ends when the Coolify dashboard opens over HTTPS and the host checks pass. You can then add a self-hosted service directly in Coolify. The GitHub deployment tutorial is optional.
+Each step tells you where to work. Workstation commands cover Windows PowerShell and Linux/WSL. Make and Ansible run on the VPS.
 
-Follow the steps in order. Each command block says where to run it: **workstation**, **VPS**, or **browser**.
-
-Open **Your values for commands** at the top of the page and enter your IP, administrator username and domains once. Copyable blocks use these values, kept only in this tab until it closes. Clear them with the form button. Do not enter passwords, keys or tokens. Without JavaScript, use the original commands and input prompts. Linux/WSL prompts use `printf` + `read`, compatible with Bash and zsh.
+The **Your values for commands** form fills copyable commands with your IP address, administrator username and domains. These values stay in the current tab until it closes. Clear them with the form button. Keep passwords, keys and tokens out of the form. With JavaScript disabled, the commands prompt for values in the terminal.
 
 ## Before you begin
 
-Prepare:
+- A fresh **Ubuntu 26.04 LTS** (recommended) or **Ubuntu 24.04 LTS** VPS with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk**. Allow additional space for your applications and databases.
+- Initial SSH access as `root` and access to the provider's recovery console. Allow inbound TCP **22, 80 and 443** in your provider's firewall.
+- A workstation with `ssh` and `scp`, access to the Solo VPS source and access to your domain's DNS records.
 
-- a fresh **Ubuntu 26.04 LTS** (recommended) or **Ubuntu 24.04 LTS** VPS with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk** for this release,
-- SSH access as `root` and access to the provider's recovery console;
-- inbound TCP ports **22, 80, 443** allowed by the provider;
-- a Windows PowerShell or Linux workstation with `ssh` and `scp`;
-- a domain and access to its DNS records;
-- access to the public Solo VPS repository or a reviewed source archive.
-
-**Validation scope.** The v0.4.0 lab covered clean installation and repeat runs on private amd64 VMs for both Ubuntu releases. Public DNS and certificate issuance were outside the lab.
-
-The setup uses one VPS. Make/Ansible run on the VPS in the steps below; Windows PowerShell handles workstation SSH/SCP. Linux examples use Bash, including in WSL on Windows.
-
-Choose these values before you start:
-
-| Name | Value |
+| Value | What to use |
 | --- | --- |
-| `SERVER_IP` | Your VPS IPv4 address |
-| `ADMIN_USER` | The Linux administrator name you want Solo VPS to create |
-| `COOLIFY_DOMAIN` | Your Coolify dashboard domain, for example `coolify.example.com` |
+| `SERVER_IP` | Your VPS public IPv4 address |
+| `ADMIN_USER` | The name for the new Linux administrator. It goes in `admin.user` |
+| `COOLIFY_DOMAIN` | The Coolify dashboard hostname, for example `coolify.example.com` |
 
-The project directory remains `solo-vps`. Copyable command blocks ask for the VPS address and administrator name when needed. The YAML example below still shows fields to edit in the config file. External backup storage, Grafana and another server are not required.
+**Verification to date.** Clean installs ran on isolated amd64 VMs with both Ubuntu releases. An assisted Ubuntu 24.04 run reached Coolify 4.7.10 over HTTPS with manual owner registration.
 
 ## 1. Connect to the fresh server
 
@@ -60,8 +47,7 @@ You now have an Ubuntu shell. Run the next commands on the VPS.
 **On the VPS as root:**
 
 ```bash
-apt-get update
-apt-get install -y --no-install-recommends make git nano ca-certificates
+apt-get update && apt-get install -y --no-install-recommends make git nano ca-certificates
 ```
 
 The first command refreshes package indexes; the second installs the tools needed to obtain and configure the project.
@@ -73,8 +59,8 @@ Use [Solo VPS v0.5.0](https://github.com/paracosm17/solo-vps/releases/tag/v0.5.0
     **On the VPS as root:**
 
     ```bash
-    git clone --branch v0.5.0 https://github.com/paracosm17/solo-vps.git solo-vps
-    cd solo-vps
+    git clone --branch v0.5.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
+    cd solo-vps &&
     git rev-parse HEAD
     ```
 
@@ -117,14 +103,12 @@ Use [Solo VPS v0.5.0](https://github.com/paracosm17/solo-vps/releases/tag/v0.5.0
 
     Stop on any error. Confirm you are in `/root/solo-vps` and can see `Makefile`, `scripts` and `ansible`.
 
-If you plan to use the optional CI/CD tutorial, keep the same revision on your workstation. Step 7 includes the copy commands.
-
 ## 3. Prepare the project and edit its configuration
 
 **On the VPS as root, in solo-vps:**
 
 ```bash
-make setup
+make setup &&
 nano ~/.local/share/solo-vps/config/config.yml
 ```
 
@@ -144,9 +128,9 @@ These are fields to edit, not a replacement for the whole file. Preserve the oth
 
 `hostname` is the server's short name. You can keep `timezone` set to `UTC`.
 
-Save the file: **Ctrl+O → Enter → Ctrl+X**.
+Save with **Ctrl+O → Enter → Ctrl+X**.
 
-## 4. Send your administrator public key
+## 4. Send your administrator public key {#human-admin-key}
 
 This key lets you sign in from your workstation as the configured `admin.user`. The private key stays on your workstation.
 
@@ -202,8 +186,8 @@ Keep the root terminal open and confirm you can open the provider's recovery con
 
 ```bash
 cd ~/solo-vps
-make use-bootstrap SSH_USER=root
-make prepare-access
+make use-bootstrap SSH_USER=root &&
+make prepare-access &&
 make apply
 ```
 
@@ -276,29 +260,19 @@ Wait for `PASS Solo VPS SSH security transition`. The command also prepares the 
 cd ~/solo-vps
 ```
 
-Run subsequent server commands here as the configured administrator.
+Use this session for the remaining VPS commands.
 
-**Only for the CI/CD tutorial.** Skip to step 8 if you only want the dashboard. Otherwise run the following on your workstation in the directory where you want to keep the source.
+## 8. Prepare DNS and install Coolify
 
-=== "Windows PowerShell"
+**In your domain's DNS panel**, create:
 
-    ```powershell
-    $ServerIp = Read-Host 'VPS IPv4 address'
-    $AdminUser = Read-Host 'Linux administrator username'
-    scp -r "${AdminUser}@${ServerIp}:solo-vps" .
-    ```
+| Type | Name | Value |
+| --- | --- | --- |
+| A | `coolify` | VPS IPv4 address |
 
-=== "Linux"
+The example is `coolify.example.com`. With Cloudflare, select **DNS only**. Add an AAAA record only when working IPv6 is configured.
 
-    ```bash
-    printf '%s' 'VPS IPv4 address: '; read -r SERVER_IP
-    printf '%s' 'Linux administrator username: '; read -r ADMIN_USER
-    scp -r "${ADMIN_USER}@${SERVER_IP}:solo-vps" .
-    ```
-
-If `solo-vps` already exists locally, choose another empty destination directory; do not overwrite local files.
-
-## 8. Install Coolify
+Create the record before installing so DNS has time to propagate. Be ready to register: [Coolify allows ten minutes](https://coolify.io/docs/start-with-self-hosted) after startup to create the first account.
 
 **On the VPS as the administrator, in solo-vps:**
 
@@ -308,7 +282,7 @@ make platform
 
 This installs Coolify, prepares the local server and proxy, and verifies the bootstrap runtime. Full verification follows dashboard and Sentinel onboarding in step 10.
 
-Wait for `PASS Solo VPS Coolify bootstrap`. You do not need to repeat the installation.
+Wait for `PASS Solo VPS Coolify bootstrap`. Continue to registration as soon as it passes.
 
 ## 9. Register in Coolify
 
@@ -330,7 +304,7 @@ Wait for `PASS Solo VPS Coolify bootstrap`. You do not need to repeat the instal
     ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18000:127.0.0.1:8000 -L 127.0.0.1:6001:127.0.0.1:6001 -L 127.0.0.1:6002:127.0.0.1:6002 "${ADMIN_USER}@${SERVER_IP}"
     ```
 
-Keep this terminal open. Waiting without a shell prompt is normal for the SSH tunnel. Local port `18000` leaves `8000` available for the documentation site.
+Keep this terminal open. Waiting without a shell prompt is normal for the SSH tunnel. Local ports 18000, 6001 and 6002 must be free.
 
 **In your browser:**
 
@@ -343,14 +317,6 @@ Coolify creates its built-in local server; Solo VPS gives it the configured `ser
 
 ## 10. Set the dashboard domain
 
-**In your domain's DNS panel**, create:
-
-| Type | Name | Value |
-| --- | --- | --- |
-| A | `coolify` | VPS IPv4 address |
-
-The example is `coolify.example.com`. With Cloudflare, select **DNS only**. Add an AAAA record only when working IPv6 is configured.
-
 **In Coolify:**
 
 1. Select **Settings** in the left sidebar.
@@ -361,9 +327,11 @@ The example is `coolify.example.com`. With Cloudflare, select **DNS only**. Add 
 
 These are instance settings. **Servers → `server.hostname` → IP Address/Domain** is the SSH connection address; it remains `host.docker.internal`.
 
-The dashboard should open over HTTPS with a valid certificate. Use its domain for everyday access. You can close the tunnel with **Ctrl+C** in its terminal.
+If the server shows **Proxy changes not applied**, review the saved settings and select **Restart proxy**. Wait for **Proxy Running** before continuing. Keep the tunnel open until HTTPS sign-in and the final checks succeed.
 
-**In Coolify → Servers → `server.hostname` → Sentinel → Configuration**, set **Coolify URL** to the same HTTPS dashboard URL, leave debug off, save, enable Sentinel and sync it. Wait for **Sentinel In Sync**. Do not expose raw ports `8000` or `8888` to make this work. Then, on the VPS as the administrator, run:
+**In Coolify → Servers → your server → Sentinel → Configuration**, confirm that **Coolify URL** matches the HTTPS dashboard URL. Keep **Debug logging** disabled. If Sentinel is disabled, select **Enable Sentinel**. To apply a changed URL, select **Sync**, or **Restart** when the agent is already running. Wait for **Sentinel In Sync**.
+
+**On the VPS as the administrator, in solo-vps:**
 
 ```bash
 make verify-coolify
@@ -371,14 +339,18 @@ make verify
 make audit
 ```
 
-The verifier requires the pinned Coolify and Sentinel images, healthy runtime, HTTPS Sentinel endpoint, and private management ports. If Sentinel is not yet in sync, finish the Coolify setup before proceeding.
+The checks cover Ubuntu and Coolify health, the pinned images and the HTTPS Sentinel endpoint. When they pass, close the tunnel with **Ctrl+C** in its terminal.
 
-## Done: the server and dashboard are ready
+## What to do next
 
-You have a configured administrator, secured SSH, Docker and Coolify over HTTPS.
+- [Deploy your first application from GitHub](operations/first-app.md) if you want automatic delivery. For a self-hosted service, open a project in Coolify and select **New Resource**. After deployment, check the service address, health and logs.
+- [Choose backups and monitoring](operations/after-basic-setup.md) before storing important data.
 
-**Base setup is complete.** Choose what to run next.
+## If setup stops
 
-- **Self-hosted service** — create or open a project in Coolify, add a service or a prebuilt Docker image, then check its domain, health and logs. Identify where it stores files and data before using it for important work.
-- **GitHub delivery** — [deploy a sample application and enable CI/CD](operations/first-app.md).
-- **Operations** — [choose the backups and monitoring you need](operations/after-basic-setup.md). Dashboard verification alone does not prove recoverability.
+| What happened | What to check |
+| --- | --- |
+| The new SSH login or `sudo -n id -u` fails | Keep the root session open. Check `admin.user` and confirm that your SSH client uses the private key matching the public key you sent. Continue to step 7 only after the check returns `0`. |
+| Coolify reports `Setup window closed` | Keep the tunnel and follow the [steps for a new instance with no accounts](setup.md#setup-registration-window). |
+| The dashboard fails to open over HTTPS | Check the A record, provider ports 80/443, proxy status and the exact value of **Settings → Configuration → General → URL**. See [HTTPS setup and troubleshooting](operations/coolify-dashboard-domain.md). |
+| Sentinel stays out of sync | Check **Coolify URL** and confirm that the VPS can reach that HTTPS address and trusts its certificate chain. Apply configuration with **Sync** or **Restart**. |

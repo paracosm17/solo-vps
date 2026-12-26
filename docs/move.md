@@ -1,8 +1,8 @@
 # Prepare for a move
 
-**v0.5.0 preview.** Before giving up the original VPS, find out which data would be missing on its replacement. A working dashboard backup can coexist with a missing uploads directory.
+Before releasing the original VPS, check that every application database, uploaded file and mounted directory can be recovered elsewhere. Leave the original host running while you inventory copies and try an isolated move using the same Ubuntu LTS, Coolify version and Solo VPS revision.
 
-Use the same Ubuntu LTS, Coolify version and Solo VPS source revision for the rehearsal. Keep the original server running. This offline report covers the resources you declare. It cannot discover extra mounts, retrieve backups, start a restore, move traffic or approve cutover. For a lost server use [disaster recovery](disaster-recovery.md).
+The v0.5.0 move planner checks a local inventory and the recovery kit. Declare every resource you need before using the report to plan a rehearsal. If the original VPS is already lost, follow the [lost-VPS recovery guide](disaster-recovery.md).
 
 ## 1. Describe the applications
 
@@ -54,6 +54,8 @@ volume/uploads           MISSING_COPY
 
 - **Exit 2** means stop. Check the first blocker and the remaining rows. `LOCAL_ONLY` needs an external copy. `STALE_COPY` exceeds the age limit. `NO_RESTORE` means no successful restore is recorded. `OTHER_COPY_TESTED` means the tested artifact differs. A fresh copy still needs its own restore evidence.
 - **Exit 0** with `REHEARSAL_CANDIDATE` means the declared inputs qualify for planning an isolated end-to-end rehearsal. The [agent report](agents.md) always returns `cutover_ready: false`. Check the application, database record, uploaded file and HTTPS together before considering a separate cutover decision. Leave DNS and the source unchanged.
+
+Resolve missing records at the source when possible. For a volume, inspect the running application's persistent storage settings, identify the path that contains writes, back it up and verify a known file on an isolated target. For a PostgreSQL dump, run a query against the restored database and record the dump hash and test time. [PostgreSQL restore procedure](database-backups.md)
 
 ## 4. Check the files you will restore
 
@@ -121,15 +123,25 @@ test "$(git -C "$src" rev-parse HEAD)" = "$COMMIT" &&
 
 ### 3. Inspect the plan
 
-For direct DNS omit the `args+=(...)` line. The domain must resolve exclusively to the new IP.
+For direct DNS, the panel domain must resolve exclusively to the replacement IP.
 
 For Cloudflare Tunnel set `CONNECTOR` to the name of the local host-network cloudflared container pinned by digest. Confirm in Cloudflare that the hostname routes through this tunnel to `https://127.0.0.1:443` with the panel domain for TLS. The command checks local HTTPS with SNI and public HTTPS with CF-Ray independently. Both `/api/health` requests must return 200 without redirects and with certificate verification. These checks cannot establish which origin answered through Cloudflare. When `route_confirmation=OPERATOR_REQUIRED`, confirm the route before approving. If Access blocks the check, stop and keep the protection in place.
 
 ```bash
 tool="$root_src/bin/solo-vps"
 args=(--evidence /root/solo-vps-evidence --host "$NEW_IP")
-# Cloudflare Tunnel
+```
+
+For **Cloudflare Tunnel** only, append the tunnel arguments in the same shell:
+
+```bash
+read -r -p 'Local cloudflared container name: ' CONNECTOR
 args+=(--edge cloudflare-tunnel --connector "$CONNECTOR")
+```
+
+For either routing mode, generate the plan:
+
+```bash
 sudo "$tool" recover-management "${args[@]}" --plan --json
 ```
 

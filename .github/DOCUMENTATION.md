@@ -81,12 +81,12 @@ After the server and reference delivery guides, use a separate **After basic set
 
 The rendered navigation should make the canonical guided path visually stronger than deep reference trees. Use typography/color sparingly: numbered tutorial pages may be emphasized, while deployment/host/reference catalogs should remain discoverable but visually quieter.
 
-Update English and Russian together, with equivalent commands, settings, ordering and safety boundaries. Keep Markdown links language-neutral so MkDocs resolves the selected locale. The first two navigation pages and footer continuation must match the runbook sequence.
+Update English, Russian and Simplified Chinese together, with equivalent commands, settings, ordering and safety boundaries. Keep Markdown links language-neutral so MkDocs resolves the selected locale. The first two navigation pages and footer continuation must match the runbook sequence.
 
 Before finishing a documentation change:
 
 1. Walk the commands and UI steps against current source and the pinned upstream UI. Check account, working directory, inputs, outputs and the next step.
-2. Run the strict EN/RU documentation build, link/anchor checks and applicable documentation/public-hygiene validators.
+2. Run the strict EN/RU/ZH documentation build, link/anchor checks and applicable documentation/public-hygiene validators.
 3. Inspect the rendered pages, tabs, tables, code blocks and next-page navigation.
 4. Record what has actually been tested and the remaining operator replay in `ROADMAP.md`.
 

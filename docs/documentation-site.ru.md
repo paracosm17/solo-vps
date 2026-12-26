@@ -1,127 +1,55 @@
-# Сайт документации
+# Как собрать сайт документации
 
-Документация Solo VPS хранится в обычном Markdown и рендерится через **Material for MkDocs**. Английский — язык сайта по умолчанию; у каждой публикуемой страницы есть русская версия, доступная через переключатель языка в header.
+Тексты находятся в файлах Markdown на английском, русском и упрощённом китайском в `docs/`. MkDocs формирует статьи, адреса переводов и поисковый индекс. Интерфейс состоит из HTML-шаблона и компонентов [COSS UI](https://coss.com/ui/docs). Для чтения нужен только браузер.
 
-Markdown-файлы в `docs/` остаются source of truth. Theme overrides находятся в `overrides/`, а визуальный слой — в `docs/stylesheets/extra.css` и `docs/assets/brand/`.
+## Просмотр на своём компьютере
 
-## Локальный preview
+Подготовьте Python 3.12 или новее с venv, Node.js 24 и npm. Для установки зависимостей потребуется доступ к реестрам пакетов. Запускайте команды из корня репозитория на рабочем компьютере.
 
-На Windows дважды щёлкните `docs.bat` в корне репозитория или запустите его из PowerShell:
-
-```powershell
-.\docs.bat
-```
-
-Батник создаёт `.venv-docs`, устанавливает закреплённые зависимости документации и запускает сайт по адресу `http://127.0.0.1:8000/`. Русская версия: `http://127.0.0.1:8000/ru/`. Дождитесь сообщения о запуске сервера и откройте адрес в браузере. Оставьте окно терминала открытым; для остановки нажмите `Ctrl+C`. Изменения Markdown появляются после автоматической пересборки.
-
-Для первого запуска нужны Python 3.12 или новее и интернет. Make, WSL и активация окружения в PowerShell не требуются. Если Python отсутствует в PATH и не зарегистрирован в `py`, задайте переменную `DOCS_PYTHON` с полным путём к `python.exe`. Команда `.\docs.bat build` выполняет строгую статическую сборку. Если порт 8000 занят, остановите предыдущий preview перед новым запуском.
-
-На Linux/macOS из корня репозитория:
+В Linux или WSL с установленным Make выполните
 
 ```bash
 make docs
 ```
 
-Первый запуск создаёт изолированное окружение `.venv-docs` и устанавливает `requirements-docs.txt`. Откройте локальный адрес, который выведет MkDocs — обычно `http://127.0.0.1:8000/`.
-
-Стек документации намеренно закреплён на `MkDocs 1.6.1`: текущий сайт использует plugin API и Material theme overrides поколения MkDocs 1.x. Не обновляйте MkDocs до 2.x без отдельной миграции docs stack.
-
-Нажмите `Ctrl+C`, чтобы остановить preview server.
-
-## Сборка как в CI
-
-```bash
-make docs-build
-```
-
-Команда выполняет:
-
-```bash
-mkdocs build --strict
-```
-
-Сгенерированный статический сайт записывается в `site/`. Любой warning strict-build рассматривайте как documentation debt, а не подавляйте его по умолчанию.
-
-Material 9.7.2+ перед прямым запуском `mkdocs` печатает upstream-уведомление о несовместимости с будущим MkDocs 2.0. Это информационный banner, а не MkDocs build warning. `make docs`, `make docs-build` и docs CI задают `NO_MKDOCS_2_WARNING=1`; для прямой команды в PowerShell можно скрыть его в текущем окне:
+В Windows используйте PowerShell или дважды щёлкните `docs.bat`. Скрипт создаёт `.venv-docs`. Если Python не найден, укажите в `DOCS_PYTHON` полный путь к `python.exe`.
 
 ```powershell
-$env:NO_MKDOCS_2_WARNING="1"
-mkdocs build --strict
+.\docs.bat
 ```
 
-## Запуск без Make
+Откройте адрес из сообщения MkDocs. По умолчанию сайт откроется на английском. Переключатель языка откроет ту же страницу на русском или китайском. При сохранении Markdown страница обновится. Чтобы остановить сервер, нажмите Ctrl+C.
 
-Linux/macOS:
+## Где вносить изменения
+
+| Путь | Назначение |
+| --- | --- |
+| `docs/quick-start.md`, `docs/quick-start.ru.md` и `docs/quick-start.zh.md` | Страницы `/quick-start/`, `/ru/quick-start/` и `/zh/quick-start/` относительно корня сайта |
+| `mkdocs.yml` | Порядок страниц, заголовки, переводы, ссылка на выпуск, названия значков и исключения |
+| `overrides/main.html` | Статья, меню, оглавление и ссылки на переводы |
+| `docs-ui/src/ui/` | Компоненты из реестра COSS UI с локальными импортами. Лицензия в `docs-ui/COSS-LICENSE` |
+| `docs-ui/src/` | Элементы управления React, поиск, вёрстка и оформление статей |
+| `docs/javascripts/` | Подстановка значений в команды и интерактивные расчёты |
+
+Во всех трёх версиях пишите относительные ссылки без языкового суффикса, например `[Быстрый старт](quick-start.md)`. Ссылки внутри обычного HTML не переводятся. Сохраняйте идентификаторы команд. Для общей ссылки на раздел используйте `[текст](path.md#stable-id)` и добавьте `{#stable-id}` к заголовку во всех трёх версиях.
+
+После изменения компонентов или значков пересоберите интерфейс во втором терминале. При первом запуске установятся зависимости из `docs-ui/package-lock.json`. Vite запишет локальные шрифты, стили, скрипты, значки и лицензии в исключённый из Git каталог `docs/assets/ui/`. Исправления вносите в исходники.
 
 ```bash
-python3 -m venv .venv-docs
-source .venv-docs/bin/activate
-python -m pip install -r requirements-docs.txt
-mkdocs serve
+npm --prefix docs-ui run build
 ```
 
-Windows PowerShell:
+## Проверка перед публикацией
 
-```powershell
-py -m venv .venv-docs
-.\.venv-docs\Scripts\Activate.ps1
-python -m pip install -r requirements-docs.txt
-mkdocs serve
+- В Linux или WSL команда `make docs-build` устанавливает зависимости, проверяет переводы и ссылки в README и строго собирает все три языка. Результат по умолчанию находится в `~/.local/share/solo-vps/docs-site`. Для проверки ниже выполните `make docs-build DOCS_SITE_DIR="$PWD/site"`.
+- В Windows команда `.\docs.bat build` создаёт `site/`. Проверьте переводы и ссылки в README командой `python scripts/validate_docs_i18n.py`.
+
+Для дополнительной проверки установите Playwright и Chromium в локальном окружении Python. Если Chrome уже установлен, пропустите скачивание браузера и добавьте `--channel chrome` к последней команде.
+
+```bash
+python -m pip install playwright
+python -m playwright install chromium
+python scripts/check_docs_routes.py site
 ```
 
-Если PowerShell блокирует активацию virtual environment, разрешите выполнение scripts только в текущем окне:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
-
-## Контракт локализации
-
-`mkdocs-static-i18n` использует suffix structure:
-
-```text
-docs/quick-start.md       -> /
-docs/quick-start.ru.md    -> /ru/
-```
-
-Markdown-ссылки остаются language-neutral: например, обе локализованные source-страницы ссылаются на `quick-start.md`, а не на `quick-start.ru.md`. Во время build plugin сам выбирает правильный localized target. MkDocs не переписывает `href` внутри raw HTML, поэтому там используйте built pretty URL, например `href="quick-start/"`, и никогда `href="quick-start.md"`.
-
-При изменении публикуемой английской страницы обновляйте её `.ru.md`-пару в том же change set. Не переводите команды, file paths, configuration keys, environment variables, API fields, Make targets и machine-readable confirmation tokens.
-
-Внутренние release/evidence pages остаются в репозитории и намеренно исключены из публичного пользовательского сайта.
-
-## Необязательная проверка в браузере
-
-После строгой сборки запустите из репозитория `python3 scripts/check_docs_routes.py site` в отдельном окружении с Playwright для Python и его браузером Chromium. Скрипт раздаёт сайт на локальном адресе с префиксом Pages, блокирует запросы страниц на другие сайты, проверяет шесть ссылок с главной на двух языках при трёх размерах экрана и оба интерактивных расчёта. VPS и доступ к GitHub не требуются. Для сборки документации браузер устанавливать не нужно.
-
-## Визуальная кастомизация
-
-Material используется как engine, а не как готовая визуальная идентичность. Цвета, типографика, состояния навигации, карточки и code blocks определены в `docs/stylesheets/extra.css`. Видимая кнопка выбора языка реализована небольшим override Material alternate-language partial в `overrides/partials/alternate.html`. `overrides/main.html` не даёт Material 9.7 выполнять ошибочные per-page sitemap requests; localized sitemap по-прежнему формирует `mkdocs-static-i18n`.
-
-Держите overrides узкими. Предпочитайте CSS и документированные extension points Material копированию больших upstream templates.
-
-## GitHub Pages
-
-`.github/workflows/docs.yml` проверяет сайт строгой сборкой в pull requests с изменениями документации. Изменения в `docs/` и `overrides/` запускают workflow. Push в `main` загружает собранный сайт как Pages artifact и публикует его через окружение `github-pages`.
-
-Для публичного репозитория `https://github.com/paracosm17/solo-vps`:
-
-1. Откройте **Settings → Pages** репозитория.
-2. В **Build and deployment → Source** выберите **GitHub Actions**. Ограничьте окружение `github-pages` веткой по умолчанию.
-3. Укажите фактический Pages URL в `site_url` файла `mkdocs.yml`, включая путь репозитория и завершающий `/` для project site. Это сохраняет корректные языковые ссылки.
-4. Убедитесь, что `main` — ветка по умолчанию; `repo_url` и `edit_uri: edit/main/docs/` уже настроены.
-5. Перед коммитом изменения URL выполните `make docs-build`, затем проверьте публикацию, ссылки EN/RU и ссылки редактирования.
-
-Не добавляйте предполагаемый Pages URL или production documentation domain до появления этих ресурсов.
-
-## Документация и теги релизов
-
-Тег фиксирует весь репозиторий: код, README, документацию и лицензию. Опубликованный тег не перемещается вслед за последующими правками.
-
-Сайт Pages собирается из `main`, поэтому исправление текста можно опубликовать без изменения тега. Markdown-файлы в теге остаются документацией, выпущенной вместе с этой версией. Если инструкция меняет команду или требование, укажите, для каких версий это действует. Исправление кода требует нового релиза, если его должны получить пользователи, устанавливающие проект по тегу.
-
-## Политика навигации
-
-`mkdocs.yml` организован вокруг пользовательских задач. Новые user-facing страницы должны попадать в самый узкий подходящий раздел, а не повторять структуру Ansible roles или внутреннее устройство репозитория.
-
-Release evidence, clean-target procedures и глубокие maintainer tests остаются в репозитории, а не занимают публичную product navigation.
+Тест открывает сайт по пути `/solo-vps/` и проверяет переходы, поиск, язык, тему, вкладки с командами и расчёты на широком и узком экранах. Результаты проверки сайта не подтверждают установку на реальном VPS. Задание Documentation проверяет запросы на слияние и публикует GitHub Pages только при отправке соответствующих изменений в `main`.

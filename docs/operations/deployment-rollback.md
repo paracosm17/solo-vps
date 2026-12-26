@@ -1,71 +1,33 @@
 # Recover from a failed application deployment
 
-The Solo VPS deployment helper adds one narrow safety transaction around immutable Coolify Docker Image updates. It can restore the **previous container image** when a candidate deployment fails or becomes unhealthy.
+When GitHub Actions fails during deployment, open the failed **Deploy immutable image to Coolify** job and **Coolify → application → Deployments**. Inspect the latest deployment and application status before taking action. The operation may still be running on the VPS.
 
-It does not roll back databases or external side effects.
+## Read the outcome in GitHub Actions
 
-## Normal deployment path
+| Outcome | What to do |
+| --- | --- |
+| `DEPLOY_NOT_STARTED` | Coolify rejected the update. Read the reported error and confirm the previous version is still serving traffic before retrying. |
+| `DEPLOY_FAILED_ROLLBACK_OK` | The candidate failed. The helper restored the previous image and confirmed it was healthy. Check the public application URL and investigate the candidate before releasing a fix. The GitHub job stays failed. |
+| `DEPLOY_FAILED_ROLLBACK_FAILED` | Both the candidate and the recovery attempt failed. Check Deployments and the application logs. Once all operations finish, recover the previous image using the steps below. |
+| `DEPLOY_STATE_UNKNOWN` or no outcome after a timeout | The original request may still be active. Check the deployment history and wait until you know which version is running before changing anything. This outcome does not trigger automatic rollback. |
 
-```text
-git push
-→ Application tests
-→ Application migration preflight
-→ build/publish immutable image to GHCR
-→ Coolify deploys exact digest
-→ health verification
-```
+Before changing the image, the helper requires `running:healthy` and records the previous image’s immutable digest. A mutable tag such as `latest` cannot provide that recovery point. The desired digest in Coolify shows what is configured. Check the deployment result and the application itself for evidence of what is running.
 
-Before mutation, the helper records the current immutable desired image. If the candidate fails after the update, it restores that previous immutable image, starts it, and requires the application to return to `running:healthy`.
+## Restore a known-good image
 
-A failed candidate still leaves CI red. Rollback restores service state; it does not turn a failed release into a successful release.
+1. Wait for active Coolify deployments and the GitHub job to finish. Prevent a competing CI deployment while you recover.
+2. Find `previous_image_ref` in the Actions error output. It has the form `name@sha256:…`. Use the full digest from that field.
+3. In **Coolify → application → Configuration → General**, set **Image** to the part before `@` and **Tag** to `sha256-…`, converting the colon before the digest to a hyphen. Save, select **Deploy** and watch its result in **Deployments**.
+4. Confirm **Running / Healthy** and test the public URL and the affected feature. Use the version endpoint if your application provides one.
 
-## Result classes
+If you need API recovery, the helper prints a `recovery_command` with the same previous image. Review it and run it from the Solo VPS checkout on the VPS, with a short-lived `COOLIFY_API_TOKEN` in the environment. The command uses the local API at `127.0.0.1:8000`. Keep the token off the command line and keep port 8000 private.
 
-```text
-DEPLOY_FAILED_ROLLBACK_OK
-```
+If the incident also affected Coolify or the host, run `make verify-coolify` and `make audit` from the Solo VPS directory on the VPS.
 
-The candidate failed, but the previous exact image was restored and became healthy.
+## Plan database changes before release
 
-```text
-DEPLOY_FAILED_ROLLBACK_FAILED
-```
+Container image rollback changes which application image is running. Database rollback, restoring application data and compensating for effects on external services or queues require their own procedures.
 
-The candidate failed and automatic restoration also failed. Use the printed known-good recovery path and Coolify UI to investigate.
+Use backward-compatible **expand/contract** migrations so the previous image can still run. For irreversible changes, prepare and test a database restore or a forward fix before deploying. The application owns its migrations. **Application migration preflight** runs a non-mutating check without production credentials.
 
-The helper refuses a mutable previous image such as `latest`; an immutable digest is required as the rollback authority.
-
-## Database migration boundary
-
-Rollback scope is **container-image-only**.
-
-It does not reverse:
-
-- database schema changes;
-- application data mutations;
-- external API side effects;
-- queue/event side effects.
-
-For schema changes, prefer backward-compatible **expand-contract** migrations while the previous image remains deployable. An irreversible migration needs a real backup/restore or forward-fix plan before deployment.
-
-The mandatory **Application migration preflight** is non-mutating and does not receive production deployment credentials. The application owns that hook; Solo VPS does not pretend to understand arbitrary schemas.
-
-## If automatic rollback fails
-
-Keep Coolify port `8000` private. Use the local/restricted deployment-control path printed by the helper or operate through Coolify's normal UI.
-
-After recovery:
-
-```bash
-make verify-coolify
-make audit
-```
-
-Then confirm the intended immutable image and application health in Coolify.
-
-## Related
-
-- [GitHub Actions + GHCR](../ci-ghcr.md)
-- [PostgreSQL backups](../database-backups.md)
-
-Before mutation the helper requires `running:healthy` and an immutable desired digest. Unknown outcomes, API errors and original-deployment timeouts do not start automatic rollback: the first deployment may still be running. Inspect Coolify deployment history and confirm completion before manual action. Health plus the desired digest alone do not prove the absence of manual container drift; do not mix manual and CI deployment writers.
+See the [CI/CD reference](../ci-ghcr.md) and [PostgreSQL backup and restore](../database-backups.md).

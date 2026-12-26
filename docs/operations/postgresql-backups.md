@@ -1,8 +1,8 @@
 # 4. Back up and restore PostgreSQL
 
-After this chapter, you will know not merely that a backup job turned green, but that **specific data can actually be restored**.
+Create a local PostgreSQL backup in Coolify, open it in a fresh database, and verify the rows. The copied data will show which point in time you recovered.
 
-We start with a local copy on the same VPS. It protects against application mistakes, a bad migration, or accidental data deletion. It does **not** protect against losing the VPS itself; off-server storage comes later.
+A local backup helps with accidental deletion and failed application changes. It shares the VPS disk with the source database and does **not** protect against losing the VPS. After the exercise, use the [off-site backup guide](offsite-backups.md) to keep a copy that can survive VPS loss.
 
 <div class="solo-delivery-flow" role="list" aria-label="How a PostgreSQL backup is verified">
   <div role="listitem"><span>1</span><div><strong>PostgreSQL · VPS</strong><p>Create a recognizable test record.</p></div></div>
@@ -134,17 +134,14 @@ Start it and wait for Running/Healthy. Do not create the probe table in this dat
 
 ## 7. Restore the downloaded backup
 
-Open `solo-vps-db-restore → Configuration → Import Backup`.
+In Coolify 4.7.10, open **solo-vps-db-restore → Backups → Import backup**. Confirm the resource name before choosing a file.
 
-1. Choose **Restore from File**.
-2. Upload the file downloaded in step 4.
-3. For a normal single-database PostgreSQL backup, leave **Backup includes all databases** disabled.
-4. Keep the default `pg_restore` import command for a custom-format backup unless you deliberately changed the source backup format.
-5. Select **Restore Database from File**.
-6. In the destructive-action confirmation, verify that the target is `solo-vps-db-restore`, not the source database.
-7. Wait for **Database Restore Output** to finish without an error.
+1. Under **Backup contents**, choose **Backup contains one database**. Leave **Replace objects that already exist** and **Keep owners and privileges** off.
+2. Choose **File**, upload the archive downloaded in step 4, and wait for its filename and positive size to appear.
+3. Select **Restore from file**. Confirm that the dialog belongs to the disposable restore resource.
+4. Wait for **Database Restore Output** to finish. Stop if it shows an error. Start a new attempt with a fresh target if the failed import left objects behind.
 
-Import Backup changes the target database, so always perform the first proof on a disposable target. [Coolify documents the current Restore from File workflow here](https://coolify.io/docs/databases/restore).
+Older Coolify releases can use **Configuration → Import Backup** and label the final action **Restore Database from File**. [Coolify's database restore reference](https://coolify.io/docs/databases/restore)
 
 ## 8. Verify the restored data
 

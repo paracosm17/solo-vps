@@ -1,122 +1,125 @@
 # Восстановление после потери VPS
 
-Если исходный VPS ещё доступен, начните с [подготовки к переезду](move.md). Проверьте загруженные файлы, копии баз, образы и последнее успешное восстановление каждого ресурса, пока пропуски ещё можно исправить.
+Если старый VPS ещё доступен, [проверьте копии, образы и тома по описи](move.md), пока недостающее можно сохранить. Если сервер потерян, начните с чистого VPS с той же версией Ubuntu LTS. Возьмите точную проверенную ревизию Solo VPS и версию Coolify из записей к резервной копии.
 
-Если **старый VPS потерян**, восстановите данные на чистом сервере с той же Ubuntu LTS и той же версией Coolify, что и в копии.
-
-На стенде мы восстановили панель, тестовую базу и файл на отдельных виртуальных машинах с той же версией Ubuntu. Отдельные прогоны прошли на 24.04 и 26.04. Использовали HTTPS в частной сети. Переход между выпусками Ubuntu и переключение публичного трафика в эти проверки не входили. Более раннее восстановление у провайдера проходило на Ubuntu 24.04.
-
-> Используйте релиз исходников и версию Coolify, соответствующие резервной копии. Проверка обновления не доказывает полное восстановление на новом VPS для текущего релиза. Проверьте восстановление на отдельном сервере, прежде чем полагаться на него для важных данных.
+На отдельных тестовых машинах восстановили панель, демонстрационную базу и файл на Ubuntu 24.04 и Ubuntu 26.04. В каждой проверке версии Ubuntu на исходной и новой машинах совпадали, а HTTPS был доступен только внутри стенда. Перенос между версиями Ubuntu и переключение публичного трафика требуют отдельной проверки.
 
 ## Последовательность восстановления
 
 ```text
-old VPS lost
+Старый VPS потерян
 ↓
-fresh replacement с тем же выпуском Ubuntu LTS
+Подготовьте чистый VPS с той же версией Ubuntu LTS
 ↓
-restore Solo VPS operator inputs
+Возьмите комплект восстановления Solo VPS
 ↓
-apply host baseline + harden SSH
+Настройте сервер и защитите доступ по SSH
 ↓
-install the same pinned Coolify version fresh
+Установите ту же версию Coolify
 ↓
-restore Coolify instance database + identity material
+Восстановите базу панели и ключи
 ↓
-restore application PostgreSQL
+Восстановите базы PostgreSQL приложений
 ↓
-redeploy immutable application images
+Разверните приложения из образов с проверенными хешами
 ↓
-repoint DNS if required
+При необходимости переключите DNS
 ↓
-verify + audit + public health checks
+Проверьте сервер и работу приложений извне
 ```
 
 ## Что должно пережить потерю старого VPS
 
-До заявления о disaster-recovery readiness независимо восстанавливаемыми должны быть:
+Сохраните за пределами VPS всё, что потребуется для восстановления.
 
-1. проверенный Solo VPS release/source revision;
-2. off-VPS recovery kit;
-3. workstation age private identity и её отдельный backup;
-4. managed off-site restic repository и encrypted backup credentials;
-5. **backup database экземпляра Coolify** вне VPS;
-6. logical backups PostgreSQL приложений вне VPS;
-7. Git repositories и **immutable** GHCR image artifacts;
-8. доступ к DNS/provider account.
+1. Проверенный релиз Solo VPS или точный коммит исходников.
+2. Комплект восстановления.
+3. Закрытый ключ age на рабочем компьютере и его отдельная защищённая копия.
+4. Репозиторий restic во внешнем хранилище и зашифрованный файл с учётными данными.
+5. Резервная копия базы панели Coolify.
+6. Логические копии PostgreSQL приложений.
+7. Репозитории Git и образы GHCR с точными хешами.
+8. Доступ к управлению DNS и аккаунту у провайдера.
 
-Если приложение хранит важные данные в **произвольных persistent volumes**, core alpha автоматически их не защищает. Добавьте application-specific backup/restore procedure.
+Для постоянных томов приложений предусмотрите собственную процедуру копирования и восстановления.
 
-## 1. Экспортируйте recovery kit и скопируйте его до аварии
+## 1. Создайте и сохраните комплект восстановления заранее
 
-Создайте kit в защищённом path:
-
-```bash
-make recovery-kit-export \
-  RECOVERY_KIT_OUTPUT="$HOME/solo-vps-recovery-kit.tar.gz" \
-  RECOVERY_SOURCE_REVISION='<release-or-reviewed-revision>'
-```
-
-Скопируйте archive **за пределы VPS**, затем там же проверьте копию:
+На действующем контроллере откройте проверенный каталог Solo VPS. Выберите новый путь в закрытом каталоге. Сохраните в архиве точный коммит из этого каталога.
 
 ```bash
-make recovery-kit-verify \
-  RECOVERY_KIT_OUTPUT=/path/to/copied/solo-vps-recovery-kit.tar.gz
+KIT_PATH="$HOME/solo-vps-recovery-kit.tar.gz"
+SOURCE_REVISION=$(git rev-parse HEAD) &&
+  make recovery-kit-export RECOVERY_KIT_OUTPUT="$KIT_PATH" RECOVERY_SOURCE_REVISION="$SOURCE_REVISION"
 ```
 
-Kit может содержать config, SOPS public policy/ciphertext и небольшой controller state. Он никогда не содержит age private key, SSH private keys или plaintext storage credentials.
-
-## 2. Подготовьте replacement VPS
-
-Подготовьте чистый сервер с той же Ubuntu LTS, что и на потерянном VPS (26.04 или 24.04). Получите проверенные исходники Solo VPS.
-
-Распакуйте verified recovery inputs во внешний Solo VPS data root без перезаписи существующих файлов:
+Скопируйте архив в закрытый каталог на компьютере или в независимое хранилище. Из каталога Solo VPS на компьютере проверьте именно скопированный файл. Введите его абсолютный путь:
 
 ```bash
-make recovery-kit-extract \
-  RECOVERY_KIT_OUTPUT=/path/to/copied/solo-vps-recovery-kit.tar.gz
+read -r -p 'Path to the copied recovery kit: ' KIT_PATH
+make recovery-kit-verify RECOVERY_KIT_OUTPUT="$KIT_PATH"
 ```
 
-Обновите `server.host` на replacement address. Если восстанавливаете ту же installation identity, сохраните intended hostname.
+В комплект могут войти несекретная конфигурация, открытая политика SOPS, зашифрованные файлы и часть состояния контроллера. Если зашифрованные файлы создавались на другом компьютере, проверьте их наличие там и сохраните независимо. Закрытый ключ age и ключ администратора SSH храните отдельно.
 
-Пройдите normal host lifecycle до hardened administrator path:
+## 2. Подготовьте новый VPS
+
+Выберите Ubuntu 26.04 или Ubuntu 24.04, как на прежнем сервере. Пока данные не восстановлены, не направляйте на новый VPS публичный трафик и задания развёртывания.
+
+На новом VPS подготовьте рабочий каталог и извлеките проверенный комплект во внешний каталог данных. При наличии файлов команда откажется их заменять. Если каталог данных задан вручную, используйте одно и то же значение `SOLO_VPS_DATA_DIR` при извлечении комплекта и дальнейшей настройке.
 
 ```bash
-make apply
-make secure
+read -r -p 'Path to the copied recovery kit: ' KIT_PATH
+make recovery-kit-extract RECOVERY_KIT_OUTPUT="$KIT_PATH"
 ```
+
+Укажите адрес нового VPS в `server.host`. Сохраните прежнее значение `server.hostname`, чтобы restic нашёл существующий репозиторий и нужные снимки. Создайте инвентарь для нового сервера и проверьте отпечаток его ключа SSH через консоль провайдера. В [быстром старте](quick-start.md) пройдите шаги настройки чистого сервера, выполните `make apply`, проверьте новый вход под администратором и sudo, затем выполните `make secure`.
 
 ## 3. Установите Coolify заново
 
-Установите **ту же поддерживаемую pinned версию Coolify** как новую платформу:
+Установите ту же проверенную версию Coolify, что использовалась при создании копии.
 
 ```bash
 make platform
 ```
 
-Не накладывайте старое дерево `/data/coolify` поверх работающей свежей установки.
+Восстанавливайте файлы старой установки в отдельную папку. Оставьте каталог новой установки `/data/coolify` для штатной работы Coolify.
 
-## 4. Подготовьте restic filesystem material в staging
+## 4. Восстановите файлы из restic в отдельную папку
 
-Установите backup runtime/credentials на replacement host и восстановите выбранный snapshot в **новую приватную staging directory**:
+На компьютере возьмите исходные `backup.enc.yaml` и ключ age и [передайте учётные данные](backups-restic.md). На новом VPS установите службу копирования и проверьте доступ командой `make backup-repository-adopt`. При ошибке сверяйте адрес хранилища, имя сервера и учётные данные. Репозиторий уже существует.
+
+На новом VPS откройте каталог проекта под администратором и создайте новую закрытую временную папку с владельцем root. Для шага 5 оставайтесь в том же терминале, чтобы сохранить `RECOVERY_STAGING_ROOT`.
 
 ```bash
-RECOVERY_STAGING_ROOT=/var/tmp/solo-vps-disaster-recovery/recovery-<id> \
-RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY \
-make backup-restore-staging
+sudo install -d -o root -g root -m 0700 /var/tmp/solo-vps-disaster-recovery &&
+  RECOVERY_STAGING_ROOT=$(sudo mktemp -d /var/tmp/solo-vps-disaster-recovery/recovery-XXXXXXXX)
 ```
 
-Target должен быть новым пустым private path. Staged tree — input recovery procedure, а не direct overlay.
-
-## 5. Проверьте backup экземпляра Coolify и restore plan
+После создания папки выполните:
 
 ```bash
-make coolify-instance-restore-inspect \
-  COOLIFY_INSTANCE_BACKUP_ARCHIVE=/path/to/coolify-instance.dmp
+make backup-restore-staging RECOVERY_STAGING_ROOT="$RECOVERY_STAGING_ROOT" \
+  RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
+```
 
-make coolify-instance-restore-plan \
-  COOLIFY_INSTANCE_BACKUP_ARCHIVE=/path/to/coolify-instance.dmp \
-  RECOVERY_STAGING_ROOT=/var/tmp/solo-vps-disaster-recovery/recovery-<id>
+Команда сохраняет в этой папке последний свежий снимок, соответствующий настройкам. Сопоставьте выведенные идентификатор и время с записями к копии Coolify. Если снимок устарел, относится к другой копии или в нём нет важных файлов, остановитесь и проверьте исходные данные. Держите подготовленные файлы отдельно от `/data/coolify`.
+
+## 5. Проверьте дамп базы Coolify и план восстановления
+
+Скачайте дамп базы панели Coolify в закрытую папку на новом VPS. В том же терминале, где выполняли шаг 4, введите абсолютный путь к файлу. Для чтения подготовленной папки запустите проверку плана через sudo.
+
+```bash
+read -r -p 'Path to the Coolify instance dump: ' COOLIFY_DUMP_PATH
+sudo make coolify-instance-restore-inspect COOLIFY_INSTANCE_BACKUP_ARCHIVE="$COOLIFY_DUMP_PATH"
+```
+
+После успешной проверки архива:
+
+```bash
+sudo make coolify-instance-restore-plan \
+  COOLIFY_INSTANCE_BACKUP_ARCHIVE="$COOLIFY_DUMP_PATH" \
+  RECOVERY_STAGING_ROOT="$RECOVERY_STAGING_ROOT"
 ```
 
 **Версии Coolify должны совпадать.** При составлении плана и перед восстановлением Solo VPS сверяет маркер нового сервера с ожидаемой версией. Также проверяются маркер из резервной копии и значения `LATEST_IMAGE` в обеих конфигурациях, если они есть. При несовпадении версий, неверном формате ссылки на образ или расхождении двух хешей SHA-256 операция остановится до выключения контейнеров и изменения базы.
@@ -125,25 +128,48 @@ make coolify-instance-restore-plan \
 
 Берите дамп и конфигурацию из одной копии. По одному дампу PostgreSQL нельзя установить версию Coolify. Для старых копий без сведений о версии сверьте её по отдельным записям. Сохраните исходные маркеры и хеши образов. Восстанавливайте данные только на проверенном сервере замены.
 
-Поддерживаемый restore сохраняет **свежие** platform secrets там, где это нужно, восстанавливает старую database экземпляра Coolify, возвращает предыдущий Coolify application encryption key через `APP_PREVIOUS_KEYS` и необходимые Coolify SSH identities, не авторизуя каждый recovered key для localhost login.
+Восстановление заменяет базу панели. Оно сохраняет учётные данные новой базы и добавляет прежний ключ шифрования Coolify в `APP_PREVIOUS_KEYS`. Команда возвращает SSH-ключи Coolify. Для локального входа она разрешает только ключ, указанный для этого сервера в восстановленной базе.
+
+### Восстановите базу панели на проверенном сервере
+
+Сначала подтвердите через консоль провайдера, что терминал открыт на новом VPS. Сверьте дамп со снимком и убедитесь, что архив и план прошли проверку. Восстановление заменяет базу панели и временно останавливает Coolify. Приостановите другие изменения платформы и не закрывайте консоль провайдера.
+
+В терминале администратора из шагов 4–5 выберите уникальный идентификатор восстановления. Создайте маркер только на новом VPS. Если маркер уже существует, команда откажется его заменять.
+
+```bash
+RECOVERY_TARGET_ID=$(basename "$RECOVERY_STAGING_ROOT")
+printf '%s\n' "$RECOVERY_TARGET_ID" | sudo sh -c 'umask 077; set -C; cat > /root/.solo-vps-disaster-recovery-target'
+```
+
+После создания маркера выполните восстановление из того же каталога Solo VPS:
+
+```bash
+make coolify-instance-restore-apply \
+  COOLIFY_INSTANCE_BACKUP_ARCHIVE="$COOLIFY_DUMP_PATH" \
+  RECOVERY_STAGING_ROOT="$RECOVERY_STAGING_ROOT" \
+  RECOVERY_TARGET_ID="$RECOVERY_TARGET_ID" \
+  RECOVERY_TARGET_CONFIRM=I_HAVE_VERIFIED_THE_REPLACEMENT_VPS_FOR_COOLIFY_RESTORE
+```
+
+Ожидайте `PASS Coolify instance database + identity restore`. Войдите в восстановленную панель и проверьте список ресурсов. При ошибке сохраните дамп, временные файлы и маркер. Выясните причину до повторного восстановления.
 
 ## 6. Восстановите PostgreSQL приложений
 
-Каждая защищённая application database должна быть восстановлена из logical archive в replacement database и проверена application-relevant read-only query.
+Восстановите каждую базу приложения из её логического архива. Выполните запрос на чтение и сверьте результат с ожидаемыми данными.
 
-Используйте процедуру [backup и restore PostgreSQL](database-backups.md).
+[Порядок восстановления PostgreSQL](database-backups.md)
 
-Restore database экземпляра Coolify **не** восстанавливает содержимое PostgreSQL приложений.
+После восстановления базы панели примените сохранённые архивы PostgreSQL отдельно к соответствующим базам приложений.
 
 ## 7. Заново разверните приложения
 
-Redeploy выполняйте из проверенных Git/GHCR sources с точными **immutable** image identities. Не используйте mutable tag как disaster-recovery evidence.
+Разверните приложения из проверенных исходников Git и образов GHCR. Для каждого образа используйте точный хеш из описи переезда.
 
-Container-image rollback остаётся отдельным от database/schema recovery.
+Откат образа приложения и восстановление базы выполняются отдельно.
 
 ## 8. Перенаправьте DNS и проверьте систему
 
-Если public address изменился, обновите DNS/provider routing. Затем выполните:
+Если публичный адрес изменился, обновите записи DNS или настройки маршрутизации у провайдера. Затем выполните проверки.
 
 ```bash
 make verify-coolify
@@ -153,22 +179,22 @@ make audit
 
 После этого снаружи VPS проверьте:
 
-- public health endpoint приложения;
-- ожидаемые application data после PostgreSQL restore;
-- external uptime recovery notification;
-- optional retained logs, если они настроены.
+- ответ приложения по публичному адресу проверки состояния;
+- ожидаемые данные приложения после восстановления PostgreSQL;
+- уведомление внешнего мониторинга о восстановлении доступности;
+- поступление записей в хранилище журналов, если оно настроено.
 
-## Recovery завершён только когда приложение снова полезно
+## Подтвердите работу приложений
 
-Replacement host, который просто загружается, не является успешным recovery. Proof должен подтвердить, что:
+Завершайте восстановление после проверки всех результатов.
 
-- metadata Coolify пригодны к использованию;
-- PostgreSQL приложений содержит ожидаемые данные;
-- immutable applications redeploy успешно;
-- public routing работает;
-- host verification и audit проходят;
-- внешне видимый service healthy.
+- Панель Coolify открывается, а ресурсы и настройки доступны.
+- В PostgreSQL приложений есть ожидаемые данные.
+- Приложения развёрнуты из зафиксированных образов.
+- Публичные адреса ведут на нужный сервер.
+- Проверка хоста и аудит проходят.
+- Внешний мониторинг подтверждает, что сервис отвечает.
 
-## Важная граница
+## Храните данные для восстановления независимо
 
-Restic filesystem snapshot, database экземпляра Coolify, application PostgreSQL backups, recovery kit, Git/GHCR artifacts и provider access намеренно являются отдельными inputs. Потеря единственного VPS не должна уничтожать все authority, необходимые для его восстановления.
+Снимок файлов Coolify, дамп панели, копии баз приложений, комплект восстановления, образы и доступ к провайдеру нужны на разных этапах. Храните их так, чтобы потеря одного сервера не лишила вас всех этих ресурсов.

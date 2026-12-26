@@ -39,7 +39,7 @@ In steps 3 and 4, follow the commands for your workstation OS. Commands marked *
 
 If you already have an account, sign in and use the existing stack you want Solo VPS logs to reach. The registration and stack controls are described in [Grafana's account guide](https://grafana.com/docs/grafana-cloud/learn-and-build/get-started/) and [stack guide](https://grafana.com/docs/grafana-cloud/platform/security-and-account-management/account-management/cloud-stacks/create-update-stacks/).
 
-Before sending logs, check the current plan's **retention** and **monthly log allowance**. Grafana currently documents a 50 GB monthly log allowance on Free and a minimum 14-day retention for Free accounts; service limits can change, so verify the [current pricing](https://grafana.com/pricing/) and your account's usage/billing page. A three-day-old incident needs at least three days of retained history; a month-old incident needs longer retention.
+Check the stack’s retention and monthly log allowance before sending application output. Confirm that retention covers the incident window you need and review the expected log volume for your application. Limits vary by plan. See [Grafana Cloud pricing](https://grafana.com/pricing/).
 
 **Expected result:** the portal shows the selected stack, and its Grafana interface opens. Record the chosen retention period for the later history check.
 
@@ -147,8 +147,8 @@ Keep a normal SSH session to `ADMIN_USER@SERVER_IP` working before this step. Th
 **On your workstation, in the Solo VPS directory:**
 
 ```powershell
-$ServerIp = 'YOUR_SERVER_IP'
-$AdminUser = 'YOUR_ADMIN_USER'
+$ServerIp = Read-Host 'VPS address'
+$AdminUser = Read-Host 'Configured administrator'
 .\scripts\windows\init-observability-secrets.ps1
 .\scripts\windows\test-observability-secrets.ps1
 .\scripts\windows\push-observability-secrets.ps1 -VpsHost $ServerIp -VpsUser $AdminUser
@@ -163,8 +163,8 @@ The encrypted file is `%LOCALAPPDATA%\solo-vps\state\secrets\observability.enc.y
 **On your workstation, in the Solo VPS directory:**
 
 ```bash
-SERVER_IP='YOUR_SERVER_IP'
-ADMIN_USER='YOUR_ADMIN_USER'
+read -r -p 'VPS address: ' SERVER_IP
+read -r -p 'Configured administrator: ' ADMIN_USER
 make observability-secrets-init
 make observability-secrets-check
 make observability-secrets-push OBSERVABILITY_VPS_HOST="$SERVER_IP" OBSERVABILITY_VPS_USER="$ADMIN_USER"
@@ -172,7 +172,7 @@ make observability-secrets-push OBSERVABILITY_VPS_HOST="$SERVER_IP" OBSERVABILIT
 
 Enter the same three values when prompted. If needed, add `OBSERVABILITY_SSH_IDENTITY_FILE="$HOME/.ssh/your-admin-key"` to the push command. The encrypted file is under `~/.local/share/solo-vps/secrets/` by default; `make paths` shows the effective location.
 
-If `observability.enc.yaml` already exists and decrypts with the current key, the helper validates it and **reuses it without overwriting it**. This makes the chapter safe to rerun. To enter Grafana credentials again, use `-StartFresh` in step 3 or follow [token replacement](#replace-a-token) below.
+If `observability.enc.yaml` already exists and decrypts with the current key, the helper validates it and **reuses it without overwriting it**. This makes the chapter safe to rerun. To replace the Grafana credentials, [create a new encrypted file](#replace-a-token).
 
 If the VPS source directory differs from `~/solo-vps`, set `-RemoteProject` on Windows or `OBSERVABILITY_REMOTE_PROJECT` on Linux.
 
@@ -182,11 +182,21 @@ If the VPS source directory differs from `~/solo-vps`, set `-RemoteProject` on W
 
 **Connect from your workstation:**
 
-```bash
-SERVER_IP='YOUR_SERVER_IP'
-ADMIN_USER='YOUR_ADMIN_USER'
-ssh "${ADMIN_USER}@${SERVER_IP}"
-```
+=== "Linux / macOS"
+
+    ```bash
+    read -r -p 'VPS address: ' SERVER_IP
+    read -r -p 'Configured administrator: ' ADMIN_USER
+    ssh "${ADMIN_USER}@${SERVER_IP}"
+    ```
+
+=== "Windows PowerShell"
+
+    ```powershell
+    $ServerIp = Read-Host 'VPS address'
+    $AdminUser = Read-Host 'Configured administrator'
+    ssh "${AdminUser}@${ServerIp}"
+    ```
 
 **On the VPS as the administrator:**
 
@@ -236,7 +246,7 @@ Grafana Logs Drilldown is designed for browsing Loki without writing queries. [G
 
 The `service_name` value comes from Coolify and can differ from the name you expected. Do not guess a container ID. If you have many applications, use **Add label → service_name** or the service-name search on the overview page before selecting **Show logs**.
 
-**Expected result:** the same request appears in Coolify and Grafana with a timestamp and application metadata. A green agent check without this entry is not enough.
+**Expected result:** the same request appears in Coolify and Grafana with a timestamp and application metadata. Use this fresh marker to verify delivery from the application through to Grafana.
 
 ## 7. Check history after a deployment and restart
 
@@ -306,7 +316,7 @@ Logs deleted before collection began cannot be recovered this way. Logs older th
 | What you see | What to check |
 | --- | --- |
 | The marker is absent from Coolify Logs | Confirm the domain points to the demo and the request reached it. An application that writes only to private files needs its logging changed to stdout/stderr |
-| Coolify has the marker, Grafana does not | Check the selected stack, Loki data source, time range and the exact broad query from step 6. Then run `make verify-observability-runtime` on the VPS |
+| Coolify has the marker, Grafana does not | Check the selected stack, Loki data source, time range and the exact text in the Line filter from step 6. Then run `make verify-observability-runtime` on the VPS |
 | No application is found by discovery | The default filter requires `coolify.managed=true` and `coolify.type=application` or `service`. Standalone databases and unrelated containers are excluded |
 | Authentication errors | Check the Logs user ID, push URL, token expiry and `logs:write` for the selected stack. Use token replacement below if needed |
 | The runtime says Alloy is missing | Run `make observability-tooling` on the VPS, then retry `make observability-runtime` |
@@ -324,6 +334,12 @@ This sends the fixed, non-secret message `solo-vps retained-log connectivity smo
 
 Do not widen Docker permissions or paste a full environment dump to troubleshoot. [Server diagnostics](status-and-logs.md) covers broader host issues.
 
+If you need collector diagnostics, use a bounded journal query on the VPS and review the output before sharing it. Compare timestamps between Grafana, Coolify and the VPS.
+
+```bash
+sudo journalctl -u solo-vps-alloy.service -n 100 --no-pager
+```
+
 ## Replace a token
 
 Create a new token for the same stack/policy in step 2. Keep the previous token until the new one works, unless it has leaked and must be revoked immediately.
@@ -334,7 +350,7 @@ After delivery, run `make observability-runtime` on the VPS. This updates the se
 
 ## Done: history is searchable
 
-You have checked a real request, old and new entries across a redeploy, and a fresh entry after restarting the agent. Maintainer evidence also confirms that older entries remained searchable after several days. Treat that as an observed integration result, not as a fixed retention SLA; your actual searchable window is determined by the Grafana plan and account limits.
+You can now locate a known request, see the old and new entries after redeployment, and find a fresh entry after restarting the collector. Check the same recorded request again when it reaches the history window you need. The available history depends on the Grafana plan and account limits.
 
 Keep an eye on retention, ingestion usage and token expiry. This setup adds application logs; host metrics and external outage alerts are separate tasks.
 

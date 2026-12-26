@@ -31,6 +31,7 @@ class OnboardingContractTests(unittest.TestCase):
             "README.md",
             "docs/quick-start.md",
             "docs/quick-start.ru.md",
+            "docs/quick-start.zh.md",
             "config/config.example.yml",
             "docs/clean-vps-test.md",
             "scripts/controller_setup.sh",
@@ -59,6 +60,12 @@ class OnboardingContractTests(unittest.TestCase):
 
     def test_current_contract_passes(self) -> None:
         validate(ROOT)
+
+    def test_chinese_quick_start_requires_admin_check_before_hardening(self) -> None:
+        root = self.fixture()
+        self.mutate(root, "docs/quick-start.zh.md", "sudo -n id -u", "id -u")
+        with self.assertRaisesRegex(ContractError, "Quick Start"):
+            validate(root)
 
     def test_default_key_is_created_once_and_reused(self) -> None:
         with tempfile.TemporaryDirectory(prefix="solo-vps-key-") as tmp:

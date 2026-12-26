@@ -1,4 +1,6 @@
-# Backup Solo VPS через restic
+# Резервное копирование Solo VPS через restic
+
+Restic сохраняет в S3-совместимом хранилище файлы Coolify, нужные для восстановления. Второй VPS для этого не нужен. В [главе 6 о внешних копиях](operations/offsite-backups.md) описаны отдельные копии баз данных и проверки восстановления. Этот справочник пригодится для обслуживания репозитория restic и подключения другого провайдера.
 
 ## Мастер резервного копирования в v0.5.0
 
@@ -20,21 +22,15 @@ bin/solo-vps backup --repository existing --schedule daily --postgres --uploads 
 
 При коде 2 проверьте остановившийся шаг. После обрыва связи сначала проверьте службы и хранилище. Не повторяйте успешную инициализацию. Если таймер уже включён, используйте `make verify-backup-runtime` и `make backup-status`. Отдельно проверьте восстановление базы и загруженного файла.
 
-Solo VPS использует restic для зашифрованного **off-site filesystem recovery material**. Если настраиваете внешние копии впервые, идите по [главе 6: резервные копии вне VPS](operations/offsite-backups.md): там Backblaze B2, копия PostgreSQL, backup панели Coolify и restic restore-test собраны в одну последовательность.
+## Какие файлы сохраняет restic
 
-Эта страница — технический справочник по restic.
-
-> Off-site storage не означает второй VPS. Достаточно managed S3-compatible object store; администрировать по-прежнему нужно только один application VPS.
-
-## Что защищает core restic backup
-
-Источник filesystem по умолчанию:
+По умолчанию restic копирует файлы из этого каталога.
 
 ```text
 /data/coolify
 ```
 
-с исключениями:
+Следующие каталоги исключены.
 
 ```text
 /data/coolify/ssh/mux
@@ -42,27 +38,27 @@ Solo VPS использует restic для зашифрованного **off-s
 /data/coolify/backups
 ```
 
-Это **Coolify filesystem/control-plane recovery material**, а не полный backup application data.
+Эти файлы нужны для восстановления самой панели Coolify.
 
-Application PostgreSQL защищается отдельно logical database backups. Произвольным application persistent volumes нужна собственная application-aware backup procedure.
+Базы PostgreSQL приложений копируйте отдельно с помощью логических дампов. Для постоянных томов используйте процедуру резервного копирования соответствующего приложения.
 
 ## Что нужно заранее
 
-Перед включением backup понадобятся:
+Перед настройкой подготовьте
 
-- S3-compatible bucket вне failure domain VPS;
-- bucket-scoped credentials;
-- workstation age identity и SOPS policy;
-- non-secret repository coordinates в Solo VPS config;
-- рабочий managed admin path.
+- бакет S3 у провайдера, доступный независимо от VPS;
+- ключ доступа, ограниченный этим бакетом;
+- закрытый ключ age и политику SOPS на рабочем компьютере;
+- адрес, бакет, префикс и регион репозитория в конфигурации Solo VPS;
+- проверенный вход на VPS под настроенным администратором.
 
-Если external storage пока нет, продолжайте использовать core platform и **пропустите backup на этом этапе**. Компромисс явный: disaster recovery остаётся неполным.
+Пока внешнего хранилища нет, Coolify и приложения могут работать. В случае потери VPS для восстановления понадобятся копии, сохранённые вне сервера.
 
 Основной пример провайдера: [Backblaze B2](backup-storage-backblaze-b2.md). [Cloudflare R2](backup-storage-cloudflare-r2.md) оставлен как альтернативный вариант.
 
-## 1. Настройте repository metadata
+## 1. Укажите адрес репозитория
 
-**Где: persistent Solo VPS config**
+Измените существующий раздел `backup.repository` в конфигурации Solo VPS.
 
 ```yaml
 backup:
@@ -73,15 +69,15 @@ backup:
     region: us-east-1
 ```
 
-Это публичные repository coordinates. Credentials здесь не хранятся.
+Храните ключи доступа и пароль restic отдельно от этих настроек.
 
-Effective repository path вычисляется отдельно для каждого host из endpoint, bucket, prefix и `server.hostname`.
+Путь к репозиторию строится из адреса хранилища, имени бакета, префикса и `server.hostname`.
 
 ## 2. Установите и проверьте restic
 
-**Где: управляемый VPS/контроллер**
+На VPS откройте каталог Solo VPS под настроенным администратором.
 
-Solo VPS сейчас pin-ит restic `0.19.1` и устанавливает checksum-verified binary как `/usr/local/bin/restic`.
+Solo VPS проверяет контрольную сумму restic версии `0.19.1` перед установкой в `/usr/local/bin/restic`.
 
 ```bash
 make backup-tooling
@@ -89,13 +85,13 @@ make verify-backup-tooling
 make backup-readiness
 ```
 
-`backup-readiness` read-only и не обращается к repository.
+Проверка `backup-readiness` читает локальные настройки и каталоги без подключения к репозиторию.
 
-Существующая конфликтующая установка restic рассматривается как ownership/migration decision, а не заменяется молча.
+Если установка остановилась из-за имеющегося restic, проверьте, какие задания и репозитории его используют, прежде чем менять утилиту.
 
-## 3. Создайте зашифрованные backup credentials
+## 3. Зашифруйте учётные данные
 
-Secret bundle содержит:
+В зашифрованный файл входят следующие поля.
 
 ```text
 AWS_ACCESS_KEY_ID
@@ -104,33 +100,35 @@ AWS_SESSION_TOKEN   optional
 RESTIC_PASSWORD
 ```
 
-Ciphertext хранится вне source checkout как `backup.enc.yaml`. **Age private key остаётся на рабочей станции**.
+Зашифрованный файл `backup.enc.yaml` хранится вне каталога исходников. **Закрытый ключ age остаётся на рабочем компьютере.**
 
 ### Рабочая станция Windows
 
-Если это один раз требуется для checkout, скачанного из Интернета:
+Если PowerShell блокирует сценарии, скачанные вместе с проектом, снимите отметку о загрузке с этих файлов.
 
 ```powershell
 Get-ChildItem .\scripts\windows\*.ps1 | Unblock-File
 ```
 
-Инициализируйте/перепроверьте persistent public SOPS policy:
+Создайте или проверьте открытые настройки SOPS.
 
 ```powershell
 .\scripts\windows\init-sops-policy.ps1
 ```
 
-Создайте и протестируйте encrypted bundle:
+Создайте и проверьте зашифрованный файл.
 
 ```powershell
 .\scripts\windows\init-backup-secrets.ps1
 .\scripts\windows\test-backup-secrets.ps1
 ```
 
-Передайте decrypted values через SSH stdin без создания plaintext-файла на рабочей станции:
+Передайте значения через стандартный ввод SSH. На компьютере команда расшифрует их в памяти.
 
 ```powershell
-.\scripts\windows\push-backup-secrets.ps1 -VpsHost <VPS-IP> -VpsUser <admin-user>
+$ServerIp = Read-Host 'VPS address'
+$AdminUser = Read-Host 'Configured administrator'
+.\scripts\windows\push-backup-secrets.ps1 -VpsHost $ServerIp -VpsUser $AdminUser
 ```
 
 ### Рабочая станция Linux
@@ -140,7 +138,9 @@ make secrets-tools
 make check-secrets-tools
 make backup-secrets-init
 make backup-secrets-check
-make backup-secrets-push BACKUP_VPS_HOST=<VPS-IP> BACKUP_VPS_USER=<admin-user>
+read -r -p 'VPS address: ' SERVER_IP
+read -r -p 'Configured administrator: ' ADMIN_USER
+make backup-secrets-push BACKUP_VPS_HOST="$SERVER_IP" BACKUP_VPS_USER="$ADMIN_USER"
 ```
 
 ### Проверьте на VPS
@@ -149,54 +149,56 @@ make backup-secrets-push BACKUP_VPS_HOST=<VPS-IP> BACKUP_VPS_USER=<admin-user>
 make verify-backup-credentials
 ```
 
-Runtime file на VPS:
+Данные для подключения сохраняются на VPS в этом файле.
 
 ```text
 /etc/solo-vps/backup/credentials.json
 ```
 
-с root-only permissions. Helper проверяет schema/metadata без вывода secret values.
+Файл доступен только пользователю root. Команда проверяет структуру файла и права доступа без вывода секретов.
 
-## 4. Установите backup runtime
+Для действующего репозитория восстановите исходный файл `backup.enc.yaml` и соответствующий закрытый ключ age. При создании нового файла генерируется другой пароль restic. Если старый файл не расшифровывается, проверьте ключ и политику. Ошибка подключения или пароля ещё ничего не говорит о содержимом репозитория.
 
-**Где: управляемый VPS/контроллер**
+## 4. Установите службу копирования
+
+На VPS откройте каталог Solo VPS под настроенным администратором.
 
 ```bash
 make backup-runtime
 make verify-backup-runtime
 ```
 
-Команды устанавливают root-only runtime и systemd units. Schedules не включаются автоматически до прохождения repository/snapshot safety gates.
+Команды устанавливают службу systemd и её таймер. Включите расписание отдельной командой после проверки репозитория и снимка.
 
-## 5. Инициализируйте или примите repository
+## 5. Создайте или подключите репозиторий
 
 Выберите **один** путь.
 
-### Новый пустой repository
+### Новый репозиторий
 
 ```bash
 make backup-repository-init
 ```
 
-Это external write. Команда падает, если repository уже открывается как существующий restic repository.
+Команда записывает данные в хранилище и останавливается, если по этому адресу уже открывается репозиторий restic.
 
-### Существующий repository
+### Существующий репозиторий
 
 ```bash
 make backup-repository-adopt
 ```
 
-Команда проверяет, что настроенный repository является рабочим существующим restic repository, прежде чем Solo VPS начнёт его использовать.
+Команда проверяет, что существующий репозиторий открывается с текущими настройками и учётными данными.
 
-## 6. Создайте первый реальный backup
+## 6. Создайте первый снимок
 
 ```bash
 make backup
 ```
 
-`make backup` создаёт один encrypted snapshot, затем выполняет repository/freshness check.
+Команда `make backup` создаёт один зашифрованный снимок и проверяет репозиторий и давность снимка.
 
-Для отдельных операций:
+Эти операции можно выполнить отдельно.
 
 ```bash
 make backup-now
@@ -206,62 +208,62 @@ make backup-check
 
 **Ожидаемый результат**
 
-Последний подходящий snapshot свежий, repository открывается успешно, а check завершается без раскрытия credentials.
+Репозиторий открывается, а последний подходящий снимок укладывается в допустимый срок. Секреты в выводе отсутствуют.
 
-## 7. Докажите реальный restore
+## 7. Проверьте восстановление снимка
 
-Snapshot не является recovery evidence, пока restore не работает.
+Проверьте, что нужные файлы восстанавливаются из снимка.
 
 ```bash
 make backup-restore-test
 ```
 
-Test восстанавливает последний подходящий snapshot во временную приватную директорию под `/var/tmp`, проверяет ожидаемый scope и удаляет temporary test tree. Он никогда не накладывает восстановленные данные поверх работающего `/data/coolify`.
+Команда восстанавливает последний подходящий снимок в закрытую временную папку под `/var/tmp`, проверяет состав файлов и удаляет папку проверки. Рабочая папка `/data/coolify` не используется как цель восстановления.
 
-Для lost-VPS recovery отдельный staged restore path намеренно сохраняет приватные recovered materials для replacement-host procedure. См. [восстановление потерянного VPS](disaster-recovery.md).
+После потери VPS используйте отдельную команду, которая оставляет восстановленные файлы в закрытой папке на новом сервере. [Восстановление после потери VPS](disaster-recovery.md)
 
-## 8. Включите schedules только после proof
+## 8. Включите расписание после проверки восстановления
 
-После доказанного доступа к repository, свежего snapshot и restore verification:
+Когда репозиторий доступен, свежий снимок создан и проверка восстановления завершилась успешно, включите таймер.
 
 ```bash
 make backup-schedule-enable
 ```
 
-Default daily backup timer запускается примерно в `03:15` с randomized delay.
+По умолчанию ежедневный запуск назначен на `03:15` со случайной задержкой.
 
-Перед destructive maintenance просмотрите retention plan:
+Перед настройкой удаления старых снимков просмотрите, какие снимки затронет политика хранения.
 
 ```bash
 make backup-retention-plan
 ```
 
-Только после review dry run:
+Если пробный расчёт вас устраивает, подтвердите его и включите обслуживание по расписанию.
 
 ```bash
 BACKUP_RETENTION_CONFIRM=I_HAVE_REVIEWED_THE_BACKUP_RETENTION_PLAN \
 make backup-maintenance-schedule-enable
 ```
 
-Retention/prune path намеренно отделён от обычного создания backup.
+Удаление старых снимков и освобождение места запускаются отдельно от создания копий.
 
-## Security model backup
+## Как защищены учётные данные
 
-- credentials и restic password не появляются в public config;
-- production age private key остаётся на workstation;
-- VPS получает только root-only runtime credential material, который ему нужен;
-- restic secrets не передаются command-line arguments;
-- `/var/lib/docker` и `/var/lib/postgresql` не используются как raw backup sources;
-- restic tree никогда не считается безопасным direct overlay на свежий Coolify.
+- Ключи доступа и пароль restic хранятся вне открытой конфигурации.
+- Закрытый ключ age остаётся на рабочем компьютере.
+- На VPS передаются только данные для подключения к хранилищу. Они доступны пользователю root.
+- Секреты restic передаются без параметров командной строки.
+- Копирование каталогов `/var/lib/docker` и `/var/lib/postgresql` не входит в эту процедуру.
+- Файлы из снимка сначала восстанавливаются в отдельную папку.
 
 ## Что restic не заменяет
 
 Вам всё ещё нужны:
 
-- backup database экземпляра Coolify;
-- logical application PostgreSQL backups;
-- immutable Git/GHCR artifacts для redeployment;
-- recovery kit вне VPS;
-- application-specific procedures для важных persistent volumes.
+- резервная копия базы панели Coolify;
+- логические копии баз PostgreSQL приложений;
+- исходники в Git и образы GHCR с зафиксированными хешами;
+- комплект восстановления вне VPS;
+- копии важных постоянных томов, созданные по инструкции приложения.
 
-См. [database-aware backups](database-backups.md) и [recovery потерянного VPS](disaster-recovery.md).
+[Резервное копирование PostgreSQL](database-backups.md) · [Восстановление после потери VPS](disaster-recovery.md)
