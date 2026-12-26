@@ -100,9 +100,15 @@ def settings(args) -> tuple[Path, dict[str, str]]:
 
 
 def target_settings(paths: dict, *, ssh_host_pin: dict | None = None) -> TargetSettings:
+    return target_bytes(owned_path(Path(paths["config"])).read_bytes(),
+                        owned_path(Path(paths["inventory"])).read_bytes(), ssh_host_pin=ssh_host_pin)
+
+
+def target_bytes(config_bytes, inventory_bytes, *, ssh_host_pin=None) -> TargetSettings:
+    """Validate static configuration without following any embedded paths."""
     try:
-        config = yaml.safe_load(owned_path(Path(paths["config"])).read_text())
-        inventory = yaml.safe_load(owned_path(Path(paths["inventory"])).read_text())
+        config = yaml.safe_load(config_bytes.decode())
+        inventory = yaml.safe_load(inventory_bytes.decode())
         validate_config(config)
         # The maintained Make installation has one static YAML inventory and one target.
         hosts = inventory["all"]["hosts"]

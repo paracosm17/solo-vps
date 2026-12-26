@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts import operator_custody as c
 from scripts.existing_common import Stop, digest, encode, save
@@ -22,10 +23,12 @@ def fixture():
                pending_operation_id=None, installation_id="2"*32, target_binding="3"*64,
                release=release, config="/test/config.yml", inventory="/test/hosts.yml",
                collections="/test/collections", playbook="/test/playbook", source="/test/source")
-    new = dict(old, installation_id="4"*32, ssh_host_pin=pin)
+    config = (Path(__file__).resolve().parents[1]/"config/config.example.yml").read_bytes()
+    inventory = b'{"all":{"hosts":{"solo_vps":{"ansible_host":"203.0.113.10","ansible_user":"ops"}}}}'
+    new = dict(old, target_binding=c.target_bytes(config, inventory).binding, installation_id="4"*32, ssh_host_pin=pin)
     artifacts = {k: "sha256:"+"4"*64 for k in c.ARTIFACT_NAMES}
     origin = dict(c.stable.ORIGIN, image_id=c.stable.ORIGIN["digest"], artifacts=artifacts)
-    plan = dict(controller=digest(encode([old, new])), origin=origin, host="192.0.2.1", edge="direct",
+    plan = dict(controller=digest(encode([old, new])), origin=origin, host="203.0.113.10", edge="direct",
                 admin="ops", domain="example.org", connector=None, archive="a"*64, runtime="b"*64, source="c"*64,
                 identity=dict(host_key=digest(key.encode()), manifest="d"*64, ubuntu="24.04",
                               coolify="4.7.10", machine="d"*64))
@@ -36,7 +39,7 @@ def fixture():
             c.GUARD+"recovered.json": encode(dict(schema=1, installation_id="5"*32, plan=plan, plan_id=digest(encode(plan)))),
             c.GUARD+"stable.json": encode(receipt),
             c.GUARD+".reservation.json.lock": b"",
-            "config/config.yml": b"private test configuration", "config/hosts.yml": b"test",
+            "config/config.yml": config, "config/hosts.yml": inventory,
             "sources/"+"b"*40+".bundle": b"# v2 git bundle\n"+b"b"*40+b" HEAD\n\n"+pack+hashlib.sha1(pack).digest(),
             "toolchain.json": encode(dict(ansible_core="2.21.4", root_commit="b"*40))}
 
@@ -45,7 +48,8 @@ class Custody(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name) / "solo-custody"
+        self.root.mkdir(mode=0o700)
         self.tree = self.root / "staged"
         self.tree.mkdir(mode=0o700)
         for name, data in fixture().items():
@@ -68,6 +72,18 @@ class Custody(unittest.TestCase):
         files[c.GUARD+"stable.json"] = encode(dict(installation="7"*32, version="4.7.13"))
         with self.assertRaises(Stop):
             c.coverage(files)
+
+    def test_quota_scope_and_binding(self):
+        files = fixture()
+        with patch.object(c, "LIMIT", sum(map(len, files.values())) - 1), self.assertRaisesRegex(Stop, "SIZE_LIMIT"):
+            c.coverage(files)
+        with self.assertRaises(Stop):
+            c.workspace(self.tree)
+        with self.assertRaisesRegex(Stop, "CONFIG_MISMATCH"):
+            c.coverage({**files, "config/hosts.yml": files["config/hosts.yml"].replace(b".10", b".11")})
+        with self.assertRaisesRegex(Stop, "PUBLISH_CONFLICT"):
+            c.publish_directory(self.tree, self.root)
+        self.assertTrue(self.tree.exists())
 
     def test_unsafe_paths(self):
         path = self.tree / "config/config.yml"
@@ -93,13 +109,17 @@ class Custody(unittest.TestCase):
         with self.assertRaises(Stop):
             c.seal(self.tree, public, archive, "0"*64)
         result = c.seal(self.tree, public, archive, c.proof(files))
-        self.assertNotIn(b"private test configuration", archive.read_bytes())
+        self.assertNotIn(b"human_ssh_public_key", archive.read_bytes())
         with self.assertRaises(Stop):
             c.seal(self.tree, public, archive, c.proof(files))
         shutil.rmtree(self.tree)
         with self.assertRaises(Stop):
             c.restore(archive, key, "0"*64, dest)
         self.assertFalse(dest.exists())
+        for phase in ("age", "publish_directory"):
+            with patch.object(c, phase, side_effect=InterruptedError), self.assertRaises(InterruptedError):
+                c.restore(archive, key, result["sha256"], dest)
+            self.assertFalse(dest.exists())
         c.restore(archive, key, result["sha256"], dest)
         self.assertEqual(files, c.scan(dest))
         with self.assertRaises(Stop):

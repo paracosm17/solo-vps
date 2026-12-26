@@ -4,13 +4,14 @@ import os
 from pathlib import Path
 import hashlib
 import re
-import shutil
+import ctypes
+import yaml
 import stat
 import subprocess
 import tempfile
 
 from scripts.existing_common import decode, digest, encode, private_dir, read, reply, require, save
-from scripts.operator_installation import validate_registration
+from scripts.operator_installation import target_bytes, validate_registration
 from scripts.operator_stable import reservation as stable
 from scripts.operator_release import REPOSITORY
 from scripts.coolify_release import ARTIFACT_NAMES
@@ -55,8 +56,23 @@ def proof(files):
     return digest(encode({name: digest(data) for name, data in files.items()}))
 
 
+def bounds(files):
+    require(len(files) <= 4096 and sum(map(len, files.values())) <= LIMIT, "SIZE_LIMIT")
+
+
+def workspace(path):
+    """Only private, dedicated staging outside installed sources and managed data."""
+    private_dir(path)
+    require(path.name == "solo-custody" and not {"solo-vps", "operation-guard", ".git", "coolify",
+            "state", "state-recovered", "cli"}.intersection(path.parts)
+            and not path.is_relative_to(Path(__file__).resolve().parents[1])
+            and not any(os.path.lexists(parent / ".git") for parent in (path, *path.parents)), "STAGING_REQUIRED")
+    return path
+
+
 def coverage(files):
     """Check the chain in the copied records. Never follow paths inside them."""
+    bounds(files)
     required = {GUARD + name for name in ("recovered.json", "stable.json", ".reservation.json.lock")}
     require(required | set(REGISTRATIONS) | {"toolchain.json"} <= files.keys(), "INCOMPLETE_SET")
     require({n for n in files if n.startswith(GUARD)} <= required, "REVIEW_GUARD")
@@ -88,9 +104,17 @@ def coverage(files):
                 and set(record["release"]) == {"tag", "commit", "manifest_sha256", "fingerprint",
                                                "coolify_version", "repository"}
                 and record["release"]["repository"] == REPOSITORY, "REVIEW_REGISTRATION")
-    require(active["release"]["coolify_version"] == "4.7.10" and
-            {Path(d[k]).name for d in history for k in ("config", "inventory")} == {"config.yml", "hosts.yml"},
-            "CONFIG_MISMATCH")
+    require(active["release"]["coolify_version"] == "4.7.10"
+            and all(old[k] == active[k] and Path(active[k]).name == name for k, name in
+                    (("config", "config.yml"), ("inventory", "hosts.yml"))), "CONFIG_MISMATCH")
+    require({"config/config.yml", "config/hosts.yml"} <= files.keys(), "CONFIG_MISSING")
+    try:
+        config = files["config/config.yml"]
+        target = target_bytes(config, files["config/hosts.yml"])
+        require(target.binding == active["target_binding"] and target.host == plan["host"]
+                and yaml.safe_load(config)["admin"]["user"] == plan["admin"], "CONFIG_MISMATCH")
+    except (ValueError, yaml.YAMLError):
+        require(False, "CONFIG_MISMATCH")
     require(recovered["plan_id"] == digest(encode(plan)) and plan["controller"] == digest(encode(history))
             and plan["identity"]["host_key"] == digest(pin["key"].encode())
             and pin["host"] == "127.0.0.1" and pin["port"] == 22
@@ -125,8 +149,8 @@ def coverage(files):
                 evidence="METADATA", application_restore="UNKNOWN", source_checkout="UNVERIFIED")
 
 
-def age(args, data):
-    result = subprocess.run(["/usr/bin/age", *args], input=data, capture_output=True, timeout=120,
+def age(args, data, *, pass_fds=()):
+    result = subprocess.run(["/usr/bin/age", *args], input=data, capture_output=True, timeout=120, pass_fds=pass_fds,
                             env={"PATH": "/usr/bin:/bin", "LANG": "C"})
     require(result.returncode == 0, "AGE_FAILED")
     return result.stdout
@@ -148,6 +172,7 @@ def collect(args):
     user = pwd.getpwnam(args.admin)
     base = Path("/home") / args.admin / ".local/share/solo-vps"
     require(user.pw_uid > 0 and Path(user.pw_dir) == base.parents[2], "INVALID_ADMIN")
+    workspace(args.archive.parent)
     for path in (args.archive.parent, args.material):
         require(private_dir(path).is_relative_to("/root"), "UNSAFE_PATH")
     require(args.stable.is_absolute() and args.stable.is_relative_to("/root")
@@ -206,8 +231,10 @@ def collect(args):
         report = coverage(files)
         root_commit = decode(files["toolchain.json"])["root_commit"]
         operator_release.verify_checkout(args.stable, root_commit)
-        require(host.setup_host.digest(host.MANIFEST.read_bytes()) == lease.session["identity"]["manifest"],
-                "MANIFEST_CHANGED")
+        require(host.setup_host.source_digest(args.stable, 0) ==
+                decode(files[GUARD + "recovered.json"])["plan"]["source"]
+                and host.setup_host.digest((args.stable / "config/coolify-release.yml").read_bytes())
+                == lease.session["identity"]["manifest"], "SOURCE_CHANGED")
         ciphertext = encrypt(files, args.recipient)
         for fd, path in zip([config, *cli, lease.fd], [base / "config", base / "state/cli",
                                                      base / "state-recovered/cli", stable.setup.PATH.parent]):
@@ -219,12 +246,14 @@ def collect(args):
 
 
 def encrypt(files, recipient):
+    bounds(files)
     payload = {k: base64.b64encode(v).decode() for k, v in files.items()}
     return age(["-r", recipient], encode(dict(schema=FORMAT, tree=proof(files), files=payload)))
 
 
 def seal(tree, recipient, archive, expected):
     require(re.fullmatch("age1[a-z0-9]{58}", recipient), "INVALID_RECIPIENT")
+    workspace(archive.parent)
     require(not archive.is_relative_to(tree), "UNSAFE_PATH")
     files = scan(tree)
     report = coverage(files)
@@ -235,19 +264,34 @@ def seal(tree, recipient, archive, expected):
     return dict(report, reason_code="SEALED", sha256=digest(ciphertext))
 
 
+def sync_directory(folder):
+    fd = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def publish_directory(stage, target):
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    # Linux AT_FDCWD and RENAME_NOREPLACE.
+    require(rename(-100, os.fsencode(stage), -100, os.fsencode(target), 1) == 0, "PUBLISH_CONFLICT")
+
+
 def restore(archive, identity, expected, target):
     """Use a separately held archive digest. Never install recovered identity."""
-    private_dir(target.parent)
+    workspace(target.parent)
     require(not os.path.lexists(target), "DESTINATION_EXISTS")
     encrypted = read(archive, LIMIT * 2)
     require(digest(encrypted) == expected, "ARCHIVE_MISMATCH")
     key = read(identity, 8192)
     rows = [s for s in key.splitlines() if s and not s.startswith(b"#")]
     require(len(rows) == 1 and re.fullmatch(rb"AGE-SECRET-KEY-1[A-Z0-9]{58}", rows[0]), "INVALID_IDENTITY")
-    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
-        local = Path(tmp) / "key"
-        save(local, key)
-        package = decode(age(["-d", "-i", str(local)], encrypted))
+    with os.fdopen(os.memfd_create("age", os.MFD_CLOEXEC), "w+b") as local:
+        local.write(key)
+        local.seek(0)
+        fd = local.fileno()
+        package = decode(age(["-d", "-i", f"/proc/self/fd/{fd}"], encrypted, pass_fds=(fd,)))
     require(set(package) == {"schema", "tree", "files"} and package["schema"] == FORMAT
             and isinstance(package["files"], dict) and len(package["files"]) <= 4096, "BAD_ARCHIVE")
     files = {}
@@ -256,25 +300,26 @@ def restore(archive, identity, expected, target):
         files[name] = base64.b64decode(value, validate=True)
     require(sum(map(len, files.values())) <= LIMIT and proof(files) == package["tree"], "BAD_ARCHIVE")
     report = coverage(files)
-    target.mkdir(mode=0o700)
-    try:
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".incomplete-") as tmp:
+        stage = Path(tmp)
         for name, data in files.items():
-            path = target
+            path = stage
             for parent in name.split("/")[:-1]:
                 path /= parent
                 path.mkdir(mode=0o700, exist_ok=True)
-            save(target / name, data)
-        require(scan(target) == files, "RESTORE_MISMATCH")
-    except BaseException:
-        shutil.rmtree(target)
-        raise
+            save(stage / name, data)
+        require(scan(stage) == files, "RESTORE_MISMATCH")
+        for folder, _, _ in os.walk(stage, topdown=False):
+            sync_directory(folder)
+        publish_directory(stage, target)
+        sync_directory(target.parent)
     return dict(report, reason_code="METADATA_RESTORED", sha256=expected)
 
 
 def parser(commands):
     cli = commands.add_parser("custody", allow_abbrev=False, help="check, encrypt or restore staged controller records")
     modes = cli.add_subparsers(dest="action", required=True)
-    capture = modes.add_parser("collect", allow_abbrev=False)
+    capture = modes.add_parser("collect", allow_abbrev=False, help="on-host root, full source checkout only")
     capture.add_argument("--admin", required=True)
     capture.add_argument("--material", required=True, type=Path)
     capture.add_argument("--stable", required=True, type=Path)
