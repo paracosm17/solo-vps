@@ -301,7 +301,7 @@ def main(argv=None):
         def error(self, message):
             if "--issue" in argv:
                 self.exit(2, "Invalid draft arguments. Choose one read-only query and check its --help.\n")
-            if argv and argv[0] in ("custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
+            if argv and argv[0] in ("nodes", "custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
                 self.exit(2, "Invalid operator arguments. Check the command help.\n")
             if argv and argv[0] == "move":
                 self.exit(2, "Invalid move arguments. Quote each file path and check solo-vps move --help.\n")
@@ -309,6 +309,14 @@ def main(argv=None):
 
     parser = OperatorParser(prog="solo-vps")
     commands = parser.add_subparsers(dest="command", required=True)
+    if argv[:1] == ["nodes"]:
+        if not (ROOT / "scripts/operator_nodes.py").is_file():
+            print('{"reason_code":"FULL_SOURCE","exit_code":2}')
+            return 2
+        from scripts import operator_nodes
+        operator_nodes.parser(commands)
+        return operator_nodes.command(parser.parse_args(argv))
+    commands.add_parser("nodes", help="inventory clusters and register prepared Coolify workers")
     if argv[:1] in (["custody"], ["fleet"], ["reader"]):
         from scripts.operator_bootstrap import EXISTING_FILES
         if any(not (ROOT / name).is_file() for name in EXISTING_FILES):

@@ -1,0 +1,243 @@
+"""Synthetic panel. The live rehearsal lives under experiments/topology/lab."""
+from argparse import Namespace
+from contextlib import redirect_stdout
+import copy
+import io
+import json
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from scripts import operator_nodes as cli
+from scripts.existing_common import Stop, decode, encode, lock, save
+from scripts.node_inventory import example, inventory, pin
+
+
+class Fake:
+    def __init__(self, spec):
+        self.controller = dict(uuid=spec["controller_uuid"], name="localhost", user="root",
+                               ip="host.docker.internal", port=22, is_reachable=True, is_usable=True,
+                               description=None, private_key_id=0,
+                               settings=dict(ssh_host_key_fingerprints=[]))
+        self.servers = [self.controller]
+        self.keys = [dict(uuid=spec["nodes"][2]["private_key_uuid"], id=1, is_weak=False, fingerprint="key")]
+        self.posts = 0
+        self.validations = 0
+        self.fail = None
+        self.version = "4.7.13"
+
+    def request(self, path, body=None):
+        if body is not None and path.endswith("/validate"):
+            assert path == "servers/" + self.servers[-1]["uuid"] + "/validate" and body == {"install": False}
+            self.validations += 1
+            return {}
+        if body is not None:
+            assert path == "servers" and body["server_role"] == "deployment" and not body["instant_validate"]
+            assert body["proxy_type"] == "NONE" and "private_key" not in body
+            self.posts += 1
+            if self.fail == "before":
+                raise TimeoutError
+            doc = {k: body[k] for k in ("name", "ip", "port", "user", "description")}
+            doc.update(uuid="testserver000" + str(self.posts), is_reachable=False, is_usable=False,
+                       private_key_id=next(k["id"] for k in self.keys if k["uuid"] == body["private_key_uuid"]),
+                       proxy=dict(type="NONE"), settings=dict(server_role="deployment", is_ssh_host_key_check_disabled=False,
+                       ssh_host_key_fingerprints=[pin(dict(body, role="worker")) + " (ssh-ed25519)"],
+                       ssh_host_key_pending_fingerprints=[]))
+            self.servers.append(doc)
+            if self.fail == "wrong_pin":
+                doc["settings"]["ssh_host_key_fingerprints"] = []
+            if self.fail == "after":
+                raise Stop("PANEL_UNAVAILABLE")
+            return dict(uuid=doc["uuid"])
+        if path.startswith("servers/"):
+            return next(s for s in self.servers if path == "servers/" + s["uuid"])
+        return {"security/keys": self.keys, "version": self.version, "servers": self.servers,
+                "teams/current": dict(id=0)}[path]
+
+
+class Nodes(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.state = Path(tmp.name) / "solo-nodes"
+        self.state.mkdir(mode=0o700)
+        self.spec = example()
+        self.worker = self.spec["nodes"][2]
+        self.worker["prepared_until"] = int(time.time()) + 600
+        self.src = self.state / "registry.json"
+        save(self.src, encode(self.spec))
+        self.api = Fake(self.spec)
+        for attr, value in (("canonical_state", self.state), ("check_controller", None), ("check_worker", None),
+                            ("require_strict_mode", None)):
+            mock = patch.object(cli, attr, return_value=value)
+            mock.start()
+            self.addCleanup(mock.stop)
+        service = patch.object(cli, "Panel", return_value=self.api)
+        self.addCleanup(service.stop)
+        self.api_cls = service.start()
+
+    def call(self, action, approval=None, node="apps"):
+        return cli.execute(Namespace(state=self.state, action=action, node=node, approve_plan=approval,
+                                     exclusive=True, confirmed_absent=True, validate=False))
+
+    def apply(self, node="apps"):
+        return self.call("apply", self.call("plan", node=node)["plan_id"], node)
+
+    def test_multiple_clusters_no_access_to_edge(self):
+        other = dict(self.worker, name="sibling", cluster="green", ip="10.23.0.8", private_key_uuid="examplekey02")
+        other["ssh_host_key"] = other["ssh_host_key"][:-8] + "eXl5eXl5"
+        self.api.keys.append(dict(uuid="examplekey02", id=2, is_weak=False, fingerprint="other"))
+        self.spec["nodes"].append(other)
+        self.src.write_bytes(encode(self.spec))
+        self.assertEqual(len(self.call("list")["nodes"]), 5)
+        for node in ("primary", "front", "future", "unknown"):
+            with self.assertRaisesRegex(Stop, "WORKER_ONLY"):
+                self.call("apply", "x", node)
+        self.api_cls.assert_not_called()
+        self.apply()
+        self.apply("sibling")
+        self.assertEqual(self.apply()["reason_code"], "NO_OP")
+        self.assertEqual(self.api.posts, 2)
+        view = self.call("status")
+        self.assertFalse(view["nodes"][2]["usable"])
+        for secret in ("10.23.", "testserver", "ssh-ed25519", "examplekey"):
+            self.assertNotIn(secret, json.dumps(view))
+
+    def test_identity(self):
+        for k, v in (("name", "front"), ("ip", "127.0.0.1"), ("ip", "203.0.113.5"),
+                     ("user", "example"), ("port", True), ("role", "ingress"), ("extra", "")):
+            spec = copy.deepcopy(self.spec)
+            spec["nodes"][2][k] = v
+            with self.assertRaises(ValueError):
+                inventory(spec)
+        self.spec["nodes"][0]["host_fingerprint"] = pin(self.worker)
+        with self.assertRaisesRegex(Stop, "HOST_CONFLICT"):
+            inventory(self.spec)
+
+    def test_drift(self):
+        plan = self.call("plan")["plan_id"]
+        with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+            cli.execute(Namespace(state=self.state, action="apply", node="apps", approve_plan=plan,
+                                  exclusive=True, validate=True))
+        self.api.keys[0]["fingerprint"] = "changed"
+        with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+            self.call("apply", plan)
+        self.api.version = "4.7.14"
+        with self.assertRaisesRegex(Stop, "UNQUALIFIED"):
+            self.call("plan")
+        self.api.version = "4.7.13"
+        self.api.controller["uuid"] = "anotherpanel1"
+        with self.assertRaisesRegex(Stop, "CONTROLLER"):
+            self.call("plan")
+        self.assertEqual(self.api.posts, 0)
+
+    def test_lock_and_age(self):
+        with lock(self.state), self.assertRaisesRegex(Stop, "OPERATION_ACTIVE"):
+            self.call("plan")
+        plan = self.call("plan")["plan_id"]
+        with patch.object(time, "time", return_value=self.worker["prepared_until"]), self.assertRaisesRegex(
+                Stop, "PREPARATION_REQUIRED"):
+            self.call("apply", plan)
+        self.assertEqual(self.api.posts, 0)
+
+    def test_lost_ack(self):
+        self.api.fail = "after"
+        with self.assertRaisesRegex(Stop, "OUTCOME_UNKNOWN"):
+            self.apply()
+        self.assertEqual(self.call("status")["reason_code"], "RECEIPT_PENDING")
+        self.assertEqual(self.apply()["reason_code"], "RECONCILED")
+        self.assertEqual(self.apply()["reason_code"], "NO_OP")
+        self.assertEqual(self.api.posts, 1)
+        self.api.servers[-1]["settings"]["ssh_host_key_fingerprints"] = []
+        with self.assertRaisesRegex(Stop, "SERVER_DRIFT"):
+            self.call("plan")
+
+    def test_missing_result(self):
+        self.api.fail = "before"
+        with self.assertRaisesRegex(Stop, "OUTCOME_UNKNOWN"):
+            self.apply()
+        with self.assertRaisesRegex(Stop, "OUTCOME_UNKNOWN"):
+            self.apply()
+        self.assertEqual(self.api.posts, 1)
+
+        with self.assertRaisesRegex(Stop, "REVIEW_PENDING"):
+            self.call("absence-plan")
+        with patch.object(time, "time", return_value=self.worker["prepared_until"] + 1):
+            plan = self.call("absence-plan")["plan_id"]
+            with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                self.call("resolve-absent", "wrong")
+            self.assertEqual(self.call("resolve-absent", plan)["reason_code"], "ABSENCE_RECORDED")
+        self.assertEqual(self.api.posts, 1)
+        self.assertEqual(len(list(self.state.glob("absent-*.json"))), 1)
+
+    def test_another_workspace_and_key_material(self):
+        with patch.object(cli, "canonical_state", return_value=self.state.parent), self.assertRaisesRegex(
+                Stop, "CANONICAL_STATE_REQUIRED"):
+            self.call("plan")
+        self.api.keys.append(dict(self.api.keys[0], uuid="anotherkey000", id=2))
+        with self.assertRaisesRegex(Stop, "KEY_REUSED"):
+            self.call("plan")
+
+    def test_controller_pin(self):
+        from scripts.coolify_nodes import check_controller
+        with patch.object(Path, "read_text", return_value=self.worker["ssh_host_key"]), self.assertRaisesRegex(
+                Stop, "CONTROLLER_HOST_CHANGED"):
+            check_controller(self.spec)
+
+    def test_retirement(self):
+        self.apply()
+        with patch.object(time, "time", return_value=self.worker["prepared_until"] + 1):
+            with self.assertRaisesRegex(Stop, "UNOWNED_SERVER"):
+                self.call("absence-plan")
+            self.api.servers.pop()
+            self.api.keys.clear()
+            plan = self.call("absence-plan")
+            self.assertTrue(plan["previously_registered"])
+            self.call("resolve-absent", plan["plan_id"])
+            self.assertFalse(self.call("list")["pending"])
+            self.assertEqual(self.call("status")["reason_code"], "OBSERVED")
+
+    def test_validation_waits_for_stored_pin(self):
+        args = Namespace(state=self.state, action="plan", node="apps", exclusive=True, validate=True)
+        args.approve_plan = cli.execute(args)["plan_id"]
+        args.action = "apply"
+        self.api.fail = "wrong_pin"
+        with self.assertRaisesRegex(Stop, "OUTCOME_UNKNOWN"):
+            cli.execute(args)
+        self.assertEqual(self.api.validations, 0)
+
+    def test_no_validation_on_repeat_or_without_strict_mode(self):
+        args = Namespace(state=self.state, action="plan", node="apps", exclusive=True, validate=True)
+        with patch.object(cli, "require_strict_mode", side_effect=Stop("SSH_ENFORCEMENT_REQUIRED")):
+            with self.assertRaisesRegex(Stop, "SSH_ENFORCEMENT_REQUIRED"):
+                cli.execute(args)
+        self.assertEqual(self.api.posts, 0)
+        args.approve_plan = cli.execute(args)["plan_id"]
+        args.action = "apply"
+        self.assertEqual(cli.execute(args)["reason_code"], "REGISTERED")
+        self.assertEqual(cli.execute(args)["reason_code"], "NO_OP")
+        self.assertEqual((self.api.posts, self.api.validations), (1, 1))
+
+    def test_foreign(self):
+        self.api.servers.append(dict(self.api.controller, name="existing", ip=self.worker["ip"],
+                                     uuid="foreignworker"))
+        with self.assertRaisesRegex(Stop, "UNOWNED"):
+            self.call("plan")
+        self.assertEqual(self.api.posts, 0)
+
+    def test_untrusted_files(self):
+        self.src.write_bytes(b'{"schema":1,"schema":1}')
+        with self.assertRaises(Stop):
+            self.call("list")
+        self.src.chmod(0o644)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(cli.command(Namespace(state=self.state, action="list")), 2)
+        self.assertEqual(decode(output.getvalue())["reason_code"], "UNSAFE_FILE")
+        self.api_cls.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
