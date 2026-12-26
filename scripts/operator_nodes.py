@@ -44,7 +44,7 @@ def payload(n, marker):
 def receipt(path, spec, nodes):
     # The pending journal is durable before the independent dispatch witness.
     # Losing the file must not turn an unanswered POST into a fresh plan.
-    witnesses = list(path.parent.glob("dispatch-*.json"))
+    witnesses = [p for p in path.parent.iterdir() if p.name.startswith("dispatch-")]
     if not os.path.lexists(path):
         require(not witnesses, "JOURNAL_MISSING")
         return {}, None
@@ -62,7 +62,7 @@ def receipt(path, spec, nodes):
     known = set()
     for witness in witnesses:
         marker = witness.name[9:-5]
-        require(HEX.fullmatch(marker), "JOURNAL_INVALID")
+        require(witness.name.endswith(".json") and HEX.fullmatch(marker), "JOURNAL_INVALID")
         item = active.get(marker)
         if item is None:
             archived = path.parent / ("absent-" + marker + ".json")
@@ -76,6 +76,15 @@ def receipt(path, spec, nodes):
 
 def dispatch_proof(item):
     return encode({k: v for k, v in item.items() if k != "uuid"})
+
+
+def confirm_dispatch(state, fd, spec, record, journal):
+    witness = state / ("dispatch-" + record["marker"] + ".json")
+    require(os.path.lexists(witness), "JOURNAL_MISSING")
+    require(read(witness) == dispatch_proof(record), "JOURNAL_INVALID")
+    require(read(state / "registrations.json") == journal, "JOURNAL_INVALID")
+    require(decode(read(state / "registry.json")) == spec, "PLAN_CHANGED")
+    same_directory(state, fd)
 
 
 def examine(api, spec, nodes, records, target):
@@ -197,12 +206,14 @@ def execute(args):
                         live_probe=True, exit_code=2 if pending else 0)
         record = records.get(args.node)
         if record:
+            confirm_dispatch(state, fd, spec, record, old)
             plan = record["plan"]
             operation = "NO_OP" if record["uuid"] else "RECONCILE"
             if args.action == "apply" and not record["uuid"]:
                 require(args.approve_plan == plan, "PLAN_CHANGED")
                 record["uuid"] = uuid
-                persist(state, fd, spec, path, records, old)
+                updated = persist(state, fd, spec, path, records, old)
+                confirm_dispatch(state, fd, spec, record, updated)
                 operation = "RECONCILED"
             return dict(reason_code=operation, changes=0, plan_id=plan, live_probe=True)
         now = int(time.time())
@@ -225,13 +236,16 @@ def execute(args):
         same_directory(state, fd)
         save(state / ("dispatch-" + marker + ".json"), dispatch_proof(record))
         require(receipt(path, spec, nodes)[1] == pending, "JOURNAL_INVALID")
+        confirm_dispatch(state, fd, spec, record, pending)
         try:
             require(time.time() < expires, "PREPARATION_REQUIRED")
             result = api.request("servers", payload(target, marker))
             view, uuid, _ = examine(api, spec, nodes, records, target)
             require(uuid == result["uuid"], "SERVER_DRIFT")
+            confirm_dispatch(state, fd, spec, record, pending)
             record["uuid"] = uuid
-            persist(state, fd, spec, path, records, pending)
+            committed = persist(state, fd, spec, path, records, pending)
+            confirm_dispatch(state, fd, spec, record, committed)
         except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
             raise Stop("OUTCOME_UNKNOWN") from None
         if args.validate:
@@ -239,14 +253,14 @@ def execute(args):
             try:
                 require_strict_mode(spec, api)
                 check_worker(target)
-                same_directory(state, fd)
-                require(decode(read(state / "registry.json")) == spec, "PLAN_CHANGED")
+                confirm_dispatch(state, fd, spec, record, committed)
                 require(time.time() < expires, "PREPARATION_REQUIRED")
                 api.request("servers/" + uuid + "/validate", {"install": False})
             except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError,
                     subprocess.SubprocessError):
                 return dict(reason_code="CHECK_VALIDATION", node=args.node, changes=1,
                             live_probe=True, registered=True, exit_code=2)
+        confirm_dispatch(state, fd, spec, record, committed)
         return dict(reason_code="REGISTERED", node=args.node, changes=1, live_probe=True,
                     validation_requested=args.validate)
 

@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts import coolify_nodes as transport, operator_nodes as cli
-from scripts.existing_common import Stop, decode, encode, lock, save
+from scripts.existing_common import Stop, decode, encode, lock, read, save
 from scripts.node_inventory import example, inventory, pin
 
 
@@ -282,6 +282,33 @@ class Nodes(unittest.TestCase):
             with self.assertRaisesRegex(Stop, "JOURNAL_MISSING"):
                 self.call("apply", plan)
         self.assertEqual(self.api.posts, 1)
+
+    def test_missing_witness_never_reconciles(self):
+        plan = self.call("plan")["plan_id"]
+        self.api.fail = "after"
+        with self.assertRaisesRegex(Stop, "OUTCOME_UNKNOWN"):
+            self.call("apply", plan)
+        journal = self.state / "registrations.json"
+        pending = read(journal)
+        next(self.state.glob("dispatch-*.json")).unlink()
+        for action in ("plan", "apply"):
+            with self.assertRaisesRegex(Stop, "JOURNAL_MISSING"):
+                self.call(action, plan)
+        self.assertEqual(read(journal), pending)
+        self.assertEqual(self.api.posts, 1)
+
+    def test_missing_witness_before_post_allows_absence_only(self):
+        def interrupt(path, *args, **kwargs):
+            if not path.name.startswith("dispatch-"):
+                save(path, *args, **kwargs)
+
+        with patch.object(cli, "save", side_effect=interrupt), self.assertRaisesRegex(Stop, "JOURNAL_MISSING"):
+            self.apply()
+        self.assertEqual(self.api.posts, 0)
+        with patch.object(time, "time", return_value=self.worker["prepared_until"]+1):
+            plan = self.call("absence-plan")["plan_id"]
+            self.assertEqual(self.call("resolve-absent", plan)["reason_code"], "ABSENCE_RECORDED")
+        self.assertEqual(self.api.posts, 0)
 
     def test_expired_while_checking_worker(self):
         with patch.object(time, "time", side_effect=[self.worker["prepared_until"]-5,
