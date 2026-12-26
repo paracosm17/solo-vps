@@ -16,7 +16,7 @@ GitHub Actions 构建镜像，Coolify 在 VPS 上拉取并运行镜像。发布�
 
 ## 在本地电脑上验证示例
 
-在 Solo VPS v1.0.0 的源码目录中，可以选择运行 `make smoke-example-app`。需要本地 Linux Docker Engine、Docker Unix 套接字的访问权限和系统级 Buildx 插件。检查会使用临时 Docker 配置下载公开镜像，构建示例，在环回端口启动两次，检查 HTTP 和正常停止，然后删除测试容器、镜像标签和临时构建器。共享的 BuildKit 镜像可能留在本地缓存中。
+在 Solo VPS v1.1.0 的源码目录中，可以选择运行 `make smoke-example-app`。需要本地 Linux Docker Engine、Docker Unix 套接字的访问权限和系统级 Buildx 插件。检查会使用临时 Docker 配置下载公开镜像，构建示例，在环回端口启动两次，检查 HTTP 和正常停止，然后删除测试容器、镜像标签和临时构建器。共享的 BuildKit 镜像可能留在本地缓存中。
 
 验证时应看到两次成功启动和最后的清理消息。出现故障时，用输出中的测试运行名查找遗留资源。检查不会发布镜像或联系 Coolify。
 
@@ -95,7 +95,7 @@ templates/github-actions/tests/*          -> tests/
 
 ## 估算运行器用量
 
-v1.0.0 模板只会取消同一个拉取请求中的过期检查。每次推送属于不同的工作流并发组。独立的 `solo-vps-production` 组会保护正在进行的部署。新的等待部署可以替换较早的等待部署。详见 [GitHub 并发控制](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)。
+v1.1.0 模板只会取消同一个拉取请求中的过期检查。每次推送属于不同的工作流并发组。独立的 `solo-vps-production` 组会保护正在进行的部署。新的等待部署可以替换较早的等待部署。详见 [GitHub 并发控制](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)。
 
 以一个月内可比的 Linux 任务为样本。将每次运行中所有任务的分钟数相加，包括并行任务。纳入每次拉取请求运行，并计算取消前已消耗的时间。下方示例在浏览器内估算运行器用量。请使用你自己的时间预算，并单独核对[实际账单和存储用量](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。
 
@@ -113,4 +113,4 @@ v1.0.0 模板只会取消同一个拉取请求中的过期检查。每次推送�
 
 ## 复用镜像层
 
-v1.0.0 模板读取名为 `solo-vps-app-main` 的 [GitHub Actions BuildKit 缓存](https://docs.docker.com/build/cache/backends/gha/)。拉取请求可以读取缓存。只有从 `main` 发布的任务会写入最终镜像层，导出超时为两分钟，导出错误不会中止构建。不要将私有构建输入放进镜像层。每次构建仍使用 `pull: true` 解析基础镜像，发布的镜像也必须通过摘要验证。估算节省的用量时，请比较 Actions 中冷缓存和热缓存的耗时及缓存占用。
+v1.1.0 模板读取名为 `solo-vps-app-main` 的 [GitHub Actions BuildKit 缓存](https://docs.docker.com/build/cache/backends/gha/)。拉取请求可以读取缓存。只有从 `main` 发布的任务会写入最终镜像层，导出超时为两分钟，导出错误不会中止构建。不要将私有构建输入放进镜像层。每次构建仍使用 `pull: true` 解析基础镜像，发布的镜像也必须通过摘要验证。估算节省的用量时，请比较 Actions 中冷缓存和热缓存的耗时及缓存占用。

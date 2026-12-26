@@ -15,7 +15,7 @@ operator → SSH ─────────────────────
 ## Prepare both nodes
 
 1. Use **Ubuntu 24.04 amd64** on each node, IPv4 only, SSH 22 and UFW. On a clean application server finish the [wizard](setup.md) first. An existing verified wizard installation uses the same path. v1 requires Reviewed Coolify 4.7.10 and Traefik 3.7.16 pinned by digest. Stop on a mismatch. Do not downgrade a Stable installation. Keep one exact application name with a fixed, non-secret HTTPS health response of at most 64 KiB. Hash the exact body, including its final newline.
-2. Use a trusted Linux checkout of v1.0.0, Python 3.12+, OpenSSH, the project Ansible environment and pinned host keys. On each dedicated entry VPS use the following two stages. Set ROOT and OPS to absolute inventory paths for the same single host with their respective SSH users and verified keys. Set ADMIN to a private YAML file containing the admin mapping below. Replace every example value. Use a separate human key.
+2. Use a trusted Linux checkout of v1.1.0, Python 3.12+, OpenSSH, the project Ansible environment and pinned host keys. On each dedicated entry VPS use the following two stages. Set ROOT and OPS to absolute inventory paths for the same single host with their respective SSH users and verified keys. Set ADMIN to a private YAML file containing the admin mapping below. Replace every example value. Use a separate human key.
 
 ```yaml
 admin:

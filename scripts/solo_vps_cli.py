@@ -55,7 +55,7 @@ def observe_registered(record, *, stable_base=None):
     return observation, target.sentinel_url
 
 
-def registered_observation(record):
+def registered_observation(record, *, recovered_controller=None):
     release = record["release"]
     try:
         manifest = registered_manifest(owned_path(Path(record["source"]), directory=True), release)
@@ -67,6 +67,8 @@ def registered_observation(record):
     if manifest and manifest.get("version") == "4.7.10":
         base = {"version": manifest["version"], "artifacts": manifest["artifacts"],
                 "manifest_sha256": release["manifest_sha256"]}
+        if recovered_controller is not None:
+            base["recovered_controller"] = recovered_controller
     try:
         result, _ = observe_registered(record, stable_base=base)
     except ObservationError:
@@ -299,7 +301,7 @@ def main(argv=None):
         def error(self, message):
             if "--issue" in argv:
                 self.exit(2, "Invalid draft arguments. Choose one read-only query and check its --help.\n")
-            if argv and argv[0] in ("backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
+            if argv and argv[0] in ("custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
                 self.exit(2, "Invalid operator arguments. Check the command help.\n")
             if argv and argv[0] == "move":
                 self.exit(2, "Invalid move arguments. Quote each file path and check solo-vps move --help.\n")
@@ -307,6 +309,30 @@ def main(argv=None):
 
     parser = OperatorParser(prog="solo-vps")
     commands = parser.add_subparsers(dest="command", required=True)
+    if argv[:1] in (["custody"], ["fleet"], ["reader"]):
+        from scripts.operator_bootstrap import EXISTING_FILES
+        if any(not (ROOT / name).is_file() for name in EXISTING_FILES):
+            print('{"reason_code":"INCOMPLETE_CONTROLLER","exit_code":2}')
+            return 2
+    if argv[:1] == ["reader"]:
+        from scripts import operator_reader
+        operator_reader.parser(commands)
+        return operator_reader.command(parser.parse_args(argv))
+    commands.add_parser("reader", help="compare or select a status reader for a recovered host")
+    if argv[:1] == ["fleet"]:
+        from scripts import operator_fleet
+        operator_fleet.parser(commands)
+        return operator_fleet.command(parser.parse_args(argv))
+    commands.add_parser("fleet", help="observe existing infrastructure offline")
+    if argv[:1] == ["custody"]:
+        try:
+            from scripts import operator_custody
+        except ImportError:
+            print('{"reason_code":"INCOMPLETE_CONTROLLER","exit_code":2}')
+            return 2
+        operator_custody.parser(commands)
+        return operator_custody.command(parser.parse_args(argv))
+    commands.add_parser("custody", help="check, seal or restore a recovered control archive")
     auto = commands.add_parser("autopilot", allow_abbrev=False, help="preview or execute an owner-signed Mini plan")
     auto.add_argument("action", choices=("preview", "plan", "status", "run", "replacement-plan",
                                          "replacement-status", "recover"), default="preview", nargs="?")
@@ -409,8 +435,12 @@ def main(argv=None):
         from scripts import operator_mini
         return operator_mini.command(args)
     if args.command == "inspect":
-        from scripts import agent_guide
-        guide = agent_guide.inspect()
+        if (ROOT / "scripts/operator_notes.py").is_file():
+            from scripts import operator_notes
+            guide = operator_notes.inspect()
+        else:
+            from scripts import agent_guide
+            guide = agent_guide.inspect()
         if args.json:
             print(query_output(guide, issue=False))
         else:

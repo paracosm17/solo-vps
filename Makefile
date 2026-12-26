@@ -589,7 +589,7 @@ validate-operator-surface: ## Validate the CRIT-006/CRIT-007 primary lifecycle/h
 .PHONY: test-operator-cli
 test-operator-cli: ## Run offline registration, reports, observation, executor and update planning tests
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_stable_updates tests.test_recover_management
-	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_setup tests.test_agent_setup tests.test_agent_guide tests.test_mini tests.test_autopilot tests.test_operator_move tests.test_operator_versions tests.test_operator_next tests.test_operator_workflows
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_setup tests.test_agent_setup tests.test_agent_guide tests.test_custody tests.test_fleet tests.test_reader tests.test_mini tests.test_autopilot tests.test_operator_move tests.test_operator_versions tests.test_operator_next tests.test_operator_workflows
 	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(ANSIBLE_PLAYBOOK)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_operator_executor tests.test_proxy_operation tests.test_proxy_operation_entry tests.test_proxy_operation_controller tests.test_proxy_completion_adapter tests.test_proxy_docker_outcome tests.test_proxy_native_batch tests.test_proxy_native_php tests.test_runtime_environment tests.test_prepare_source_update
 
 test-operator-surface: ## Run positive/negative tests for the primary operator command surface
@@ -742,6 +742,7 @@ qa-check: ## Verify exact persistent QA tool and Ansible collection versions wit
 
 qa-static: qa-check ## Run yamllint, real Ansible syntax checks, and ansible-lint using only the pinned local QA environment
 	@$(QA_YAMLLINT) -c .yamllint $(QA_YAML_PATHS)
+	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(abspath $(QA_ANSIBLE_PLAYBOOK))" PYTHONDONTWRITEBYTECODE=1 $(QA_PYTHON) -m unittest tests.test_operator_workflows.BackupTests.test_wizard_unit_gate_with_real_ansible_and_synthetic_service_states
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_PYTHON) -m unittest tests.test_operator_observation tests.test_ubuntu_targets tests.test_docker_version_templates tests.test_firewall_listener_templates tests.test_coolify_release_templates
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(MAKE) --no-print-directory ansible-syntax ANSIBLE_PLAYBOOK="$(abspath $(QA_ANSIBLE_PLAYBOOK))" ANSIBLE_DOC="$(abspath $(QA_ANSIBLE_DOC))"
 	@ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_ANSIBLE_LINT) --offline ansible/

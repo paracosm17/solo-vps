@@ -57,6 +57,8 @@ def validate(root: Path) -> list[str]:
     require("qa-static" in release_recipe, "release-dry-run must enforce the real pinned M20 QA gate")
 
     require('version == "v1.0.0"' in script and "V1_CONTRACT" in script, "v1 release contract missing")
+    require('version == "v1.1.0"' in script and "V11_CONTRACT" in script and "v1.1.0" in docs,
+            "v1.1 observer contract missing")
     require("VERSION_RE" in script and "^v0\\." in script, "dry-run must enforce v0.x tag form")
     require("root LICENSE is required" in script, "dry-run must fail closed without LICENSE")
     require("status\", \"--porcelain=v1" in script, "dry-run must require clean Git status")

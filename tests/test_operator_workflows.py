@@ -72,7 +72,15 @@ class BackupTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("SOLO_VPS_TEST_ANSIBLE_PLAYBOOK"), "requires pinned ansible-playbook")
     def test_wizard_unit_gate_with_real_ansible_and_synthetic_service_states(self):
-        task = yaml.safe_load((ROOT / "ansible/playbooks/backup-runtime.yml").read_text())[1]["tasks"][0]
+        schedule = yaml.safe_load((ROOT / "ansible/playbooks/backup-runtime.yml").read_text())[1]["tasks"][0]
+        self.assertIn("backup_wizard_check", schedule["tags"])
+        self.assertEqual(schedule["rescue"][0]["ansible.builtin.import_role"],
+                         {"name": "operation_guard", "tasks_from": "end"})
+        self.assertIn("ansible.builtin.fail", schedule["rescue"][1])
+        task, = schedule["block"]
+        self.assertEqual(task["register"], "solo_vps_backup_unit")
+        self.assertFalse(task["changed_when"])
+        self.assertFalse(task["check_mode"])
         self.assertEqual(set(task["loop"]), {"solo-vps-backup" + suffix + "." + kind
                                              for suffix in ("", "-maintenance") for kind in ("timer", "service")})
         def sample(kind, state, active="inactive", load="loaded", blocked=True, rc=0):

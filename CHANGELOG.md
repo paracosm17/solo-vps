@@ -6,6 +6,14 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-26
+
+- Preserve the registration chain of a previously recovered Stable installation. Check the encrypted copy by restoring its exact generation in isolation.
+- Review [existing infrastructure](docs/existing.md) offline. See which facts are missing, stale or in conflict. Register an observer locally without changing who runs the network, applications or backups.
+- Compare status on a recovered host with the pinned legacy reader and switch the reader back without changing either installation record.
+- Preview and publish external node guides and optional home pointers separately. Preserve existing files. Try `bin/solo-vps fleet demo` before providing any data.
+- See [compatibility and limits](releases/v1.1.0.md) and [rehearsal evidence](reviews/v1.1-acceptance.md).
+
 ## [1.0.0] - 2026-12-26
 
 - Keep one Coolify server or add [one dedicated HTTPS entry point](docs/mini.md) for an application on the qualified Ubuntu 24.04 amd64 profile.

@@ -1,8 +1,10 @@
 # CLI for AI agents
 
+For externally operated ingress, [inspect the supplied owner snapshot](existing.md) first. Keep both controller registrations.
+
 Choose the workflow by the state of the host. Inspect a running installation with a read-only query, use the setup skill on an empty VPS, and recover management separately after a move. Keep passwords, keys and full reports with the owner.
 
-For a preview without a VPS, try the [offline topology lab](https://github.com/paracosm17/solo-vps/tree/v1.0.0/experiments/topology). The examples use synthetic data. The setup skill manages a single host.
+For a preview without a VPS, try the [offline topology lab](https://github.com/paracosm17/solo-vps/tree/v1.1.0/experiments/topology). The examples use synthetic data. The setup skill manages a single host.
 
 Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on Ubuntu 24.04 amd64. A trusted executor can run an approved plan. The default installation remains single.
 
@@ -18,7 +20,7 @@ After a cold move stop at `RECOVERY_REQUIRED`. Follow the [recovery procedure](m
 
 ## Install from a private file
 
-The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/releases/download/v1.0.0/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. On Ubuntu 26.04 use the [wizard](setup.md). Keep the provider console open.
+The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/releases/download/v1.1.0/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. On Ubuntu 26.04 use the [wizard](setup.md). Keep the provider console open.
 
 **When to stop.** On `HOST_KEY`, verify the fingerprint through the provider console. If the owner already exists, check the existing login. Never register twice. Chromium onboarding with Coolify 4.7.10 ran on a private VM with test DNS and a private CA. An end-to-end `--apply` with public DNS is still unverified.
 
@@ -26,8 +28,8 @@ The experimental [solo-vps-setup skill](https://github.com/paracosm17/solo-vps/r
 
 Use a trusted Linux workstation or the Linux home directory in WSL. No other user should have access to the registration tunnel. Leave local ports 18000, 6001 and 6002 free.
 
-1. Save the ZIP and its [checksum](https://github.com/paracosm17/solo-vps/releases/download/v1.0.0/solo-vps-setup.zip.sha256) in the same directory. From that directory run `sha256sum -c solo-vps-setup.zip.sha256`. Stop unless the result is `OK`.
-2. Extract the archive, read the [skill instructions](https://github.com/paracosm17/solo-vps/tree/v1.0.0/skills/solo-vps-setup) and connect the extracted skill to your agent.
+1. Save the ZIP and its [checksum](https://github.com/paracosm17/solo-vps/releases/download/v1.1.0/solo-vps-setup.zip.sha256) in the same directory. From that directory run `sha256sum -c solo-vps-setup.zip.sha256`. Stop unless the result is `OK`.
+2. Extract the archive, read the [skill instructions](https://github.com/paracosm17/solo-vps/tree/v1.1.0/skills/solo-vps-setup) and connect the extracted skill to your agent.
 3. Copy `.env.example` to `~/.config/solo-vps/owner.env` outside Git and sync folders. Protect the file with mode `0600` before filling it in. Keep one literal `KEY=value` per line without quotes, commands or trailing comments.
 
 ### Fill in the private file
@@ -38,7 +40,7 @@ Use a trusted Linux workstation or the Linux home directory in WSL. No other use
 | `VPS_USER`, `VPS_PASSWORD` or `VPS_KEY_FILE` | Use root with exactly one authentication method |
 | `ADMIN_USER`, `ADMIN_KEY_FILE` | Choose a new administrator and a dedicated local Ed25519 key. Use absolute paths for keys and restrict access to the file owner |
 | `RECOVERY_CONSOLE` | Set `confirmed` only after you have opened the console without SSH |
-| `DASHBOARD_DOMAIN` | Use a lowercase subdomain with one unproxied A record and no AAAA. For a missing record, see the [optional scoped Cloudflare credentials](https://github.com/paracosm17/solo-vps/blob/v1.0.0/skills/solo-vps-setup/references/inputs.md) |
+| `DASHBOARD_DOMAIN` | Use a lowercase subdomain with one unproxied A record and no AAAA. For a missing record, see the [optional scoped Cloudflare credentials](https://github.com/paracosm17/solo-vps/blob/v1.1.0/skills/solo-vps-setup/references/inputs.md) |
 | `COOLIFY_EMAIL`, `COOLIFY_PASSWORD` | First owner’s email and a unique password stored in your password manager |
 
 ### Give the agent only the path
@@ -67,9 +69,9 @@ Exit 0 means `REHEARSAL_CANDIDATE` for the declared scope only. `cutover_ready` 
 
 ## Read one answer
 
-Use this path for **one existing Solo VPS installation**. In v1.0.0 the `install` subcommand installs only the launcher. For a new server use the setup options above.
+Use this path for **one existing Solo VPS installation**. In v1.1.0 the `install` subcommand installs only the launcher. For a new server use the setup options above.
 
-On the Linux controller that owns the installation, run **one** command for your question from the reviewed v1.0.0 checkout. The command can also be invoked by absolute path. Use the existing registration and state directory. For an unregistered installation see [registration and host identity](command-reference.md#register). Registration writes local state and requires an explicit choice of source and target.
+On the Linux controller that owns the installation, run **one** command for your question from the reviewed v1.1.0 checkout. The command can also be invoked by absolute path. Use the existing registration and state directory. For an unregistered installation see [registration and host identity](command-reference.md#register). Registration writes local state and requires an explicit choice of source and target.
 
 | Question | Command | Result schema |
 | --- | --- | --- |

@@ -745,6 +745,12 @@ class OperatorCliTests(unittest.TestCase):
                     self.assertEqual(reason == "INCOMPLETE_CONTROLLER", iteration == 0)
             self.assertFalse((partial / "scripts/agent_guide.py").exists())
             self.assertTrue((partial / "bin/solo-vps").is_file())
+            for tag, code in (("v1.1.0", "SIMULATED"), ("v1.0.0", "INCOMPLETE_CONTROLLER"),
+                              ("v1.1.0", "SIMULATED")):
+                installed = installer.install(ROOT, tag, SHA)
+                run = subprocess.run([str(installed), "fleet", "demo"], cwd=home, capture_output=True)
+                self.assertEqual(json.loads(run.stdout)["reason_code"], code)
+                self.assertNotIn(b"Traceback", run.stderr)
 
     def test_installer_uses_pinned_blobs_and_survives_checkout_removal(self):
         from scripts import operator_bootstrap

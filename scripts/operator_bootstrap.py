@@ -54,6 +54,10 @@ STABLE_FILES = (
     "ansible/module_utils/solo_vps_stable.py",
 )
 
+EXISTING_FILES = ("scripts/existing_common.py", "scripts/operator_custody.py",
+                  "scripts/operator_fleet.py", "scripts/fleet_evidence.py", "scripts/operator_reader.py",
+                  "scripts/operator_notes.py")
+
 MINI_FILES = (
     "scripts/agent_guide.py",
     "scripts/operator_mini.py",
@@ -89,6 +93,8 @@ def install(source: Path, tag: str, commit: str | None = None) -> Path:
         bundle = BUNDLE if tag in ("v0.3.0", "0.3.0") else BUNDLE + STABLE_FILES
         if not tag.removeprefix("v").startswith("0."):
             bundle += MINI_FILES
+            if not tag.removeprefix("v").startswith("1.0."):
+                bundle += EXISTING_FILES
         files = read_blobs(source, release["commit"], bundle)
     except ReleaseError as exc:
         raise InstallationError("this release does not provide a verifiable compatible CLI bundle") from exc
@@ -106,13 +112,15 @@ def install(source: Path, tag: str, commit: str | None = None) -> Path:
         elif binary.exists():
             raise InstallationError("another command already owns ~/.local/bin/solo-vps")
         if current.is_symlink():
-            if not re.fullmatch(r"(?:v[23]-)?[0-9a-f]{40}", str(current.readlink())):
+            if not re.fullmatch(r"(?:v[234]-)?[0-9a-f]{40}", str(current.readlink())):
                 raise InstallationError("unrecognized installed CLI pointer")
         elif current.exists():
             raise InstallationError("unrecognized installed CLI pointer")
         # A previous launcher may have fetched this exact commit with only
         # the v1 or v2 file list. Preserve that directory, switch atomically.
         prefix = "" if bundle == BUNDLE else "v2-" if bundle == BUNDLE + STABLE_FILES else "v3-"
+        if "scripts/operator_custody.py" in bundle:
+            prefix = "v4-"
         target = root / (prefix + release["commit"])
         owned_path(target, missing=True, directory=True)
         with tempfile.TemporaryDirectory(prefix=".install-", dir=root) as temporary:
