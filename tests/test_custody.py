@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import yaml
 from unittest.mock import patch
 
 from scripts import operator_custody as c
@@ -25,6 +26,9 @@ def fixture():
                collections="/test/collections", playbook="/test/playbook", source="/test/source")
     config = (Path(__file__).resolve().parents[1]/"config/config.example.yml").read_bytes()
     inventory = b'{"all":{"hosts":{"solo_vps":{"ansible_host":"203.0.113.10","ansible_user":"ops"}}}}'
+    config = config.replace(b'human_ssh_public_key: ""', b'human_ssh_public_key: ssh-ed25519 ' + key.encode())
+    config += b"coolify:\n  sentinel_url: https://example.org\n"
+    config, inventory = [yaml.safe_dump(yaml.safe_load(v), sort_keys=False).encode() for v in (config, inventory)]
     new = dict(old, target_binding=c.target_bytes(config, inventory).binding, installation_id="4"*32, ssh_host_pin=pin)
     artifacts = {k: "sha256:"+"4"*64 for k in c.ARTIFACT_NAMES}
     origin = dict(c.stable.ORIGIN, image_id=c.stable.ORIGIN["digest"], artifacts=artifacts)
@@ -81,8 +85,19 @@ class Custody(unittest.TestCase):
             c.workspace(self.tree)
         with self.assertRaisesRegex(Stop, "CONFIG_MISMATCH"):
             c.coverage({**files, "config/hosts.yml": files["config/hosts.yml"].replace(b".10", b".11")})
+        for added in (b"unrelated: true\n", b"# operator notes\n"):
+            with self.assertRaisesRegex(Stop, "CONFIG_MISMATCH"):
+                c.coverage({**files, "config/config.yml": files["config/config.yml"] + added})
+        for key, old, new in (("config/config.yml", b"example.org", b"example.net"),
+                              ("config/hosts.yml", b"solo_vps", b"renamed")):
+            with self.assertRaisesRegex(Stop, "CONFIG_MISMATCH"):
+                c.coverage({**files, key: files[key].replace(old, new)})
+        occupied = self.root / "occupied"
+        occupied.mkdir()
+        inode = occupied.stat().st_ino
         with self.assertRaisesRegex(Stop, "PUBLISH_CONFLICT"):
-            c.publish_directory(self.tree, self.root)
+            c.publish(self.tree, occupied)
+        self.assertEqual(occupied.stat().st_ino, inode)
         self.assertTrue(self.tree.exists())
 
     def test_unsafe_paths(self):
@@ -116,7 +131,7 @@ class Custody(unittest.TestCase):
         with self.assertRaises(Stop):
             c.restore(archive, key, "0"*64, dest)
         self.assertFalse(dest.exists())
-        for phase in ("age", "publish_directory"):
+        for phase in ("age", "publish"):
             with patch.object(c, phase, side_effect=InterruptedError), self.assertRaises(InterruptedError):
                 c.restore(archive, key, result["sha256"], dest)
             self.assertFalse(dest.exists())

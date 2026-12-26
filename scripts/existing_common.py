@@ -1,5 +1,6 @@
 """Local operator files and redacted, single-line replies for the existing-host workflows."""
 from contextlib import contextmanager
+import ctypes
 import fcntl
 import hashlib
 import json
@@ -77,6 +78,12 @@ def lock(path):
         os.close(fd)
 
 
+def publish(stage, target, code="PUBLISH_CONFLICT"):
+    # Linux AT_FDCWD and RENAME_NOREPLACE, same private directory.
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    require(rename(-100, os.fsencode(stage), -100, os.fsencode(target), 1) == 0, code)
+
+
 def save(path, data, *, previous=None):
     """Create without replacement or replace under the caller's directory lease."""
     private_dir(path.parent)
@@ -89,11 +96,7 @@ def save(path, data, *, previous=None):
             stream.flush()
             os.fsync(stream.fileno())
         if previous is None:
-            try:
-                os.link(temp, path)
-            except FileExistsError:
-                raise Stop("FILE_CONFLICT") from None
-            temp.unlink()
+            publish(temp, path, "FILE_CONFLICT")
         else:
             require(read(path) == previous, "STATE_CHANGED")
             os.replace(temp, path)

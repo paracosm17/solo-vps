@@ -4,14 +4,13 @@ import os
 from pathlib import Path
 import hashlib
 import re
-import ctypes
 import yaml
 import stat
 import subprocess
 import tempfile
 
-from scripts.existing_common import decode, digest, encode, private_dir, read, reply, require, save
-from scripts.operator_installation import target_bytes, validate_registration
+from scripts.existing_common import decode, digest, encode, private_dir, publish, read, reply, require, save
+from scripts.operator_installation import _ed25519_fingerprint, target_bytes, validate_registration
 from scripts.operator_stable import reservation as stable
 from scripts.operator_release import REPOSITORY
 from scripts.coolify_release import ARTIFACT_NAMES
@@ -78,6 +77,7 @@ def coverage(files):
     require({n for n in files if n.startswith(GUARD)} <= required, "REVIEW_GUARD")
     require(not any(n.endswith(("/operation-journal.json", "/proxy-operation.json")) for n in files),
             "REVIEW_OPERATION")
+    require(files[GUARD + ".reservation.json.lock"] == b"", "REVIEW_GUARD")
     history = [validate_registration(decode(files[k])) for k in REGISTRATIONS]
     old, active = history
     require(all(d["registration_reported"] and d["pending_operation_id"] is None for d in history)
@@ -110,7 +110,26 @@ def coverage(files):
     require({"config/config.yml", "config/hosts.yml"} <= files.keys(), "CONFIG_MISSING")
     try:
         config = files["config/config.yml"]
-        target = target_bytes(config, files["config/hosts.yml"])
+        inventory = files["config/hosts.yml"]
+        target = target_bytes(config, inventory)
+        require(target.binding == active["target_binding"], "CONFIG_MISMATCH")
+        settings = yaml.safe_load(config)
+        human = settings["admin"]["human_ssh_public_key"]
+        require(set(settings) <= {"admin", "server", "coolify", "backup", "firewall"}
+                and set(settings["admin"]) == {"user", "ssh_public_key_file", "human_ssh_public_key"}
+                and settings["admin"]["ssh_public_key_file"] == "~/.ssh/id_ed25519.pub"
+                and set(settings["server"]) == {"host", "hostname", "timezone"}
+                and set(settings["firewall"]) == {"public_ports"}
+                and settings.get("coolify") == {"sentinel_url": "https://" + plan["domain"]}
+                and settings.get("backup", {}) in ({}, {"repository": {"endpoint": "https://s3.example.com",
+                    "bucket": "solo-vps-backups", "prefix": "solo-vps", "region": "us-east-1"}})
+                and isinstance(human, str) and human == "ssh-ed25519 " + human.split()[1]
+                and _ed25519_fingerprint(human.split()[1])
+                and config == yaml.safe_dump(settings, sort_keys=False, allow_unicode=True).encode()
+                and yaml.safe_load(inventory) == {"all": {"hosts": {"solo_vps": {
+                    "ansible_host": plan["host"], "ansible_user": plan["admin"]}}}}
+                and inventory == yaml.safe_dump(yaml.safe_load(inventory), sort_keys=False).encode(),
+                "CONFIG_MISMATCH")
         require(target.binding == active["target_binding"] and target.host == plan["host"]
                 and yaml.safe_load(config)["admin"]["user"] == plan["admin"], "CONFIG_MISMATCH")
     except (ValueError, yaml.YAMLError):
@@ -272,12 +291,6 @@ def sync_directory(folder):
         os.close(fd)
 
 
-def publish_directory(stage, target):
-    rename = ctypes.CDLL(None, use_errno=True).renameat2
-    # Linux AT_FDCWD and RENAME_NOREPLACE.
-    require(rename(-100, os.fsencode(stage), -100, os.fsencode(target), 1) == 0, "PUBLISH_CONFLICT")
-
-
 def restore(archive, identity, expected, target):
     """Use a separately held archive digest. Never install recovered identity."""
     workspace(target.parent)
@@ -311,7 +324,7 @@ def restore(archive, identity, expected, target):
         require(scan(stage) == files, "RESTORE_MISMATCH")
         for folder, _, _ in os.walk(stage, topdown=False):
             sync_directory(folder)
-        publish_directory(stage, target)
+        publish(stage, target)
         sync_directory(target.parent)
     return dict(report, reason_code="METADATA_RESTORED", sha256=expected)
 

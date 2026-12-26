@@ -54,7 +54,8 @@ STABLE_FILES = (
     "ansible/module_utils/solo_vps_stable.py",
 )
 
-EXISTING_FILES = ("scripts/existing_common.py", "scripts/operator_custody.py")
+EXISTING_FILES = ("scripts/existing_common.py", "scripts/operator_custody.py",
+                  "scripts/operator_fleet.py", "scripts/fleet_evidence.py")
 
 MINI_FILES = (
     "scripts/agent_guide.py",

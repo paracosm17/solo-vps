@@ -307,6 +307,11 @@ def main(argv=None):
 
     parser = OperatorParser(prog="solo-vps")
     commands = parser.add_subparsers(dest="command", required=True)
+    if argv[:1] == ["fleet"]:
+        from scripts import operator_fleet
+        operator_fleet.parser(commands)
+        return operator_fleet.command(parser.parse_args(argv))
+    commands.add_parser("fleet", help="observe existing infrastructure offline")
     if argv[:1] == ["custody"]:
         try:
             from scripts import operator_custody
