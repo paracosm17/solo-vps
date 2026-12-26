@@ -5,15 +5,15 @@
 <p align="center"><strong>One VPS, ready for your apps and self-hosted services.</strong></p>
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
-  <a href="https://paracosm17.github.io/solo-vps/"><img src="https://img.shields.io/badge/docs-EN%20%2F%20RU%20%2F%20ZH-3273dc" alt="Documentation in English, Russian and Simplified Chinese"></a>
-  <a href="https://paracosm17.github.io/solo-vps/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
+  <a href="https://docs.solo-vps.smisla.net/"><img src="https://img.shields.io/badge/docs-EN%20%2F%20RU%20%2F%20ZH-3273dc" alt="Documentation in English, Russian and Simplified Chinese"></a>
+  <a href="https://docs.solo-vps.smisla.net/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2ea44f" alt="Apache-2.0 license"></a>
 </p>
 
 <p align="center">
-  <a href="https://paracosm17.github.io/solo-vps/quick-start/"><strong>Get started</strong></a> ·
-  <a href="https://paracosm17.github.io/solo-vps/">Documentation</a> ·
+  <a href="https://docs.solo-vps.smisla.net/quick-start/"><strong>Get started</strong></a> ·
+  <a href="https://docs.solo-vps.smisla.net/">Documentation</a> ·
   <a href="https://github.com/paracosm17/solo-vps/issues">Report a bug</a> ·
   <a href="README.ru.md">Русский</a> ·
   <a href="README.zh.md">简体中文</a>
@@ -45,7 +45,7 @@ The maintained setup uses **one application VPS**. Solo VPS configures the host.
 
 Choose **one** installation path. Both the manual guide and wizard in [v0.6.0](releases/v0.6.0.md) support both Ubuntu releases.
 
-- **[Set up the VPS and Coolify](https://paracosm17.github.io/solo-vps/quick-start/)** to work through the commands yourself. The guide includes the configuration and administrator-login check between stages.
+- **[Set up the VPS and Coolify](https://docs.solo-vps.smisla.net/quick-start/)** to work through the commands yourself. The guide includes the configuration and administrator-login check between stages.
 - **[Use the wizard](docs/setup.md)** for prompts in two SSH sessions. Keep the provider console available. Register the first owner in your browser.
 
 The manual route runs Make and Ansible on the VPS in this order. Follow the guide for account switches and checks between commands.
@@ -54,7 +54,7 @@ The manual route runs Make and Ansible on the VPS in this order. Follow the guid
 make setup → make apply → make secure → make platform → make verify
 ```
 
-**Base setup ends at the verified Coolify dashboard.** Add a service directly or [Deploy an application and enable CI/CD](https://paracosm17.github.io/solo-vps/operations/first-app/) with GitHub Actions and GHCR. Deployment rollback restores an image. It does not undo database migrations or data changes.
+**Base setup ends at the verified Coolify dashboard.** Add a service directly or [Deploy an application and enable CI/CD](https://docs.solo-vps.smisla.net/operations/first-app/) with GitHub Actions and GHCR. Deployment rollback restores an image. It does not undo database migrations or data changes.
 
 ### Maintenance and experimental features
 
@@ -70,16 +70,16 @@ For a new test VPS, [download the v0.6.0 skill](https://github.com/paracosm17/so
 
 | Task | Guide |
 | --- | --- |
-| Manage deployments, variables and live logs | [Daily operations](https://paracosm17.github.io/solo-vps/operations/operator-ui/) |
-| Plan the next setup steps | [After basic setup](https://paracosm17.github.io/solo-vps/operations/after-basic-setup/) |
-| Back up a database or the server | [PostgreSQL](https://paracosm17.github.io/solo-vps/operations/postgresql-backups/) · [Off-site backups](https://paracosm17.github.io/solo-vps/operations/offsite-backups/) |
+| Manage deployments, variables and live logs | [Daily operations](https://docs.solo-vps.smisla.net/operations/operator-ui/) |
+| Plan the next setup steps | [After basic setup](https://docs.solo-vps.smisla.net/operations/after-basic-setup/) |
+| Back up a database or the server | [PostgreSQL](https://docs.solo-vps.smisla.net/operations/postgresql-backups/) · [Off-site backups](https://docs.solo-vps.smisla.net/operations/offsite-backups/) |
 | Check what would survive a move | [Offline move inventory](docs/move.md) (preview) |
 | Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v0.6.0 CLI) |
-| Add alerts, log history or metrics | [Uptime](https://paracosm17.github.io/solo-vps/operations/external-uptime/) · [Logs](https://paracosm17.github.io/solo-vps/operations/observability/) · [Metrics](https://paracosm17.github.io/solo-vps/operations/metrics/) |
-| Update or recover an installation | [How to update](https://paracosm17.github.io/solo-vps/operations/updates/) · [Lost VPS recovery](https://paracosm17.github.io/solo-vps/disaster-recovery/) |
-| Look up a command | [Command reference](https://paracosm17.github.io/solo-vps/command-reference/) |
+| Add alerts, log history or metrics | [Uptime](https://docs.solo-vps.smisla.net/operations/external-uptime/) · [Logs](https://docs.solo-vps.smisla.net/operations/observability/) · [Metrics](https://docs.solo-vps.smisla.net/operations/metrics/) |
+| Update or recover an installation | [How to update](https://docs.solo-vps.smisla.net/operations/updates/) · [Lost VPS recovery](https://docs.solo-vps.smisla.net/disaster-recovery/) |
+| Look up a command | [Command reference](https://docs.solo-vps.smisla.net/command-reference/) |
 
-The [detailed upgrade reference](https://paracosm17.github.io/solo-vps/upgrades/) covers component checks and recovery boundaries.
+The [detailed upgrade reference](https://docs.solo-vps.smisla.net/upgrades/) covers component checks and recovery boundaries.
 
 ## Contributing and support
 

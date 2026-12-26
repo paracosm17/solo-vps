@@ -5,7 +5,6 @@ from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
@@ -28,17 +27,15 @@ def preview(site):
         def log_message(self, *args):
             pass
 
-    with TemporaryDirectory() as root:
-        (Path(root) / "solo-vps").symlink_to(site.resolve(strict=True), target_is_directory=True)
-        handler = partial(QuietHandler, directory=root)
-        with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-            thread = Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            try:
-                yield f"http://127.0.0.1:{server.server_port}/solo-vps/"
-            finally:
-                server.shutdown()
-                thread.join()
+    handler = partial(QuietHandler, directory=site.resolve(strict=True))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/"
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def exercise(browser, base, width, height, language):
@@ -143,7 +140,7 @@ def exercise_ui(page, home, language, width):
     target = first.get_attribute("href")
     assert target.startswith(home)
     if language == "en":
-        assert all(f"/solo-vps/{other}/" not in target for other in ("ru", "zh"))
+        assert all(home + other + "/" not in target for other in ("ru", "zh"))
     page.keyboard.press("Enter")
     expect(page).to_have_url(target)
     expect(field).not_to_be_visible()

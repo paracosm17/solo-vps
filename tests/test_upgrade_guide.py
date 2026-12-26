@@ -110,7 +110,7 @@ class UpgradeGuideTests(unittest.TestCase):
 
     def test_missing_readme_navigation_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "https://paracosm17.github.io/solo-vps/upgrades/", "https://paracosm17.github.io/solo-vps/update/")
+        self.mutate(root, "README.md", "https://docs.solo-vps.smisla.net/upgrades/", "https://docs.solo-vps.smisla.net/update/")
         with self.assertRaises(ContractError):
             validate_upgrade_guide(root)
 

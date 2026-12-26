@@ -109,7 +109,7 @@ The prepared first-alpha notes are in `releases/v0.1.0.md`. A dated changelog an
 
 ## Documentation after a release
 
-A tag identifies the complete repository snapshot, including README, docs and license. Keep published tags immutable. Text corrections can be committed to `main` and deployed to Pages without changing the tag; the files at the tag remain unchanged. State release applicability when changing operational instructions. Publish a new patch release when a correction must reach users installing the tagged source.
+A tag identifies the complete repository snapshot, including README, docs and license. Keep published tags immutable. Text corrections can be committed to `main` and deployed to the documentation domain without changing the tag; the files at the tag remain unchanged. State release applicability when changing operational instructions. Publish a new patch release when a correction must reach users installing the tagged source.
 
 ## No-publish dry run
 

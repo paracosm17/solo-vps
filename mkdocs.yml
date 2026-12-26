@@ -26,7 +26,7 @@ exclude_docs: |
 not_in_nav: |
   operations/grafana-cloud-log-drain*.md
 
-site_url: https://paracosm17.github.io/solo-vps/
+site_url: https://docs.solo-vps.smisla.net/
 repo_url: https://github.com/paracosm17/solo-vps
 edit_uri: edit/main/docs/
 

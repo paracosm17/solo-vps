@@ -52,4 +52,4 @@ python -m playwright install chromium
 python scripts/check_docs_routes.py site
 ```
 
-此测试通过 `/solo-vps/` 路径访问站点，验证桌面和移动端导航、搜索、语言切换、主题、代码选项卡及计算工具。通过本地检查并不能证明在真实服务器上安装成功。Documentation 工作流会构建拉取请求的文档，只有符合触发条件的变更推送到 `main` 后才会发布到 GitHub Pages。
+此测试通过 `/` 路径访问站点，验证桌面和移动端导航、搜索、语言切换、主题、代码选项卡及计算工具。请将严格构建的结果发布到[文档域名](https://docs.solo-vps.smisla.net/zh/)。GitHub Pages 仅保留旧书签的跳转页。请参阅[发布清单](../.github/DOCUMENTATION.md#publication)。

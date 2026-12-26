@@ -126,8 +126,8 @@ def validate(root: Path) -> None:
     if positions != sorted(positions):
         raise ContractError("README must order setup -> apply -> secure -> platform -> verify")
     for page in (
-        "https://paracosm17.github.io/solo-vps/quick-start/",
-        "https://paracosm17.github.io/solo-vps/operations/first-app/",
+        "https://docs.solo-vps.smisla.net/quick-start/",
+        "https://docs.solo-vps.smisla.net/operations/first-app/",
     ):
         require(readme_quick, page, "README runbook links")
     # Detailed commands live in the canonical runbook, not a second README copy.
