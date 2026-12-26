@@ -66,13 +66,35 @@ def check_bindings(listeners, publications):
         host, port = line.split()[3].rsplit(":", 1)
         if port not in ("22", "80", "443"):
             need(host != "*" and ipaddress.ip_address(host.strip("[]").split("%", 1)[0]).is_loopback, "EXTRA_LISTENER")
+    proxy_seen = False
     for line in publications:
-        name, raw = line.split(" ", 1)
-        for sockets in (json.loads(raw) or {}).values():
-            for binding in sockets or ():
-                if ipaddress.ip_address(binding["HostIp"]).is_loopback:
-                    continue
-                need(name == "/coolify-proxy" and binding["HostPort"] in ("80", "443"), "EXTRA_LISTENER")
+        name, configured, current = line.split("|")
+        proxy = name == "/coolify-proxy"
+        proxy_seen |= proxy
+        for raw in (configured, current):
+            ports = {key: value for key, value in (json.loads(raw) or {}).items() if value}
+            if proxy:
+                need(set(ports) == {"80/tcp", "443/tcp"}, "EXTRA_LISTENER")
+            for key, sockets in ports.items():
+                for binding in sockets:
+                    ip = binding["HostIp"]
+                    if proxy:
+                        need(ip in ("", "0.0.0.0", "::") and key == binding["HostPort"] + "/tcp",
+                             "EXTRA_LISTENER")
+                    else:
+                        need(ip and ipaddress.ip_address(ip).is_loopback, "EXTRA_LISTENER")
+    need(proxy_seen, "PLATFORM_HEALTH")
+
+
+def check_origin_ports():
+    listeners = run("ss", "-Hlnpt").splitlines()
+    ids = run("docker", "ps", "--quiet", "--no-trunc").splitlines()
+    need(ids and len(ids) <= 256 and all(m.HEX.fullmatch(x) for x in ids), "HOST_POLICY")
+    published = run("docker", "inspect", "--format",
+                    "{{.Name}}|{{json .HostConfig.PortBindings}}|{{json .NetworkSettings.Ports}}",
+                    *ids).splitlines()
+    need(len(ids) == len(published), "HOST_POLICY")
+    check_bindings(listeners, published)
 
 
 def identity(data, role, fd, guard):
@@ -107,12 +129,7 @@ def identity(data, role, fd, guard):
         evidence.append(alternate)
     leaf = None
     if role == "prod":
-        ids = run("docker", "ps", "--quiet", "--no-trunc").splitlines()
-        need(ids and len(ids) <= 256 and all(m.HEX.fullmatch(x) for x in ids), "HOST_POLICY")
-        published = run("docker", "inspect", "--format", "{{.Name}} {{json .NetworkSettings.Ports}}",
-                        *ids).splitlines()
-        need(len(ids) == len(published), "HOST_POLICY")
-        check_bindings(listeners, published)
+        check_origin_ports()
         need(fd is not None, "GUIDED_REQUIRED")
         setup = sys.modules["solo_setup"]._history(fd, 0)
         need(setup and setup["completed"] == "platform" and setup["pending"] is None
@@ -224,10 +241,13 @@ def verify(data, role):
     unit_status(role)
     if role == "prod":
         rules(data)
+        check_origin_ports()
 
 
 def configure(data, role, activate):
     unit = UNITS_BY_ROLE[role]
+    if role == "prod":
+        check_origin_ports()
     guide.publish("standby" if data["policy"] == m.ISOLATED else role, data[role]["admin"])
     reconcile_files(data, role, write=True)
     if role == "ingress":
@@ -298,6 +318,8 @@ def serve(guard):
                 verify(data, role)
             elif action == "record":
                 need(cmd["before"] == record and cmd["after"]["kind"] == "mini", "GUARD_CONFLICT")
+                if role == "prod" and cmd["after"]["cursor"] == len(m.STEPS):
+                    verify(data, role)
                 guard.write_private(fd, STATE.name, 0, m.encode(cmd["after"]))
                 record = guard.read_private_json(fd, STATE.name, 0)
                 need(record == cmd["after"], "GUARD_CONFLICT")

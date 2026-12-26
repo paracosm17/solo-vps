@@ -28,18 +28,50 @@ class MiniTests(unittest.TestCase):
     def test_unrelated_direct_application_ports_are_blocked(self):
         from scripts.mini_target import check_bindings
 
-        def row(name, ip, port):
-            return name + " " + json.dumps({"80/tcp": [{"HostIp": ip, "HostPort": port}]})
+        def binding(ip, port):
+            return [{"HostIp": ip, "HostPort": port}]
 
+        def row(name, configured, current=None):
+            return "|".join([name, json.dumps(configured), json.dumps(current if current is not None else configured)])
+
+        ports = {"80/tcp": binding("0.0.0.0", "80"), "443/tcp": binding("::", "443")}
+        proxy = row("/coolify-proxy", {"80/tcp": binding("", "80"), "443/tcp": binding("", "443")}, ports)
         check_bindings(["LISTEN 0 1 [::1]:8000 *:*", "LISTEN 0 1 127.0.0.53%lo:53 *:*"],
-                       [row("/coolify-proxy", "::", "443"), row("/app", "127.0.0.1", "8080")])
-        for name, ip, port in (("/app", "0.0.0.0", "9000"), ("/app", "::", "443"),
-                               ("/coolify-proxy", "192.0.2.1", "8080")):
+                       [proxy, row("/coolify", {"8080/tcp": binding("127.0.0.1", "8000")}),
+                        row("/app", None, {"80/tcp": None})])
+        for ip in ("0.0.0.0", "::", "", "192.0.2.1"):
             with self.assertRaisesRegex(model.Blocked, "EXTRA_LISTENER"):
-                check_bindings([], [row(name, ip, port)])
+                check_bindings([], [proxy, row("/app", {"80/tcp": binding(ip, "443")})])
+        for invalid in ({"80/udp": ports["80/tcp"], "443/tcp": ports["443/tcp"]},
+                        {**ports, "443/udp": ports["443/tcp"]},
+                        {**ports, "80/tcp": binding("::", "443")},
+                        {**ports, "443/tcp": binding("192.0.2.1", "443")},
+                        {"443/tcp": ports["443/tcp"]}):
+            for config, live in ((invalid, ports), (ports, invalid)):
+                with self.assertRaisesRegex(model.Blocked, "EXTRA_LISTENER"):
+                    check_bindings([], [row("/coolify-proxy", config, live)])
         for ip in ("*", "[::]", "0.0.0.0", "192.0.2.1"):
             with self.assertRaisesRegex(model.Blocked, "EXTRA_LISTENER"):
-                check_bindings(["LISTEN 0 1 " + ip + ":8443 *:*"], [])
+                check_bindings(["LISTEN 0 1 " + ip + ":8443 *:*"], [proxy])
+
+    def test_live_bindings_before_protection_and_at_verification(self):
+        from scripts import mini_target as target
+
+        data = sample()
+        ports = json.dumps({port + "/tcp": [{"HostIp": "::", "HostPort": port}] for port in ("80", "443")})
+        proxy = "/coolify-proxy|" + ports + "|" + ports
+        invalid = proxy.replace("80/tcp", "80/udp")
+        # First sample is clean. A later publication changes without reconnecting.
+        samples = ["", "b"*64, proxy, "", "b"*64, invalid, "", "b"*64, invalid]
+        with patch.object(target, "run", side_effect=samples), patch.object(target.guide, "publish") as publish:
+            target.check_origin_ports()
+            with self.assertRaisesRegex(model.Blocked, "EXTRA_LISTENER"):
+                target.configure(data, "prod", True)
+            publish.assert_not_called()
+            with patch.object(target, "reconcile_files"), patch.object(target, "unit_status"), \
+                    patch.object(target, "rules"), patch.object(target.guide, "inspect", return_value={"role": "prod"}):
+                with self.assertRaisesRegex(model.Blocked, "EXTRA_LISTENER"):
+                    target.verify(data, "prod")
 
     def test_closed_profile_and_bound_host(self):
         profile = sample()
