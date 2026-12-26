@@ -10,7 +10,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from scripts import operator_nodes as cli
+from scripts import coolify_nodes as transport, operator_nodes as cli
 from scripts.existing_common import Stop, decode, encode, lock, save
 from scripts.node_inventory import example, inventory, pin
 
@@ -226,6 +226,38 @@ class Nodes(unittest.TestCase):
         with self.assertRaisesRegex(Stop, "UNOWNED"):
             self.call("plan")
         self.assertEqual(self.api.posts, 0)
+
+    def test_api_boundary(self):
+        token = self.state / "api-token"
+        save(token, b"11|" + b"q"*32)
+        with patch("http.client.HTTPConnection") as connection:
+            conn = connection.return_value
+            response = conn.getresponse.return_value
+            response.status = 302
+            client = transport.Panel(self.state)
+            with self.assertRaisesRegex(Stop, "PANEL_REFUSED"):
+                client.request("servers")
+            self.assertEqual(connection.call_args.args, ("127.0.0.1", 8000))
+            self.assertEqual(conn.request.call_count, 1)
+            response.status = 200
+            response.getheader.return_value = "next"
+            with self.assertRaisesRegex(Stop, "INCOMPLETE_RESPONSE"):
+                client.request("servers")
+            response.getheader.return_value = None
+            response.read.return_value = b'{"name":"x","name":"y"}'
+            with self.assertRaises(Stop):
+                client.request("servers")
+            with self.assertRaisesRegex(Stop, "UNSUPPORTED_ACTION"):
+                client.request("servers/anotherpanel1/validate", dict(install=True))
+            self.assertEqual(conn.request.call_count, 3)
+        token.chmod(0o644)
+        with self.assertRaisesRegex(Stop, "UNSAFE_FILE"):
+            transport.Panel(self.state)
+
+    def test_wrong_worker_endpoint(self):
+        with patch("subprocess.run", return_value=Namespace(returncode=0, stdout=b"address ssh-ed25519 other")):
+            with self.assertRaisesRegex(Stop, "WORKER_HOST_CHANGED"):
+                transport.check_worker(self.worker)
 
     def test_untrusted_files(self):
         self.src.write_bytes(b'{"schema":1,"schema":1}')

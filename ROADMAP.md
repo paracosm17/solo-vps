@@ -6,11 +6,15 @@
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Test public address handoff and reversal on a separate disposable provider setup before extending [the verified profiles](reviews/v1-acceptance.md). Additional application nodes require a separate decision.
+> **Next action:** Extend the isolated worker rehearsal to replacement and independent key revocation before supporting application moves.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
 ## Delivery plan
+
+### Server inventory · IN_PROGRESS
+
+[One panel and multiple placement groups](docs/nodes.md) · V3 for registration and validation of one dedicated worker alongside the controller. V2 for multiple groups and interrupted requests. The infrastructure owner retains ingress, private links and backups. Application placement stays in Coolify. Public address handoff and reversal still need an independent disposable provider setup.
 
 ### v1.1.0 · Existing infrastructure
 

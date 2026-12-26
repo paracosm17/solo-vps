@@ -81,6 +81,10 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | 已采纳 | 可选入口节点、受限的代理权限和独立的恢复检查 |
 | [`ADR-0011`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0011-existing-observer.md) | 已采纳 | 观察已有基础设施并保留原有管理边界 |
 
+| ADR | 状态 | 提案 |
+| --- | --- | --- |
+| [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | 提议中 | 在一个团队中[注册应用主机](nodes.md)，入口由原负责人管理 |
+
 ## 信任边界和网络暴露范围
 
 **公网流量。** Web 流量经 80 和 443 端口到达代理。基础配置将 Coolify 管理端口 `8000/6001/6002` 绑定到回环地址。除了 UFW 规则，还要单独检查 [Docker 端口发布](firewall.md)。修改 SSH 时，请保留服务商提供的恢复通道。

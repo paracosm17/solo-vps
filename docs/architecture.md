@@ -79,6 +79,10 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | **Accepted** | One optional ingress, scoped agent authority and independent recovery gates |
 | [`ADR-0011`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0011-existing-observer.md) | **Accepted** | Observe existing infrastructure and preserve the current owners |
 
+| ADR | Status | Proposal |
+| --- | --- | --- |
+| [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | **Proposed** | [Register application hosts](nodes.md) in one team while preserving ingress ownership |
+
 ## Trust and exposure boundaries
 
 **Public traffic.** Web traffic reaches the proxy on ports 80 and 443. The core profile binds Coolify management ports `8000/6001/6002` to loopback. Check [Docker port publishing](firewall.md) separately from UFW. Keep provider recovery access available when changing SSH.

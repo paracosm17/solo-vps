@@ -79,6 +79,10 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | **Accepted** | Отдельный вход, ограниченные полномочия агента и независимые проверки восстановления |
 | [`ADR-0011`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0011-existing-observer.md) | **Accepted** | Наблюдение действующей инфраструктуры с сохранением прежних владельцев |
 
+| ADR | Статус | Предложение |
+| --- | --- | --- |
+| [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | **Proposed** | [Реестр серверов приложений](nodes.md) в одной команде с отдельным управлением входом |
+
 ## Доступ и сетевые ограничения
 
 **Публичный доступ.** Веб-трафик идёт через прокси на портах 80 и 443. Порты управления Coolify `8000/6001/6002` в базовой схеме доступны только локально. [Публикацию портов Docker](firewall.md) проверяйте отдельно от UFW. При смене настроек SSH сохраняйте доступ к консоли провайдера.
