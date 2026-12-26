@@ -9,7 +9,7 @@ import stat
 import subprocess
 import tempfile
 
-from scripts.existing_common import decode, digest, encode, private_dir, publish, read, reply, require, save
+from scripts.existing_common import decode, digest, encode, private_dir, publish, read, reply, require, save, workspace
 from scripts.operator_installation import _ed25519_fingerprint, target_bytes, validate_registration
 from scripts.operator_stable import reservation as stable
 from scripts.operator_release import REPOSITORY
@@ -57,16 +57,6 @@ def proof(files):
 
 def bounds(files):
     require(len(files) <= 4096 and sum(map(len, files.values())) <= LIMIT, "SIZE_LIMIT")
-
-
-def workspace(path):
-    """Only private, dedicated staging outside installed sources and managed data."""
-    private_dir(path)
-    require(path.name == "solo-custody" and not {"solo-vps", "operation-guard", ".git", "coolify",
-            "state", "state-recovered", "cli"}.intersection(path.parts)
-            and not path.is_relative_to(Path(__file__).resolve().parents[1])
-            and not any(os.path.lexists(parent / ".git") for parent in (path, *path.parents)), "STAGING_REQUIRED")
-    return path
 
 
 def coverage(files):
@@ -191,7 +181,7 @@ def collect(args):
     user = pwd.getpwnam(args.admin)
     base = Path("/home") / args.admin / ".local/share/solo-vps"
     require(user.pw_uid > 0 and Path(user.pw_dir) == base.parents[2], "INVALID_ADMIN")
-    workspace(args.archive.parent)
+    workspace(args.archive.parent, "solo-custody")
     for path in (args.archive.parent, args.material):
         require(private_dir(path).is_relative_to("/root"), "UNSAFE_PATH")
     require(args.stable.is_absolute() and args.stable.is_relative_to("/root")
@@ -272,7 +262,7 @@ def encrypt(files, recipient):
 
 def seal(tree, recipient, archive, expected):
     require(re.fullmatch("age1[a-z0-9]{58}", recipient), "INVALID_RECIPIENT")
-    workspace(archive.parent)
+    workspace(archive.parent, "solo-custody")
     require(not archive.is_relative_to(tree), "UNSAFE_PATH")
     files = scan(tree)
     report = coverage(files)
@@ -293,7 +283,7 @@ def sync_directory(folder):
 
 def restore(archive, identity, expected, target):
     """Use a separately held archive digest. Never install recovered identity."""
-    workspace(target.parent)
+    workspace(target.parent, "solo-custody")
     require(not os.path.lexists(target), "DESTINATION_EXISTS")
     encrypted = read(archive, LIMIT * 2)
     require(digest(encrypted) == expected, "ARCHIVE_MISMATCH")

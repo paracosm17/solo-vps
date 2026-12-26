@@ -4,23 +4,26 @@ from pathlib import Path
 import time
 
 from scripts import fleet_evidence as facts
-from scripts.existing_common import decode, digest, encode, lock, read, reply, require, save
+from scripts.existing_common import decode, digest, encode, lock, read, reply, require, same_directory, save, workspace
 
 MARK = "observer.json"
 SCHEMA = "solo-vps.observer.v1"
 
 
 def receipt(folder):
-    require(folder.name == "solo-observer", "DEDICATED_DIRECTORY_REQUIRED")
+    workspace(folder, "solo-observer")
     filename = folder / MARK
     if not os.path.lexists(filename):
         return None
     saved = decode(read(filename))
-    facts.exact(saved, ("schema", "baseline", "accepted", "mode", "source"))
+    facts.exact(saved, ("schema", "baseline", "accepted", "floor", "mode", "source"))
     require(saved["schema"] == SCHEMA and saved["mode"] == "OBSERVE"
             and saved["source"] in ("SIMULATED", "OWNER"), "OBSERVER_CONFLICT")
     for key in ("baseline", "accepted"):
         facts.token(saved[key])
+    facts.exact(saved["floor"], facts.GROUPS)
+    for n in saved["floor"].values():
+        facts.number(n, 1)
     require(encode(saved) == read(filename), "OBSERVER_CONFLICT")
     return saved
 
@@ -32,6 +35,9 @@ def inspect(data, registration=None):
     gaps = detail["gaps"]
     if registration and (baseline != registration["baseline"] or detail["source"] != registration["source"]):
         gaps.append("observer.changed")
+    stamp = {name: entry["observed"] for name, entry in data.items()}
+    if registration and any(stamp[k] < v for k, v in registration["floor"].items()):
+        gaps.append("observer.stale")
     if gaps:
         if "observer.changed" in gaps:
             code = "BASELINE_DRIFT"
@@ -43,7 +49,7 @@ def inspect(data, registration=None):
             code = "INCOMPLETE"
     else:
         code = "SIMULATED" if simulated else ("OBSERVED" if registration else "OBSERVATION_PLAN")
-    proposed = dict(schema=SCHEMA, baseline=baseline, accepted=detail["plan_id"], mode="OBSERVE",
+    proposed = dict(schema=SCHEMA, baseline=baseline, accepted=detail["plan_id"], mode="OBSERVE", floor=stamp,
                     source=detail["source"])
     return dict(detail, reason_code=code, exit_code=2 if gaps else 0, registered=bool(registration),
                 next_action="REFRESH_EVIDENCE" if gaps else "NONE" if registration else "REVIEW_LOCAL_REGISTRATION",
@@ -52,6 +58,10 @@ def inspect(data, registration=None):
 
 def observe(args):
     if args.action == "export":
+        workspace(args.out.parent, "solo-exports")
+        require(args.out.name.endswith(".json") and args.out.name != MARK
+                and not args.inputs.is_relative_to(args.out.parent) and not args.out.is_relative_to(args.inputs),
+                "EXPORT_CONFLICT")
         facts_in = facts.adapt(args.inputs)
         display, _ = inspect(facts_in)
         require(facts.adapt(args.inputs) == facts_in, "SOURCE_CHANGED")
@@ -62,9 +72,14 @@ def observe(args):
     with lock(args.state) as fd:
         existing = receipt(args.state)
         path = args.state / MARK
-        if args.action == "forget":
-            require(existing and existing["accepted"] == args.approve_plan, "APPROVAL_MISMATCH")
+        if args.action in ("forget-plan", "forget"):
+            require(existing, "NOT_REGISTERED")
+            removal = digest(encode(["forget", existing]))
+            if args.action == "forget-plan":
+                return dict(reason_code="FORGET_PLAN", plan_id=removal, authority="NONE")
+            require(removal == args.approve_plan, "APPROVAL_MISMATCH")
             require(read(path) == encode(existing), "OBSERVER_CONFLICT")
+            same_directory(args.state, fd)
             os.unlink(MARK, dir_fd=fd)
             os.fsync(fd)
             return dict(reason_code="OBSERVER_REMOVED", authority="NONE")
@@ -81,6 +96,7 @@ def observe(args):
         if existing:
             return dict(display, changes=0, reason_code="NO_OP")
         require(receipt(args.state) is None and raw == read(args.summary), "SOURCE_CHANGED")
+        same_directory(args.state, fd)
         save(path, encode(proposed))
         return dict(display, registered=True, reason_code="OBSERVER_ADDED", changes=1, next_action="NONE",
                     registration_plan=proposed["accepted"])
@@ -93,9 +109,9 @@ def parser(commands):
     export.add_argument("--inputs", type=Path, required=True)
     export.add_argument("--out", type=Path, required=True)
     actions.add_parser("demo", allow_abbrev=False)
-    for name in ("plan", "accept", "status", "forget"):
+    for name in ("plan", "accept", "status", "forget-plan", "forget"):
         mode = actions.add_parser(name, allow_abbrev=False)
-        if name != "forget":
+        if name not in ("forget-plan", "forget"):
             mode.add_argument("--summary", type=Path, required=True)
         if name != "plan":
             mode.add_argument("--state", type=Path, required=True)
@@ -113,8 +129,9 @@ def demo():
     versions = dict(zip(facts.VERSIONS, ("0.5.0", "0.5.0", "4.7.13", "3.8.3", "1.1.10", "3.8.3", "2.8.5")))
     packet["inventory"].update(owners=facts.OWNERS.copy(), projects=2, applications=4, versions=versions,
                                platform="ubuntu24-amd64-recovered-stable")
-    packet["routes"]["routes"] = dict(counts=dict.fromkeys(facts.ROUTES, 1), verified=True,
+    packet["routes"]["routes"] = dict(counts=dict.fromkeys(facts.ROUTES, 1), verified="PASS",
                                        policy=digest(b"sample policy"))
+    packet["inventory"].update(expected_routes=dict.fromkeys(facts.ROUTES, 1), policy=digest(b"sample policy"))
     packet["backups"]["copies"] = {k: dict(captured=now-180, restored=now-60, proof="PASS")
                                      for k in facts.COPY_CLASSES}
     return packet

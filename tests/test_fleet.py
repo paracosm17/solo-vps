@@ -28,6 +28,7 @@ def example():
                          transport="tunnel" if kind in ("panel", "webhook", "assets") else "reverse_ssh",
                          checks=dict.fromkeys(("certificate", "response", "denied", "trusted_hop"), "PASS")))
     groups["routes"]["routes"] = rows
+    groups["inventory"]["policy"] = route_summary(rows)["policy"]
     for item in groups["backups"]["copies"].values():
         item.update(snapshot="b"*64, external="b"*64, isolated="b"*64, verified=item.pop("proof"))
     return groups
@@ -77,7 +78,7 @@ class External(unittest.TestCase):
         group["backups"]["copies"]["roles"]["isolated"] = None
         group["backups"]["copies"]["files"]["captured"] = 1
         self.assertEqual(evaluate(self.feed(group))["gaps"],
-                         ["backups.files", "backups.management", "backups.roles"])
+                         ["backups.files.stale", "backups.management.FAIL", "backups.roles.UNKNOWN"])
 
     def test_incomplete(self):
         for coverage in ("QUOTA", "DENIED", "UNKNOWN", "PARTIAL"):
@@ -120,8 +121,24 @@ class External(unittest.TestCase):
         self.assertEqual(run("status")["reason_code"], "BASELINE_DRIFT")
         with self.assertRaises(Stop):
             run("forget", "0"*64)
-        run("forget", plan)
+        with self.assertRaises(Stop):
+            run("forget", plan)
+        run("forget", run("forget-plan")["plan_id"])
         self.assertFalse(marker.exists())
+
+    def test_missing_route(self):
+        groups = example()
+        groups["routes"]["routes"].pop()
+        self.assertIn("routes.inventory.FAIL", evaluate(self.feed(groups))["gaps"])
+
+    def test_replay(self):
+        groups = fleet.demo()
+        registration = fleet.inspect(groups)[1]
+        for row in groups.values():
+            row["generation"] = "8"*64
+        self.assertFalse(fleet.inspect(groups, registration)[0]["gaps"])
+        groups["inventory"]["observed"] -= 5
+        self.assertEqual(fleet.inspect(groups, registration)[0]["reason_code"], "STALE")
 
     def test_foreign_state(self):
         save(self.file, encode(fleet.demo()))

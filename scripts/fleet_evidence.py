@@ -25,7 +25,7 @@ ROUTES = ("passthrough", "guest", "wildcard", "exception", "panel", "webhook", "
 VERSIONS = ("reader", "root", "coolify", "proxy", "sentinel", "application_proxy", "edge_proxy")
 MAX_AGE = 900
 MAX_COPY_AGE = 86400
-MAX_RESTORE_AGE = 604800
+
 
 
 def exact(value, fields):
@@ -84,13 +84,14 @@ def route_summary(routes):
         exact(probes, ("certificate", "response", "denied", "trusted_hop"))
         require(all(v in STATES for v in probes.values()), "UNKNOWN_PROBE")
         counts[kind] += 1
+    states = {v for r in routes for v in r["checks"].values()}
     return dict(counts=counts, policy=digest(encode(sorted(
         [{k: v for k, v in row.items() if k != "checks"} for row in routes], key=encode))),
-                verified=all(v == "PASS" for r in routes for v in r["checks"].values()))
+                verified="FAIL" if "FAIL" in states else "UNKNOWN" if "UNKNOWN" in states else "PASS")
 
 
 def header(entry, group, public):
-    extra = {"inventory": ("versions", "projects", "applications", "platform", "owners"),
+    extra = {"inventory": ("versions", "projects", "applications", "platform", "owners", "expected_routes", "policy"),
              "routes": ("routes",), "backups": ("copies",), "operations": ()}[group]
     exact(entry, ("schema", "group", "pair", "generation", "observed", "source", "coverage", "checks", *extra))
     require(entry["schema"] == SCOPE and entry["group"] == group and entry["source"] in ("OWNER", "SIMULATED")
@@ -107,6 +108,10 @@ def header(entry, group, public):
                     for v in entry["versions"].values()), "VERSION_UNKNOWN")
         require(entry["platform"] == "ubuntu24-amd64-recovered-stable" and entry["owners"] == OWNERS,
                 "PROFILE_UNSUPPORTED")
+        token(entry["policy"])
+        exact(entry["expected_routes"], ROUTES)
+        for n in entry["expected_routes"].values():
+            number(n, 0, 2048)
         number(entry["projects"], 1, 10000)
         number(entry["applications"], 1, 100000)
     elif group == "routes" and public:
@@ -114,7 +119,7 @@ def header(entry, group, public):
         exact(report, ("counts", "verified", "policy"))
         token(report["policy"])
         exact(report["counts"], ROUTES)
-        require(type(report["verified"]) is bool and sum(number(n, 0, 2048)
+        require(report["verified"] in STATES and sum(number(n, 0, 2048)
                 for n in report["counts"].values()) <= 2048, "INVALID_RANGE")
     elif group == "backups":
         exact(entry["copies"], COPY_CLASSES)
@@ -142,7 +147,8 @@ def adapt(folder):
         if group == "backups":
             for name, row in entry["copies"].items():
                 values = {row[k] for k in ("snapshot", "external", "isolated")}
-                proof = "UNKNOWN" if None in values else row["verified"] if len(values) == 1 else "FAIL"
+                proof = ("FAIL" if len(values - {None}) > 1 or row["verified"] == "FAIL"
+                         else "UNKNOWN" if None in values else row["verified"])
                 entry["copies"][name] = dict(captured=row["captured"], restored=row["restored"], proof=proof)
         result[group] = entry
     return result
@@ -170,16 +176,26 @@ def evaluate(data, now=None):
             or int(versions["coolify"][4:]) <= 11):
         gaps.append("inventory.version")
     routes = data["routes"]["routes"]
-    if not routes["verified"] or routes["counts"]["panel"] != 1 or not routes["counts"]["passthrough"]:
-        gaps.append("routes.incomplete")
+    if routes["verified"] != "PASS":
+        gaps.append("routes.probes." + routes["verified"])
+    if (routes["counts"]["panel"] != 1 or not routes["counts"]["passthrough"]
+            or routes["counts"] != inventory["expected_routes"] or routes["policy"] != inventory["policy"]):
+        gaps.append("routes.inventory.FAIL")
     copies = data["backups"]["copies"]
     for name, row in copies.items():
-        if not (row["proof"] == "PASS" and 0 < row["captured"] <= row["restored"] <= data["backups"]["observed"]
-                and now - row["captured"] <= MAX_COPY_AGE and now - row["restored"] <= MAX_RESTORE_AGE):
-            gaps.append("backups." + name)
+        code = row["proof"]
+        if code == "PASS":
+            if not 0 < row["captured"] <= row["restored"] <= data["backups"]["observed"]:
+                code = "UNKNOWN"
+            elif now - row["captured"] > MAX_COPY_AGE:
+                code = "stale"
+        if code != "PASS":
+            gaps.append("backups." + name + "." + code)
     baseline = digest(encode([inventory["pair"], inventory["platform"], inventory["owners"],
                               versions, routes["policy"], routes["counts"], inventory["projects"], inventory["applications"]]))
     return dict(source=inventory["source"], age_seconds=age, versions=versions, owners=OWNERS,
                 projects=inventory["projects"], applications=inventory["applications"],
-                routes=routes["counts"], backup_checks=len(copies), gaps=sorted(gaps),
+                routes=routes["counts"], backup_total=len(copies),
+                backup_checks=len(copies)-sum(k.count(".") == 2 and k.split(".")[1] in copies
+                                               for k in gaps if k.startswith("backups.")), gaps=sorted(gaps),
                 baseline=baseline, plan_id=digest(encode(data)))

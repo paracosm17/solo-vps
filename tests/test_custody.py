@@ -82,7 +82,7 @@ class Custody(unittest.TestCase):
         with patch.object(c, "LIMIT", sum(map(len, files.values())) - 1), self.assertRaisesRegex(Stop, "SIZE_LIMIT"):
             c.coverage(files)
         with self.assertRaises(Stop):
-            c.workspace(self.tree)
+            c.workspace(self.tree, "solo-custody")
         with self.assertRaisesRegex(Stop, "CONFIG_MISMATCH"):
             c.coverage({**files, "config/hosts.yml": files["config/hosts.yml"].replace(b".10", b".11")})
         for added in (b"unrelated: true\n", b"# operator notes\n"):

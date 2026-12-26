@@ -53,6 +53,20 @@ def private_dir(path):
     return path
 
 
+def workspace(path, purpose):
+    private_dir(path)
+    excluded = {"solo-vps", "operation-guard", ".git", "coolify", "state", "state-recovered",
+                "cli", "solo-custody", "solo-observer", "solo-exports", "solo-reader"}
+    require(path.name == purpose and not excluded.intersection(path.parent.parts)
+            and not path.is_relative_to(Path(__file__).resolve().parents[1])
+            and not any(os.path.lexists(parent / ".git") for parent in (path, *path.parents)), "STAGING_REQUIRED")
+    return path
+
+
+def same_directory(path, fd):
+    require(os.path.samestat(private_dir(path).stat(), os.fstat(fd)), "DIRECTORY_CHANGED")
+
+
 def read(path, limit=262144):
     private_dir(path.parent)
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
