@@ -30,6 +30,14 @@ personal website. This does not license client deployments, managed hosting,
 business infrastructure, paid setup, or a hosted copy of the tool for others.
 Your independent applications do not become subject to this license.
 
+Tutorial exception
+
+You may publish the demonstration repository, workflow, image and test
+endpoint from scripts/create_app.py for the personal Solo VPS tutorial,
+including your practice edits. Preserve notices, identify changes and
+include the applicable terms. This exception does not cover the installer
+or a commercial distribution.
+
 Conditions
 
 Keep this license, author credits and legal notices with your copies.
