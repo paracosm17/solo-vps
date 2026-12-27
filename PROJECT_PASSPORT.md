@@ -19,6 +19,8 @@ The default remains one operator workstation and one Ubuntu VPS. The [v1 profile
 
 Owners can opt into [dedicated workers](docs/adr/0013-dedicated-workers.md) under one existing Coolify team. Named groups express placement. Each worker has separate host and panel credentials, an independent guard and a private deployment path. Registration never grants deployment access to the gateway. Application traffic, recovery, resource allocation and moving state require separate decisions.
 
+An owner may [transfer a portable service](docs/adr/0014-portable-services.md) over pinned SSH. Coolify supplies both deployments, credentials and identical images. Solo VPS coordinates the opt-in application gate, a dedicated database and uploads during an exclusive outage. The owner controls the public route.
+
 The base profile requires one VPS only: no scheduled backups, snapshots, external storage or Grafana. Local control-plane checkpoints may protect explicit upgrades. Scheduled local application backups and off-site backup/recovery are separate optional capabilities; local copies never imply recovery after loss of the VPS.
 
 A user should be able to take a supported clean VPS and, with a small number of documented commands, reach a state where:

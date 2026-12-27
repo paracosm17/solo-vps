@@ -10,6 +10,8 @@ Already have your own ingress and backups? [Compare an existing installation](ex
 
 Need more capacity? [Prepare a dedicated worker](workers.md) on a private network, then use the experimental [server inventory](nodes.md) to register it in Coolify 4.7.13. The gateway keeps its own role.
 
+If both hosts are ready, [move a compatible service](portable.md) in a maintenance window. Compare the database and uploads before choosing which instance may write.
+
 ## Start here
 
 For your first Solo VPS installation, use a fresh VPS running **Ubuntu 26.04 LTS** (recommended) or **24.04 LTS**. Keep the provider console open until you have verified the new SSH login.

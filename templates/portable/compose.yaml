@@ -1,0 +1,41 @@
+services:
+  web:
+    image: "registry.example.org/team/portable-app:1"
+    user: "10001:10001"
+    entrypoint: ["python3", "-IB", "/solo/gate/runner.py"]
+    command: ["python3", "-IB", "/app/server.py"]
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    environment:
+      PGHOST: database
+      PGDATABASE: portable
+      PGUSER: solo_app
+      PGPASSWORD: ${SERVICE_PASSWORD_PORTABLE}
+    volumes:
+      - /srv/solo-portable/blog/gate:/solo/gate:ro
+      - /srv/solo-portable/blog/files:/solo/files
+    depends_on:
+      database:
+        condition: service_healthy
+  database:
+    image: "postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
+    entrypoint: ["/bin/sh", "/solo-postgres.sh"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: portable
+      APP_PASSWORD: ${SERVICE_PASSWORD_PORTABLE}
+    volumes:
+      - portable-db:/var/lib/postgresql/data
+      - /srv/solo-portable/blog/gate/postgres.sh:/solo-postgres.sh:ro
+      - /srv/solo-portable/blog/gate/role.sql:/docker-entrypoint-initdb.d/01-role.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "portable"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+volumes:
+  portable-db: {}

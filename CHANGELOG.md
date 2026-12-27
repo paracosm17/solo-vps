@@ -6,6 +6,13 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-27
+
+- [Move a compatible Coolify service](docs/portable.md) between two existing application hosts. Stage PostgreSQL and uploads together and compare the restored copy before assigning the writer.
+- Choose activation or a return to the source. The CLI keeps the old service closed after release and reports the direction even if the application health check fails.
+- Keep an encrypted transfer file outside both hosts. Reissue it from a verified sealed source after local loss.
+- See [the release notes](releases/v1.4.0.md) and [the isolated rehearsal](reviews/v1.4-acceptance.md) for the application contract, interruption tests and routing limits.
+
 ## [1.3.0] - 2026-12-27
 
 - [Prepare a dedicated Ubuntu worker](docs/workers.md) for a shared Coolify team. Keep administrative login and application deployment on separate SSH listeners.

@@ -1,0 +1,21 @@
+{
+  "schema": "solo-vps.portable.v1",
+  "app": "blog",
+  "image": "sha256:REPLACE_WITH_RUNNING_WEB_IMAGE_ID",
+  "postgres": "sha256:REPLACE_WITH_RUNNING_DATABASE_IMAGE_ID",
+  "recipient": "age1REPLACE_WITH_VERIFIED_PUBLIC_RECIPIENT",
+  "source": {
+    "host": "192.0.2.11",
+    "port": 22,
+    "ssh_host_key": "ssh-ed25519 SOURCE_PUBLIC_HOST_KEY",
+    "service": "SOURCE_SERVICE_UUID",
+    "slot": "blog"
+  },
+  "target": {
+    "host": "192.0.2.12",
+    "port": 22,
+    "ssh_host_key": "ssh-ed25519 TARGET_PUBLIC_HOST_KEY",
+    "service": "TARGET_SERVICE_UUID",
+    "slot": "blog"
+  }
+}
