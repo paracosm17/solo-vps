@@ -78,7 +78,17 @@ def handshake(pipe, seconds=180):
     raise Stop("BAD_REPLY")
 
 
-def exchange(argv, request, *, data=None, expected=None):
+def ready_limit(prior, info):
+    # A cold resume rechecks each saved service sequentially under the
+    # reservation. Budget 120s for PHP, 40s for health and 80s for inspection.
+    # Use the validated local generation, never a timeout supplied by SSH.
+    count = len(info["data"])
+    require(1 <= count <= 4 and type(prior.get("services")) is int and prior["services"] == count,
+            "BAD_REPLY")
+    return 180 + 240 * count
+
+
+def exchange(argv, request, *, data=None, expected=None, ready_seconds=180):
     first = encode(request)
     require(len(first) <= 32768, "REQUEST_LIMIT")
     # Privileged stdout is never printed by the transport. Restore waits for
@@ -91,7 +101,7 @@ def exchange(argv, request, *, data=None, expected=None):
             else:
                 p.stdin.write(first)
                 p.stdin.flush()
-                ready = handshake(p.stdout)
+                ready = handshake(p.stdout, ready_seconds)
                 if decode(ready) != expected:
                     p.stdin.close()
                     p.wait(timeout=15)
@@ -149,7 +159,7 @@ def invoke(args, state, folder, fd, header, content):
         if args.action == "restore":
             header.update(old_host_fenced=args.old_host_fenced, content=digest(content))
 
-    def send(request, unit, data=None, expected=None):
+    def send(request, unit, data=None, expected=None, ready_seconds=180):
         same_directory(state, fd)
         require(read(state / "host.json") == raw and check_key(key) == admin, "CONTROLLER_CHANGED")
         if "capture" in args.action or args.action.startswith("return-source"):
@@ -157,7 +167,7 @@ def invoke(args, state, folder, fd, header, content):
         argv = ["/usr/bin/ssh", *OPTIONS, "-oUserKnownHostsFile=" + str(folder / "known"),
                 "-oServerAliveInterval=10", "-oServerAliveCountMax=3", "-p", str(endpoint["port"]),
                 "-T", "-i", str(key), "ops@" + endpoint["host"], checked_command(remote_command(unit))]
-        return exchange(argv, request, data=data, expected=expected)
+        return exchange(argv, request, data=data, expected=expected, ready_seconds=ready_seconds)
 
     if args.action == "return-source":
         prior = send(dict(header, action="return-source-plan"), None)
@@ -171,7 +181,8 @@ def invoke(args, state, folder, fd, header, content):
             return prior
         require(prior["plan_id"] == args.approve_plan, "PLAN_CHANGED")
         unit = prior["operation"]
-        return send(header, unit, data=content, expected=dict(ready=args.approve_plan, operation=unit))
+        return send(header, unit, data=content, expected=dict(ready=args.approve_plan, operation=unit),
+                    ready_seconds=ready_limit(prior, header["info"]))
     result = send(header, operation)
     if args.action == "capture" and result.get("reason_code") == "CAPTURED":
         encrypted = model.binary(result.pop("data"), model.LIMIT + (1 << 20))

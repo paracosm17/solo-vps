@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 import traceback
 from unittest.mock import patch
 
@@ -23,12 +24,28 @@ def main():
     from scripts import rebuild_restore as target, rebuild_journal as journal
     test.need(journal.m.ROOT == HERE and not setup_host.usable_addresses(), "guest or address")
     test.need(interrupt in {"NONE", "FOREIGN_PANEL_KEY", "FOREIGN_DB_KEY", "FOREIGN_REGISTRY",
-                            "FOREIGN_SENSOR_IMAGE", "SERVICE_TIMEOUT", "FIRST_WRITER", "SENSOR_REPLACED", "DEPLOYED",
+                            "FOREIGN_SENSOR_IMAGE", "SERVICE_TIMEOUT", "SLOW_APPROVAL",
+                            "FIRST_WRITER", "SENSOR_REPLACED", "DEPLOYED",
                             "PANEL_DATABASE", *journal.RESTORE, *journal.CAPTURE}, "fault")
     run = handler.handle
     bind = target.bind_sensor
+    plan = target.restore_plan
     change = journal.Ledger.advance
     opened = target.panel.portable_target.Host.open
+
+    delayed = False
+
+    def checked_plan(book, request):
+        nonlocal delayed
+        if interrupt == "SLOW_APPROVAL" and request["action"] == "restore" and not delayed:
+            test.need(book.phase == "OPENING" and book.current, "not a cold resume")
+            journal.require_unit(book.key)
+            # Exceed the old 180s limit on the real transport. Delay before
+            # rechecking the quarantine and writers, never after approval.
+            delayed = True
+            time.sleep(190)
+            book.checked()
+        return plan(book, request)
 
     def addresses():
         test.check_guest(token)
@@ -130,6 +147,7 @@ def main():
             raise
 
     with patch.object(setup_host, "usable_addresses", addresses), patch.object(handler, "handle", checked), \
+            patch.object(target, "restore_plan", checked_plan), \
             patch.object(target.compose.pg, "run", read_service), \
             patch.object(target, "bind_sensor", trust), patch.object(journal.Ledger, "advance", stop), \
             patch.object(target.host, "docker", inspect), patch.object(target.panel, "php", read_panel), \

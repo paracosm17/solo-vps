@@ -132,6 +132,25 @@ class GateTests(unittest.TestCase):
             with self.assertRaisesRegex(Stop, "RETRY_STATUS"):
                 cli.handshake(response, seconds=.02)
 
+    def test_cold_resume_budget_is_local_and_does_not_reset_on_fragments(self):
+        info = generation()["info"]
+        seconds = cli.ready_limit({"services": 2}, info)
+        self.assertEqual(seconds, 660)
+        for value in (None, 1, 3, True, 2.0, "2"):
+            with self.assertRaisesRegex(Stop, "BAD_REPLY"):
+                cli.ready_limit({"services": value}, info)
+        for count in (0, 5):
+            with self.assertRaisesRegex(Stop, "BAD_REPLY"):
+                cli.ready_limit({"services": count}, {"data": dict.fromkeys(range(count))})
+        self.assertEqual(cli.ready_limit({"services": 4}, {"data": dict.fromkeys("abcd")}), 1140)
+        pipe = Box(fileno=lambda: 123)
+        with patch.object(cli.time, "monotonic", side_effect=[10, 10, 200, 671]), \
+                patch.object(cli.select, "select", return_value=([pipe], [], [])) as ready, \
+                patch.object(cli.os, "read", side_effect=[b"{", b" ", b"}\\n"]):
+            with self.assertRaisesRegex(Stop, "RETRY_STATUS"):
+                cli.handshake(pipe, seconds)
+            self.assertEqual([c.args[-1] for c in ready.call_args_list], [660, 470])
+
     def test_refusal_never_sends_payload(self):
         child = """import os, sys,json
 first=sys.stdin.buffer.readline()

@@ -213,7 +213,7 @@ def invoke(action, key=None, *, want=None, archive=None, sha=None, identity=PRIV
          "malformed result")
     print(action, lost, doc["reason_code"], doc.get("phase", "-"), doc.get("changes", "-"), flush=True)
     if lost not in ("NONE", "FOREIGN_PANEL_KEY", "FOREIGN_DB_KEY", "FOREIGN_REGISTRY",
-                    "FOREIGN_SENSOR_IMAGE", "SERVICE_TIMEOUT"):
+                    "FOREIGN_SENSOR_IMAGE", "SERVICE_TIMEOUT", "SLOW_APPROVAL"):
         need(code == 2 and doc["reason_code"] == "RETRY_STATUS", "lost response")
     elif want:
         need(doc["reason_code"] == want, "wrong code, expected " + want)
