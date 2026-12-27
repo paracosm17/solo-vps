@@ -25,6 +25,10 @@ The first public release, when the project is actually ready to publish one, sho
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## v1.6.0 verification
+
+Run `make release-dry-run RELEASE_VERSION=v1.6.0`. Preserve the checks below and compare the candidate with v1.5.0. Recover one small guided installation from a pinned protected copy with the source disk and registration gone. Check the old writer is fenced, require a distinct boot after isolation, test interruptions, validate the actual Coolify owner and applications and confirm data after a fresh write and reboot. Retain quarantine. Separate trusted owner attestations, provider-level recovery and any public handoff from the VM result. Verify the release archives, all three locales and published checksums at the final revision.
+
 ## v1.5.0 verification
 
 Run `make release-dry-run RELEASE_VERSION=v1.5.0`. Preserve the checks below and compare the candidate with v1.4.0. Check APT refusal before installation, the boundary between unknown effects and a clean retry, actual target versions, new administrator access, workload data and the retained package receipt. Rehearse a Stable patch and the return to the prior registered source. Distinguish the registration from both CLI installations. Exercise stale proxy and Sentinel binds, a different direct client, a missed restart reply and the post-reconnect heartbeat. Verify the release archives, all three locales and published checksums at the final revision.
@@ -93,7 +97,7 @@ A public release is blocked unless all applicable checks below are true:
 10. the release notes preserve supported scope, known limitations and ROADMAP blockers;
 11. the exact set of Git refs/history intended for publication has been scanned for local state and private-key material, followed by an independent secret scanner such as Gitleaks before the first push;
 12. the requested tag does not already exist;
-13. `make release-dry-run RELEASE_VERSION=v1.5.0` passes for this release;
+13. `make release-dry-run RELEASE_VERSION=v1.6.0` passes for this release;
 14. the owner explicitly approves the actual tag/release/publish action.
 
 The v0.1.0 candidate also needs the ROADMAP gates that a source dry run cannot prove: an independent clean-host replay of the rendered public Quick Start, a successful GitHub Pages deployment with correct EN/RU links, and an enabled private vulnerability-reporting channel whose public **Report a vulnerability** entry point is visible. The [core clean-user replay](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-09-28-clean-user-replay.md) at `0fdba7f` passed: logged bootstrap, SSH hardening, `verify-coolify`, full `verify`, `audit`, and a second `make platform` with `changed=0`, plus owner-reported HTTPS application and automatic deployment. Changes through `659a5a7` affect documentation, CSS, release metadata and a documentation-validator test only; the core V4 evidence carries forward. Review later candidate diffs for operational equivalence and repeat affected clean-host evidence if operational behavior changes. Lost-VPS reconstruction and the `4.1.2` → `4.3.21` transition retain their separate V3 evidence.
