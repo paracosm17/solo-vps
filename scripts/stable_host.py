@@ -31,7 +31,8 @@ CHECKPOINTS = Path("/var/lib/solo-vps/checkpoints")
 DOCKER = "/usr/bin/docker"
 PORTS = {"8080/tcp": "8000", "6001/tcp": "6001", "6002/tcp": "6002"}
 ENGINE = {"live-restore": True, "log-driver": "local", "log-opts": {"max-size": "20m", "max-file": "5"}}
-CLEAN = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8", "HOME": "/root"}
+CLEAN = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8", "HOME": "/root",
+         "DOCKER_HOST": "unix:///var/run/docker.sock"}
 
 
 def run(*cmd, timeout=45, latest_image=None):
@@ -43,7 +44,9 @@ def run(*cmd, timeout=45, latest_image=None):
 
 
 def docker(*args, **kwargs):
-    return run(DOCKER, *args, **kwargs)
+    # Root can have a persistent context pointing at another engine. All
+    # platform checks and effects belong to the daemon on this host.
+    return run(DOCKER, "--host", "unix:///var/run/docker.sock", *args, **kwargs)
 
 
 def image(ver, digest=None):

@@ -65,6 +65,21 @@ def result(code, ok=False, **fields):
             "exit_code": 0 if ok else 2, "reason_code": code, **fields}
 
 
+def portable_boundary(target=None):
+    """Run under the Stable lease, including the real worker, before any platform effect."""
+    if not os.path.lexists("/srv/solo-portable"):
+        return
+    require((ROOT / "scripts/maintenance_host.py").is_file(), "FULL_SOURCE")
+    from scripts.existing_common import Stop
+    from scripts.maintenance_host import no_move
+    try:
+        if no_move() and target is not None:
+            # The current portable host handler only knows this Stable version.
+            require(target == "4.7.13", "PORTABLE_PROFILE_REVIEW")
+    except Stop:
+        raise Blocked("CHECK_PORTABLE_STATE") from None
+
+
 def plan(lease):
     require(not lease.job and not lease.operation, "TRANSACTION_PENDING")
     if lease.active is not None:
@@ -72,6 +87,7 @@ def plan(lease):
         reservation.active_release(lease.active, lease.session, manifest["version"], manifest["artifacts"])
     observed = host.inspect(lease.session, lease.active)
     target = candidate(observed["version"], observed["commit"])
+    portable_boundary(target["version"])
     if target["version"] != observed["version"]:
         host.validate_compose(host.image(target["version"], target["digest"]), preview=True)
     return {"origin": observed, "target": target, "session": fingerprint(lease.session),
@@ -123,12 +139,14 @@ def run_job(lease, key, resume):
     session = lease.session
     if resume:
         require(lease.job and lease.job["id"] == key, "RESUME_MISMATCH")
+        portable_boundary(lease.job["plan"]["target"]["version"])
         boundary(lease, lease.job)
         lease.reserve(key)
     else:
         doc = plan(lease)
         require(doc["origin"]["version"] != doc["target"]["version"]
                 and fingerprint(doc) == key, "PLAN_CHANGED")
+        portable_boundary(doc["target"]["version"])
         lease.begin(key, {"id": key, "phase": "reserved", "plan": doc})
     doc = lease.job["plan"]
     target = doc["target"]

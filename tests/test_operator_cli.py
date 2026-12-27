@@ -747,12 +747,17 @@ class OperatorCliTests(unittest.TestCase):
             self.assertTrue((partial / "bin/solo-vps").is_file())
             for tag, code in (("v1.1.0", "SIMULATED"), ("v1.0.0", "INCOMPLETE_CONTROLLER"),
                               ("v1.1.0", "SIMULATED"), ("v1.2.0", "SIMULATED"), ("v1.3.0", "SIMULATED"),
-                              ("v1.4.0", "SIMULATED")):
+                              ("v1.4.0", "SIMULATED"),
+                              ("v1.5.0", "SIMULATED")):
                 installed = installer.install(ROOT, tag, SHA)
                 run = subprocess.run([str(installed), "fleet", "demo"], cwd=home, capture_output=True)
                 self.assertEqual(json.loads(run.stdout)["reason_code"], code)
                 self.assertNotIn(b"Traceback", run.stderr)
             run = subprocess.run([str(installed), "nodes", "demo"], cwd=home, capture_output=True)
+            self.assertEqual(run.returncode, 2)
+            self.assertEqual(json.loads(run.stdout)["reason_code"], "FULL_SOURCE")
+
+            run = subprocess.run([str(installed), "maintenance", "status"], cwd=home, capture_output=True)
             self.assertEqual(run.returncode, 2)
             self.assertEqual(json.loads(run.stdout)["reason_code"], "FULL_SOURCE")
 

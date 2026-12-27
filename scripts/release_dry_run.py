@@ -69,12 +69,27 @@ V14_CONTRACT = {
     "scripts/portable_controller.py": ("PLAN_CHANGED", "OPERATION_DRIFT", "OUTCOME_UNKNOWN"),
     "templates/portable/runner.py": ("LOCK_SH", "fsync", "permit"),
 }
+V15_CONTRACT = {
+    **V14_CONTRACT,
+    "releases/v1.5.0.md": ("4.7.13", "4.7.10", "FULL_SOURCE", "24.04", "26.04"),
+    "reviews/v1.5-acceptance.md": ("V3", "V2", "4.7.13"),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v1.5.0"',),
+    "skills/solo-vps-setup/SKILL.md": ("v1.5.0", "FULL_SOURCE", "worker status"),
+    **{"docs/maintenance" + suffix + ".md": ("maintenance status", "maintenance plan", "maintenance apply",
+                                             "INSTALLING", "FULL_SOURCE", "CHECK_PACKAGE_STATE")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/maintenance_host.py": ("CHECK_WORKLOADS", "CLAIM_NOT_DURABLE", "INSTALLING"),
+    "scripts/maintenance_clients.py": ("SOCKET_TARGET", "RECONNECT_UNCERTAIN", "CLIENT_DRIFT"),
+    "scripts/maintenance_source.py": ("SOURCE_SELECTED", "SIBLING_REQUIRED", "STATE_CHANGED"),
+    "scripts/maintenance_packages.py": ("DEPENDENCY_REVIEW", "PACKAGE_SET_CHANGED", "noble-security"),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
     "v1.2.0": V12_CONTRACT,
     "v1.3.0": V13_CONTRACT,
     "v1.4.0": V14_CONTRACT,
+    "v1.5.0": V15_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"

@@ -7,6 +7,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts.coolify_upgrade_checkpoint import checkpoint
 
@@ -44,6 +45,20 @@ class CoolifyUpgradeCheckpointTests(unittest.TestCase):
         second = checkpoint(self.data, self.destination, self.successful_run)
         self.assertNotEqual(result, second)
         self.assertTrue((result / "checkpoint.json").exists())
+
+    def test_both_archive_calls_ignore_remote_context_and_inherited_docker_host(self):
+        calls = []
+
+        def checked(argv, **kwargs):
+            self.assertEqual(argv[:4], ["/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "exec"])
+            self.assertEqual(set(kwargs["env"]), {"PATH", "LANG", "HOME"})
+            self.assertEqual(kwargs["cwd"], "/")
+            calls.append("pg_restore" if "pg_restore" in argv else "dump")
+            return self.successful_run(argv, **kwargs)
+
+        with patch.dict("os.environ", DOCKER_HOST="unix:///run/other.sock", DOCKER_CONTEXT="other"):
+            checkpoint(self.data, self.destination, checked)
+        self.assertEqual(calls, ["dump", "pg_restore"])
 
     def test_dump_failure_never_produces_completion_manifest(self):
         def fail(argv, **kwargs):

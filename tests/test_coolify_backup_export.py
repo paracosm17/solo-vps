@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -11,7 +12,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from scripts.coolify_backup_collect import add_tree
+from scripts.coolify_backup_collect import add_tree, collect
 from scripts.coolify_backup_export import ROOT, connection, export, payload, verify_ciphertext, verify_members
 
 
@@ -64,6 +65,38 @@ class ExportTests(unittest.TestCase):
         for data in (archive(wrong_hash=True), archive({"../outside": b"bad"}), archive()[:-30]):
             with self.assertRaises((ValueError, EOFError, tarfile.TarError)):
                 verify_members(io.BytesIO(data))
+
+    def test_collector_pins_dump_validation_and_runtime_to_one_local_daemon(self):
+        calls = []
+
+        def run(argv, **kwargs):
+            self.assertEqual(kwargs["cwd"], "/")
+            self.assertEqual(set(kwargs["env"]), {"PATH", "LANG", "HOME"})
+            value = b""
+            if argv[0] == "/usr/bin/git":
+                value = b"e"*40
+            else:
+                self.assertEqual(argv[:3], ["/usr/bin/docker", "--host", "unix:///var/run/docker.sock"])
+                calls.append(argv[3])
+                if argv[3] == "inspect":
+                    value = json.dumps([{"Name": "/" + name, "State": {"Health": {"Status": "healthy"}}}
+                                        for name in argv[4:]]).encode()
+                elif "pg_restore" in argv:
+                    self.assertEqual(kwargs["stdin"].read(), b"PGDMP")
+                else:
+                    kwargs["stdout"].write(b"PGDMP")
+            return subprocess.CompletedProcess(argv, 0, value)
+
+        with tempfile.TemporaryDirectory() as tmp, patch("subprocess.run", side_effect=run), \
+                patch.dict(os.environ, DOCKER_CONTEXT="elsewhere", DOCKER_HOST="unix:///run/other.sock"):
+            folder = Path(tmp)
+            for part in ("source", "ssh", "config", "proxy", "stage"):
+                (folder / part).mkdir()
+            for name in (".solo-vps-managed", "config/config.yml", "config/hosts.yml", "proxy/docker-compose.yml"):
+                (folder / name).write_text("fixture")
+            with collect(folder, folder, folder, folder / "stage").open("rb") as stream:
+                verify_members(stream)
+        self.assertEqual(calls, ["exec", "exec", "inspect"])
 
     def test_code_payload_has_only_collector_and_checkpoint(self):
         with zipfile.ZipFile(io.BytesIO(payload())) as zip:
