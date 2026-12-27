@@ -96,8 +96,7 @@ def before():
     check_copy(STATE)
 
 
-def reboot():
-    before = cli("status", state=STATE)
+def reboot_guests(panel_slot="notes"):
     for node in NODES:
         guest(node, "systemctl is-enabled --quiet portable-lab.service")
         old = guest(node, "cat /proc/sys/kernel/random/boot_id").stdout
@@ -112,7 +111,7 @@ def reboot():
         p.login(node)
         guest(node, "systemctl is-active --quiet portable-lab.service; nft list table inet portable_lab >/dev/null")
         for _ in range(120):
-            ref = service(node, "notes" if node == "prod" else "next")
+            ref = service(node, panel_slot if node == "prod" else "next")
             health = guest(node, "docker inspect -f '{{.State.Health.Status}}' database-" + ref, check=False)
             if health.stdout.strip() == b"healthy":
                 break
@@ -120,6 +119,11 @@ def reboot():
         else:
             raise RuntimeError("no database after restart")
     outbound()
+
+
+def reboot():
+    before = cli("status", state=STATE)
+    reboot_guests()
     after = cli("status", state=STATE)
     need(before["operation"] == after["operation"] and before["phase"] == after["phase"], "restart cursor")
     no_writer("prod")

@@ -11,6 +11,8 @@
 - 使用模板中的 PostgreSQL 16、一个非空数据库 `portable`、应用角色 `solo_app`，以及 `public` 中的普通持久表、序列和索引。数据库不超过 96 MiB。自定义格式转储加上传文件、纯文本转储各自不超过 64 MiB。用实际模式演练。附加模式、函数、显式表授权、`plpgsql` 以外的扩展、复制和大对象可能阻止迁移。
 - 上传文件存放在 `/solo/files/data`，设置 `umask 077`。最多 4096 个条目、16 层。只允许 `10001:10001` 所有的普通文件和目录，禁止链接、特殊文件及组或其他用户写入。每台主机最多检查 256 个容器，包括已停止的容器。存储路径不得重叠。
 
+**迁移时确保两个服务均不可从公网访问。** 不要为目标服务配置 Coolify 域名、代理路由或隧道。请从独立网络检查，并排除服务网络内的其他客户端。`PRIVATE_READY` 仅确认容器内的本地检查。`public_handoff: false` 表示本工具未改变路由。其他系统是否已公开服务需由所有者核实。
+
 ## 准备两个服务
 
 各主机均使用已验证的 v1.4.0 完整源码。精简启动器返回 `FULL_SOURCE`。**首次部署**前在源主机上从 root 控制的源码目录执行以下命令。另一台主机的两条命令都改用 `target`。每份计划都有 `plan_id`，审阅后将它赋给相应操作的 `PLAN`。请勿重新初始化已有目录。
@@ -78,3 +80,5 @@ bin/solo-vps migrate return --state "$m" --approve-plan "${RETURN_PLAN:?}" --exc
 - `CLOSING` 或 `COPYING` 时保持独占，检查 Docker 管理进程重启情况和数据库，再规划 `stage` 或 `return`。遇到 `GATE_NOT_DURABLE` 先修复存储。
 - `OPENING` 或 `RETURNING` 时处理进程可能在允许数据库登录或转移文件所有权之后退出。查看 `interrupted_access`，保持应用启动门关闭。再次批准后，流程会在测试连接之前重新封锁两项资源。`UNVERIFIED` 表示权限为 `UNKNOWN`。查明前应将两端都视为可能写入。
 - 从 `RELEASED` 开始方向为 `FORWARD_ONLY`。修复目标端健康或凭证问题，再次规划 `activate`。遇到 `ARCHIVE_REQUIRED`，如已封存的源数据仍通过校验，可执行 `migrate archive-plan --state "$m"`，然后 `migrate archive --state "$m" --approve-plan "$ARCHIVE_PLAN" --exclusive`。发生不一致、主机身份不确定或证据缺失时停止调查。单独的传输文件不足以恢复主机。
+
+恢复文件时若进程中断，目标目录下可能留下含明文的私有 `.incoming-*` 目录。应限制访问。只有所有者在排除活动操作、核实持久副本及启动状态后才可清除已确认的单个残留目录。切勿用通配符删除。

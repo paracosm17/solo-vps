@@ -127,7 +127,23 @@ def finish():
     p.fixture("probe")
 
 
+def after_boot():
+    from v14_fault import reboot_guests
+    before = cli("status", state=BACK, expected="PRIVATE_READY")
+    reboot_guests(SLOT)
+    after = cli("status", state=BACK, expected="PRIVATE_READY")
+    need(after["operation"] == before["operation"], "operation changed")
+    web("prod", "write", "fourth", "201 4|file-fourth", SLOT)
+    web("prod", "read", "fourth", "200 4|file-fourth", SLOT)
+    rows("prod", ("first", "second", "third", "fourth"), SLOT)
+    no_writer("edge", "next")
+    no_writer("prod")
+    apply("activate", BACK, code="NO_OP")
+    p.fixture("probe")
+    print("PASS new private transaction after reboot, two old writers denied")
+
+
 if __name__ == "__main__":
     for step in sys.argv[1:]:
         {"unhealthy": unhealthy, "fresh": fresh, "stage": stage, "granted": granted,
-         "reclosed": reclosed, "finish": finish}[step]()
+         "reclosed": reclosed, "finish": finish, "after-boot": after_boot}[step]()
