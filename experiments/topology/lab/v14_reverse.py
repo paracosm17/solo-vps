@@ -3,10 +3,9 @@ import argparse
 from pathlib import Path
 import sys
 import tempfile
-import time
 from unittest.mock import patch
 
-from v14_pair import RUN, cli, config, enroll, guest, initialize, need, p, physical
+from v14_pair import RUN, cli, config, enroll, guest, initialize, need, p, physical, wait_service
 from v14_checks import no_writer, rows, service, web
 from v14_run import SECOND, apply, check_copy, protected_copy
 from scripts import portable_controller as ctl
@@ -38,12 +37,7 @@ def fresh():
     enroll("prod", SLOT)
     BACK.parent.mkdir(mode=0o700)
     config(left="edge", right="prod", start="next", end=SLOT, state=BACK)
-    for _ in range(120):
-        probe = guest("prod", "docker inspect -f '{{.State.Health.Status}}' database-" + service("prod", SLOT),
-                      check=False)
-        if probe.returncode == 0 and probe.stdout.strip() == b"healthy":
-            break
-        time.sleep(1)
+    wait_service("prod", service("prod", SLOT))
     no_writer("prod", SLOT)
     cli("stage-plan", state=BACK, expected="STAGE")
     protected_copy("edge", "next", BACK, ("first", "second"))

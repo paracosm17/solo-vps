@@ -208,18 +208,24 @@ EO""")
     print(result.stdout.decode().strip())
 
 
+def wait_service(node, ref):
+    """Compose starts web only after the database's health check passes."""
+    need(re.fullmatch("[a-z0-9]{16,64}", ref), "guest service")
+    command = ("health=$(docker inspect -f '{{.State.Health.Status}}' database-" + ref + ")\n"
+               "test \"$health\" = healthy\n"
+               "docker exec web-" + ref + " python3 -IBc 'pass'")
+    for _ in range(120):
+        if guest(node, command, check=False).returncode == 0:
+            return
+        time.sleep(2)
+    raise RuntimeError("service startup")
+
+
 def wait_ready():
     for node in NODES:
         ref = json.loads((p.lab.owned(p.work(node)) / ("service-" + physical("notes"))).read_bytes())["service"]
-        need(re.fullmatch("[a-z0-9]{16,64}", ref), "guest service")
-        for _ in range(120):
-            reply = guest(node, "docker inspect -f '{{.State.Health.Status}}' database-" + ref, check=False)
-            if reply.returncode == 0 and reply.stdout.strip() == b"healthy":
-                break
-            time.sleep(2)
-        else:
-            raise RuntimeError("database startup")
-    print("PASS guest databases started")
+        wait_service(node, ref)
+    print("PASS guest databases and web containers started")
 
 
 def stop_obsolete():

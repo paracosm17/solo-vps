@@ -9,7 +9,7 @@ import time
 from unittest.mock import patch
 
 from v14_checks import no_writer, outbound, rows, service, web
-from v14_pair import NODES, cli, guest, need, p, physical
+from v14_pair import NODES, cli, guest, need, p, physical, wait_service
 from v14_run import SECOND as STATE, apply, check_copy
 from scripts import portable_controller as controller
 from scripts.existing_common import Stop, lock, workspace
@@ -110,14 +110,7 @@ def reboot_guests(panel_slot="notes"):
             raise RuntimeError("guest not up")
         p.login(node)
         guest(node, "systemctl is-active --quiet portable-lab.service; nft list table inet portable_lab >/dev/null")
-        for _ in range(120):
-            ref = service(node, panel_slot if node == "prod" else "next")
-            health = guest(node, "docker inspect -f '{{.State.Health.Status}}' database-" + ref, check=False)
-            if health.stdout.strip() == b"healthy":
-                break
-            time.sleep(2)
-        else:
-            raise RuntimeError("no database after restart")
+        wait_service(node, service(node, panel_slot if node == "prod" else "next"))
     outbound()
 
 

@@ -9,9 +9,8 @@ import shlex
 import subprocess as sp
 import sys
 import tempfile
-import time
 
-from v14_pair import RUN, STATE, NODES, cli, config, enroll, guest, initialize, need, p, physical
+from v14_pair import RUN, STATE, NODES, cli, config, enroll, guest, initialize, need, p, physical, wait_service
 from v14_checks import no_writer, outbound, rows, service, web
 from scripts import portable_controller as ctl
 from scripts.existing_common import decode, digest, encode, lock, read, save
@@ -108,12 +107,7 @@ def fresh():
     enroll("edge", "next")
     SECOND.parent.mkdir(mode=0o700)
     config(end="next", state=SECOND)
-    for _ in range(80):
-        row = guest("edge", "docker inspect -f '{{.State.Health.Status}}' database-" + service("edge", "next"),
-                    check=False)
-        if row.returncode == 0 and row.stdout.strip() == b"healthy":
-            break
-        time.sleep(2)
+    wait_service("edge", service("edge", "next"))
     no_writer("edge", "next")
     cli("stage-plan", state=SECOND, expected="STAGE")
 
