@@ -56,9 +56,15 @@ def database(services, *, empty=False):
             WHERE tu.team_id=0 AND tu.role='owner' AND length(u.email)>0 AND length(u.password)>0),
         'topology', NOT EXISTS(SELECT FROM services AS s WHERE
             (SELECT count(*) FROM service_applications a WHERE a.service_id=s.id AND a.name='web'
-                AND a.deleted_at IS NULL AND NOT a.is_log_drain_enabled) <> 1 OR
+                AND a.deleted_at IS NULL AND NOT a.is_log_drain_enabled AND NOT a.is_removed_from_compose
+                AND coalesce(a.ports,'')='' AND coalesce(a.fqdn,'')='') <> 1 OR
+            -- With an image pinned by digest Coolify can classify PostgreSQL as an
+            -- application. Require one private database component across both tables.
             (SELECT count(*) FROM service_databases d WHERE d.service_id=s.id AND d.name='database'
-                AND d.deleted_at IS NULL AND NOT d.is_public AND NOT d.is_log_drain_enabled) <> 1),
+                AND d.deleted_at IS NULL AND NOT d.is_public AND NOT d.is_log_drain_enabled) +
+            (SELECT count(*) FROM service_applications a WHERE a.service_id=s.id AND a.name='database'
+                AND a.deleted_at IS NULL AND NOT a.is_log_drain_enabled AND NOT a.is_removed_from_compose
+                AND coalesce(a.ports,'')='' AND coalesce(a.fqdn,'')='') <> 1),
         'accounts', (SELECT json_agg(json_build_array(id,email) ORDER BY id) FROM users),
         'members', (SELECT json_agg(json_build_array(user_id,team_id,role) ORDER BY user_id,team_id) FROM team_user),
         'teams', (SELECT count(*) FROM teams),
