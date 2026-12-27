@@ -105,6 +105,11 @@ class SocketClients(TestCase):
             self.assertRaisesRegex(Stop, "SOCKET_TYPE", c.socket_id, os.lstat(folder))
 
     def test_heartbeat_must_arrive_after_reconnection(self):
+        self.stack.close()
         with patch.object(c.host, "docker", return_value="OK"), patch.object(c, "database", return_value="0") as query:
             self.assertRaisesRegex(Stop, "SENTINEL_STALE", c.confirm_sensor, 10**15)
             self.assertIn("> " + str(10**15), query.call_args.args[0])
+            query.return_value = "1"
+            c.confirm_sensor(10**15)
+            with patch.object(c.host, "docker", return_value=""):
+                self.assertRaisesRegex(Stop, "STALE_DOCKER_SOCKET", c.confirm_sensor, 10**15)
