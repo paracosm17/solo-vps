@@ -25,7 +25,7 @@ def empty(book, info):
         for kind in ("image", "postgres"):
             require(host.docker("image", "inspect", "--format", "{{.Id}}", item[kind]) == item[kind],
                     "PRELOAD_IMAGES")
-    return dict(empty=empty_db, key=digest(key.encode()), env=digest(host.ENV.read_bytes()),
+    return dict(empty=empty_db, local=panel.control.target(info["platform"]), key=digest(key.encode()), env=digest(host.ENV.read_bytes()),
                 panel=panel.container(), agent=host.docker("inspect", "-f", "{{.Id}}", "coolify-sentinel"))
 
 
@@ -227,7 +227,7 @@ def stage_services(book, doc):
 def live_check(book, info, records):
     isolated(book)
     rows = info["inventory"]["services"]
-    panel.check_restored(book.session, {"info": info, "panel": records})
+    panel.check_restored(book.session, {"info": info, "panel": records}, book.log["plan"]["target"]["local"]["access"])
     panel.inventory(rows, present=set(book.log["detail"]["slots"]))
     for item in rows:
         name = item["slot"]
@@ -251,11 +251,11 @@ def apply(book, request, doc):
         def recheck():
             book.checked()
             require(restore_plan(book, request) == args, "PLAN_CHANGED")
-        panel.install_panel(doc, book.key, lambda phase: book.advance(phase, approval=args["plan_id"]), recheck)
+        panel.install_panel(doc, book.log["plan"]["target"]["local"], lambda phase: book.advance(phase, approval=args["plan_id"]), recheck)
     if book.phase == "PANEL_IMPORTED":
         isolated(book)
         panel.start_proxy()
-        panel.wait(lambda: panel.check_restored(book.session, doc), "CHECK_RESTORED_PANEL", attempts=30)
+        panel.wait(lambda: panel.check_restored(book.session, doc, book.log["plan"]["target"]["local"]["access"]), "CHECK_RESTORED_PANEL", attempts=30)
         book.advance("BINDING_SENSOR")
         panel.php(r"App\Actions\Server\StartSentinel::run($server, true, '1.1.5');")
     if book.phase == "BINDING_SENSOR":
@@ -270,7 +270,7 @@ def apply(book, request, doc):
         panel.wait(lambda: active_sensor(prior), "CHECK_PRIVATE_HEARTBEAT", attempts=75)
         book.advance("PREPARING_SERVICES")
     isolated(book)
-    panel.check_restored(book.session, doc)
+    panel.check_restored(book.session, doc, book.log["plan"]["target"]["local"]["access"])
     if book.phase == "PREPARING_SERVICES":
         prepare_slots(book, doc)
     if book.phase == "STARTING_SERVICE":
@@ -280,7 +280,7 @@ def apply(book, request, doc):
     if book.phase in ("STAGED", "OPENING"):
         open_services(book, doc)
     require(book.phase in ("OPENING", "PRIVATE_VERIFIED"), "CHECK_PHASE")
-    records = {name: doc["panel"][name] for name in ("records", "uuid")}
+    records = {name: doc["panel"][name] for name in ("records", "uuid", "key")}
     live_check(book, doc["info"], records)
     if book.phase == "OPENING":
         book.advance("PRIVATE_VERIFIED", evidence=doc["info"], records=records)

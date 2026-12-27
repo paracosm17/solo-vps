@@ -299,11 +299,15 @@ def _run(command: Sequence[str], *, runner: Runner, input_file=None, timeout: in
     return result
 
 
+PG_LOCAL = ("/usr/bin/env", "-i", "PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C")
+
+
 def resolve_localhost_private_key_uuid(
     db_user: str,
     db_name: str,
     *,
     runner: Runner = subprocess.run,
+    container: str = "coolify-db",
 ) -> str:
     """Resolve only the restored Coolify localhost server key from restored DB state.
 
@@ -320,8 +324,9 @@ def resolve_localhost_private_key_uuid(
         [
             "/usr/bin/docker",
             "exec",
-            "coolify-db",
-            "psql",
+            container,
+            *PG_LOCAL,
+            "psql", "-w", "-h", "/var/run/postgresql", "-p", "5432",
             "-X",
             "-A",
             "-t",
@@ -439,7 +444,7 @@ def _stop_control(plan, runner):
             raise CoolifyInstanceRestoreError("control plane did not stop")
     if _control_id("coolify-db", runner) != (database, "running"):
         raise CoolifyInstanceRestoreError("control database changed")
-    output = _run([docker, "exec", database, "psql", "-XAtqw", "-h", "/var/run/postgresql", "-p", "5432",
+    output = _run([docker, "exec", database, *PG_LOCAL, "psql", "-XAtqw", "-h", "/var/run/postgresql", "-p", "5432",
                    "-v", "ON_ERROR_STOP=1", "-U", plan.db_user, "-d", plan.db_name, "-c", QUIET],
                   runner=runner, timeout=45)
     if output.stdout.strip() != "t":
@@ -593,6 +598,7 @@ def apply_restore(
                 "exec",
                 "-i",
                 database,
+                *PG_LOCAL,
                 "pg_restore",
                 "--host=/var/run/postgresql",
                 "--port=5432",
@@ -616,6 +622,7 @@ def apply_restore(
         plan.db_user,
         plan.db_name,
         runner=runner,
+        container=database,
     )
     restored = restore_keys(
         recovery_root,

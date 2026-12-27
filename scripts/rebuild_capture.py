@@ -10,8 +10,11 @@ from scripts.existing_common import Stop, digest, encode, read, require, save
 
 def scope(live, rows):
     records, uuid = panel.database(rows)
-    return ({"records": records, "key": uuid, "platform": panel.images(),
-             "panel": panel.container()} if live else {"records": records, "key": uuid})
+    current = dict(records=records, key=uuid, database=panel.control.LocalDatabase().identity)
+    if live:
+        platform = panel.images()
+        current.update(platform=platform, panel=panel.container(), pins=digest(panel.control.pinned(platform)))
+    return current
 
 
 def app(row, original):
@@ -34,7 +37,7 @@ def preview(book, spec):
     panel.inventory(rows, present={r["slot"] for r in rows})
     panel.owner_access()
     target = scope(True, rows)
-    require(panel.clients.database("SELECT pg_database_size(current_database()) <= 268435456") == "t",
+    require(panel.control.database("SELECT pg_database_size(current_database()) <= 268435456") == "t",
             "CONTROL_DATABASE_SIZE")
     target["credentials"] = m.fingerprint(panel.credentials(target["key"]))
     states, configs = {}, {}
@@ -94,7 +97,7 @@ def suspended(plan):
     check_panel(plan, running=False)
     ref = plan["observed"]["panel"]
     require(host.docker("inspect", "-f", "{{.State.Status}}", ref) == "exited", "PANEL_STILL_RUNNING")
-    require(panel.clients.database(panel.instance.QUIET) == "t", "CONTROL_DATABASE_BUSY")
+    require(panel.control.database(panel.instance.QUIET) == "t", "CONTROL_DATABASE_BUSY")
 
 
 def generation(book, plan):
@@ -102,7 +105,7 @@ def generation(book, plan):
     target = plan["observed"]
     services, proofs = {}, {}
     captured = int(time.time())
-    control = panel.control_copy(target["records"], target["key"])
+    control = panel.control_copy(target["records"], target["key"], target["database"])
     suspended(plan)
     total = 0
     for row in plan["inventory"]["services"]:

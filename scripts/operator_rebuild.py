@@ -118,7 +118,7 @@ def remote_command(operation):
         from scripts import rebuild_journal as ledger
         command += ["/usr/bin/systemd-run", "--unit=" + ledger.unit(operation), "--quiet",
                     "--wait", "--pipe", "--collect", "--property=KillMode=control-group",
-                    "--property=LimitCORE=0"]
+                    "--property=LimitCORE=0", "--property=MemorySwapMax=0"]
     return [*command, "/usr/bin/python3", "-IB", HANDLER]
 
 

@@ -13,7 +13,7 @@ from scripts import coolify_instance_restore as instance
 from scripts import operator_rebuild as cli, portable_files
 from scripts import rebuild_capture as capture, rebuild_compose as compose, rebuild_fence as fence
 from scripts import rebuild_host as host, rebuild_journal as ledger, rebuild_model as model
-from scripts import rebuild_restore as restore
+from scripts import rebuild_control as control, rebuild_restore as restore
 from scripts.existing_common import Stop, digest, encode
 
 A, B, C, D = [c * 64 for c in "abcd"]
@@ -22,7 +22,7 @@ A, B, C, D = [c * 64 for c in "abcd"]
 def generation():
     image, postgres = "sha256:" + A, "sha256:" + B
     control = dict(dump=model.pack(b"PGDMP-control"), environment=model.pack(b"source"),
-                   marker=model.pack(b"fixture"), key=model.pack(b"local"), uuid=A[:20], records=D)
+                   marker=model.pack(b"fixture"), key=B, uuid=A[:20], records=D)
     files = {"file": [0o600, model.pack(b"text")]}
     dataset = dict(size=4, files=files, proof=portable_files.proof(A, files), db=A, dump=model.pack(b"PGDMP-db"))
     host = dict(machine=A, installation=B, pin=C, domain=D)
@@ -229,6 +229,49 @@ sys.exit(0 if data==b"private" else 2)"""
 
 
 class ControlTests(unittest.TestCase):
+    def test_control_database_excludes_libpq_redirection(self):
+        good = ["PGDATA=/var/lib/postgresql/data", "POSTGRES_USER=owner", "POSTGRES_DB=panel"]
+        mount = dict(Type="volume", Name="coolify-db", Destination="/var/lib/postgresql/data", RW=True)
+        db = dict(Id=A, Name="/coolify-db", State=dict(Running=True), Config=dict(Env=good), Mounts=[mount])
+        self.assertEqual(control.connection(db), (A, "owner", "panel"))
+        for option in ("PGSERVICE=other", "PGPORT=5433", "PGHOSTADDR=192.0.2.1", "PGOPTIONS=-cport=5433"):
+            with self.subTest(option=option), self.assertRaisesRegex(Stop, "CONTROL_ENDPOINT"):
+                control.connection(dict(db, Config=dict(Env=[*good, option])))
+        with patch.object(control.host, "docker", return_value=encode([db])), \
+                patch.object(control.pg, "run", return_value=b"1234567890123456789") as run:
+            local = control.LocalDatabase()
+            local.sql("SELECT 1")
+            args = run.call_args.args
+            self.assertEqual(args[:9], (*control.DOCKER, "exec", "-i", A, "/usr/bin/env", "-i", control.PATH))
+            self.assertEqual(args[-9:], ("-w", "-h", "/var/run/postgresql", "-p", "5432",
+                                         "-U", "owner", "-d", "panel"))
+            self.assertEqual(run.call_args.kwargs["data"], b"SELECT 1\n")
+
+    def test_no_authority_inherited_from_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            auth = Path(directory) / "authorized_keys"
+            current = b"ssh-ed25519 synthetic-local\n"
+            auth.write_bytes(current)
+            auth.chmod(0o600)
+            old, new = digest(b"synthetic-old"), digest(b"synthetic-local")
+            with patch.object(control, "AUTH", auth):
+                self.assertEqual(control.authorized(new, old), digest(current))
+                auth.write_bytes(current + b'from="127.0.0.1" ssh-ed25519 synthetic-old\n')
+                with self.assertRaisesRegex(Stop, "ADMIN_ACCESS"):
+                    control.authorized(new, old)
+
+    def test_compose_pins_each_image(self):
+        for name, ref in (("coolify-db", "postgres:15-alpine"), ("coolify-redis", "redis:7-alpine"),
+                          ("coolify", "docker.io/coollabsio/coolify:4.7.10")):
+            item = dict(container_name=name, image=ref)
+            qualified = ref.rsplit(":", 1)[0].removeprefix("docker.io/") + "@sha256:" + B
+            with self.subTest(ref=ref), patch.object(control.host, "docker") as docker:
+                docker.return_value = encode(["sha256:" + A, [qualified]])
+                with self.assertRaisesRegex(Stop, "CONTROL_IMAGE_DRIFT"):
+                    control.reference(item, name, "sha256:" + C)
+                docker.side_effect = [docker.return_value, "sha256:" + A]
+                self.assertEqual(control.reference(item, name, "sha256:" + A), ref + "@sha256:" + B)
+
     def test_atomic_ssh_access(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "authorized_keys"
@@ -269,7 +312,7 @@ class ControlTests(unittest.TestCase):
                     stopped.add(argv[-1])
                     code = int(fault == "failed")
                 else:
-                    self.assertEqual(argv[1:4], ["exec", C, "psql"])
+                    self.assertEqual(argv[1:8], ["exec", C, *instance.PG_LOCAL, "psql"])
                     self.assertIn("pg_prepared_xacts", argv[-1])
                     after_query.append(True)
                     out = "f" if fault == "busy" else "t"
@@ -285,7 +328,7 @@ class ControlTests(unittest.TestCase):
     def test_export_does_not_start_with_an_active_control_writer(self):
         for state, idle in (("running", "t"), ("exited", "f")):
             with patch.object(capture, "check_panel"), patch.object(capture.host, "docker", return_value=state), \
-                    patch.object(capture.panel.clients, "database", return_value=idle), \
+                    patch.object(capture.panel.control, "database", return_value=idle), \
                     patch.object(capture.panel, "control_copy") as snapshot, self.assertRaises(Stop):
                 capture.generation(None, {"observed": {"panel": A}})
             snapshot.assert_not_called()
@@ -332,7 +375,7 @@ class ControlTests(unittest.TestCase):
                        accounts=[1], members=[1], owner=True, teams=1, registration=False, projects=[1],
                        topology=True, services=[r["service"] for r in rows], parts=4)
         for flag, reason in (("owner", "OWNER_REQUIRED"), ("topology", "INVENTORY_DISAGREES")):
-            with patch.object(capture.panel.clients, "database", return_value=encode(dict(current, **{flag: False}))) as sql:
+            with patch.object(capture.panel.control, "database", return_value=encode(dict(current, **{flag: False}))) as sql:
                 with self.assertRaisesRegex(Stop, reason):
                     capture.panel.database(rows)
                 self.assertIn("tu.role='owner'", sql.call_args.args[0])

@@ -2,16 +2,14 @@
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import stat
-import tempfile
 import time
 
-from scripts import coolify_instance_restore as instance, maintenance_clients as clients
+from scripts import coolify_instance_restore as instance, rebuild_control as control
 from scripts import portable_database as pg, portable_init, portable_service, portable_target
 from scripts import rebuild_model as m, stable_host as host
-from scripts.existing_common import HEX, Stop, decode, digest, encode, require, save
+from scripts.existing_common import HEX, Stop, decode, digest, require
 
 EMPTY_TABLES = (
     "applications", "standalone_clickhouses", "standalone_dragonflies", "standalone_keydbs",
@@ -45,7 +43,7 @@ def database(services, *, empty=False):
     conditions = " AND ".join(forbidden)
     # Aggregate configuration predicates and hash the owner list and service
     # identities on the host. Do not send the SQL output to the client.
-    result = decode(clients.database(f"""SELECT json_build_object(
+    result = decode(control.database(f"""SELECT json_build_object(
         'scope', {conditions},
         'local', (SELECT count(*)=1 AND bool_and(id=0 AND team_id=0 AND ip='host.docker.internal'
                  AND "user"='ops' AND port=22) FROM servers),
@@ -84,7 +82,8 @@ def database(services, *, empty=False):
                 and result["registration"] is False and result["projects"], "OWNER_REQUIRED")
         require(result["topology"] and sorted(result["services"] or []) == sorted(row["service"] for row in services)
                 and result["parts"] == 2 * len(services), "INVENTORY_DISAGREES")
-    return m.fingerprint(result), result["key"]
+    key = result.pop("key")
+    return m.fingerprint(result), key
 
 
 def identity(session):
@@ -176,41 +175,23 @@ def container():
     return row["Id"]
 
 
-def tmp():
-    require(host.run("/usr/bin/findmnt", "-n", "-o", "FSTYPE", "-T", "/run") == "tmpfs"
-            and shutil.disk_usage("/run").free >= 128 << 20, "PRIVATE_MEMORY_REQUIRED")
-    return tempfile.TemporaryDirectory(dir="/run", prefix="solo-rebuild-")
-
-
 def credentials(uuid):
-    paths = {"environment": host.ENV, "marker": host.MARKER,
-             "key": instance.DEFAULT_LIVE_KEYS / ("ssh_key@" + uuid)}
-    parts = {}
-    for name, path in paths.items():
-        require(path.resolve(strict=True) == path, "PANEL_CREDENTIALS")
-        with os.fdopen(os.open(path, os.O_NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK), "rb") as stream:
-            info = os.fstat(stream.fileno())
-            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid in (0, 9999)
-                    and not info.st_mode & 0o007 and not info.st_mode & 0o022, "PANEL_CREDENTIALS")
-            limit = {"environment": 1 << 20, "key": 65536, "marker": 4096}[name]
-            raw = stream.read(limit + 1)
-            require(0 < len(raw) == info.st_size <= limit
-                    and os.fstat(stream.fileno()).st_ctime_ns == info.st_ctime_ns, "PANEL_CHANGED")
-            parts[name] = m.pack(raw)
-    return parts
+    # The replacement retains its own localhost key. Never export a raw SSH key.
+    key = control.public_id(uuid)
+    control.authorized(key)
+    env = instance.parse_env(host.ENV)
+    require(re.fullmatch(r"base64:[A-Za-z0-9+/]{43}=", env["APP_KEY"]) and not env.get("APP_PREVIOUS_KEYS"),
+            "KEY_HISTORY")
+    marker = host.private(host.MARKER, 0)
+    require(marker == host.marker("ops", m.VERSION), "MARKER_DRIFT")
+    return dict(environment=m.pack(env["APP_KEY"].encode()), marker=m.pack(marker), key=key)
 
 
-def control_copy(records, uuid):
-    # Read only three declared files. Keep the dump in a capped anonymous
-    # descriptor so an interrupted export does not leave plaintext on disk.
+def control_copy(records, uuid, identity):
     parts = credentials(uuid)
-    command = ("docker", "exec", "-i", "coolify-db")
-    raw = pg.run(*command, "sh", "-ec",
-                 'exec env -i PATH="$PATH" pg_dump -w -h /var/run/postgresql -p 5432 '
-                 '-U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom',
-                 limit=24 << 20, timeout=600, failure="CONTROL_DUMP")
-    require(raw.startswith(b"PGDMP"), "CONTROL_DUMP")
-    pg.run(*command, "pg_restore", "--list", data=raw, limit=8 << 20, timeout=120, failure="CONTROL_DUMP")
+    db = control.LocalDatabase()
+    require(db.identity == identity, "CONTROL_DATABASE_CHANGED")
+    raw = db.dump()
     require(parts == credentials(uuid), "PANEL_CHANGED")
     return dict(uuid=uuid, records=records, dump=m.pack(raw), **parts)
 
@@ -271,13 +252,15 @@ def panel_tls(domain):
     return True
 
 
-def check_restored(session, doc):
+def check_restored(session, doc, expected):
     info = doc["info"]
     require(images() == info["platform"], "IMAGE_DRIFT")
     container()
     panel_tls(session["domain"])
-    require(database(info["inventory"]["services"]) == (doc["panel"]["records"], doc["panel"]["uuid"]),
-            "PANEL_RECORDS")
+    records, key = database(info["inventory"]["services"])
+    require(records == doc["panel"]["records"] and digest(key.encode()) == expected["uuid"]
+            and key != doc["panel"]["uuid"], "PANEL_RECORDS")
+    require(control.binding(control.LocalDatabase(), doc["panel"]["key"])[0] == expected, "LOCAL_KEY_MISMATCH")
     owner_access()
     for row in info["inventory"]["services"]:
         service_action(row)
@@ -286,43 +269,16 @@ def check_restored(session, doc):
     return True
 
 
-def stage_files(base, panel):
-    paths = {
-        "dump": "coolify-db.dump", "marker": "data/coolify/.solo-vps-managed",
-        "environment": "data/coolify/source/.env", "key": "data/coolify/ssh/keys/ssh_key@" + panel["uuid"]
-    }
-    for name, relative in paths.items():
-        path = base / relative
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        save(path, m.binary(panel[name]))
-    return dict(recovery_root=base, archive=base / paths["dump"], expected_version=m.VERSION)
-
-
-def install_panel(doc, operation, start, recheck):
-    """Only the fresh empty target may cross this irreversible checkpoint."""
-    with tmp() as folder:
-        root = Path(folder)
-        panel = doc["panel"]
-        args = stage_files(root, panel)
-        prior = instance.parse_env(root / "data/coolify/source/.env")
-        current = instance.parse_env(instance.DEFAULT_LIVE_ENV)
-        require(prior["APP_KEY"] != current["APP_KEY"] and not prior.get("APP_PREVIOUS_KEYS")
-                and not current.get("APP_PREVIOUS_KEYS"), "FRESH_KEY_REQUIRED")
-        instance.build_plan(**args)
-        marker = root / "approved"
-        save(marker, operation.encode())
-        recheck()
-        start("IMPORTING_PANEL")
-        os.environ["SOLO_VPS_DISASTER_RECOVERY_CONFIRM"] = instance.CONFIRMATION
-        try:
-            result = instance.apply_restore(target_id=operation, target_marker=marker, **args)
-        finally:
-            os.environ.pop("SOLO_VPS_DISASTER_RECOVERY_CONFIRM", None)
-        require(result.localhost_key_authorized and result.recovered_ssh_keys == 1, "KEY_HISTORY")
-        changed = instance.parse_env(instance.DEFAULT_LIVE_ENV)
-        require(changed["APP_KEY"] == current["APP_KEY"] and changed["APP_PREVIOUS_KEYS"] == prior["APP_KEY"],
-                "KEY_HISTORY")
-        start("PANEL_IMPORTED")
+def install_panel(doc, local, start, recheck):
+    current = instance.parse_env(instance.DEFAULT_LIVE_ENV)
+    previous = m.binary(doc["panel"]["environment"], 128).decode("ascii")
+    require(re.fullmatch(r"base64:[A-Za-z0-9+/]{43}=", previous)
+            and m.binary(doc["panel"]["marker"], 4096) == host.marker("ops", m.VERSION)
+            and current.get("APP_KEY") and current["APP_KEY"] != previous
+            and not current.get("APP_PREVIOUS_KEYS"), "FRESH_KEY_REQUIRED")
+    control.activate(doc, previous, local, start, recheck)
+    changed = instance.parse_env(instance.DEFAULT_LIVE_ENV)
+    require(changed["APP_KEY"] == current["APP_KEY"] and changed["APP_PREVIOUS_KEYS"] == previous, "KEY_HISTORY")
 
 
 def start_proxy():

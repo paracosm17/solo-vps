@@ -73,7 +73,8 @@ def saved(row):
             and not rendered.get("configs") and set(rendered["services"]) == {"web", "database"},
             "SAVED_COMPOSE")
     for k, item in rendered["services"].items():
-        require(item["image"] == refs[k] and not {"build", "env_file", "extends", "volumes_from",
+        require(item["image"] == refs[k] and item.get("env_file", []) in ([], [".env"])
+                and not {"build", "extends", "volumes_from",
                 "privileged", "devices", "configs", "secrets", "post_start", "pre_stop",
                 "provider"}.intersection(item), "SAVED_COMPOSE")
     return folder, parsed, command, refs, m.fingerprint([raw, parsed])

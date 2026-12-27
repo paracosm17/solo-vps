@@ -99,7 +99,7 @@ def validate(data):
     require(fingerprint(panel) == info["panel"] and UUID.fullmatch(panel["uuid"])
             and HEX.fullmatch(panel["records"]) and binary(panel["dump"], 24 << 20).startswith(b"PGDMP")
             and binary(panel["environment"], 1 << 20) and binary(panel["marker"], 4096)
-            and binary(panel["key"], 65536), "PANEL_MISMATCH")
+            and HEX.fullmatch(panel["key"]), "PANEL_MISMATCH")
     require(set(doc["services"]) == set(info["data"]), "INCOMPLETE_GENERATION")
     total = 0
     for slot, item in doc["services"].items():

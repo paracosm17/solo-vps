@@ -13,7 +13,7 @@ HOME = rebuild_fence.HOME
 LOG = HOME / "journal.json"
 RESERVATION = setup.PATH
 BOOT = Path("/proc/sys/kernel/random/boot_id")
-INPUTS = ("rebuild_model.py", "rebuild_panel.py", "rebuild_fence.py", "rebuild_journal.py",
+INPUTS = ("rebuild_model.py", "rebuild_control.py", "rebuild_panel.py", "rebuild_fence.py", "rebuild_journal.py",
           "rebuild_compose.py", "rebuild_host.py", "rebuild_capture.py", "rebuild_restore.py", "operator_rebuild.py",
           "coolify_instance_restore.py", "portable_database.py", "portable_service.py", "portable_files.py")
 CAPTURE = ("CLOSING", "FROZEN", "SUSPENDING_PANEL", "SNAPSHOT", "STORED", "ABORTING", "REOPENING", "CAPTURED", "CANCELLED")
