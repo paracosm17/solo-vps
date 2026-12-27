@@ -51,7 +51,7 @@ def endpoint(web, db, profile, endpoint, home):
     require((app.get("PGHOST"), app.get("PGUSER"), app.get("PGDATABASE")) == ("database", "solo_app", "portable")
             and app.get("PGPASSWORD") == sql.get("APP_PASSWORD") and len(app["PGPASSWORD"]) >= 16
             and sql.get("POSTGRES_DB") == "portable" and sql.get("POSTGRES_USER", "postgres") == "postgres"
-             and "POSTGRES_HOST_AUTH_METHOD" not in sql
+            and "POSTGRES_HOST_AUTH_METHOD" not in sql
             and not any(k.startswith(("LD_", "PYTHON")) for k in app if k != "PYTHON_VERSION"),
             "SERVICE_ENV")
     require(len(web["Mounts"]) == 2 and len(db["Mounts"]) == 3, "EXTRA_MOUNT")
@@ -91,6 +91,20 @@ def inspect(profile, side, home):
     identity = digest(encode([service, command, str(volume)]))
     addresses = tuple(row["NetworkSettings"]["Networks"][service]["IPAddress"] for row in (web, db))
     return web["Id"], db["Id"], identity, command, addresses
+
+
+def database_endpoint(web, addresses):
+    probe = """import socket,sys
+resolved = {a[4][0] for a in socket.getaddrinfo('database',5432,type=socket.SOCK_STREAM)}
+if resolved != {sys.argv[1]}:
+    raise SystemExit(1)
+with socket.create_connection((sys.argv[1],5432),timeout=3) as s:
+    if s.getsockname()[0]!=sys.argv[2]:
+        raise SystemExit(1)
+"""
+    require(all(addresses), "DATABASE_ENDPOINT")
+    run("docker", "exec", web, "python3", "-IBc", probe, addresses[1], addresses[0],
+        timeout=10, failure="DATABASE_ENDPOINT")
 
 
 def application_connection(web, addresses):

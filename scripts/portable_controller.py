@@ -163,13 +163,16 @@ def perform(session, action, op, pair):
 
 
 def diagnostics(session, failure):
-    rows = {}
+    rows, ids = {}, []
     for side in ("source", "target"):
         try:
-            rows[side] = model.validate(session.call(side, "receipt"))["phase"]
+            receipt = model.validate(session.call(side, "receipt"))
+            rows[side] = receipt["phase"]
+            ids.append(receipt["operation"])
         except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
             rows[side] = "UNKNOWN"
-    committed = rows["source"] == "RELEASED" or rows["target"] in ("OPENING", "ACTIVE")
+    committed = (len(ids) == 2 and ids[0] == ids[1] != model.ZERO and rows["source"] == "RELEASED"
+                 and rows["target"] in ("STAGED", "OPENING", "ACTIVE"))
     return dict(reason_code=failure, phase="UNVERIFIED", receipts=rows,
                 direction="FORWARD_ONLY" if committed else "CHECK_REQUIRED",
                 return_authorized=False, changes=0, live_probe=True, public_handoff=False, exit_code=2)

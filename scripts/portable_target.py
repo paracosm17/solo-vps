@@ -137,6 +137,7 @@ class Host:
     def inspect_state(self, *, delay=0):
         status = self.row["phase"]
         login = self.db.check()
+        service.database_endpoint(self.web, self.addresses)
         if status in model.OPEN:
             require(login, "LOGIN_DRIFT")
             self.directory(model.UID)
@@ -208,9 +209,21 @@ class Host:
             self.ownership(0)
             if self.row["proof"] != digest(b"cancel-before-copy"):
                 require(self.snapshot()["proof"] == self.row["proof"], "DATA_DRIFT")
-            self.ownership(model.UID)
-            self.db.open()
-            self.change("ACTIVE" if target else "RETURNED", op, self.row["proof"])
+            # The app gate is still closed. Verify the real role and database
+            # from the web namespace before handing it either write surface.
+            service.database_endpoint(self.web, self.addresses)
+            before = encode(self.row)
+            try:
+                self.db.open()
+                service.application_connection(self.web, self.addresses)
+                self.ownership(model.UID)
+                self.change("ACTIVE" if target else "RETURNED", op, self.row["proof"])
+            except Exception:
+                # A lost response after publication must not revoke a live writer.
+                if root_file(self.state) == before:
+                    self.db.close()
+                    self.ownership(0)
+                raise
 
     def act(self, req):
         observed = self.inspect_state()

@@ -1,15 +1,16 @@
 """Two independent durable gates, a one-shot direction decision and a redacted controller."""
 import base64
+from contextlib import nullcontext
 from copy import deepcopy
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scripts import portable_controller as controller, portable_files as files
-from scripts import portable_database as database, portable_model as model
-from scripts.existing_common import Stop, digest
+from scripts import portable_database as database, portable_model as model, portable_target as target
+from scripts.existing_common import Stop, digest, encode
 from scripts.node_inventory import ED25519
 
 
@@ -222,6 +223,32 @@ class TransferTests(unittest.TestCase):
         session.entries["target"]["command"] = "another"
         with self.assertRaisesRegex(Stop, "COMMAND_DRIFT"):
             session.run("stage")
+
+    def test_opening_rechecks_role_before_activation(self):
+        for phase in ("OPENING", "RETURNING"):
+            with self.subTest(phase=phase):
+                holder = Mock()
+                holder.quiet.return_value = nullcontext()
+                holder.row = model.ticket(phase, "a" * 64, "b" * 64, "c" * 64)
+                holder.snapshot.return_value = {"proof": "c" * 64}
+                with patch.object(target.service, "database_endpoint"), \
+                        patch.object(target.service, "application_connection", side_effect=Stop("APPLICATION_DATABASE")), \
+                        patch.object(target, "root_file", return_value=encode(holder.row)), \
+                        self.assertRaisesRegex(Stop, "APPLICATION_DATABASE"):
+                    target.Host.open(holder, "b" * 64, phase == "OPENING")
+                self.assertEqual(holder.db.close.call_count, 2)
+                self.assertTrue(all(call.args == (0,) for call in holder.ownership.call_args_list))
+                holder.change.assert_not_called()
+
+    def test_local_database_only(self):
+        db = database.Database("private-db")
+        self.assertIn("-i", db.cmd[db.cmd.index("/usr/bin/env"):])
+        self.assertIn("/var/run/postgresql", db.connection)
+        with patch.object(db, "sql", return_value=b"") as sql:
+            with self.assertRaisesRegex(Stop, "DATABASE_LOCATION"):
+                db.identity()
+        self.assertIn("data_directory", sql.call_args.args[0])
+        self.assertIn("inet_server_addr() IS NULL", sql.call_args.args[0])
 
     def test_copy_bounds(self):
         self.assertEqual(files.contents({"dir": [0o700, None], "dir/x": [0o600, "YQ=="]})[1], 1)
