@@ -329,6 +329,24 @@ class ControlTests(unittest.TestCase):
             with self.assertRaisesRegex(Stop, "SENTINEL_DRIFT"):
                 restore.sensor_image(info)
 
+    def test_registry_rejection_must_not_publish_an_ambiguous_launch(self):
+        info = generation()["info"]
+        phases = []
+        book = Box(advance=phases.append)
+        with patch.object(restore, "sensor_image"), patch.object(restore.panel, "php") as php:
+            php.side_effect = Stop("PANEL_ACTION")
+            with self.assertRaisesRegex(Stop, "PANEL_ACTION"):
+                restore.start_sensor(book, info)
+            self.assertEqual(phases, [])
+            php.assert_called_once_with(restore.SENSOR_PROFILE)
+            self.assertNotIn("StartSentinel", php.call_args.args[0])
+            php.side_effect = (None, Stop("PANEL_ACTION"))
+            with self.assertRaisesRegex(Stop, "PANEL_ACTION"):
+                restore.start_sensor(book, info)
+            self.assertEqual(phases, ["BINDING_SENSOR"])
+            self.assertTrue(php.call_args.args[0].startswith(restore.SENSOR_PROFILE))
+            self.assertIn("StartSentinel", php.call_args.args[0])
+
     def test_compose_pins_each_image(self):
         for name, ref in (("coolify-db", "postgres:15-alpine"), ("coolify-redis", "redis:7-alpine"),
                           ("coolify", "docker.io/coollabsio/coolify:4.7.10")):

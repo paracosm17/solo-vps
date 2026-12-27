@@ -203,6 +203,7 @@ def isolate():
     outbound(True)
     invoke("isolate-plan", lost="FOREIGN_PANEL_KEY", want="LOCAL_KEY_MISMATCH")
     invoke("isolate-plan", lost="FOREIGN_DB_KEY", want="PANEL_ACTION")
+    invoke("isolate-plan", lost="FOREIGN_REGISTRY", want="PANEL_ACTION")
     invoke("status", want="NO_RECOVERY")
     p.fixture("empty")
     q.former_key()
@@ -300,6 +301,12 @@ def fault(*actions):
         need(invoke("restore-plan")["plan_id"] == key, "unexpected new transaction")
         if point == "PANEL_IMPORTED":
             unexpected_key(key)
+            sensor = guest("docker inspect -f '{{.Id}} {{.State.StartedAt}}' coolify-sentinel").stdout
+            invoke("restore", key, lost="FOREIGN_REGISTRY", want="PANEL_ACTION")
+            need(invoke("status", want="RESTORE_PENDING")["phase"] == point, "false launch intent")
+            need(sensor == guest("docker inspect -f '{{.Id}} {{.State.StartedAt}}' coolify-sentinel").stdout,
+                 "unexpected sensor change")
+            print("PASS registry refusal before sensor launch intent")
         if point == "STARTING_SERVICE":
             invalid_bindings()
         if point == "STAGED":

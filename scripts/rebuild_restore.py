@@ -8,12 +8,29 @@ from scripts import rebuild_model as m, rebuild_panel as panel, stable_host as h
 from scripts.existing_common import decode, digest, require
 
 
+SENSOR_PROFILE = "if (isDev() || coolifyRegistryUrl() !== 'docker.io') exit(5);"
+
+
 def sensor_image(info):
     # Coolify starts the sensor by tag. Require this exact local resolution
     # before the import and again just before asking it to start the service.
     expected = info["platform"]["images"]["coolify-sentinel"]
     tag = "docker.io/coollabsio/sentinel:1.1.5"
     require(host.docker("image", "inspect", "-f", "{{.Id}}", tag) == expected, "SENTINEL_DRIFT")
+
+
+def sensor_preflight(info):
+    sensor_image(info)
+    panel.php(SENSOR_PROFILE)
+
+
+def start_sensor(book, info):
+    # A known rejection is safe to correct before recording a launch intent.
+    # After that boundary, even a lost reply permits observation only.
+    sensor_preflight(info)
+    book.advance("BINDING_SENSOR")
+    panel.php(SENSOR_PROFILE + r"""
+App\Actions\Server\StartSentinel::run($server, true, '1.1.5');""")
 
 
 def empty(book, info):
@@ -27,7 +44,7 @@ def empty(book, info):
     require(host.private(host.MARKER, 0) == host.marker(book.session["admin"], m.VERSION), "MARKER_DRIFT")
     components = host.components(book.session, base)
     require(components["sentinel"] == "1.1.5", "SENTINEL_PROFILE")
-    sensor_image(info)
+    sensor_preflight(info)
     panel.container()
     panel.panel_tls(book.session["domain"])
     for item in info["inventory"]["services"]:
@@ -321,10 +338,7 @@ def apply(book, request, doc):
         panel.start_proxy()
         panel.wait(lambda: verified_panel(book, doc), "CHECK_RESTORED_PANEL", attempts=30)
         isolated(book)
-        sensor_image(doc["info"])
-        book.advance("BINDING_SENSOR")
-        panel.php(r"""if (isDev() || coolifyRegistryUrl() !== 'docker.io') exit(5);
-App\Actions\Server\StartSentinel::run($server, true, '1.1.5');""")
+        start_sensor(book, doc["info"])
     if book.phase == "BINDING_SENSOR":
         isolated(book)
         old = book.log["plan"]["target"]["agent"]
