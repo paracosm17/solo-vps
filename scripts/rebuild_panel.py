@@ -26,7 +26,8 @@ BLOCKED = {
     "discord_notification_settings": "discord_enabled",
     "webhook_notification_settings": "webhook_enabled",
     "pushover_notification_settings": "pushover_enabled",
-    "instance_settings": "is_api_enabled OR smtp_enabled OR resend_enabled OR is_auto_update_enabled",
+    "instance_settings": ("is_api_enabled OR smtp_enabled OR resend_enabled OR is_auto_update_enabled "
+                          "OR coalesce(docker_registry_url,'') NOT IN ('','docker.io')"),
     "server_settings": ("is_cloudflare_tunnel OR is_build_server OR is_jump_server OR is_swarm_manager "
                         "OR is_swarm_worker OR is_logdrain_custom_enabled OR is_logdrain_axiom_enabled "
                         "OR is_logdrain_cloudwatch_enabled OR is_logdrain_newrelic_enabled"),

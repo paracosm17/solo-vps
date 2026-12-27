@@ -323,7 +323,8 @@ def apply(book, request, doc):
         isolated(book)
         sensor_image(doc["info"])
         book.advance("BINDING_SENSOR")
-        panel.php(r"App\Actions\Server\StartSentinel::run($server, true, '1.1.5');")
+        panel.php(r"""if (isDev() || coolifyRegistryUrl() !== 'docker.io') exit(5);
+App\Actions\Server\StartSentinel::run($server, true, '1.1.5');""")
     if book.phase == "BINDING_SENSOR":
         isolated(book)
         old = book.log["plan"]["target"]["agent"]

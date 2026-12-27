@@ -202,7 +202,10 @@ def isolate():
     inbound(True)
     outbound(True)
     invoke("isolate-plan", lost="FOREIGN_PANEL_KEY", want="LOCAL_KEY_MISMATCH")
+    invoke("isolate-plan", lost="FOREIGN_DB_KEY", want="PANEL_ACTION")
     invoke("status", want="NO_RECOVERY")
+    p.fixture("empty")
+    q.former_key()
     key = invoke("isolate-plan", want="ISOLATE_PLAN")["plan_id"]
     invoke("isolate", "0" * 64, want="PLAN_CHANGED")
     invoke("status", want="NO_RECOVERY")
