@@ -160,13 +160,24 @@ if __name__ == "__main__":
     elif action in ("worker", "replacement"):
         if action == "worker":
             state.mkdir()
-        setup(state, sys.stdin.read().strip(), port=2222, alias="apps" if action == "worker" else "replacement", ttl=180)
+        profile = decode(sys.stdin.buffer.read())
+        alias = "apps" if action == "worker" else "replacement"
+        need(profile["name"] == alias and profile["role"] == "worker" and profile["cluster"] == "blue"
+             and profile["ip"] == "192.168.247.1" and profile["port"] == 2222, "host profile")
+        setup(state, profile["ssh_host_key"], port=2222, alias=alias, ttl=180)
+        row = decode(read(state / "registry.json"))["nodes"][2]
+        need(all(row[k] == v for k, v in profile.items()), "registration must match the prepared host")
     elif action == "drain":
         from v13_drain import drain
         drain(state, HERE)
     elif action == "absent":
         from v13_drain import absent
         absent(state, HERE)
+    elif action == "archived":
+        need(worker_alias(state) == "apps" and not decode(read(state / "registrations.json"))
+             and len(list(state.glob("absent-*.json"))) == 1, "old receipt still active")
+        local, = bootstrap(state).request("servers")
+        need(local["ip"] == "host.docker.internal", "unexpected membership")
     elif action == "refresh":
         bootstrap(state)
     elif action == "test":

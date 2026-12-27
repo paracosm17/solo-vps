@@ -34,6 +34,28 @@ def run(action, point, plan):
         os._exit(71)
 
 
+def interstage():
+    """Only on this freshly PREPARED guest. The root session stays available."""
+    need(w.call("status")["phase"] == "PREPARED", "worker already sealed")
+    before = w.witness()
+    original = w.call("secure-plan")
+    for path, payload, code in (
+        ("/etc/ssh/sshd_config.d/99-foreign.conf",
+         b"Match User root\n    PermitRootLogin yes\n", "UNSUPPORTED_SSH"),
+        ("/etc/solo-vps-worker", b"foreign\n", "DEDICATED_HOST_REQUIRED"),
+    ):
+        p.invoke("edge", f"set -Ceu; umask 077; cat > {path}", payload, root=True)
+        try:
+            need(w.approved("secure", original["plan_id"], code=2)["reason_code"] == code, "unexpected drift")
+            need(p.invoke("edge", f"cat {path}", root=True).stdout == payload
+                 and w.witness() == before, "claim or foreign file modified")
+        finally:
+            if p.invoke("edge", f"cat {path}", root=True).stdout == payload:
+                p.invoke("edge", f"rm -- {path}", root=True)
+    need(w.call("secure-plan")["plan_id"] == original["plan_id"], "clean result")
+    print("PASS foreign SSH directive and occupied service path both refused before claim")
+
+
 def interrupt(point):
     before = w.call("pause-plan")
     need(before["changes"] == 1, "initial state")
@@ -81,5 +103,8 @@ if __name__ == "__main__":
         run(*sys.argv[1:])
     else:
         for case in sys.argv[1:]:
+            if case == "interstage":
+                interstage()
+                continue
             need(case in ("before", "after", "ack"), "unknown injection")
             interrupt(case)

@@ -1,5 +1,6 @@
 """Exercise a prepared worker and a distinct replacement through one lab panel."""
 import json
+import re
 import subprocess
 import sys
 
@@ -31,11 +32,15 @@ def stale():
 def register(action):
     copy()
     spec = json.loads((w.state() / "worker.json").read_text())
-    need(w.call("status")["phase"] == "READY", "worker")
+    alias = "apps" if action == "worker" else "replacement"
+    status = w.call("status")
+    need(status["phase"] == "READY" and status["node"] == spec["name"] == alias
+         and status["cluster"] == spec["cluster"] == "blue", "worker")
     link.login(True)
     key = n.BASE + "/worker"
     link.panel(f"sudo -n test ! -e {key} && sudo -n install -m600 {link.SHARE}/deploy {key}")
-    n.guest(action, (spec["ssh_host_key"] + "\n").encode())
+    n.guest(action, json.dumps({key: spec[key] for key in
+                                ("name", "cluster", "role", "ip", "port", "ssh_host_key")}).encode())
     n.guest("test")
 
 
@@ -78,17 +83,53 @@ with _reservation_directory(path, 0) as (_, fd):
     print("PASS legacy reservation access denied with unchanged receipt")
 
 
-def replace():
-    # Only after panel deletion, receipt archival, retirement and reboot.
-    need(w.call("status")["phase"] == "RETIRED", "old worker")
-    link.login(False)
+def finish_drain():
+    """Explicit owner cleanup on the disposable pair, after archived absence only."""
+    need(w.call("status")["node"] == "apps", "first enrollment only")
+    n.guest("archived")
     p.fixture("probe")
+    # Panel deletion can leave a container and a Sentinel on the old guest.
+    # The held panel check restricts removal to the archived disposable node.
+    inventory = json.loads(link.worker("""ids=$(docker ps -aq)
+if [ -n "$ids" ]; then
+    docker inspect $ids
+else
+    echo '[]'
+fi""").stdout)
+    allowed = {"nginx:alpine", "coollabsio/sentinel:1.1.5"}
+    for item in inventory:
+        image = item["Config"]["Image"].removeprefix("docker.io/")
+        need(item["Config"]["Labels"].get("coolify.managed") == "true", "unmanaged guest workload")
+        need(image in allowed and re.fullmatch("[a-f0-9]{64}", item["Id"]), "foreign container")
+        allowed.remove(image)
+    if inventory:
+        need(w.call("retire-plan", code=2)["reason_code"] == "WORKER_BUSY", "retirement while busy")
+        for item in inventory:
+            link.worker("docker rm -f " + item["Id"])
+    link.worker('test -z "$(docker ps -aq)" && test -z "$(docker volume ls -q)"')
+    print("PASS isolated owner drain", len(inventory))
+
+
+def clear_previous():
+    """Optional extra cycle only. Never erase the first credential implicitly."""
+    stale()
     link.panel(f"""sudo -n bash -eu <<'END'
 test -f {link.SHARE}-retired/deploy
 test -f {link.SHARE}-retired/pin
 test "$(find {link.SHARE}-retired -mindepth 1 | wc -l)" = 2
 rm {link.SHARE}-retired/deploy {link.SHARE}-retired/pin
 rmdir {link.SHARE}-retired
+END""")
+
+
+def replace():
+    # Only after panel deletion, receipt archival, retirement and reboot.
+    need(w.call("status")["phase"] == "RETIRED", "old worker")
+    link.login(False)
+    p.fixture("probe")
+    link.panel(f"""sudo -n bash -eu <<'END'
+test ! -e {link.SHARE}-retired
+test ! -L {link.SHARE}-retired
 cmp {n.BASE}/worker {link.SHARE}/deploy
 rm {n.BASE}/worker
 mv -T {link.SHARE} {link.SHARE}-retired
@@ -106,4 +147,5 @@ if __name__ == "__main__":
         elif step in ("refresh", "test", "drain", "absent"):
             n.guest(step)
         else:
-            {"copy": copy, "workload": workload, "stale": stale, "legacy": legacy, "replace": replace}[step]()
+            {"copy": copy, "workload": workload, "stale": stale, "legacy": legacy, "finish-drain": finish_drain, "clear-previous": clear_previous,
+             "replace": replace}[step]()

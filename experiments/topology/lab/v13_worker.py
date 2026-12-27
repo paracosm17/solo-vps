@@ -16,7 +16,8 @@ def state():
     return p.lab.owned(p.work("edge")) / "solo-worker"
 
 
-def init():
+def init(alias="apps"):
+    need(alias in ("apps", "replacement"), "alias")
     p.pin("edge")
     out = p.invoke("edge", "ip -j route get 192.168.247.2", root=True).stdout
     route, = json.loads(out)
@@ -32,7 +33,7 @@ def init():
         return " ".join((parent / (name + ".pub")).read_text().split()[:2])
 
     pin, = [line for line in (parent / "pins").read_text().splitlines() if not line.startswith("#")]
-    spec = dict(schema="solo-vps.worker.v1", name="apps", role="worker", cluster="blue",
+    spec = dict(schema="solo-vps.worker.v1", name=alias, role="worker", cluster="blue",
                 connect_host="127.0.0.1", connect_port=p.port("edge"),
                 ip="192.168.247.1", peer="192.168.247.2", interface=route["dev"], port=2222,
                 admin_key=pub("admin"), human_key=pub("human"), panel_key=pub("deployment"),
@@ -117,4 +118,4 @@ if __name__ == "__main__":
         if action in ("prepare", "secure", "retire", "pause", "unpause"):
             stage(action)
         else:
-            {"init": init, "reboot": reboot, "human": human, "status": lambda: call("status")}[action]()
+            {"init": init, "new": lambda: init("replacement"), "reboot": reboot, "human": human, "status": lambda: call("status")}[action]()

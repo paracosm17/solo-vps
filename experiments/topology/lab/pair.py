@@ -155,7 +155,7 @@ def fixture(*actions):
     print("PASS fixture", *actions)
 
 
-def provision(*, replacement=False, bundle=None):
+def source(bundle=None):
     lab.require(lab.output("git", "rev-parse", "--verify", BASE + "^{commit}", cwd=ROOT) == BASE,
                 "fetch the qualified baseline first")
     fetch = f"git fetch -q --depth 1 --no-tags origin {BASE}"
@@ -182,6 +182,10 @@ git archive HEAD scripts ansible config tests/lab_guest.py tests/lab_guided.py |
 """, root=True)
     check = invoke("prod", "cd /root/solo-vps && (bin/solo-vps setup --check --json || test $? = 2)", root=True)
     lab.require(json.loads(check.stdout)["reason_code"] == "ADDRESS", "address guard")
+
+
+def provision(*, replacement=False, bundle=None):
+    source(bundle)
     setup("prepare", "APPLIED")
     invoke("prod", "sudo -n true")
     setup("secure", "SECURED")

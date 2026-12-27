@@ -46,6 +46,31 @@ def login(enabled):
     print("PASS ordinary root denied, deployment", "authenticated" if enabled else "revoked")
 
 
+def active():
+    """Hold a verified connection open and reject changes without writing a claim."""
+    from concurrent.futures import ThreadPoolExecutor
+    import time
+    before = w.witness()
+    command = (f"sudo -n ssh -F /dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -o BatchMode=yes "
+               f"-o UserKnownHostsFile={SHARE}/pin -o GlobalKnownHostsFile=/dev/null "
+               f"-o StrictHostKeyChecking=yes -o HostKeyAlias=worker -o ControlMaster=no "
+               f"-o ConnectTimeout=4 -i {SHARE}/deploy -p 2222 root@{PEER} 'sleep 16; id -u'")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        held = pool.submit(panel, command)
+        for _ in range(10):
+            if worker("ss -Hnt state established sport = :2222").stdout.strip():
+                break
+            time.sleep(.3)
+        else:
+            raise RuntimeError("no active session")
+        for action in ("pause-plan", "retire-plan"):
+            need(not held.done() and w.call(action, code=2)["reason_code"] == "DEPLOY_SESSION_ACTIVE",
+                 "active connection accepted")
+        need(not held.done() and before == w.witness(), "receipt changed")
+        need(held.result().stdout.strip() == b"0", "lost deployment session")
+    print("PASS active connection prevented both plans, preserved receipt and session")
+
+
 def unauthorized():
     # Pair-only alias. Require a positive pin on port 22 from this alias first.
     alt = "192.168.247.9"
@@ -121,4 +146,4 @@ def volume():
 if __name__ == "__main__":
     for action in sys.argv[1:]:
         {"keys": keys, "login": lambda: login(True), "denied": lambda: login(False),
-         "source": unauthorized, "publication": publication, "volume": volume}[action]()
+         "active": active, "source": unauthorized, "publication": publication, "volume": volume}[action]()
