@@ -590,14 +590,14 @@ validate-operator-surface: ## Validate the CRIT-006/CRIT-007 primary lifecycle/h
 test-operator-cli: ## Run offline registration, reports, observation, executor and update planning tests
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_stable_updates tests.test_recover_management
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_setup tests.test_agent_setup tests.test_agent_guide tests.test_custody tests.test_fleet tests.test_nodes tests.test_reader tests.test_mini tests.test_autopilot tests.test_operator_move tests.test_operator_versions tests.test_operator_next tests.test_operator_workflows
-	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(ANSIBLE_PLAYBOOK)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_operator_executor tests.test_proxy_operation tests.test_proxy_operation_entry tests.test_proxy_operation_controller tests.test_proxy_completion_adapter tests.test_proxy_docker_outcome tests.test_proxy_native_batch tests.test_proxy_native_php tests.test_runtime_environment tests.test_prepare_source_update
+	@SOLO_VPS_TEST_ANSIBLE_PLAYBOOK="$(ANSIBLE_PLAYBOOK)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_cli tests.test_operator_controller_trust tests.test_operator_operation_contract tests.test_operator_release tests.test_operation_record tests.test_operator_journal tests.test_operator_observation tests.test_operator_update tests.test_host_operation_guard tests.test_operator_executor tests.test_proxy_operation tests.test_proxy_operation_entry tests.test_proxy_operation_controller tests.test_proxy_completion_adapter tests.test_proxy_docker_outcome tests.test_proxy_native_batch tests.test_proxy_native_php tests.test_collection_install tests.test_runtime_environment tests.test_prepare_source_update
 
 test-operator-surface: ## Run positive/negative tests for the primary operator command surface
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_surface
 
 deps: ## Explicitly install pinned Ansible collection dependencies into the persistent controller path
 	@test -x "$(ANSIBLE_GALAXY)" || { printf '%s\n' 'ERROR: persistent ansible-galaxy is unavailable; run: make qa-tools' >&2; exit 127; }
-	@ANSIBLE_COLLECTIONS_PATH="$(ANSIBLE_COLLECTIONS_PATH)" $(ANSIBLE_GALAXY) collection install -r $(ANSIBLE_REQUIREMENTS) -p "$(ANSIBLE_COLLECTIONS_PATH)"
+	@ANSIBLE_COLLECTIONS_PATH="$(ANSIBLE_COLLECTIONS_PATH)" $(PYTHON) -IB scripts/collection_install.py $(ANSIBLE_GALAXY) collection install -r $(ANSIBLE_REQUIREMENTS) -p "$(ANSIBLE_COLLECTIONS_PATH)"
 
 check-ansible-deps: ## Confirm required Ansible collection modules are already installed
 	@command -v "$(ANSIBLE_DOC)" >/dev/null 2>&1 || { printf '%s\n' 'ERROR: persistent ansible-doc is unavailable; run: make qa-tools' >&2; exit 127; }
@@ -731,7 +731,7 @@ qa-tools: controller-check ## Install the additional pinned developer/release QA
 	@rm -f "$(QA_READY_MARKER)"
 	@umask 077; $(PYTHON) -m venv $(QA_VENV)
 	@umask 077; $(QA_PYTHON) -m pip install --disable-pip-version-check --no-cache-dir -r tools/qa-requirements.txt
-	@umask 077; ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(QA_ANSIBLE_GALAXY) collection install -r ansible/requirements.yml -p "$(abspath $(QA_COLLECTIONS_DIR))"
+	@umask 077; ANSIBLE_COLLECTIONS_PATH="$(abspath $(QA_COLLECTIONS_DIR))" $(PYTHON) -IB scripts/collection_install.py $(QA_ANSIBLE_GALAXY) collection install -r ansible/requirements.yml -p "$(abspath $(QA_COLLECTIONS_DIR))"
 	@touch "$(QA_READY_MARKER)"
 
 qa-check: ## Verify exact persistent QA tool and Ansible collection versions without network access
