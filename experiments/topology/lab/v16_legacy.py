@@ -9,8 +9,10 @@ import copy_data as copy
 
 
 def run(body):
-    program = """import sys
+    program = """import os
+import sys
 from pathlib import Path
+os.umask(0o077)
 sys.path.insert(0, "/opt/solo-lab/tests")
 import lab_guest as test
 test.check_guest(sys.argv[1])
