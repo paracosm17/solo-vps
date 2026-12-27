@@ -396,8 +396,10 @@ def finish_receipt():
     command("finish-receipt", "--operation", "0"*64, expect="REVIEW_BOTH_RECORDS")
     closed = command("finish-receipt", "--operation", permit["operation"], expect="RECEIPT_CLOSED")
     need(closed["operation"] == status["operation"] and closed["phase"] == "DONE"
-         and closed["installer"] == "SUCCESS" and not closed["live_probe"], "receipt mismatch")
-    command("finish-receipt", "--operation", permit["operation"], expect="REPEAT")
+         and closed["installer"] == "SUCCESS" and closed["changes"] == 1
+         and not closed["live_probe"], "receipt mismatch")
+    repeated = command("finish-receipt", "--operation", permit["operation"], expect="REPEAT")
+    need(repeated["changes"] == 0, "duplicate accounting")
     command("run", actor=True, expect="REPEAT")
     need(root(marker) == witness and not root("dpkg --audit") and package_inventory() == expected, "duplicate effect")
     print("PASS post-release interruption, new boot, owner-only accounting and unchanged installation")

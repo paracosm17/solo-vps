@@ -281,11 +281,21 @@ sha256sum /var/lib/solo-vps-agent/permission.json /var/lib/solo-vps-maintenance/
           "package records and", len(workloads), "unchanged workloads, private DB, upload, SSH, TLS and repeat")
 
 
-def test_ca_after_boot():
+def outside_grant(revoked):
+    root("""for file in /var/lib/solo-vps/operation-guard/reservation.json /var/lib/solo-vps-maintenance/package.json
+do test ! -e "$file" && test ! -L "$file" || exit 1; done""")
+    if revoked is None:
+        root("""test ! -e /var/lib/solo-vps-agent/permission.json
+test ! -L /var/lib/solo-vps-agent/permission.json""")
+    else:
+        receipt = command("status", expect="REVOKED")
+        need(receipt["phase"] == "REVOKED" and receipt["operation"] == revoked, "different permission")
+
+
+def test_ca_after_boot(revoked=None):
     """Coolify may recreate Sentinel during startup. Keep test trust outside every grant."""
     real_guest()
-    root("""test ! -e /var/lib/solo-vps/operation-guard/reservation.json
-test ! -e /var/lib/solo-vps-maintenance/package.json""")
+    outside_grant(revoked)
     # Wait for the normal startup jobs before reattaching the private lab CA and network.
     for _ in range(90):
         if invoke("""test "$(cut -d. -f1 /proc/uptime)" -ge 75 &&
@@ -297,7 +307,9 @@ test "$(sudo -n docker inspect -f '{{.State.Health.Status}}' coolify-sentinel)" 
     else:
         raise RuntimeError("check panel startup")
     identity = root("docker inspect -f '{{.Id}}' coolify-sentinel")
+    outside_grant(revoked)
     p.fixture("sentinel-trust", "probe")
+    outside_grant(revoked)
     need(identity == root("docker inspect -f '{{.Id}}' coolify-sentinel"), "sensor replacement during setup")
     print("PASS private test trust and fresh heartbeat before the next grant")
 
@@ -323,7 +335,7 @@ def restart():
     command("revoke", "--operation", permit["operation"], expect="REVOKED")
     need(package_inventory() == original, "package change")
     print("PASS earlier boot permission unusable")
-    test_ca_after_boot()
+    test_ca_after_boot(permit["operation"])
 
 
 def withdraw():
