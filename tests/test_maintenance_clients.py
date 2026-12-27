@@ -27,6 +27,7 @@ class SocketClients(TestCase):
         self.mock("quiet")
         self.proxy = self.mock("confirm_proxy")
         self.sensor = self.mock("confirm_sensor")
+        self.mock("sensor_floor", return_value=dict(clock=10**15+30, previous=10**15+15))
         self.mock("observe", side_effect=lambda: deepcopy(self.now))
         self.mock("timestamp", side_effect=range(10**15, 10**15 + 10))
         self.submit = self.mock("restart", side_effect=self.restart)
@@ -62,7 +63,22 @@ class SocketClients(TestCase):
         self.reconcile()
         self.reconcile()
         self.assertEqual(self.restarts, list(c.SERVICES))
-        self.sensor.assert_called_with(self.state["attempts"][c.SENSOR])
+        self.sensor.assert_called_with(10**15+30)
+        self.assertGreater(self.state["seen"][c.SENSOR]["floor"]["previous"], self.state["attempts"][c.SENSOR])
+
+    def test_same_id_second_process_before_release_preserves_claim(self):
+        self.reconcile()
+        for name in c.SERVICES:
+            with self.subTest(name=name):
+                with patch.dict(self.now["clients"][name], pid=65, started="newer"):
+                    self.assertRaisesRegex(Stop, "CLIENT_DRIFT", c.verify, self.origin, self.state)
+                    self.assertRaisesRegex(Stop, "CLIENT_DRIFT", self.reconcile)
+        self.assertEqual(self.restarts, list(c.SERVICES))
+
+    def test_future_heartbeat_is_not_a_baseline(self):
+        self.stack.close()
+        with patch.object(c, "database", return_value="1000000000000000|1000000000000001"):
+            self.assertRaisesRegex(Stop, "CHECK_SERVER_CLOCK", c.sensor_floor)
 
     def test_intent_without_proven_effect_never_replays(self):
         self.submit.side_effect = ConnectionError()

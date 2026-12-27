@@ -288,7 +288,7 @@ def verify(plan, session, active, reconnect=None):
             require(facts == plan["runtime"], "WORKLOAD_DRIFT")
             match_runtime(now)
             if plan.get("sockets"):
-                clients.validate(plan["sockets"], reconnect, clients.aligned(clients.observe()))
+                clients.verify(plan["sockets"], reconnect)
             return
         except (OSError, ValueError, subprocess.SubprocessError, stable.Blocked, host.setup_host.Stop) as exc:
             if (plan["component"] != "docker" or attempt == 12 or time.monotonic() + 5 > deadline

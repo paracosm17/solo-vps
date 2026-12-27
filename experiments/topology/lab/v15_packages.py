@@ -176,19 +176,22 @@ def lost_replies(key):
     # The two stale bind mounts in this Ubuntu/Docker combination must require
     # exactly two automatic attempts. A host with no stale mounts is a different test.
     proxy, sensor = "coolify-proxy", "coolify-sentinel"
+    ids = invoke("sudo -n docker inspect -f '{{.Id}}' " + proxy + " " + sensor).stdout.decode().splitlines()
+    need(len(ids) == 2 and len(set(ids)) == 2 and all(re.fullmatch("[0-9a-f]{64}", x) for x in ids),
+         "socket consumer IDs")
     first = containers()
     execute("resume", "docker", key, fault="lost", expected="CHECK_MAINTENANCE")
     info = cli("status", expected="MAINTENANCE_PENDING")
     need(info["restart_intents"] == [proxy], "missing proxy attempt")
     second = containers()
-    need(len(set(second) - set(first)) == 1, "expected single proxy reconnect")
+    need([r.split()[0] for r in set(second) - set(first)] == ids[:1], "expected single proxy reconnect")
     execute("resume", "docker", key, fault="stop", expected="TEST_ROUTE_UNAVAILABLE")
     need(containers() == second, "unavailable route changed other services")
     execute("resume", "docker", key, fault="lost", expected="CHECK_MAINTENANCE")
     info = cli("status", expected="MAINTENANCE_PENDING")
     need(info["restart_intents"] == [proxy, sensor], "missing Sentinel attempt")
     third = containers()
-    need(len(set(third) - set(second)) == 1, "expected single Sentinel reconnect")
+    need([r.split()[0] for r in set(third) - set(second)] == ids[1:], "expected single Sentinel reconnect")
     return third
 
 
