@@ -17,10 +17,10 @@ import tempfile
 
 if __package__:
     from .coolify_backup_common import verify_members
-    from .coolify_upgrade_checkpoint import checkpoint
+    from .coolify_upgrade_checkpoint import CLEAN, ENGINE, checkpoint
 else:
     from coolify_backup_common import verify_members
-    from coolify_upgrade_checkpoint import checkpoint
+    from coolify_upgrade_checkpoint import CLEAN, ENGINE, checkpoint
 
 
 def add_tree(tar: tarfile.TarFile, path: Path, name: str, hashes: dict) -> None:
@@ -43,17 +43,21 @@ def collect(data: Path, operator: Path, source: Path, stage: Path) -> Path:
     if any((data / name).exists() for name in (".solo-vps-upgrading", ".solo-vps-installing")):
         raise ValueError("finish the pending upgrade before backup")
     cp = checkpoint(data, stage / "checkpoints")
+    names = ["coolify", "coolify-db", "coolify-proxy", "coolify-sentinel"]
     inspect = subprocess.run(
-        ["/usr/bin/docker", "inspect", "coolify", "coolify-db", "coolify-proxy", "coolify-sentinel"],
+        [*ENGINE, "inspect", *names], env=CLEAN, cwd="/", timeout=90,
         check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
     containers = json.loads(inspect)
-    if not all(c["State"].get("Health", {}).get("Status") == "healthy" for c in containers):
+    if (not isinstance(containers, list) or len(containers) != len(names)
+            or any(not isinstance(c, dict) or c.get("Name") != "/" + name
+                   or c.get("State", {}).get("Health", {}).get("Status") != "healthy"
+                   for name, c in zip(names, containers))):
         raise ValueError("platform must be healthy before backup")
     snapshot = stage / "runtime.json"
     snapshot.write_bytes(inspect)
-    revision = subprocess.run(["git", "-c", "safe.directory=" + str(source), "-C", str(source),
+    revision = subprocess.run(["/usr/bin/git", "-c", "safe.directory=" + str(source), "-C", str(source),
                                "rev-parse", "HEAD"], check=True, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE).stdout.decode().strip()
+                              stderr=subprocess.PIPE, env=CLEAN, cwd="/", timeout=45).stdout.decode().strip()
     hashes: dict[str, str] = {}
     archive = stage / "backup.tar.gz"
     with tarfile.open(archive, "w:gz") as tar:
