@@ -4,9 +4,9 @@ Contributions should improve the setup, operation or recovery of a single VPS. F
 
 ## License
 
-Solo VPS is distributed under the **Apache License 2.0**. See [`LICENSE`](LICENSE) and [`docs/license-choice.md`](docs/license-choice.md).
+The [personal license](LICENSE) applies to new original work by paracosm17. Existing Apache-2.0 rights remain intact. See the [license decision](docs/license-choice.md).
 
-Code or documentation submitted for inclusion must be compatible with distribution under Apache-2.0. Do not submit material you do not have the right to contribute, and do not add a custom/dual license to a subsystem without a separate owner decision.
+Before submitting code or documentation, agree in writing with the maintainer on rights to use, modify and distribute your work, including any commercial licensing. You retain authorship. Do not submit material you cannot license. Sending a patch does not transfer ownership.
 
 ## Before changing code
 

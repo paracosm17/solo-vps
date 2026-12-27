@@ -1,13 +1,11 @@
-# License decision — Apache-2.0
+# Personal use and earlier Apache releases
 
-Solo VPS uses the **Apache License 2.0**. The project owner selected it on **2026-08-11**.
+You can download, install and privately adapt Solo VPS to run a hobby server or your own noncommercial site. Keep the notices and mark your changes. The software you host independently remains yours.
 
-- SPDX identifier: `Apache-2.0`
-- canonical text: the repository-root `LICENSE` file
-- contributions must be compatible with Apache-2.0 distribution
+For new original work by paracosm17, obtain separate written permission before distributing a modified installer, setting up servers for clients, running company infrastructure or selling support. Contact [paracosm17](https://github.com/paracosm17) with the version, deployment model and intended use. Agree on contribution rights in writing before sending patches.
 
-The choice is permissive while also making the patent grant/termination terms explicit. Do not add a custom, dual, or subsystem-specific license without a separate project decision.
+## Which version do you have?
 
-Do not create an empty `NOTICE` file as boilerplate; add notice material only when there is a real attribution/legal requirement.
+The owner chose Apache License 2.0 on 2026-08-11. The baseline is `946328835aa679201f3e7e78720eb9c066c86303`. Material already released under Apache-2.0 through that commit keeps its permissions, including commercial use subject to its terms. Compare your version with the baseline. The personal license covers only subsequent original additions by the author.
 
-This page records the engineering decision. The license text is authoritative, and this summary is **not legal advice**.
+Read the root `LICENSE` and `LICENSES/Apache-2.0.txt` in the checkout. Third-party notices, including `docs-ui/COSS-LICENSE`, continue to apply. GitHub platform rights and mandatory legal exceptions are preserved.

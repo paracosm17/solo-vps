@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the M28 community/security/Apache-2.0 license contract."""
+"""Validate the M28 community/security/mixed license contract."""
 
 from __future__ import annotations
 
@@ -28,8 +28,8 @@ SECURITY_REQUIRED = (
 CONTRIBUTING_REQUIRED = (
     "# Contributing to Solo VPS",
     "## License",
-    "Apache License 2.0",
-    "compatible with distribution under Apache-2.0",
+    "Existing Apache-2.0 rights remain intact",
+    "agree in writing",
     "## Before changing code",
     "## Scope discipline",
     "## Local validation",
@@ -42,13 +42,15 @@ CONTRIBUTING_REQUIRED = (
 )
 
 LICENSE_NOTE_REQUIRED = (
-    "# License decision — Apache-2.0",
+    "Personal use and earlier Apache releases",
     "Apache License 2.0",
     "2026-08-11",
-    "SPDX identifier: `Apache-2.0`",
-    "canonical text: the repository-root `LICENSE` file",
-    "not legal advice",
+    "946328835aa679201f3e7e78720eb9c066c86303",
+    "LICENSES/Apache-2.0.txt",
+    "separate written permission",
 )
+
+PERSONAL_SHA256 = "80337da60774af016afe1bb3a6ac65ccb47ded281bc2a310e276c0f792d36d9f"
 
 APACHE_2_LICENSE_SHA256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 
@@ -128,11 +130,14 @@ def validate_community_policy(root: Path) -> None:
     if "PASS" not in contributing or "NOT RUN" not in contributing:
         raise ContractError("CONTRIBUTING.md must require honest validation evidence")
 
-    if "The project license is **Apache-2.0**" not in passport or "SPDX-License-Identifier: Apache-2.0" not in passport:
-        raise ContractError("Project Passport must record the accepted Apache-2.0 decision")
-    if not license_path.is_file():
-        raise ContractError("root LICENSE is required after the Apache-2.0 owner decision")
-    license_bytes = license_path.read_bytes()
+    if "[personal license](LICENSE)" not in passport or "LICENSES/Apache-2.0.txt" not in passport:
+        raise ContractError("Project Passport must record both sets of terms")
+    if not license_path.is_file() or hashlib.sha256(license_path.read_bytes()).hexdigest() != PERSONAL_SHA256:
+        raise ContractError("root LICENSE must preserve the personal use terms and baseline")
+    prior_path = root / "LICENSES" / "Apache-2.0.txt"
+    if not prior_path.is_file():
+        raise ContractError("missing earlier Apache-2.0 license")
+    license_bytes = prior_path.read_bytes()
     # Apache's application appendix is intended to carry the owner's notice.
     # Normalize only that filled line; keep every license term byte-for-byte.
     notice = re.compile(rb"(?m)^([ ]*)Copyright [0-9]{4} [^\[\]\r\n]+$")
@@ -140,11 +145,13 @@ def validate_community_policy(root: Path) -> None:
         rb"\1Copyright [yyyy] [name of copyright owner]", license_bytes
     )
     if count != 1:
-        raise ContractError("root LICENSE must contain one filled copyright year and owner")
+        raise ContractError("Apache-2.0.txt must contain one filled copyright year and owner")
     license_digest = hashlib.sha256(normalized).hexdigest()
     if license_digest != APACHE_2_LICENSE_SHA256:
-        raise ContractError("root LICENSE must preserve the canonical Apache License 2.0 terms")
+        raise ContractError("Apache-2.0.txt must preserve the canonical Apache License 2.0 terms")
 
+    if "LICENSES/Apache-2.0.txt" not in readme:
+        raise ContractError("README must link to the prior license")
     if "SECURITY.md" not in readme or "CONTRIBUTING.md" not in readme or "docs/license-choice.md" not in readme or "](LICENSE)" not in readme:
         raise ContractError("README must surface security, contribution, and Apache-2.0 license policy")
     # MkDocs validates links relative to docs_dir. Repository-root policy files
@@ -165,7 +172,7 @@ def validate_community_policy(root: Path) -> None:
 
     print(
         "PASS community policy contract: SECURITY/CONTRIBUTING are meaningful, "
-        "Apache-2.0 license state and public documentation links are consistent"
+        "personal and Apache-2.0 terms and public documentation links are consistent"
     )
 
 

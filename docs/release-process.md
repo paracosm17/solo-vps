@@ -163,7 +163,7 @@ The built-in history check is intentionally narrow and deterministic. The first 
 
 `release-dry-run` depends on `make validate`. It does **not** run network requests, query GitHub branch protection/status APIs, create a tag, push Git state, create a GitHub Release, or upload an asset. The required remote Solo VPS `fast-source` status therefore remains an explicit GitHub release prerequisite rather than something an offline dry run can fabricate. The upstream repository is `https://github.com/paracosm17/solo-vps`; `main` requires `fast-source`, and the eventual release commit must pass it. A green consumer-application workflow cannot substitute for it.
 
-The current Git checkout contains the selected Apache-2.0 root `LICENSE`. Before v0.1.0, a dated changelog entry, a clean release commit, and available pinned QA tooling are still required; hosted and runtime evidence remain separate prerequisites.
+Ship both the root `LICENSE` and `LICENSES/Apache-2.0.txt` with mixed releases. Preserve component notices and identify modified files. Before v0.1.0, a dated changelog entry, a clean release commit, and available pinned QA tooling are still required; hosted and runtime evidence remain separate prerequisites.
 
 ## Actual release — explicit owner action only
 
