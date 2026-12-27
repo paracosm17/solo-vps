@@ -387,7 +387,8 @@ class Delegation(unittest.TestCase):
             locked.return_value.__enter__.return_value = (0, session, None, self.job, host.ticket(self.job))
             with self.assertRaisesRegex(Stop, "REVIEW_BOTH_RECORDS"):
                 cli.finish_receipt(self.op)
-            result = host.end("ubuntu", self.key)
+            result = host.end("ubuntu", self.key, resumed=True)
+            self.assertEqual(result["changes"], 0)
             drop.assert_called_once_with(0, self.job)
             apt.assert_not_called()
         self.assertEqual(result["reason_code"], "VERIFIED_AFTER_INTERRUPTION")

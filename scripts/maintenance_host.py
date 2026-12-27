@@ -449,7 +449,7 @@ def release(fd, doc):
     os.fsync(fd)
 
 
-def end(component, key, cancel=False, *, permit=None):
+def end(component, key, cancel=False, *, permit=None, resumed=False):
     with locked(True, allow_unpaired=cancel) as (fd, session, active, job, current):
         require((current or cancel) and job and job["key"] == key and job["plan"]["component"] == component
                 and job["plan"]["code"] == implementation(), "PLAN_CHANGED")
@@ -479,8 +479,11 @@ def end(component, key, cancel=False, *, permit=None):
         result = {"SUCCESS": "PACKAGES_VERIFIED", "FAILED": "VERIFIED_AFTER_INSTALLER_ERROR",
                   "UNKNOWN": "VERIFIED_AFTER_INTERRUPTION", "NOT_STARTED": "CANCELLED"}[job["installer"]]
         review = job["installer"] == "FAILED" or (job["installer"] == "UNKNOWN" and "permission" in job)
+        # A delegated resume can only verify an existing installation.
+        # Keep the original package list, but count no new upgrades on either path.
+        reconciliation = resumed and "permission" in job
         return dict(report(job), reason_code=result, installer=job["installer"],
-                    changes=0 if cancelled else len(job["plan"]["changes"]),
+                    changes=0 if cancelled or reconciliation else len(job["plan"]["changes"]),
                     exit_code=2 if review else 0,
                     next_action="REVIEW_INSTALLER" if review else
                                 "REVIEW_REBOOT" if reboot() else "VERIFY_APPLICATION")
@@ -523,7 +526,7 @@ def dispatch(action, component, key, *, permit=None):
         if stable.scope_empty(service):
             break
         time.sleep(0.2)
-    return end(component, key, permit=permit)
+    return end(component, key, permit=permit, resumed=action == "resume")
 
 
 def worker():

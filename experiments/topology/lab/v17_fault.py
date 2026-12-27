@@ -260,6 +260,24 @@ def disconnect(permit):
             root(f"test ! -e {ZONE}/entry && test ! -e {ZONE}/completed || exit 1")
             need(root("sha256sum /var/log/dpkg.log") == before, "installer already ran")
             command("revoke", "--operation", permit["operation"], expect="ALREADY_ADMITTED")
+            # Wait on the guest's two clocks without adjusting either. Admission
+            # has committed, but the real package call is still paused.
+            elapsed = int(permit["duration"])
+            need(elapsed == 150, "unexpected permit duration")
+            clocks = """python3 -IB -c 'import time; print(int(time.time()), int(time.clock_gettime(time.CLOCK_BOOTTIME)))'"""
+            deadline = time.monotonic() + elapsed + 15
+            while time.monotonic() < deadline:
+                wall, uptime = map(int, invoke(clocks).stdout.split())
+                if wall >= permit["expires"] and uptime >= permit["uptime"] + elapsed:
+                    break
+                time.sleep(5)
+            else:
+                raise RuntimeError("guest expiry not observed")
+            late = command("status", actor=True, expect="ADMITTED")
+            need(late["operation"] == permit["operation"] and root("sha256sum /var/log/dpkg.log") == before,
+                 "unexpected state at expiry")
+            root(f"test ! -e {ZONE}/entry && test ! -e {ZONE}/completed || exit 1")
+            print("PASS both guest clocks past expiry after admission, before installer")
         finally:
             if client.poll() is None:
                 client.kill()

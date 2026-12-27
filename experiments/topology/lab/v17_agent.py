@@ -208,7 +208,8 @@ def owner_check(req):
     result = json.loads(second.stdout)
     need(second.returncode == result["exit_code"] == 2 and result["request_ok"] is False
          and result["reason_code"] == "VERIFIED_AFTER_INTERRUPTION" and result["installer"] == "UNKNOWN"
-         and result["next_action"] == "REVIEW_INSTALLER", "manual reconciliation hid uncertainty")
+         and result["changes"] == 0 and result["next_action"] == "REVIEW_INSTALLER",
+         "manual reconciliation hid uncertainty")
     need(root("sha256sum /var/log/dpkg.log") == journal, "manual reconciliation invoked dpkg")
     print("PASS owner and delegated paths report a missing result, no second installer invocation")
 
@@ -221,7 +222,7 @@ def apply(lost=False, manual=False, cut=None):
     plan = command("plan", expect="PACKAGE_PLAN")
     log = root("stat -c %s /var/log/dpkg.log").decode().strip()
     need(log.isdigit(), "package history")
-    req = request(plan)
+    req = request(plan, 150 if cut else 900)
     authorize(req)
     if cut is not None:
         result = cut(req)
