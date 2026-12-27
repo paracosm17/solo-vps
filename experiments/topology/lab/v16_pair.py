@@ -212,7 +212,7 @@ def invoke(action, key=None, *, want=None, archive=None, sha=None, identity=PRIV
     need(doc["schema"] == model.FORMAT and doc["exit_code"] == code and doc["request_ok"] == (code == 0),
          "malformed result")
     print(action, lost, doc["reason_code"], doc.get("phase", "-"), doc.get("changes", "-"), flush=True)
-    if lost not in ("NONE", "FOREIGN_PANEL_KEY", "FOREIGN_DB_KEY", "FOREIGN_REGISTRY"):
+    if lost not in ("NONE", "FOREIGN_PANEL_KEY", "FOREIGN_DB_KEY", "FOREIGN_REGISTRY", "FOREIGN_SENSOR_IMAGE"):
         need(code == 2 and doc["reason_code"] == "RETRY_STATUS", "lost response")
     elif want:
         need(doc["reason_code"] == want, "wrong code, expected " + want)

@@ -21,7 +21,9 @@ def main():
     from scripts import rebuild_host as handler, setup_host
     from scripts import rebuild_restore as target, rebuild_journal as journal
     test.need(journal.m.ROOT == HERE and not setup_host.usable_addresses(), "guest or address")
-    test.need(interrupt in {"NONE", "FOREIGN_PANEL_KEY", "FOREIGN_DB_KEY", "FOREIGN_REGISTRY", "FIRST_WRITER", "SENSOR_REPLACED", "DEPLOYED", "PANEL_DATABASE", *journal.RESTORE, *journal.CAPTURE}, "fault")
+    test.need(interrupt in {"NONE", "FOREIGN_PANEL_KEY", "FOREIGN_DB_KEY", "FOREIGN_REGISTRY",
+                            "FOREIGN_SENSOR_IMAGE", "FIRST_WRITER", "SENSOR_REPLACED", "DEPLOYED",
+                            "PANEL_DATABASE", *journal.RESTORE, *journal.CAPTURE}, "fault")
     run = handler.handle
     bind = target.bind_sensor
     change = journal.Ledger.advance
@@ -49,6 +51,15 @@ def main():
             os._exit(77)
 
     execute_php = target.panel.php
+    docker = target.host.docker
+
+    def inspect(*args, **kwargs):
+        result = docker(*args, **kwargs)
+        if (interrupt == "FOREIGN_SENSOR_IMAGE"
+                and args == ("image", "inspect", "-f", "{{.Id}}", "docker.io/coollabsio/sentinel:1.1.5")):
+            # Never change a real tag while Coolify can run independent jobs.
+            return "sha256:" + "0" * 64
+        return result
 
     def read_panel(body):
         # Exercise the actual comparison inside Coolify without changing
@@ -111,7 +122,8 @@ def main():
 
     with patch.object(setup_host, "usable_addresses", addresses), patch.object(handler, "handle", checked), \
             patch.object(target, "bind_sensor", trust), patch.object(journal.Ledger, "advance", stop), \
-            patch.object(target.panel, "php", read_panel), patch.object(target.panel.control, "target", local), \
+            patch.object(target.host, "docker", inspect), patch.object(target.panel, "php", read_panel), \
+            patch.object(target.panel.control, "target", local), \
             patch.object(target.panel.control, "bind_fresh", bind_after_import), \
             patch.object(target.panel.portable_target.Host, "open", writer):
         return handler.main()

@@ -238,8 +238,10 @@ def rollover():
     """Simulate Coolify's own stale sensor replacement on our empty, fenced test guest."""
     w = owned()
     base = w / "empty.qcow2"
-    disk = json.loads(p.lab.output("qemu-img", "info", "--output=json", w / "os.qcow2"))
-    need(disk["backing-filename"] == base.name and base.is_file() and not base.is_symlink(), "wrong overlay")
+    disk, = [item["inserted"]["image"] for item in p.lab.monitor(w, "query-block")
+             if item.get("inserted", {}).get("image", {}).get("format") == "qcow2"]
+    need(w / disk["filename"] == w / "os.qcow2" and w / disk["backing-filename"] == base
+         and base.is_file() and not base.is_symlink(), "wrong overlay")
     p.fixture("empty")
     plan = invoke("restore-plan", want="RESTORE_PLAN")
     need(plan["phase"] == "ISOLATED", "not an isolated blank guest")
@@ -263,20 +265,10 @@ lab_guest.need(prior != t.running_sensor(record["detail"]["evidence"]), "sensor 
 t.fence.verify()
 """)
     need(invoke("restore-plan", want="RESTORE_PLAN") == plan, "checked replacement blocked restore")
-    tag = "docker.io/coollabsio/sentinel:1.1.5"
     baseline = witness()
-    # Change just the tag, never start a different image. Restore it even on a test failure.
-    original = guest("docker image inspect -f '{{.Id}}' " + tag).stdout.decode().strip()
-    sensor, other = guest("docker inspect -f '{{.Image}}' coolify-sentinel coolify-db").stdout.decode().splitlines()
-    need(original == sensor and original != other and q.model.IMAGE.fullmatch(original)
-         and q.model.IMAGE.fullmatch(other), "sensor fixtures")
-    try:
-        guest(f"docker tag {other} {tag}")
-        invoke("restore-plan", want="SENTINEL_DRIFT")
-    finally:
-        guest(f"docker tag {original} {tag}")
+    invoke("restore-plan", lost="FOREIGN_SENSOR_IMAGE", want="SENTINEL_DRIFT")
     need(invoke("restore-plan") == plan and witness() == baseline, "drift or plan mutated guest")
-    print("PASS pre-import sensor replacement accepted, tag drift refused, reservation unchanged")
+    print("PASS pre-import sensor replacement accepted, simulated tag drift refused, reservation unchanged")
 
 
 def invalid_bindings():

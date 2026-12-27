@@ -55,6 +55,7 @@ App\Actions\Server\StartSentinel::run($server, true, '1.1.5');""")
 
 def empty(book, info):
     m.distinct(info["source"], book.identity)
+    observed = running_sensor(info)
     panel.inventory([], present=set())
     empty_db, key = panel.database([], empty=True)
     require(not os.path.lexists(panel.instance.DEFAULT_TARGET_MARKER), "TARGET_MARKER_PRESENT")
@@ -79,8 +80,10 @@ def empty(book, info):
     # Coolify can replace a stalled sensor during the required isolation
     # reboot. Pin the independently checked image and profile here. Bind the
     # live container ID separately at the actual launch boundary.
-    return dict(empty=empty_db, local=local, key=key_id, env=digest(host.ENV.read_bytes()),
-                panel=panel.container(), agent_image=components["agent_id"])
+    result = dict(empty=empty_db, local=local, key=key_id, env=digest(host.ENV.read_bytes()),
+                  panel=panel.container(), agent_image=components["agent_id"])
+    require(observed == running_sensor(info), "CHECK_SENSOR")
+    return result
 
 
 def isolated(book):

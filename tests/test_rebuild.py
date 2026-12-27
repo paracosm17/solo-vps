@@ -177,12 +177,15 @@ sys.exit(0 if data==b"private" else 2)"""
             runtime.private.return_value = runtime.marker.return_value = b"marker"
             runtime.ENV.read_bytes.return_value = b"test"
             runtime.components.return_value = checked
-            runtime.docker.side_effect = lambda *args: args[-1] if args[0] == "image" else B
+            sensors = iter([B, B, C, C, B, C, B, B])
+            runtime.docker.side_effect = lambda *args: (
+                args[-1] if args[0] == "image" else f"{next(sensors)} sha256:{A} true")
             first = restore.empty(book, info)
-            runtime.docker.side_effect = lambda *args: args[-1] if args[0] == "image" else C
             self.assertEqual(restore.empty(book, info), first)
             self.assertEqual(first["agent_image"], checked["agent_id"])
             self.assertEqual(preflight.call_count, 2)
+            with self.assertRaisesRegex(Stop, "CHECK_SENSOR"):
+                restore.empty(book, info)
             for change in (dict(sentinel="1.1.10"), dict(agent_id="sha256:" + C)):
                 runtime.components.return_value = {**checked, **change}
                 with self.assertRaisesRegex(Stop, "SENTINEL_PROFILE"):
