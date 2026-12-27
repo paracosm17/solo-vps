@@ -11,40 +11,42 @@ import sys
 import tempfile
 import time
 
-from v14_pair import STATE, NODES, cli, config, enroll, guest, initialize, need, p
+from v14_pair import RUN, STATE, NODES, cli, config, enroll, guest, initialize, need, p, physical
 from v14_checks import no_writer, outbound, rows, service, web
 from scripts import portable_controller as ctl
 from scripts.existing_common import decode, digest, encode, lock, read, save
 
-SECOND = p.HOME / "second" / "solo-migration"
+SECOND = RUN / "second" / "solo-migration"
 
 
-def protected_copy():
-    """The source contains exactly one synthetic event and one upload at this point."""
-    ref = service("prod")
-    rows("prod", ["first"])
-    sql = guest("prod", f"docker exec -u postgres database-{ref} pg_dump -Fc --no-owner -d portable").stdout
-    body = guest("prod", "cat /srv/solo-portable/notes/files/data/first").stdout
-    bundle = encode([base64.b64encode(sql).decode(), body.decode()])
-    dst = p.HOME / "before-move.age"
+def protected_copy(node="prod", slot="notes", state=STATE, keys=("first",)):
+    """Exercise an independent backup before the application gate closes."""
+    ref = service(node, slot)
+    other = "edge" if node == "prod" else "prod"
+    rows(node, keys, slot)
+    sql = guest(node, f"docker exec -u postgres database-{ref} pg_dump -Fc --no-owner -d portable").stdout
+    bodies = [guest(node, f"cat /srv/solo-portable/{physical(slot)}/files/data/{name}").stdout.decode() for name in keys]
+    bundle = encode([base64.b64encode(sql).decode(), bodies])
+    dst = state.parent / "before-move.age"
     if not dst.exists():
-        save(dst, ctl.age(decode(read(STATE / "profile.json"))["recipient"], bundle))
-    clear = sp.run(["age", "-d", "-i", p.HOME / ".outside-identity", dst],
+        save(dst, ctl.age(decode(read(state / "profile.json"))["recipient"], bundle))
+    clear = sp.run(["age", "-d", "-i", state.parent / ".outside-identity", dst],
                    capture_output=True, check=True).stdout
-    raw, sample = decode(clear)
-    need(sample == "file-first", "copy content")
-    cid = guest("edge", """export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+    raw, samples = decode(clear)
+    need(samples == ["file-" + key for key in keys], "copy content")
+    cid = guest(other, """export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 docker run --rm -d --network none --tmpfs /var/lib/postgresql/data --memory=384m -e POSTGRES_PASSWORD \
 -e POSTGRES_DB=portable postgres:16-alpine""").stdout.decode().strip()
     need(len(cid) == 64 and cid.isalnum(), "isolation")
     try:
-        guest("edge", f"""for i in $(seq 1 60); do docker exec {cid} pg_isready -h 127.0.0.1 >/dev/null && exit 0; sleep 1; done; exit 1""")
-        res = guest("edge", f"""docker exec -i -u postgres {cid} pg_restore --single-transaction -Ox -d portable
+        guest(other, f"""for i in $(seq 1 60); do docker exec {cid} pg_isready -h 127.0.0.1 >/dev/null && exit 0; sleep 1; done; exit 1""")
+        res = guest(other, f"""docker exec -i -u postgres {cid} pg_restore --single-transaction -Ox -d portable
 docker exec -u postgres {cid} psql -XAtq -d portable -c 'SELECT id,name,payload FROM events ORDER BY id'""",
                     base64.b64decode(raw, validate=True))
-        need(res.stdout.strip() == b"1|first|file-first", "independent database restore")
+        expected = [f"{i}|{key}|file-{key}" for i, key in enumerate(keys, 1)]
+        need(res.stdout.decode().splitlines() == expected, "independent database restore")
     finally:
-        guest("edge", f"docker stop -t 15 {cid}")
+        guest(other, f"docker stop -t 15 {cid}")
     print("PASS encrypted copy outside both guests and isolated restore")
 
 

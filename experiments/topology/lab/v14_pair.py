@@ -1,6 +1,7 @@
 """An isolated two-service move on the retained 1.3 pair. Never accepts host arguments."""
 import io
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -16,6 +17,13 @@ IMAGE = "solo-portable-demo:v14"
 PG = "postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
 WORK = "/opt/solo-lab/portable"
 NODES = ("prod", "edge")
+NAMESPACE = os.environ.get("V14_SET", "")
+need(re.fullmatch("[a-z]{0,8}", NAMESPACE), "fixture name")
+RUN = p.HOME / ("move-" + NAMESPACE) if NAMESPACE else p.HOME
+
+
+def physical(slot):
+    return NAMESPACE + slot
 
 
 def guest(node, command, data=b"", check=True):
@@ -59,6 +67,7 @@ def load_tools():
 
 
 def initialize(node, slot, mode):
+    slot = physical(slot)
     cmd = f"cd {WORK}; bin/solo-vps migrate init-plan --slot {slot} --mode {mode}"
     plan = json.loads(guest(node, cmd).stdout)
     need(plan["reason_code"] == "PREPARE_SLOT", "init plan")
@@ -70,6 +79,8 @@ def initialize(node, slot, mode):
 
 
 def provision():
+    if NAMESPACE:
+        RUN.mkdir(mode=0o700)
     for node, role in zip(NODES, ("source", "target")):
         initialize(node, "notes", role)
 
@@ -89,6 +100,7 @@ nft list chain inet portable_lab external | grep -q 'counter packets 0 bytes 0 d
 
 
 def enroll(node, slot="notes", restart=False, stop=False):
+    slot = physical(slot)
     result = guest("prod", f"python3 -IB {WORK}/experiments/topology/lab/v14_panel.py {p.token('prod')} "
                    + node + " " + slot + (" restart" if restart else " stop" if stop else ""))
     row = json.loads(result.stdout)
@@ -112,7 +124,7 @@ def restart():
         enroll(node, restart=True)
 
 
-STATE = p.HOME / "solo-migration"
+STATE = RUN / "solo-migration"
 
 
 def config(left="prod", right="edge", start="notes", end="notes", state=STATE):
@@ -126,7 +138,7 @@ def config(left="prod", right="edge", start="notes", end="notes", state=STATE):
     spec = dict(schema="solo-vps.portable.v1", app="notes", image=app, postgres=database, recipient=recipient)
     for side, name, slot in [("source", left, start), ("target", right, end)]:
         work = p.lab.owned(p.work(name))
-        row = json.loads((work / ("service-" + slot)).read_bytes())
+        row = json.loads((work / ("service-" + physical(slot))).read_bytes())
         pin, = [line.split() for line in (work / "pins").read_text().splitlines()
                 if line and not line.startswith("#")]
         need(len(pin) == 3 and pin[1] == "ssh-ed25519", "guest key")
@@ -161,7 +173,7 @@ def plans():
 
 def rehearsal():
     """Recover a real dump and uploads with no connection to either live database."""
-    service = json.loads((p.lab.owned(p.work("prod")) / "service-notes").read_bytes())["service"]
+    service = json.loads((p.lab.owned(p.work("prod")) / ("service-" + physical("notes"))).read_bytes())["service"]
     result = guest("prod", f"""cd {WORK}
 python3 -B - {service} {PG} <<'EO'
 import os,secrets,sys,time,subprocess as sp
@@ -187,13 +199,27 @@ try:
  other.import_dump(data,proof)
  require(other.sql("select id,name,payload from events order by id")==b"1|first|file-first")
  require(other.sql("select last_value from events_id_seq")==b"1")
- require(Path("/srv/solo-portable/notes/files/data/first").read_bytes()==b"file-first")
+ require(Path("/srv/solo-portable/{physical("notes")}/files/data/first").read_bytes()==b"file-first")
  require(db.signature()==proof)
  print("PASS isolated dump restore, sequence, role and original file")
 finally:
  sp.run(["docker","stop","-t","15",cid],check=True,stdout=sp.DEVNULL)
 EO""")
     print(result.stdout.decode().strip())
+
+
+def wait_ready():
+    for node in NODES:
+        ref = json.loads((p.lab.owned(p.work(node)) / ("service-" + physical("notes"))).read_bytes())["service"]
+        need(re.fullmatch("[a-z0-9]{16,64}", ref), "guest service")
+        for _ in range(120):
+            reply = guest(node, "docker inspect -f '{{.State.Health.Status}}' database-" + ref, check=False)
+            if reply.returncode == 0 and reply.stdout.strip() == b"healthy":
+                break
+            time.sleep(2)
+        else:
+            raise RuntimeError("database startup")
+    print("PASS guest databases started")
 
 
 def stop_obsolete():
@@ -206,4 +232,4 @@ def stop_obsolete():
 
 if __name__ == "__main__":
     for step in sys.argv[1:]:
-        {"images": images, "copy": load_tools, "init": provision, "isolate": isolate, "deploy": deploy, "restart": restart, "config": config, "plans": plans, "rehearse": rehearsal, "old": stop_obsolete}[step]()
+        {"images": images, "copy": load_tools, "init": provision, "isolate": isolate, "deploy": deploy, "ready": wait_ready, "restart": restart, "config": config, "plans": plans, "rehearse": rehearsal, "old": stop_obsolete}[step]()

@@ -11,18 +11,20 @@ from scripts.existing_common import Stop, decode, digest, encode, lock, publish,
 from scripts.operator_worker import ENV, OPTIONS, check_key
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ("existing_common", "node_inventory", "portable_model", "portable_init",
+MODULES = ("existing_common", "node_inventory", "worker_model", "portable_model", "portable_init",
            "portable_files", "portable_database", "portable_service", "portable_target")
 REMOTE = """import json,sys,types,subprocess
 files, req = json.load(sys.stdin)
 modules = sys.modules["scripts"] = types.ModuleType("scripts")
 for name, code in files:
     module = sys.modules["scripts."+name] = types.ModuleType("scripts."+name)
+    if name.startswith("solo_vps_"):
+        sys.modules[name] = module
     module.__file__ = "/run/solo-transfer/scripts/"+name+".py"
     setattr(modules, name, module)
     exec(compile(code,name+".py","exec"), module.__dict__)
 try:
-    out = {"result":modules.portable_target.handle(req,modules.guard)}
+    out = {"result":modules.portable_target.handle(req,modules.solo_vps_stable)}
 except modules.existing_common.Stop as e:
     out = {"stop":str(e)}
 except (OSError,ValueError,TypeError,KeyError,IndexError,subprocess.SubprocessError):
@@ -33,7 +35,8 @@ sys.stdout.buffer.write(modules.existing_common.encode(out))
 
 def sources():
     modules = [(name, (ROOT / "scripts" / (name + ".py")).read_text()) for name in MODULES]
-    modules.append(("guard", (ROOT / "ansible/module_utils/solo_vps_guard.py").read_text()))
+    for name in ("solo_vps_guard", "solo_vps_setup", "solo_vps_stable"):
+        modules.append((name, (ROOT / "ansible/module_utils" / (name + ".py")).read_text()))
     raw = [portable_init.templates(v) for v in (True, False)]
     expected = {key: [digest(row[key]) for row in raw] for key in raw[0]}
     code = digest(encode([modules, expected, digest(Path(__file__).read_bytes()),
@@ -209,6 +212,10 @@ def workflow(session):
     forward = phase in ("RELEASED", "OPENING", "PRIVATE_READY")
     base = dict(operation=op, live_probe=True, lab=args.lab, public_handoff=False, phase=phase,
                 direction="FORWARD_ONLY" if forward else "NOT_RELEASED")
+    if args.action == "status" or args.action.endswith("-plan"):
+        for side, row in zip(("source", "target"), pair):
+            if "grants" in row:
+                base["interrupted_access"] = dict(side=side, **row["grants"])
     if action == "archive":
         return replace_archive(session, op, phase, pair, base)
     if action == "stage" and phase in ("PLANNED", "RESERVED"):

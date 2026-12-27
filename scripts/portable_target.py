@@ -10,7 +10,7 @@ import stat
 import tempfile
 import time
 
-from scripts import portable_files as files, portable_model as model, portable_service as service
+from scripts import portable_files as files, portable_model as model, portable_service as service, worker_model
 from scripts.existing_common import HEX, Stop, decode, digest, encode, require
 from scripts.portable_database import Database
 from scripts.portable_init import BASE, protected, sync
@@ -18,31 +18,35 @@ from scripts.portable_init import BASE, protected, sync
 RESERVE = Path("/var/lib/solo-vps/operation-guard/reservation.json")
 
 
+def platform_state(stable, fd):
+    guard = stable.guard
+    names = set(os.listdir(fd)) - {".reservation.json.lock"}
+    raw = Path("/etc/machine-id").read_bytes()
+    if names == {"reservation.json"}:
+        row = decode(guard.read_private(fd, RESERVE.name, 0))
+        require(HEX.fullmatch(row["membership"]) and row["generation"] > 0
+                and worker_model.record(row, row["membership"], digest(raw.strip())) in ("READY", "PAUSED")
+                and row["pending"] is None, "HOST_BUSY")
+    else:
+        require(names in ({"setup.json", "setup.log", "stable.json"}, {"recovered.json", "stable.json"}),
+                "HOST_BUSY")
+        lease = stable.Lease(fd, RESERVE, 0, False)
+        release = stable.active_release(lease.active, lease.session, "4.7.10", lease.active["artifacts"])
+        require(lease.session["identity"]["machine"] == digest(raw) and release["version"] == "4.7.13"
+                and not lease.job and not lease.operation, "HOST_BUSY")
+
+
 @contextmanager
-def platform_lock(guard, write):
+def platform_lock(stable, write):
     """Use the same inode as host writers. Other owners still require a maintenance window."""
+    guard = stable.guard
     try:
         with guard._reservation_directory(RESERVE, 0) as (_, fd):
             with guard._reservation_lock(fd, RESERVE.name, 0, exclusive=write, create=False):
-                names = set(os.listdir(fd)) - {".reservation.json.lock"}
-
-                def get(name):
-                    return decode(guard.read_private(fd, name, 0))
-
-                if names == {"reservation.json"}:
-                    row = get("reservation.json")
-                    require(row.get("schema") == "solo-vps.worker.v1" and row["phase"] in ("READY", "PAUSED")
-                            and row["pending"] is None, "HOST_BUSY")
-                elif names == {"setup.json", "setup.log", "stable.json"}:
-                    row = get("setup.json")
-                    require(row["completed"] == "platform" and row["pending"] is None
-                            and row["verification"]["reason_code"] == "OK"
-                            and get("stable.json")["version"] == "4.7.13", "HOST_BUSY")
-                elif names == {"recovered.json", "stable.json"}:
-                    require(get("stable.json")["version"] == "4.7.13" and get("recovered.json")["plan_id"],
-                            "HOST_BUSY")
-                else:
-                    raise Stop("HOST_BUSY")
+                try:
+                    platform_state(stable, fd)
+                except (KeyError, IndexError, AttributeError, ValueError, TypeError):
+                    raise Stop("HOST_BUSY") from None
                 yield
     except guard.GuardError:
         raise Stop("HOST_BUSY") from None
@@ -152,8 +156,14 @@ class Host:
                 require(self.snapshot()["proof"] == self.row["proof"], "DATA_DRIFT")
             elif os.path.lexists(self.data):
                 self.directory(0)
-        return dict(machine=self.machine, boot=self.boot, deployment=self.deployment,
-                    command=self.command, ticket=self.row, runtime=self.runtime, empty=self.db.empty())
+        result = dict(machine=self.machine, boot=self.boot, deployment=self.deployment,
+                      command=self.command, ticket=self.row, runtime=self.runtime, empty=self.db.empty())
+        if status in ("CLOSING", "RETURNING", "OPENING"):
+            owner = self.data.lstat().st_uid
+            require(owner in (0, model.UID), "FILE_OWNERSHIP")
+            self.directory(owner)
+            result["grants"] = dict(database_login=login, application_owns_files=owner == model.UID)
+        return result
 
     def change(self, phase, operation, proof=model.ZERO):
         self.check_deployment()
@@ -239,7 +249,11 @@ class Host:
         if self.side == "source":
             if action == "close" and phase in model.OPEN and self.row["operation"] != op:
                 require(not self.db.empty(), "EMPTY_SOURCE")
+                previous = service.started(self.web)
+                require(previous, "SERVICE_UNAVAILABLE")
                 self.change("CLOSING", op)
+                service.await_supervisor(self.web, previous)
+                self.check_deployment()
             elif action == "freeze" and phase == "CLOSING":
                 self.freeze(op)
             elif action == "export" and phase in ("FROZEN", "RELEASED"):
@@ -269,7 +283,7 @@ class Host:
         return self.inspect_state(delay=40)
 
 
-def handle(req, guard):
+def handle(req, stable):
     os.umask(0o077)
     side = req["side"]
     require(side in ("source", "target"), "ENDPOINT")
@@ -280,7 +294,7 @@ def handle(req, guard):
         protected(home / "gate")
         return model.validate(decode(root_file(home / "gate/state.json")))
     write = req["action"] not in ("observe", "export")
-    with platform_lock(guard, write):
+    with platform_lock(stable, write):
         fd = os.open(home, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
         try:
             try:

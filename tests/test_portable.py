@@ -250,6 +250,79 @@ class TransferTests(unittest.TestCase):
         self.assertIn("data_directory", sql.call_args.args[0])
         self.assertIn("inet_server_addr() IS NULL", sql.call_args.args[0])
 
+    def test_reject_other_database_endpoints_before_any_rpc(self):
+        profile = example()
+        endpoint = profile["source"]
+        project = endpoint["service"]
+        home = Path("/srv/solo-portable/blog")
+
+        def row(name, image, env, mounts):
+            labels = {"coolify.managed": "true", "coolify.type": "service",
+                      "com.docker.compose.project": project, "com.docker.compose.service": name}
+            return dict(Image=image, Id=digest(name.encode()), Name="/" + name + "-" + project,
+                        State=dict(Status="running", Health=dict(Status="healthy")),
+                        NetworkSettings=dict(Ports={}, Networks={project: {}}),
+                        Config=dict(Labels=labels, Env=env), Mounts=mounts,
+                        HostConfig=dict(Privileged=False, RestartPolicy={"Name": "unless-stopped"}))
+
+        def mount(dest, src, write=False, kind="bind"):
+            return dict(Destination=dest, Source=str(home / src), RW=write, Type=kind)
+
+        web = row("web", profile["image"], ["PGHOST=database", "PGDATABASE=portable", "PGUSER=solo_app",
+                                           "PGPASSWORD=" + "x" * 32], [
+            mount("/solo/gate", "gate"), mount("/solo/files", "files", True)])
+        web["Config"].update(User="10001:10001", Cmd=["app"], Entrypoint=["python3", "-IB", "/solo/gate/runner.py"])
+        web["HostConfig"].update(ReadonlyRootfs=True, CapDrop=["ALL"], SecurityOpt=["no-new-privileges:true"])
+        db = row("database", profile["postgres"], ["PGDATA=/var/lib/postgresql/data", "POSTGRES_DB=portable",
+                                                 "APP_PASSWORD=" + "x" * 32], [
+            mount("/docker-entrypoint-initdb.d/01-role.sql", "gate/role.sql"),
+            mount("/solo-postgres.sh", "gate/postgres.sh"),
+            mount("/var/lib/postgresql/data", "/volume", True, "volume")])
+        db["Config"].update(Entrypoint=["/bin/sh", "/solo-postgres.sh"], Cmd=[])
+        with patch.object(target.service, "run") as rpc:
+            check = target.service.endpoint
+            self.assertEqual(check(web, db, profile, endpoint, home), "/volume")
+            for item, extra in ((db, "PGSERVICE=elsewhere"), (db, "PGHOST=remote"),
+                                (db, "PGHOSTADDR=192.0.2.11"), (db, "PGPORT=5433"),
+                                (web, "PGHOSTADDR=192.0.2.11"), (web, "POSTGRES_PASSWORD=unexpected")):
+                with self.subTest(key=extra.split("=")[0]), patch.dict(
+                        item["Config"], Env=[*item["Config"]["Env"], extra]), self.assertRaisesRegex(
+                            Stop, "DATABASE_ENDPOINT"):
+                    check(web, db, profile, endpoint, home)
+            for changed in (dict(Env=["PGDATA=/other", *db["Config"]["Env"][1:]]),
+                            dict(Cmd=["-D", "/other"])):
+                with patch.dict(db["Config"], changed), self.assertRaisesRegex(Stop, "DATABASE_ENDPOINT"):
+                    check(web, db, profile, endpoint, home)
+            rpc.assert_not_called()
+
+    def test_new_namespace_and_quiet_supervisor_required(self):
+        with patch.object(target.service, "started", side_effect=[b"old", b"new", b"new"]) as read_start, \
+                patch.object(target.service, "stopped", side_effect=[False, True]) as quiet, \
+                patch.object(target.service.time, "sleep"):
+            target.service.await_supervisor("web", b"old")
+        self.assertEqual(read_start.call_count, 3)
+        self.assertEqual(quiet.call_count, 2)
+        with patch.object(target.service, "started", return_value=b"old"), \
+                patch.object(target.service.time, "monotonic", side_effect=[0, 1, 56]), \
+                patch.object(target.service.time, "sleep"), \
+                self.assertRaisesRegex(Stop, "SUPERVISOR_RESTART_REQUIRED"):
+            target.service.await_supervisor("web", b"old")
+
+    def test_worker_binding_and_pending_guard(self):
+        stable = Mock()
+        machine = b"0" * 31 + b"1"
+        record = dict(machine=digest(machine), schema="solo-vps.worker.v1", membership="a" * 64,
+                      generation=2, phase="READY", pending=None, seal="b" * 64)
+        with patch.object(target.os, "listdir", return_value=["reservation.json", ".reservation.json.lock"]), \
+                patch.object(target.Path, "read_bytes", return_value=machine + b"\n"):
+            stable.guard.read_private.return_value = encode(record)
+            target.platform_state(stable, 10)
+            for change in [dict(machine="a" * 64), dict(pending={}), dict(phase="RETIRED"),
+                           dict(generation=0), dict(seal="invalid"), dict(extra=True)]:
+                stable.guard.read_private.return_value = encode(dict(record, **change))
+                with self.subTest(change=change), self.assertRaises(Stop):
+                    target.platform_state(stable, 10)
+
     def test_copy_bounds(self):
         self.assertEqual(files.contents({"dir": [0o700, None], "dir/x": [0o600, "YQ=="]})[1], 1)
         for name in ("../other", "boo/../x", "/abs", "", "./child", "child/x", "test\n", "x\\y"):

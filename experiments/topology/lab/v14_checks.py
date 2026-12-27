@@ -9,10 +9,11 @@ import subprocess as sp
 import sys
 import time
 
-from v14_pair import STATE, NODES, cli, guest, need, p
+from v14_pair import STATE, NODES, cli, guest, need, p, physical
 
 
 def service(node, slot="notes"):
+    slot = physical(slot)
     row = json.loads((p.lab.owned(p.work(node)) / ("service-" + slot)).read_bytes())
     need(re.fullmatch("[a-z0-9]{16,64}", row["service"]) and slot == row["slot"], "service record")
     return row["service"]
@@ -124,14 +125,18 @@ docker exec -u postgres database-{ref} psql -XAtq -d portable -c "SELECT NOT rol
 def rows(node, values, slot="notes"):
     ref = service(node, slot)
     res = guest(node, f"""docker exec -u postgres database-{ref} psql -XAtq -d portable -c "SELECT id,name,payload FROM events ORDER BY id;SELECT last_value FROM events_id_seq;"
-test "$(find /srv/solo-portable/{slot}/files/data -type f | wc -l)" -eq {len(values)}
+test "$(find /srv/solo-portable/{physical(slot)}/files/data -type f | wc -l)" -eq {len(values)}
 """)
     expected = [f"{i}|{key}|file-{key}" for i, key in enumerate(values, 1)]
     need(res.stdout.decode().splitlines() == expected + [str(len(values))], "row or sequence mismatch")
     for key in values:
-        need(guest(node, f"cat /srv/solo-portable/{slot}/files/data/{key}").stdout == f"file-{key}".encode(),
+        need(guest(node, f"cat /srv/solo-portable/{physical(slot)}/files/data/{key}").stdout == f"file-{key}".encode(),
              "file mismatch")
     print("PASS", node, len(values), "ordered records, sequence and files")
+
+
+def seed():
+    web("prod", "write", "first", "201 1|file-first")
 
 
 def initial():
@@ -142,4 +147,4 @@ def initial():
 
 if __name__ == "__main__":
     for step in sys.argv[1:]:
-        {"fence": persistent, "outbound": outbound, "initial": initial}[step]()
+        {"fence": persistent, "outbound": outbound, "seed": seed, "initial": initial}[step]()

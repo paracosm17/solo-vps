@@ -130,6 +130,23 @@ def health(container, delay):
             time.sleep(1)
 
 
+def started(container):
+    return run("docker", "inspect", "-f", "{{.State.StartedAt}}", container,
+               timeout=10, failure="SERVICE_UNAVAILABLE").strip()
+
+
+def await_supervisor(container, previous):
+    # Closing the gate makes PID 1 exit to remove detached children. During
+    # Docker restart the old network namespace cannot answer an endpoint probe.
+    until = time.monotonic() + 55
+    while time.monotonic() < until:
+        current = started(container)
+        if current and current != previous and stopped(container):
+            return
+        time.sleep(0.4)
+    raise Stop("SUPERVISOR_RESTART_REQUIRED")
+
+
 def stopped(container):
     try:
         rows = run("docker", "top", container, "-eo", "pid,uid,comm", failure="APPLICATION_BUSY").decode().splitlines()
