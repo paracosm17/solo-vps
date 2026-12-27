@@ -169,6 +169,37 @@ sys.exit(0 if data==b"private" else 2)"""
         with patch.object(restore, "isolated"), self.assertRaisesRegex(Stop, "INSPECT_PARTIAL"):
             restore.restore_plan(book, {"info": info, "sha256": A})
 
+    def test_interrupted_opening_after_reboot_needs_another_plan_for_the_same_operation(self):
+        info = generation()["info"]
+        book = Box(current=True, key=C, phase="OPENING",
+                   log={"plan": dict(kind="restore", archive=A, generation=model.fingerprint(info), code=ledger.code()),
+                        "detail": dict(evidence=info)})
+        detail = book.log["detail"]
+        req = {"info": info, "sha256": A}
+        with patch.object(restore, "isolated"), patch.object(ledger, "boot", return_value=B) as boot, \
+                patch.object(restore, "staged", return_value=[dict(data="checked")]) as staged:
+            prior = restore.restore_plan(book, req)
+            detail["approval"] = prior["plan_id"]
+            self.assertEqual(restore.restore_plan(book, req), prior)
+            staged.assert_not_called()
+            boot.return_value = D
+            new = restore.restore_plan(book, req)
+            self.assertNotEqual(new["plan_id"], prior["plan_id"])
+            self.assertEqual(new["reason_code"], "REAUTHORIZE_OPENING")
+            self.assertEqual(new["operation"], prior["operation"])
+            staged.return_value = [dict(data="different")]
+            self.assertNotEqual(restore.restore_plan(book, req)["plan_id"], new["plan_id"])
+            fresh, renewal = restore.consent(book, info)
+            detail.update(approval=fresh, renewal=renewal, renewed_boot=D)
+            self.assertEqual(restore.restore_plan(book, req)["plan_id"], fresh)
+            detail["approval"] = A
+            with self.assertRaisesRegex(Stop, "APPROVAL_MISMATCH"):
+                restore.restore_plan(book, req)
+            boot.return_value = A
+            book.phase = "IMPORTING_DATA"
+            with self.assertRaisesRegex(Stop, "REVIEW_REBOOT"):
+                restore.restore_plan(book, req)
+
     def test_partial_writers_are_visible_or_unknown(self):
         info = generation()["info"]
         def app(phase, login, uid):
@@ -259,6 +290,35 @@ class ControlTests(unittest.TestCase):
                 auth.write_bytes(current + b'from="127.0.0.1" ssh-ed25519 synthetic-old\n')
                 with self.assertRaisesRegex(Stop, "ADMIN_ACCESS"):
                     control.authorized(new, old)
+
+                for data in (b"# " + current, b"ssh-ed25519 other synthetic-local\n", current * 2):
+                    auth.write_bytes(data)
+                    with self.assertRaisesRegex(Stop, "ADMIN_ACCESS"):
+                        control.authorized(new, old)
+
+    def test_only_exact_encryption_history_on_disk_and_in_restarted_panel(self):
+        current = "base64:" + "A" * 43 + "="
+        old = "base64:" + "B" * 43 + "="
+        source = dict(APP_KEY=current, APP_PREVIOUS_KEYS=old)
+        expected = control.key_ids(source)
+        live = [f"{k}={v}" for k, v in source.items()]
+        with patch.object(instance, "parse_env", return_value=source) as file, \
+                patch.object(control.host, "docker") as docker:
+            control.history(expected, live=False)
+            docker.assert_not_called()
+            docker.return_value = encode(live)
+            control.history(expected)
+            for change in ("", old + "," + current, current, "base64:" + "C" * 43 + "="):
+                file.return_value = dict(source, APP_PREVIOUS_KEYS=change)
+                with self.assertRaisesRegex(Stop, "KEY_HISTORY"):
+                    control.history(expected, live=False)
+                file.return_value = source
+                docker.return_value = encode([live[0], "APP_PREVIOUS_KEYS=" + change])
+                with self.assertRaisesRegex(Stop, "KEY_HISTORY"):
+                    control.history(expected)
+            docker.return_value = encode([*live, live[0]])
+            with self.assertRaisesRegex(Stop, "KEY_HISTORY"):
+                control.history(expected)
 
     def test_compose_pins_each_image(self):
         for name, ref in (("coolify-db", "postgres:15-alpine"), ("coolify-redis", "redis:7-alpine"),

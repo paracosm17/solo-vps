@@ -2,6 +2,7 @@
 import contextlib
 import hashlib
 import io
+import os
 import json
 import re
 import shlex
@@ -133,6 +134,38 @@ def proof(initial=True):
         check.rows("prod", [key] if initial else [key, "new"], slot)
 
 
+def former_key(*, before=False):
+    """Use only the generated lab panel key for a positive and a negative SSH test."""
+    p.login("prod")
+    previous = ROOT / "keys" / "before.age"
+    if before and not previous.exists():
+        receiver = p.lab.output("age-keygen", "-y", PRIVATE)
+        need(re.fullmatch(r"age1[a-z0-9]{58}", receiver), "key")
+        sealed = guest("""mapfile -t keys < <(find /data/coolify/ssh/keys -name 'ssh_key@*' -type f -size +0)
+test "${#keys[@]}" -eq 1
+exec age -r """ + receiver + ' "${keys[0]}"').stdout
+        need(sealed.startswith(b"age-encryption.org/v1\n") and len(sealed) < 8192, "old-key test")
+        with previous.open("xb") as out:
+            out.write(sealed)
+    need(previous.is_file() and not previous.is_symlink(), "no source witness")
+    with os.fdopen(os.memfd_create("disposable-key", os.MFD_CLOEXEC), "w+b") as handle:
+        os.fchmod(handle.fileno(), 0o600)
+        decrypt = sp.run(["age", "-d", "-i", PRIVATE, previous], stdout=handle, stderr=sp.DEVNULL)
+        need(not decrypt.returncode and 0 < handle.tell() < 4096, "invalid witness")
+        handle.seek(0)
+        conn = sp.run(["ssh", "-F", "/dev/null", "-p", str(p.port("prod")), "-T", "-oBatchMode=yes",
+                       "-oIdentitiesOnly=yes", "-oIdentityAgent=none", "-oPreferredAuthentications=publickey", "-oStrictHostKeyChecking=yes",
+                       "-oGlobalKnownHostsFile=/dev/null", "-oUserKnownHostsFile=" + str(owned() / "pins"),
+                       "-oConnectTimeout=10", "-i", f"/proc/{os.getpid()}/fd/{handle.fileno()}",
+                       "ops@127.0.0.1", "id -un"], capture_output=True, timeout=25)
+    if before:
+        need(conn.returncode == 0 and conn.stdout.strip() == b"ops", "no positive SSH control")
+    else:
+        need(conn.returncode == 255 and b"Permission denied" in conn.stderr and b"Load key" not in conn.stderr
+             and b"not accessible" not in conn.stderr, "key accepted or inconclusive")
+    print("PASS old panel key", "positive control" if before else "rejected externally")
+
+
 def configure(source):
     pin, = [line.split() for line in (owned() / "pins").read_text().splitlines()
             if line and not line.startswith("#")]
@@ -191,5 +224,5 @@ def invoke(action, key=None, *, want=None, archive=None, sha=None, identity=PRIV
 if __name__ == "__main__":
     for step in sys.argv[1:]:
         {"code": helpers, "build": build, "retire": retire_fixture, "admin": owner_setup, "seed": lambda: write(True),
-         "configure": lambda: configure(True), "preview": lambda: invoke("capture-plan"),
+         "before": lambda: former_key(before=True), "configure": lambda: configure(True), "preview": lambda: invoke("capture-plan"),
          "status": lambda: invoke("status")}[step]()

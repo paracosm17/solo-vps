@@ -223,6 +223,14 @@ $server=App\Models\Server::where('id',0)->where('team_id',0)
     require(result.strip().endswith(b"SOLO_REBUILD_OK"), "PANEL_ACTION")
 
 
+def ssh_access(key, public):
+    control.fresh_login(key, public)
+    require(HEX.fullmatch(public), "LOCAL_KEY_MISMATCH")
+    php(r"""$parts=preg_split('/\s+/', trim($server->privateKey->public_key));
+if (count($parts)<2 || $parts[0] !== 'ssh-ed25519'
+ || !hash_equals(hash('sha256',$parts[1]), '""" + public + """')) exit(3);""")
+
+
 def owner_access():
     php(r"""
 if (App\Models\InstanceSettings::get()->is_registration_enabled) exit(1);
@@ -252,7 +260,9 @@ def panel_tls(domain):
     return True
 
 
-def check_restored(session, doc, expected):
+def check_restored(session, doc, local, previous):
+    control.history(dict(APP_KEY=local["current"], APP_PREVIOUS_KEYS=previous))
+    expected = local["access"]
     info = doc["info"]
     require(images() == info["platform"], "IMAGE_DRIFT")
     container()
@@ -261,11 +271,10 @@ def check_restored(session, doc, expected):
     require(records == doc["panel"]["records"] and digest(key.encode()) == expected["uuid"]
             and key != doc["panel"]["uuid"], "PANEL_RECORDS")
     require(control.binding(control.LocalDatabase(), doc["panel"]["key"])[0] == expected, "LOCAL_KEY_MISMATCH")
+    ssh_access(key, expected["public"])
     owner_access()
     for row in info["inventory"]["services"]:
         service_action(row)
-    active = instance.parse_env(instance.DEFAULT_LIVE_ENV)
-    require(active.get("APP_PREVIOUS_KEYS") and active["APP_KEY"] != active["APP_PREVIOUS_KEYS"], "KEY_HISTORY")
     return True
 
 

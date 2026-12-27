@@ -174,7 +174,30 @@ def closed():
     outbound(False)
 
 
+def wrong_image():
+    """Retag only the disposable guest's Redis image, leaving its process untouched."""
+    original, image, other = guest("""docker inspect -f '{{.Config.Image}} {{.Image}}' coolify-redis
+docker inspect -f '{{.Image}}' coolify-db""").stdout.decode().split()
+    need(original == "redis:7-alpine" and image != other and all(q.model.IMAGE.fullmatch(v)
+         for v in (image, other)), "image readiness")
+    def ids():
+        return guest("""docker inspect -f '{{.Id}} {{.State.StartedAt}}' coolify coolify-db coolify-redis""").stdout
+
+    baseline = ids()
+    guest(f'test "$(docker image inspect -f "{{{{.Id}}}}" {original})" = {image}')
+    try:
+        guest(f"docker tag {other} {original}")
+        invoke("isolate-plan", want="CONTROL_IMAGE_DRIFT")
+        need(invoke("status", want="NO_RECOVERY")["changes"] == 0, "claimed host")
+        need(ids() == baseline, "retag restarted a service")
+    finally:
+        guest(f'test "$(docker image inspect -f "{{{{.Id}}}}" {original})" = {other}; docker tag {image} {original}')
+    need(ids() == baseline, "process mismatch")
+    print("PASS mismatched local Redis tag refused before isolation or controller import")
+
+
 def isolate():
+    q.former_key()
     ready()
     inbound(True)
     outbound(True)
@@ -223,17 +246,55 @@ def invalid_bindings():
     print("PASS staged role, supervisor and files drift rejected twice before the first deployment")
 
 
+def unexpected_key(key):
+    """A new previous key after the import receipt must block even the proxy start."""
+    def checksum():
+        return guest("sha256sum /data/coolify/source/.env").stdout
+
+    change = r"""from pathlib import Path
+import re,sys
+path=Path("/data/coolify/source/.env")
+content=path.read_bytes()
+add=sys.argv[1]=="extra"
+match=re.compile(rb"(?m)^APP_PREVIOUS_KEYS=(base64:[A-Za-z0-9+/]{43}=)" + (b"" if add else rb",\1") + rb"$")
+value,count=match.subn(rb"APP_PREVIOUS_KEYS=\1" + (rb",\1" if add else b""),content)
+assert count==1 and value!=content
+path.write_bytes(value)
+"""
+    old, baseline = checksum(), witness()
+    guest("python3 -IB - extra", change.encode())
+    try:
+        need(checksum() != old, "missing negative control")
+        invoke("restore", key, want="KEY_HISTORY")
+        need(witness() == baseline, "advanced with a different key history")
+    finally:
+        guest("python3 -IB - remove", change.encode())
+    need(checksum() == old, "history fixture not restored")
+    print("PASS unapproved previous key after lost response refused before resume")
+
+
 def fault(*actions):
     key = invoke("restore-plan", want="RESTORE_PLAN")["plan_id"]
     invoke("restore", "0" * 64, want="PLAN_CHANGED")
+    auth = guest("sha256sum /home/ops/.ssh/authorized_keys").stdout
     for point in actions:
+        uncertain = point in ("IMPORTING_PANEL", "PANEL_DATABASE")
         invoke("restore", key, lost=point)
-        pending = invoke("status", want="INSPECT_PARTIAL_IMPORT" if point == "IMPORTING_PANEL" else "RESTORE_PENDING")
+        pending = invoke("status", want="INSPECT_PARTIAL_IMPORT" if uncertain else "RESTORE_PENDING")
         need(pending["reservation"] and pending["quarantine"] is True, "isolation changed")
-        if point == "IMPORTING_PANEL":
+        need(guest("sha256sum /home/ops/.ssh/authorized_keys").stdout == auth, "changed access")
+        if uncertain:
+            before = witness()
             invoke("restore-plan", want="INSPECT_PARTIAL_IMPORT")
+            invoke("restore", key, want="INSPECT_PARTIAL_IMPORT")
+            need(witness() == before, "repeated an uncertain import")
+            guest("if compgen -G '/run/solo-rebuild-*' >/dev/null; then exit 1; fi")
+            q.former_key()
+            print("PASS quarantined ambiguous panel import, no retry or SSH mutation")
             return
         need(invoke("restore-plan")["plan_id"] == key, "unexpected new transaction")
+        if point == "PANEL_IMPORTED":
+            unexpected_key(key)
         if point == "STARTING_SERVICE":
             invalid_bindings()
         if point == "STAGED":
@@ -247,19 +308,51 @@ def fault(*actions):
         print("PASS interrupted", point, pending["phase"], pending.get("writer_access", "-"))
 
 
+def reauthorize():
+    """The first writer may already have new data. Do not re-import either database."""
+    plan = invoke("restore-plan", want="RESTORE_PLAN")
+    need(plan["phase"] == "OPENING", "first writer not reached")
+    check.web("prod", "write", "new", "201 2|file-new", "files")
+    check.rows("prod", ["photo", "new"], "files")
+    reboot()
+    closed()
+    for slot in CASES:
+        app.wait_service("prod", check.service("prod", slot))
+    p.fixture("heartbeat")
+    pending = invoke("status", want="RESTORE_PENDING")
+    need(pending["writer_access"] == ["ACTIVE", "CLOSED"] and pending["quarantine"], "writer changed")
+    resumed = invoke("restore-plan", want="REAUTHORIZE_OPENING")
+    need(resumed["plan_id"] != plan["plan_id"] and resumed["operation"] == plan["operation"], "old plan")
+    before = witness()
+    invoke("restore", plan["plan_id"], want="PLAN_CHANGED")
+    need(witness() == before, "write after reboot without fresh approval")
+    check.rows("prod", ["photo", "new"], "files")
+    check.no_writer("prod", "notes")
+    invoke("restore", resumed["plan_id"], want="PRIVATE_VERIFIED")
+    check.rows("prod", ["photo", "new"], "files")
+    check.rows("prod", ["first"], "notes")
+    check.web("prod", "write", "new", "201 2|file-new", "notes")
+    proof(False)
+    print("PASS interrupted opening, new boot and fresh approval, retained private writes on one database")
+
+
 def final():
     plan = invoke("restore-plan")
+    repeat_only = plan["reason_code"] == "RECHECK_REQUIRED"
     invoke("restore", plan["plan_id"], want="PRIVATE_VERIFIED")
     before = witness()
     no_op = invoke("restore-plan", want="RECHECK_REQUIRED")
     repeat = invoke("restore", no_op["plan_id"], want="PRIVATE_VERIFIED")
     need(not no_op["changes"] and not repeat["changes"] and before == witness(), "changed recheck")
     closed()
-    proof()
-    q.write(False)
+    q.former_key()
+    proof(not repeat_only)
+    if not repeat_only:
+        q.write(False)
     reboot()
     closed()
     p.fixture("heartbeat")
+    q.former_key()
     need(invoke("status", want="PRIVATE_VERIFIED")["public_handoff"] is False, "public claim")
     proof(False)
     print("PASS new writes, exact old data and source-independent reboot")
@@ -275,6 +368,7 @@ docker inspect -f '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $ids | sort""
 if __name__ == "__main__":
     for step in sys.argv[1:]:
         {"new": fresh, "preload": preload, "branch": lambda: trial(True), "blank": lambda: trial(False),
-         "code": q.helpers, "isolate": isolate, "closed": closed, "uncertain": lambda: fault("IMPORTING_PANEL"),
+         "code": q.helpers, "retag": wrong_image, "isolate": isolate, "closed": closed,
+         "uncertain": lambda: fault("PANEL_DATABASE"), "reauthorize": reauthorize,
          "interrupt": lambda: fault("PANEL_IMPORTED", "STARTING_SERVICE", "DEPLOYED", "STAGED", "FIRST_WRITER"),
          "finish": final}[step]()

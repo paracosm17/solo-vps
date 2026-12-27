@@ -68,6 +68,32 @@ def isolation(book, request):
     return dict(reason_code="ISOLATED", changes=1, plan_id=key, phase=book.phase, next_action="REBOOT_AND_RECHECK")
 
 
+def resumption(book, info):
+    """Only reauthorize the forward path once every slot is known to be staged."""
+    require(book.phase in ("STAGED", "OPENING"), "REVIEW_REBOOT")
+    isolated(book)
+    detail = book.log["detail"]
+    require(m.fingerprint(info) == m.fingerprint(detail["evidence"]), "DIFFERENT_RECOVERY")
+    observed = staged(book, info)
+    return dict(phase=book.phase, previous=detail["approval"], observed=m.fingerprint(observed))
+
+
+def consent(book, info):
+    plan = book.log["plan"]
+    detail = book.log["detail"]
+    current = ledger.boot()
+    scope = dict(action="restore", reservation=book.key, boot=current,
+                 archive=plan["archive"], source_fenced=True)
+    if detail.get("renewal") and detail.get("renewed_boot") == current:
+        scope["renewal"] = detail["renewal"]
+    if (book.phase != "PRIVATE_VERIFIED" and detail.get("approval")
+            and detail["approval"] != m.fingerprint(scope)):
+        require(detail.get("renewed_boot") != current, "APPROVAL_MISMATCH")
+        scope["renewal"] = resumption(book, info)
+        return m.fingerprint(scope), scope["renewal"]
+    return m.fingerprint(scope), None
+
+
 def restore_plan(book, request):
     info = m.validate_report(request["info"])
     require(book.current and book.log and book.log["plan"]["kind"] == "restore", "ISOLATION_REQUIRED")
@@ -75,15 +101,12 @@ def restore_plan(book, request):
     require(request["sha256"] == plan["archive"] and m.fingerprint(info) == plan["generation"]
             and ledger.code() == plan["code"], "DIFFERENT_RECOVERY")
     isolated(book)
-    detail = book.log["detail"]
     if book.phase == "ISOLATED":
         require(empty(book, info) == plan["target"], "TARGET_CHANGED")
     require(book.phase != "IMPORTING_PANEL", "INSPECT_PARTIAL_IMPORT")
-    action = m.fingerprint(dict(action="restore", reservation=book.key, boot=ledger.boot(),
-                                archive=plan["archive"], source_fenced=True))
-    if book.phase != "PRIVATE_VERIFIED":
-        require(not detail.get("approval") or detail["approval"] == action, "REVIEW_REBOOT")
-    return dict(reason_code="RESTORE_PLAN" if book.phase != "PRIVATE_VERIFIED" else "RECHECK_REQUIRED",
+    action, renewal = consent(book, info)
+    reason = "RESTORE_PLAN" if book.phase != "PRIVATE_VERIFIED" else "RECHECK_REQUIRED"
+    return dict(reason_code="REAUTHORIZE_OPENING" if renewal else reason,
                 operation=book.key, plan_id=action, changes=int(book.phase != "PRIVATE_VERIFIED"), phase=book.phase,
                 services=len(info["data"]), private_only=True, public_handoff=False)
 
@@ -117,8 +140,8 @@ def approved_compose(row, info, *, running):
             {k: expected[k] for k in ("command", "config")}, "SERVICE_CONFIG_CHANGED")
 
 
-def open_services(book, doc):
-    info = doc["info"]
+def staged(book, info):
+    observations = {}
     rows = info["inventory"]["services"]
     generations = book.log["detail"]["slots"]
     panel.inventory(rows, present=set(generations))
@@ -130,7 +153,17 @@ def open_services(book, doc):
                 and current["proof"] == info["data"][name]["proof"], "HISTORY_CHANGED")
         app = panel.service(row, "target")
         require(app.command == info["data"][name]["command"], "SERVICE_CHANGED")
-        app.inspect_state(delay=40)
+        observations[name] = app.inspect_state(delay=40)
+        if book.phase == "STAGED":
+            require(current["phase"] == "STAGED", "HISTORY_CHANGED")
+    return observations
+
+
+def open_services(book, doc):
+    info = doc["info"]
+    rows = info["inventory"]["services"]
+    generations = book.log["detail"]["slots"]
+    staged(book, info)
     if book.phase == "STAGED":
         book.advance("OPENING")
     for row in rows:
@@ -224,10 +257,15 @@ def stage_services(book, doc):
     book.advance("STAGED")
 
 
+def verified_panel(book, doc):
+    return panel.check_restored(book.session, doc, book.log["plan"]["target"]["local"],
+                                book.log["detail"]["previous_key"])
+
+
 def live_check(book, info, records):
     isolated(book)
     rows = info["inventory"]["services"]
-    panel.check_restored(book.session, {"info": info, "panel": records}, book.log["plan"]["target"]["local"]["access"])
+    verified_panel(book, {"info": info, "panel": records})
     panel.inventory(rows, present=set(book.log["detail"]["slots"]))
     for item in rows:
         name = item["slot"]
@@ -247,15 +285,28 @@ def apply(book, request, doc):
     require(args["plan_id"] == request["key"] and request["info"] == doc["info"], "PLAN_CHANGED")
     ledger.require_unit(book.key)
     book.checked()
+    previous = digest(m.binary(doc["panel"]["environment"], 128))
+    local = book.log["plan"]["target"]["local"]
+    if args["reason_code"] == "REAUTHORIZE_OPENING":
+        # Do not repeat panel import or a service deployment. Only continue the
+        # already-staged writers, with a new approval bound to this exact boot.
+        verified_panel(book, doc)
+        approved, renewal = consent(book, doc["info"])
+        require(renewal and approved == args["plan_id"], "PLAN_CHANGED")
+        book.advance(book.phase, approval=approved, renewal=renewal, renewed_boot=ledger.boot())
     if book.phase == "ISOLATED":
         def recheck():
             book.checked()
             require(restore_plan(book, request) == args, "PLAN_CHANGED")
-        panel.install_panel(doc, book.log["plan"]["target"]["local"], lambda phase: book.advance(phase, approval=args["plan_id"]), recheck)
+        def checkpoint(phase):
+            book.advance(phase, approval=args["plan_id"], previous_key=previous)
+        panel.install_panel(doc, local, checkpoint, recheck)
+    require(book.log["detail"]["previous_key"] == previous, "KEY_HISTORY")
+    panel.control.history(dict(APP_KEY=local["current"], APP_PREVIOUS_KEYS=previous))
     if book.phase == "PANEL_IMPORTED":
         isolated(book)
         panel.start_proxy()
-        panel.wait(lambda: panel.check_restored(book.session, doc, book.log["plan"]["target"]["local"]["access"]), "CHECK_RESTORED_PANEL", attempts=30)
+        panel.wait(lambda: verified_panel(book, doc), "CHECK_RESTORED_PANEL", attempts=30)
         book.advance("BINDING_SENSOR")
         panel.php(r"App\Actions\Server\StartSentinel::run($server, true, '1.1.5');")
     if book.phase == "BINDING_SENSOR":
@@ -270,7 +321,7 @@ def apply(book, request, doc):
         panel.wait(lambda: active_sensor(prior), "CHECK_PRIVATE_HEARTBEAT", attempts=75)
         book.advance("PREPARING_SERVICES")
     isolated(book)
-    panel.check_restored(book.session, doc, book.log["plan"]["target"]["local"]["access"])
+    verified_panel(book, doc)
     if book.phase == "PREPARING_SERVICES":
         prepare_slots(book, doc)
     if book.phase == "STARTING_SERVICE":

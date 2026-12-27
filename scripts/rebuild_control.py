@@ -101,10 +101,60 @@ def authorized(public, excluded=None):
     require(AUTH.resolve(strict=True) == AUTH and stat.S_ISREG(info.st_mode) and not info.st_mode & 0o022
             and info.st_nlink == 1 and info.st_size <= 1 << 20, "ADMIN_ACCESS")
     data = AUTH.read_bytes()
-    fields = {digest(field) for field in data.split()}
-    require(public in fields and excluded not in fields and info.st_ctime_ns == AUTH.stat().st_ctime_ns,
+    keys = []
+    for line in data.splitlines():
+        fields = line.strip().split()
+        if not fields or fields[0].startswith(b"#"):
+            continue
+        # Only a plain Ed25519 entry is positive evidence. Treat an older
+        # key anywhere on an active line as a conflict, even with options.
+        require(excluded not in {digest(field) for field in fields}, "ADMIN_ACCESS")
+        if len(fields) > 1 and fields[0] == b"ssh-ed25519":
+            keys.append(digest(fields[1]))
+    require(keys.count(public) == 1 and info.st_ctime_ns == AUTH.stat().st_ctime_ns,
             "ADMIN_ACCESS")
     return digest(data)
+
+
+def key_ids(settings):
+    pair = {}
+    for name in ("APP_KEY", "APP_PREVIOUS_KEYS"):
+        value = settings.get(name, "")
+        require(re.fullmatch(r"base64:[A-Za-z0-9+/]{43}=", value), "KEY_HISTORY")
+        pair[name] = digest(value.encode())
+    require(len(set(pair.values())) == 2, "KEY_HISTORY")
+    return pair
+
+
+def history(expected, *, live=True):
+    require(key_ids(instance.parse_env(instance.DEFAULT_LIVE_ENV)) == expected, "KEY_HISTORY")
+    if live:
+        values = decode(host.docker("inspect", "-f", "{{json .Config.Env}}", "coolify"))
+        fields = {}
+        for entry in values:
+            name, _, value = entry.partition("=")
+            require(name not in fields, "KEY_HISTORY")
+            fields[name] = value
+        require(key_ids(fields) == expected, "KEY_HISTORY")
+
+
+def fresh_login(uuid, public):
+    """Open an independent session from the panel with the sole active key."""
+    require(m.UUID.fullmatch(uuid) and public_id(uuid) == public, "LOCAL_KEY_MISMATCH")
+    key = Path("/etc/ssh/ssh_host_ed25519_key.pub").read_text().split()[:2]
+    require(len(key) == 2 and key[0] == "ssh-ed25519"
+            and re.fullmatch(r"[A-Za-z0-9+/]{68}", key[1]), "SSH_PROFILE")
+    result = host.docker("exec", "coolify", "ssh", "-F", "/dev/null",
+                         "-oBatchMode=yes", "-oConnectTimeout=8", "-oControlMaster=no",
+                         "-oPreferredAuthentications=publickey", "-oCertificateFile=none",
+                         "-oControlPath=none", "-oIdentityAgent=none", "-oIdentitiesOnly=yes",
+                         "-oHostKeyAlias=solo-rebuild", "-oStrictHostKeyChecking=yes",
+                         "-oUserKnownHostsFile=/dev/null", "-oGlobalKnownHostsFile=/dev/null",
+                         "-oKnownHostsCommand=/bin/echo solo-rebuild " + " ".join(key),
+                         "-oHostKeyAlgorithms=ssh-ed25519", "-T", "-i",
+                         "/var/www/html/storage/app/ssh/keys/ssh_key@" + uuid,
+                         "ops@host.docker.internal", "id -un", timeout=20)
+    require(result == "ops", "FRESH_PANEL_LOGIN")
 
 
 def binding(db, exclude=None):
@@ -186,7 +236,11 @@ def pinned(platform):
 
 def target(platform):
     db = LocalDatabase()
-    return dict(database=db.identity, access=binding(db)[0], pins=digest(pinned(platform)))
+    env = instance.parse_env(instance.DEFAULT_LIVE_ENV)
+    require(re.fullmatch(r"base64:[A-Za-z0-9+/]{43}=", env.get("APP_KEY", ""))
+            and not env.get("APP_PREVIOUS_KEYS"), "FRESH_KEY_REQUIRED")
+    return dict(database=db.identity, access=binding(db)[0], pins=digest(pinned(platform)),
+                current=digest(env["APP_KEY"].encode()))
 
 
 def activate(doc, previous, local, start, recheck):
@@ -208,9 +262,12 @@ def activate(doc, previous, local, start, recheck):
     require(stopped == db.ref and binding(db, original["key"])[0] == expected, "CONTROL_DATABASE_CHANGED")
     db.import_data(raw)
     bind_fresh(db, row, original, expected)
+    keys = dict(APP_KEY=local["current"], APP_PREVIOUS_KEYS=digest(previous.encode()))
     instance.update_previous_keys(instance.DEFAULT_LIVE_ENV, previous)
+    history(keys, live=False)
     # Only restart the three checked services. The generated override contains
     # immutable references. It has no credentials and is supplied through stdin.
     pg.run(*compose_command(), "-f", "-", "up", "-d", "--pull", "never", "--no-build", "--no-deps",
            "--force-recreate", *CONTAINERS, data=override, timeout=480, failure="PANEL_START")
+    history(keys)
     start("PANEL_IMPORTED")

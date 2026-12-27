@@ -39,7 +39,9 @@ def preview(book, spec):
     target = scope(True, rows)
     require(panel.control.database("SELECT pg_database_size(current_database()) <= 268435456") == "t",
             "CONTROL_DATABASE_SIZE")
-    target["credentials"] = m.fingerprint(panel.credentials(target["key"]))
+    access = panel.credentials(target["key"])
+    panel.ssh_access(target["key"], access["key"])
+    target["credentials"] = m.fingerprint(access)
     states, configs = {}, {}
     for row in rows:
         panel.service_action(row)

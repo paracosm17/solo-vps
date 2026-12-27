@@ -37,7 +37,8 @@ def reboot():
 
 def early():
     proof()
-    before = invoke("status", want="NO_RECOVERY")
+    before = invoke("status")
+    need(before["reason_code"] in ("NO_RECOVERY", "CANCELLED") and not before.get("reservation"), "busy")
     file = STATE / "inventory.json"
     full = file.read_bytes()
     try:
