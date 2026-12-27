@@ -45,13 +45,23 @@ def preload():
     print("PASS prepared local dependencies and empty destination")
 
 
-def ready():
+def ready(*, blank=False):
     p.login("prod")
     for _ in range(90):
         result = guest("""docker exec coolify-sentinel curl -qfsS --max-time 4 http://127.0.0.1:8888/api/version >/dev/null
 curl -qfsS --max-time 5 --resolve panel.solo.test:443:127.0.0.1 https://panel.solo.test/api/health >/dev/null
-test "$(docker inspect -f '{{.State.Health.Status}}' coolify)" = healthy""", check=False)
+for container in coolify coolify-sentinel coolify-proxy; do
+    test "$(docker inspect -f '{{.State.Health.Status}}' "$container")" = healthy
+done""", check=False)
         if result.returncode == 0:
+            if blank:
+                # A cold image can be old enough for Coolify's stalled-sensor
+                # check to recreate Sentinel. Supply the private lab CA and
+                # DNS only on this empty, unreserved fixture, before planning.
+                guest("test ! -e /var/lib/solo-vps-rebuild && "
+                      "test ! -e /var/lib/solo-vps/operation-guard/reservation.json || exit 1")
+                p.fixture("empty", "sentinel-trust")
+            p.fixture("heartbeat")
             return
         time.sleep(3)
     raise RuntimeError("replacement not ready")
@@ -88,7 +98,7 @@ def trial(new):
         time.sleep(2)
         if guest("systemctl is-active --quiet docker", check=False).returncode == 0:
             break
-    ready()
+    ready(blank=True)
     p.fixture("empty")
     print("PASS blank replacement disk under a new disposable overlay")
 
