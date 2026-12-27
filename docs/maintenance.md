@@ -21,6 +21,8 @@ The package workflow reads the system's authenticated APT indexes. It does not r
 
 **Check `reconnect_if_stale` before approving Docker.** A daemon update can leave the running proxy and Sentinel attached to a retired socket. Approval includes at most one conditional restart of each of these two containers, by exact ID, proxy first. This may interrupt HTTPS. The terminal check compares active sockets, tests the dashboard over TLS and waits for a new Sentinel report. Test your own application routes separately. Another direct socket client, an unsupported mount or an altered workload requires operator review.
 
+The check covers direct Docker bind mounts in running containers. Audit remote clients, volume drivers and other indirect access separately. Ubuntu updates also verify the two socket bindings. A stale mount keeps the reservation and requires operator review. An Ubuntu approval never authorizes a container restart by Solo VPS.
+
 With existing portable slots, the only supported Stable target is 4.7.13. Solo VPS checks the local transfer state. Pause writers on both machines and make sure the entire transfer has finished.
 
 Review the host's existing APT hooks. Their configuration and the standard dpkg invocation are bound to the plan. Keep the host and referenced programs trusted throughout the window.

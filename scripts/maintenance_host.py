@@ -200,7 +200,8 @@ def snapshot(session, active, cache, api, component):
     match_runtime(installed)
     if component == "docker":
         require(host.docker("info", "--format", "{{.LiveRestoreEnabled}}") == "true", "LIVE_RESTORE_REQUIRED")
-    sockets = clients.aligned(clients.observe()) if component == "docker" else None
+    observed = clients.aligned(clients.observe())
+    sockets = observed if component == "docker" else None
     changes = packages.select(cache, api, component)
     return dict(component=component, installation=session["installation_id"], session=digest(encode(session)),
                 machine=session["identity"]["machine"], boot=BOOT.read_text().strip(), code=implementation(),
@@ -287,7 +288,12 @@ def verify(plan, session, active, reconnect=None):
             facts = runtime(session, active)
             require(facts == plan["runtime"], "WORKLOAD_DRIFT")
             match_runtime(now)
-            if plan.get("sockets"):
+            if plan["component"] == "ubuntu":
+                # A local APT hook could restart Docker even for a library upgrade.
+                # Check both binds again without granting permission to reconnect.
+                clients.aligned(clients.observe())
+            else:
+                require(plan.get("sockets"), "MISSING_SOCKET_EVIDENCE")
                 clients.verify(plan["sockets"], reconnect)
             return
         except (OSError, ValueError, subprocess.SubprocessError, stable.Blocked, host.setup_host.Stop) as exc:
@@ -327,8 +333,9 @@ def transact(mode, component, key):
                             and plan["runtime"] == runtime(session, active)
                             and plan["code"] == implementation(), "PLAN_CHANGED")
                     no_move()
+                    observed = clients.aligned(clients.observe())
                     if plan["sockets"]:
-                        require(clients.observe() == plan["sockets"], "WORKLOAD_DRIFT")
+                        require(observed == plan["sockets"], "WORKLOAD_DRIFT")
                     require(guard.read_reservation(fd, PATH.name, 0) == current and receipt() == previous,
                             "STATE_CHANGED")
                     if not retry:
@@ -354,7 +361,7 @@ def transact(mode, component, key):
             else:
                 require(previous["state"] in ("INSTALLING", "VERIFIED"), "CHECK_PACKAGE_STATE")
                 job = previous
-        if job["plan"].get("sockets") and job["state"] == "INSTALLING":
+        if component == "docker" and job["plan"].get("sockets") and job["state"] == "INSTALLING":
             with packages.database(False) as (cache, _):
                 current_versions = packages.versions(cache)
                 require(compare(job["plan"], current_versions) == "AFTER", "CHECK_PACKAGE_STATE")

@@ -47,6 +47,20 @@ class SocketClients(TestCase):
     def reconcile(self):
         c.reconcile({}, self.origin, self.state, self.persist)
 
+    def test_saved_root_context_cannot_redirect_local_actions(self):
+        def docker(argv, **kwargs):
+            # Model a saved, nonlocal default even with a clean shell environment.
+            self.assertNotIn("DOCKER_CONTEXT", kwargs["env"])
+            self.assertEqual(kwargs["env"]["HOME"], "/root")
+            if argv[:3] != ("/usr/bin/docker", "--host", "unix:///var/run/docker.sock"):
+                self.fail("fell through to the saved remote context")
+            return type("Result", (), {"returncode": 0, "stdout": argv[-1] + "\\n"})
+
+        with patch.object(c.host.subprocess, "run", side_effect=docker) as run:
+            for verb in ("inspect", "exec", "restart"):
+                self.assertEqual(c.host.docker(verb, "a"*64), "a"*64)
+            self.assertEqual(run.call_count, 3)
+
     def test_without_drift_no_restarts(self):
         self.now = deepcopy(self.origin)
         self.reconcile()

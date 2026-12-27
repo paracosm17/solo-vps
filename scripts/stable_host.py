@@ -43,7 +43,9 @@ def run(*cmd, timeout=45, latest_image=None):
 
 
 def docker(*args, **kwargs):
-    return run(DOCKER, *args, **kwargs)
+    # Root can have a persistent context pointing at another engine. All
+    # platform checks and effects belong to the daemon on this host.
+    return run(DOCKER, "--host", "unix:///var/run/docker.sock", *args, **kwargs)
 
 
 def image(ver, digest=None):

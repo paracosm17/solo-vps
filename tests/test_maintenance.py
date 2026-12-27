@@ -290,6 +290,32 @@ class Transaction(unittest.TestCase):
                     gate.return_value = {"phase": phase}
                     host.no_move()
 
+    def test_ubuntu_must_not_release_stale_socket_after_apt_hook(self):
+        plan = dict(self.plan, component="ubuntu", sockets=None)
+        key = digest(encode(plan))
+        job = dict(self.doc, plan=plan, state="VERIFIED", installer="SUCCESS", key=key)
+
+        @contextmanager
+        def lease(*args, **kwargs):
+            yield 1, {}, None, job, host.ticket(job)
+
+        @contextmanager
+        def database(write):
+            self.assertFalse(write)
+            yield Mock(), Mock()
+
+        sockets = dict(daemon={"socket": [1, 2]}, clients={name: {"socket": [1, 2]} for name in host.clients.SERVICES})
+        with patch.object(host, "locked", lease), patch.object(host, "implementation", return_value=plan["code"]), \
+                patch.object(host.stable, "scope_empty", return_value=True), patch.object(apt, "database", database), \
+                patch.object(apt, "versions", return_value={"a": "3", "b": "4"}), patch.object(host, "match_runtime"), \
+                patch.object(host, "runtime", return_value=plan["runtime"]), patch.object(host, "release") as release, \
+                patch.object(host.clients, "observe", return_value=sockets), patch.object(host.clients, "restart") as restart:
+            host.verify(plan, {}, None)
+            sockets["daemon"]["socket"] = [1, 3]
+            self.assertRaisesRegex(Stop, "PACKAGES_INSTALLED_VERIFY_HOST", host.end, "ubuntu", key)
+            release.assert_not_called()
+            restart.assert_not_called()
+
     def test_engine_warmup_only_repeats_read_checks(self):
         @contextmanager
         def database(write):
@@ -300,7 +326,9 @@ class Transaction(unittest.TestCase):
                 patch.object(apt, "versions", return_value={"a": "3", "b": "4"}), \
                 patch.object(host, "match_runtime") as versions, patch.object(host.time, "sleep") as wait, \
                 patch.object(host, "runtime", side_effect=[Stop("UNHEALTHY"), self.plan["runtime"], {}]):
-            host.verify(self.plan, {}, None)
+            with patch.object(host.clients, "verify") as client_check:
+                host.verify(dict(self.plan, sockets={"original": True}), {}, None)
+                client_check.assert_called_once()
             self.assertRaisesRegex(Stop, "PACKAGES_INSTALLED_VERIFY_HOST", host.verify, self.plan, {}, None)
             wait.assert_called_once_with(5)
             versions.assert_called_once()
