@@ -16,6 +16,8 @@ APP_LIMIT = 64 << 20
 IMAGE = re.compile(r"sha256:[0-9a-f]{64}")
 PLATFORM = ("coolify", "coolify-db", "coolify-redis", "coolify-proxy-error-pages", "coolify-proxy", "coolify-sentinel")
 VERSION = "4.7.10"
+FAILED_CHECKS = ("SERVICE_READ_TIMEOUT", "READ_TIMEOUT", "CHECK_SENSOR", "SENSOR_NETWORK",
+                 "SENTINEL_STALE", "PRIVATE_TLS", "CHECK_WRITER", "EVIDENCE_CHANGED", "OTHER")
 ROOT = Path(__file__).resolve().parents[1]
 
 

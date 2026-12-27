@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import traceback
 from unittest.mock import patch
@@ -22,7 +23,7 @@ def main():
     from scripts import rebuild_restore as target, rebuild_journal as journal
     test.need(journal.m.ROOT == HERE and not setup_host.usable_addresses(), "guest or address")
     test.need(interrupt in {"NONE", "FOREIGN_PANEL_KEY", "FOREIGN_DB_KEY", "FOREIGN_REGISTRY",
-                            "FOREIGN_SENSOR_IMAGE", "FIRST_WRITER", "SENSOR_REPLACED", "DEPLOYED",
+                            "FOREIGN_SENSOR_IMAGE", "SERVICE_TIMEOUT", "FIRST_WRITER", "SENSOR_REPLACED", "DEPLOYED",
                             "PANEL_DATABASE", *journal.RESTORE, *journal.CAPTURE}, "fault")
     run = handler.handle
     bind = target.bind_sensor
@@ -52,6 +53,14 @@ def main():
 
     execute_php = target.panel.php
     docker = target.host.docker
+    execute = target.compose.pg.run
+
+    def read_service(*args, **kwargs):
+        if interrupt == "SERVICE_TIMEOUT" and args == ("docker", "exec", "-i", "coolify", "php") \
+                and kwargs.get("failure") == "SERVICE_CONFIGURATION":
+            test.need(kwargs["timeout"] == 120, "unexpected service read limit")
+            raise subprocess.TimeoutExpired(["test-only"], kwargs["timeout"])
+        return execute(*args, **kwargs)
 
     def inspect(*args, **kwargs):
         result = docker(*args, **kwargs)
@@ -121,6 +130,7 @@ def main():
             raise
 
     with patch.object(setup_host, "usable_addresses", addresses), patch.object(handler, "handle", checked), \
+            patch.object(target.compose.pg, "run", read_service), \
             patch.object(target, "bind_sensor", trust), patch.object(journal.Ledger, "advance", stop), \
             patch.object(target.host, "docker", inspect), patch.object(target.panel, "php", read_panel), \
             patch.object(target.panel.control, "target", local), \

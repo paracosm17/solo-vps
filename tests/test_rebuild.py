@@ -161,6 +161,33 @@ sys.exit(0 if data==b"private" else 2)"""
         with patch.object(fence, "verify"), self.assertRaisesRegex(Stop, "ISOLATION_NOT_CONFIRMED"):
             restore.isolated(book)
 
+    def test_timeout_preserves_phase_without_claiming_a_live_result(self):
+        info = generation()["info"]
+        book = Box(phase="PRIVATE_VERIFIED", current=True, key=A, log=dict(
+            plan=dict(kind="restore", generation=model.fingerprint(info)),
+            detail=dict(evidence=info, records={}, slots={"notes": B, "photos": B})))
+        timeout = subprocess.TimeoutExpired(["private-input"], 120)
+        with patch.object(compose.pg, "run", side_effect=timeout) as call:
+            with self.assertRaisesRegex(Stop, "^SERVICE_READ_TIMEOUT$"):
+                compose.saved(info["inventory"]["services"][0])
+            self.assertEqual(call.call_count, 1)
+            self.assertEqual(call.call_args.kwargs["timeout"], 120)
+        with patch.object(fence, "verify"), patch.object(host, "access", return_value=["ACTIVE", "UNKNOWN"]) as read, \
+                patch.object(restore, "live_check") as live:
+            self.assertEqual(host.status(book)["reason_code"], "PRIVATE_VERIFIED")
+            read.assert_not_called()
+            for error, code in ((timeout, "READ_TIMEOUT"), (Stop("SERVICE_READ_TIMEOUT"), "SERVICE_READ_TIMEOUT"),
+                                (Stop("private-input"), "OTHER"), (ValueError("private-input"), "OTHER")):
+                live.side_effect = error
+                result = host.status(book)
+                self.assertEqual((result["reason_code"], result["phase"], result["exit_code"]),
+                                 ("CHECK_REPLACEMENT", "PRIVATE_VERIFIED", 2))
+                self.assertEqual(result["failed_check"], code)
+                self.assertEqual(result["quarantine"], "UNKNOWN")
+                self.assertEqual(result["writer_access"], ["ACTIVE", "UNKNOWN"])
+                self.assertFalse(result["public_handoff"] or result["rollback"] or result["changes"])
+                self.assertNotIn("private-input", str(result))
+
     def test_empty_replacement_pins_checked_sensor_profile_not_the_disposable_container(self):
         info = generation()["info"]
         book = Box(identity={}, session=dict(admin="ops", domain="panel.example.org"))

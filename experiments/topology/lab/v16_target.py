@@ -434,8 +434,15 @@ def final():
     closed()
     p.fixture("heartbeat")
     q.former_key()
+    before = witness()
+    slow = invoke("status", want="CHECK_REPLACEMENT", lost="SERVICE_TIMEOUT")
+    need(slow["failed_check"] == "SERVICE_READ_TIMEOUT" and slow["quarantine"] == "UNKNOWN"
+         and slow["phase"] == "PRIVATE_VERIFIED" and slow["writer_access"] == ["ACTIVE", "ACTIVE"]
+         and not slow["changes"] and slow["exit_code"] == 2 and before == witness(),
+         "failed read marked current or changed the deployment")
     need(invoke("status", want="PRIVATE_VERIFIED")["public_handoff"] is False, "public claim")
     proof(False)
+    need(before == witness(), "read-only recheck changed the deployment")
     print("PASS new writes, exact old data and source-independent reboot")
 
 

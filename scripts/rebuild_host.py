@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 if __name__ == "__main__":
@@ -48,7 +49,7 @@ def status(book):
         done = not book.current and book.phase in ("CANCELLED", "CAPTURED")
         return dict(out, reason_code=book.phase if done else "CAPTURE_PENDING", exit_code=0 if done else 2,
                     sha256=book.log["detail"].get("sha256"))
-    if book.phase in ("STAGED", "OPENING", "PRIVATE_VERIFIED"):
+    if book.phase in ("STAGED", "OPENING"):
         out.update(writer_access=access(book), rollback=False)
     try:
         fence.verify()
@@ -63,8 +64,17 @@ def status(book):
                         exit_code=2 if reboot else 0, quarantine=True)
         return dict(out, reason_code="INSPECT_PARTIAL_IMPORT" if book.phase == "IMPORTING_PANEL"
                     else "RESTORE_PENDING", quarantine=True, exit_code=2)
-    except Exception:
-        return dict(out, reason_code="CHECK_REPLACEMENT", quarantine="UNKNOWN", exit_code=2)
+    except Exception as error:
+        # The successful live check has already verified every writer. Only
+        # probe them separately when reporting a failed post-restore status.
+        if book.phase == "PRIVATE_VERIFIED":
+            out.update(writer_access=access(book), rollback=False)
+        check = "OTHER"
+        if isinstance(error, subprocess.TimeoutExpired):
+            check = "READ_TIMEOUT"
+        elif isinstance(error, (Stop, ledger.host.Blocked)) and str(error) in m.FAILED_CHECKS:
+            check = str(error)
+        return dict(out, reason_code="CHECK_REPLACEMENT", failed_check=check, quarantine="UNKNOWN", exit_code=2)
 
 
 def handle(request):

@@ -200,7 +200,10 @@ def execute(args):
     state = workspace(args.state, "solo-rebuild")
     with lock(state) as fd, tempfile.TemporaryDirectory(prefix="solo-rebuild-") as private:
         result = invoke(args, state, Path(private), fd, header, content)
-    fields = {"reason_code", "exit_code", "changes", "captured", "services", "plan_id", "phase", "sha256",
+    if "failed_check" in result:
+        require(result.get("reason_code") == "CHECK_REPLACEMENT" and result.get("exit_code") == 2
+                and result["failed_check"] in model.FAILED_CHECKS, "BAD_REPLY")
+    fields = {"reason_code", "failed_check", "exit_code", "changes", "captured", "services", "plan_id", "phase", "sha256",
               "kind", "operation", "public_handoff", "rollback", "quarantine", "source_fencing", "stops_panel",
               "next_action", "reservation", "reboot_required", "incoming", "outgoing", "private_only"}
     if "writer_access" in result:

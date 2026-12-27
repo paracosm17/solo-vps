@@ -2,9 +2,10 @@
 from pathlib import Path
 import re
 import stat
+import subprocess
 
 from scripts import portable_database as pg, rebuild_model as m, stable_host as host
-from scripts.existing_common import decode, require
+from scripts.existing_common import Stop, decode, require
 
 PATH = Path("/data/coolify/services")
 TEMPLATE = m.ROOT / "templates/portable/compose.yaml"
@@ -62,8 +63,14 @@ def image_ids(row, refs):
 def saved(row):
     key = row["service"]
     require(m.UUID.fullmatch(key), "SERVICE_PROFILE")
-    raw, parsed, path = decode(pg.run("docker", "exec", "-i", "coolify", "php",
-                                     data=(PHP % key).encode(), failure="SERVICE_CONFIGURATION"))
+    # This read boots Laravel. On a busy replacement its cost is much higher
+    # than a local SQL query. Never retry a timed-out invocation in this call.
+    try:
+        data = pg.run("docker", "exec", "-i", "coolify", "php", data=(PHP % key).encode(),
+                      timeout=120, failure="SERVICE_CONFIGURATION")
+    except subprocess.TimeoutExpired:
+        raise Stop("SERVICE_READ_TIMEOUT") from None
+    raw, parsed, path = decode(data)
     folder = PATH / key
     require(str(folder) == path, "SERVICE_PATH")
     command, refs = profile(row, raw)
