@@ -49,6 +49,10 @@ def receipt():
     outcomes = {"ARMED": ("NOT_STARTED",), "CANCELLED": ("NOT_STARTED",),
                 "INSTALLING": ("UNKNOWN", "FAILED", "SUCCESS"), "VERIFIED": ("UNKNOWN", "FAILED", "SUCCESS")}
     fields = {"schema", "plan", "key", "state", "installer"}
+    if isinstance(doc, dict) and "permission" in doc:
+        require(HEX.fullmatch(doc["permission"]) and doc["plan"]["component"] == "ubuntu"
+                and "reconnect" not in doc, "JOURNAL_INVALID")
+        fields.add("permission")
     require(isinstance(doc, dict) and set(doc) in (fields, fields | {"reconnect"})
             and type(doc["schema"]) is int and doc["schema"] == 1
             and doc["installer"] in outcomes.get(doc["state"], ())
@@ -66,11 +70,16 @@ def write(doc, previous):
     save(RECEIPT, encode(doc), previous=encode(previous) if previous else None)
 
 
+def transaction(key, permission):
+    require(HEX.fullmatch(key), "PLAN_ID")
+    return digest(encode([key, permission])) if permission else key
+
+
 def ticket(doc):
-    key = doc["key"]
+    identity = transaction(doc["key"], doc.get("permission"))
     return guard.validate_reservation(dict(schema_version=2, operation_kind="maintenance", state="active",
-        installation_id=doc["plan"]["installation"], operation_id=key, scope_id=unit(key),
-        request_sha256="sha256:" + key, generation=1, predecessor_sha256=None))
+        installation_id=doc["plan"]["installation"], operation_id=identity, scope_id=unit(identity),
+        request_sha256="sha256:" + identity, generation=1, predecessor_sha256=None))
 
 
 def sync_claim(fd, job):
@@ -248,14 +257,14 @@ def describe(component=None):
             paired = bool(reservation_record)
             suggested = "CHECK_PACKAGE_STATE"
             if outcome == "BEFORE" and prior["state"] == "ARMED":
-                suggested = "REVIEW_RESUME" if paired else "REVIEW_CANCEL"
+                suggested = "REVIEW_RESUME" if paired and not prior.get("permission") else "REVIEW_CANCEL"
             if prior["state"] == "CANCELLED" and paired:
                 suggested = "FINISH_CANCELLATION"
             if outcome == "AFTER" and paired and prior["state"] in ("INSTALLING", "VERIFIED"):
                 suggested = ("RECONCILE_DOCKER" if prior["plan"].get("sockets") else "VERIFY_INSTALLED")
             return dict(info, reason_code="MAINTENANCE_PENDING" if paired else "INCOMPLETE_CLAIM",
                         package_state=outcome, phase=prior["state"], installer=prior["installer"],
-                        unit_active=not stable.scope_empty(unit(prior["key"])), changes=0,
+                        unit_active=not stable.scope_empty(ticket(prior)["scope_id"]), changes=0,
                         next_action=suggested,
                         exit_code=2)
         with packages.database(False) as (cache, api):
@@ -304,16 +313,33 @@ def verify(plan, session, active, reconnect=None):
             time.sleep(5)
 
 
-def transact(mode, component, key):
+def transact(mode, component, key, permit=None):
     """The transient unit is the only package writer. Never expire a reservation."""
-    require(Path("/proc/self/cgroup").read_text().strip() == "0::/system.slice/" + unit(key), "WRONG_SCOPE")
+    scope = Path("/proc/self/cgroup").read_text().strip()
     require(mode in ("apply", "resume") and component in packages.COMPONENTS, "CHECK_INPUTS")
     with locked(True) as (fd, session, active, previous, current):
         retry = mode == "resume"
+        if permit is not None:
+            require(HEX.fullmatch(permit) and component == "ubuntu", "PERMIT_MISMATCH")
+            from scripts import maintenance_permission as permission
         require(retry == bool(current), "PENDING_JOB_REQUIRED" if retry else "MAINTENANCE_PENDING")
+        if not retry and previous and previous.get("permission"):
+            from scripts import maintenance_permission
+            maintenance_permission.accounted(previous)
+        required_unit = ticket(previous)["scope_id"] if retry else unit(transaction(key, permit))
+        require(scope == "0::/system.slice/" + required_unit, "WRONG_SCOPE")
         if retry:
             require(previous["key"] == key and previous["plan"]["component"] == component
                     and previous["plan"]["code"] == implementation(), "PLAN_CHANGED")
+            if permit is not None:
+                require(previous.get("permission") == permit
+                        and previous["state"] in ("INSTALLING", "VERIFIED"), "PERMIT_MISMATCH")
+                with permission.locked() as (_, row):
+                    permission.expected(row, permit, previous["plan"])
+                    require(row["phase"] in ("ADMITTED", "CHECKED"), "PERMIT_MISMATCH")
+                    permission.signed(row, active=False)
+            if previous.get("permission") and previous["state"] == "ARMED":
+                raise Stop("OWNER_CANCEL_REQUIRED")
             if previous["state"] == "CANCELLED":
                 return "CANCELLED"
         with packages.database(True) as (cache, api):
@@ -328,6 +354,12 @@ def transact(mode, component, key):
                     return "NO_OP"
                 job = {"schema": 1, "key": key, "plan": plan, "state": "ARMED", "installer": "NOT_STARTED"}
 
+                if permit is not None:
+                    require(not previous or previous.get("permission") != permit, "PERMIT_USED")
+                    job["permission"] = permit
+                    with permission.locked() as (_, row):
+                        permission.check(row, permit, plan)
+
                 def arm():
                     require(plan["apt"] == packages.apt_configuration(api)
                             and plan["runtime"] == runtime(session, active)
@@ -338,6 +370,8 @@ def transact(mode, component, key):
                         require(observed == plan["sockets"], "WORKLOAD_DRIFT")
                     require(guard.read_reservation(fd, PATH.name, 0) == current and receipt() == previous,
                             "STATE_CHANGED")
+
+                def claim():
                     if not retry:
                         write(job, previous)
                         guard.write_private(fd, PATH.name, 0, guard.encode_json(ticket(job)))
@@ -347,8 +381,16 @@ def transact(mode, component, key):
                     nonlocal job
                     arm()
                     installing = dict(job, state="INSTALLING", installer="UNKNOWN")
-                    write(installing, job)
-                    sync_claim(fd, installing)
+                    if permit is None:
+                        claim()
+                        write(installing, job)
+                        sync_claim(fd, installing)
+                    else:
+                        with permission.admission(permit, job) as admit:
+                            claim()
+                            admit()
+                            write(installing, job)
+                            sync_claim(fd, installing)
                     try:
                         invoke()
                     except Exception:
@@ -385,19 +427,35 @@ def transact(mode, component, key):
         return "VERIFIED"
 
 
+def confirm_release(fd, session, job):
+    """Called under the exclusive guard, including after a lost release response."""
+    plan = job["plan"]
+    require(job.get("permission") and job["state"] == "VERIFIED"
+            and plan["installation"] == session["installation_id"] and plan["session"] == digest(encode(session))
+            and job["key"] == digest(encode(plan)), "PERMIT_MISMATCH")
+    try:
+        os.fsync(fd)
+    except OSError:
+        raise Stop("RELEASE_NOT_DURABLE") from None
+    require(guard.read_reservation(fd, PATH.name, 0) is None and receipt() == job
+            and stable.scope_empty(ticket(job)["scope_id"]), "REVIEW_BOTH_RECORDS")
+
+
 def release(fd, doc):
     require(guard.read_reservation(fd, PATH.name, 0) == ticket(doc)
             and receipt() == doc and doc["state"] in ("CANCELLED", "VERIFIED")
-            and stable.scope_empty(unit(doc["key"])), "VERIFY_SCOPE")
+            and stable.scope_empty(ticket(doc)["scope_id"]), "VERIFY_SCOPE")
     os.unlink(PATH.name, dir_fd=fd)
     os.fsync(fd)
 
 
-def end(component, key, cancel=False):
+def end(component, key, cancel=False, *, permit=None):
     with locked(True, allow_unpaired=cancel) as (fd, session, active, job, current):
         require((current or cancel) and job and job["key"] == key and job["plan"]["component"] == component
                 and job["plan"]["code"] == implementation(), "PLAN_CHANGED")
-        require(stable.scope_empty(unit(key)), "OPERATION_ACTIVE")
+        if permit is not None:
+            require(not cancel and job.get("permission") == permit, "PERMIT_MISMATCH")
+        require(stable.scope_empty(ticket(job)["scope_id"]), "OPERATION_ACTIVE")
         if cancel:
             require(job["state"] == "ARMED" and job["plan"]["installation"] == session["installation_id"]
                     and job["plan"]["session"] == digest(encode(session)), "VERIFY_REQUIRED")
@@ -409,29 +467,46 @@ def end(component, key, cancel=False):
         if job["state"] != "CANCELLED":
             require(job["state"] == "VERIFIED", "VERIFY_REQUIRED")
             verify(job["plan"], session, active, job.get("reconnect"))
+        if job.get("permission"):
+            from scripts import maintenance_permission as authority
+            authority.outcome(job, released=False)
         if current:
             sync_claim(fd, job)
             release(fd, job)
+        if job.get("permission"):
+            authority.outcome(job, released=True)
         cancelled = job["state"] == "CANCELLED"
         result = {"SUCCESS": "PACKAGES_VERIFIED", "FAILED": "VERIFIED_AFTER_INSTALLER_ERROR",
                   "UNKNOWN": "VERIFIED_AFTER_INTERRUPTION", "NOT_STARTED": "CANCELLED"}[job["installer"]]
+        review = job["installer"] == "FAILED" or (job["installer"] == "UNKNOWN" and "permission" in job)
         return dict(report(job), reason_code=result, installer=job["installer"],
                     changes=0 if cancelled else len(job["plan"]["changes"]),
-                    exit_code=2 if job["installer"] == "FAILED" else 0,
-                    next_action="REVIEW_INSTALLER" if job["installer"] == "FAILED" else
+                    exit_code=2 if review else 0,
+                    next_action="REVIEW_INSTALLER" if review else
                                 "REVIEW_REBOOT" if reboot() else "VERIFY_APPLICATION")
 
 
-def dispatch(action, component, key):
+def dispatch(action, component, key, *, permit=None):
     require(os.geteuid() == 0, "ON_VPS_ROOT_REQUIRED")
     require(action in ("apply", "resume", "cancel") and component in packages.COMPONENTS, "CHECK_INPUTS")
-    require(stable.scope_empty(unit(key)), "OPERATION_ACTIVE")
+    service = unit(transaction(key, permit))
+    if action == "resume" and permit is None:
+        # An administrator may finish verification even if the agent cannot
+        # log in. The worker checks the exact job and cgroup under the guard.
+        prior = receipt()
+        if prior and prior["key"] == key:
+            service = ticket(prior)["scope_id"]
+    require(stable.scope_empty(service), "OPERATION_ACTIVE")
+    if permit is not None:
+        require(action in ("apply", "resume") and component == "ubuntu"
+                and HEX.fullmatch(permit), "PERMIT_MISMATCH")
     if action == "cancel":
         return end(component, key, cancel=True)
     result = subprocess.run(["/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
-        "--unit=" + unit(key), "--property=Type=exec", "--property=ExitType=cgroup",
+        "--unit=" + service, "--property=Type=exec", "--property=ExitType=cgroup",
         "--property=KillMode=control-group", "--property=UMask=0077",
-        "/usr/bin/python3", "-IB", str(ROOT / "scripts/maintenance_host.py"), action, component, key],
+        "/usr/bin/python3", "-IB", str(ROOT / "scripts/maintenance_host.py"), action, component, key,
+        *([permit] if permit else [])],
         env=host.CLEAN, capture_output=True, stdin=subprocess.DEVNULL)
     # Never surface dpkg, service output or arbitrary text from a subprocess.
     require(0 < len(result.stdout) <= 256, "CHECK_MAINTENANCE")
@@ -445,10 +520,10 @@ def dispatch(action, component, key):
         return dict(reason_code=code, plan_id=key, component=component, changes=0, live_probe=True)
     require(code in ("VERIFIED", "CANCELLED"), "CHECK_MAINTENANCE")
     for _ in range(30):
-        if stable.scope_empty(unit(key)):
+        if stable.scope_empty(service):
             break
         time.sleep(0.2)
-    return end(component, key)
+    return end(component, key, permit=permit)
 
 
 def worker():

@@ -301,7 +301,7 @@ def main(argv=None):
         def error(self, message):
             if "--issue" in argv:
                 self.exit(2, "Invalid draft arguments. Choose one read-only query and check its --help.\n")
-            if argv and argv[0] in ("rebuild", "maintenance", "migrate", "worker", "nodes", "custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
+            if argv and (argv[:2] == ["autopilot", "maintenance"] or argv[0] in ("rebuild", "maintenance", "migrate", "worker", "nodes", "custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management")):
                 self.exit(2, "Invalid operator arguments. Check the command help.\n")
             if argv and argv[0] == "move":
                 self.exit(2, "Invalid move arguments. Quote each file path and check solo-vps move --help.\n")
@@ -309,6 +309,14 @@ def main(argv=None):
 
     parser = OperatorParser(prog="solo-vps")
     commands = parser.add_subparsers(dest="command", required=True)
+    if argv[:2] == ["autopilot", "maintenance"]:
+        if not all((ROOT / "scripts" / name).is_file() for name in (
+                "operator_delegation.py", "maintenance_permission.py", "maintenance_agent.py")):
+            print('{"schema":"solo-vps.delegation.v1","request_ok":false,"reason_code":"FULL_SOURCE","exit_code":2}')
+            return 2
+        from scripts import operator_delegation
+        operator_delegation.parser(commands)
+        return operator_delegation.command(parser.parse_args(argv))
     if argv[:1] == ["rebuild"]:
         if not all((ROOT / p).is_file() for p in ("scripts/operator_rebuild.py", "scripts/rebuild_host.py",
                                                  "scripts/rebuild_restore.py", "templates/portable/runner.py")):
@@ -375,7 +383,8 @@ def main(argv=None):
         operator_custody.parser(commands)
         return operator_custody.command(parser.parse_args(argv))
     commands.add_parser("custody", help="check, seal or restore a recovered control archive")
-    auto = commands.add_parser("autopilot", allow_abbrev=False, help="preview or execute an owner-signed Mini plan")
+    auto = commands.add_parser("autopilot", allow_abbrev=False, description="For Ubuntu security packages see solo-vps autopilot maintenance --help",
+                               help="owner-signed Mini or maintenance actions")
     auto.add_argument("action", choices=("preview", "plan", "status", "run", "replacement-plan",
                                          "replacement-status", "recover"), default="preview", nargs="?")
     auto.add_argument("--profile", type=Path, required=True)
