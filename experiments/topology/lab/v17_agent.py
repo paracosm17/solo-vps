@@ -296,9 +296,10 @@ def test_ca_after_boot(revoked=None):
     """Coolify may recreate Sentinel during startup. Keep test trust outside every grant."""
     real_guest()
     outside_grant(revoked)
-    # Wait for the normal startup jobs before reattaching the private lab CA and network.
-    for _ in range(90):
-        if invoke("""test "$(cut -d. -f1 /proc/uptime)" -ge 75 &&
+    # The first minute jobs can replace a healthy sensor after Docker is up.
+    # Allow two scheduler ticks before restoring this guest's test trust.
+    for _ in range(135):
+        if invoke("""test "$(cut -d. -f1 /proc/uptime)" -ge 155 &&
 test "$(sudo -n docker inspect -f '{{.State.Health.Status}}' coolify)" = healthy &&
 test "$(sudo -n docker inspect -f '{{.State.Health.Status}}' coolify-sentinel)" = healthy""",
                   check=False).returncode == 0:
@@ -306,12 +307,23 @@ test "$(sudo -n docker inspect -f '{{.State.Health.Status}}' coolify-sentinel)" 
         time.sleep(2)
     else:
         raise RuntimeError("check panel startup")
-    identity = root("docker inspect -f '{{.Id}}' coolify-sentinel")
-    outside_grant(revoked)
-    p.fixture("sentinel-trust", "probe")
-    outside_grant(revoked)
-    need(identity == root("docker inspect -f '{{.Id}}' coolify-sentinel"), "sensor replacement during setup")
-    print("PASS private test trust and fresh heartbeat before the next grant")
+    inspect = "docker inspect -f '{{.Id}}' coolify-sentinel"
+    for attempt in range(2):
+        identity = root(inspect)
+        outside_grant(revoked)
+        try:
+            p.fixture("sentinel-trust", "probe")
+        except RuntimeError:
+            outside_grant(revoked)
+            if attempt or root(inspect) == identity:
+                raise
+        else:
+            outside_grant(revoked)
+            if identity == root(inspect):
+                print("PASS private test trust and fresh heartbeat before the next grant")
+                return
+        print("CHECK replaced lab sensor during trust setup")
+    raise RuntimeError("sensor replacement during setup")
 
 
 def restart():
