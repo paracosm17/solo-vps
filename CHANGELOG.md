@@ -6,6 +6,14 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-27
+
+- [Prepare a dedicated Ubuntu worker](docs/workers.md) for a shared Coolify team. Keep administrative login and application deployment on separate SSH listeners.
+- Check the host independently of registration. Suspend the private deployment listener during maintenance. Retire a drained worker without removing its volumes or changing the gateway.
+- Keep a durable host receipt, require explicit approval for each transition and publish worker-specific agent guides.
+- If the Galaxy API returns a server error during setup, verify the exact community.general source archive before installing it offline.
+- See [release scope](releases/v1.3.0.md) and [the rehearsal](reviews/v1.3-acceptance.md).
+
 ## [1.2.0] - 2026-12-26
 
 - Inspect a [server inventory](docs/nodes.md) offline and group application servers within one Coolify team. Keep entry hosts outside the panel's deployment access.

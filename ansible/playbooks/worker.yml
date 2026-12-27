@@ -1,0 +1,156 @@
+---
+- name: Apply one approved stage on a dedicated deployment worker
+  hosts: all
+  gather_facts: true
+  become: true
+  pre_tasks:
+    - name: Require one Ubuntu worker and the operation owner
+      tags: [always]
+      block:
+        - name: Check the worker platform
+          ansible.builtin.assert:
+            that:
+              - ansible_play_hosts_all | length == 1
+              - ansible_facts.distribution == 'Ubuntu'
+              - ansible_facts.distribution_version == '24.04'
+              - ansible_facts.architecture == 'x86_64'
+              - not ansible_check_mode
+        - name: Check the exclusive worker claim
+          solo_vps_worker_claim:
+            stage: "{{ worker_stage }}"
+            membership: "{{ worker_membership }}"
+            revision: "{{ worker_revision }}"
+            capability: "{{ worker_capability }}"
+          no_log: true
+  roles:
+    - role: users
+      when: worker_stage == 'prepare'
+    - role: updates
+      when: worker_stage == 'prepare'
+    - role: ssh
+      when: worker_stage == 'secure'
+  tasks:
+    - name: Protect the worker before starting its Docker service
+      when: worker_stage == 'secure'
+      block:
+        - name: Install private transport and filter dependencies
+          ansible.builtin.apt:
+            name: [nftables, ca-certificates, curl, git, jq]
+            state: present
+            install_recommends: false
+            cache_valid_time: 3600
+        - name: Create system directories for the managed worker
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            owner: root
+            group: root
+            mode: '0755'
+          loop:
+            - /etc/solo-vps-worker
+            - /etc/systemd/system/docker.service.d
+        - name: Install the approved inbound policy
+          ansible.builtin.copy:
+            dest: /etc/solo-vps-worker/inbound.nft
+            content: "{{ worker_files['inbound.nft'] }}"
+            validate: /usr/sbin/nft -c -f %s
+            owner: root
+            group: root
+            mode: '0600'
+        - name: Require the filter before Docker starts
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/docker.service.d/solo-worker.conf
+            content: "{{ worker_files['solo-worker.conf'] }}"
+            owner: root
+            group: root
+            mode: '0644'
+        - name: Install managed system services
+          ansible.builtin.copy:
+            dest: "/etc/systemd/system/{{ item }}"
+            content: "{{ worker_files[item] }}"
+            owner: root
+            group: root
+            mode: '0644'
+          loop:
+            - solo-worker-filter.service
+            - solo-worker-ssh.service
+        - name: Enable the inbound filter before installing the engine
+          ansible.builtin.systemd_service:
+            name: solo-worker-filter.service
+            daemon_reload: true
+            enabled: true
+            state: started
+        - name: Check the current rules before Docker installation
+          ansible.builtin.script:
+            cmd: "../../scripts/worker_filter.py {{ worker_files['inbound.nft'] | hash('sha256') }}"
+            executable: /usr/bin/python3
+          changed_when: false
+        - name: Install the Ubuntu Docker and Compose packages
+          ansible.builtin.apt:
+            name: [docker.io, docker-compose-v2]
+            state: present
+            install_recommends: false
+        - name: Require Docker to recognize its filter dependency
+          ansible.builtin.systemd_service:
+            name: docker.service
+            daemon_reload: true
+            enabled: true
+            state: started
+        - name: Install the deployment public key
+          ansible.builtin.copy:
+            dest: /etc/solo-vps-worker/panel.pub
+            content: "{{ worker_files['panel.pub'] }}"
+            owner: root
+            group: root
+            mode: '0600'
+        - name: Install the private deployment listener configuration
+          ansible.builtin.copy:
+            dest: /etc/solo-vps-worker/sshd_config
+            content: "{{ worker_files['sshd_config'] }}"
+            owner: root
+            group: root
+            mode: '0600'
+            validate: /usr/sbin/sshd -t -f %s
+        - name: Enable only the private deployment listener
+          ansible.builtin.systemd_service:
+            name: solo-worker-ssh.service
+            enabled: true
+            state: started
+
+    - name: Pause or restore deployment access in a maintenance window
+      when: worker_stage in ['pause', 'unpause']
+      block:
+        - name: Require the private channel to be idle
+          ansible.builtin.command:
+            cmd: "/usr/bin/ss -Hnt sport = :{{ worker_port }}"
+          changed_when: false
+          register: worker_channel
+          failed_when: worker_channel.rc != 0 or worker_channel.stdout | trim | length > 0
+        - name: Set deployment access without changing containers
+          ansible.builtin.systemd_service:
+            name: solo-worker-ssh.service
+            enabled: "{{ worker_stage == 'unpause' }}"
+            state: "{{ 'started' if worker_stage == 'unpause' else 'stopped' }}"
+
+    - name: Retire a drained worker without deleting its data
+      when: worker_stage == 'retire'
+      block:
+        - name: Check the worker is still empty
+          ansible.builtin.command:
+            cmd: "{{ item }}"
+          changed_when: false
+          register: worker_busy
+          failed_when: worker_busy.rc != 0 or worker_busy.stdout | trim | length > 0
+          loop:
+            - /usr/bin/docker ps -aq
+            - /usr/bin/docker volume ls -q
+            - "/usr/bin/ss -Hnt sport = :{{ worker_port }}"
+        - name: Disable the private deployment listener
+          ansible.builtin.systemd_service:
+            name: solo-worker-ssh.service
+            enabled: false
+            state: stopped
+        - name: Revoke only the dedicated deployment key
+          ansible.builtin.file:
+            path: /etc/solo-vps-worker/panel.pub
+            state: absent

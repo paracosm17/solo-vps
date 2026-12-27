@@ -96,7 +96,7 @@ def check_worker(node):
     # Owner-approved private endpoint only. Never learn or replace a key here.
     result = subprocess.run(["/usr/bin/ssh-keyscan", "-4", "-T", "5", "-t", "ed25519",
                              "-p", str(node["port"]), node["ip"]], timeout=8, capture_output=True)
-    lines = result.stdout.decode().splitlines()
+    lines = [line for line in result.stdout.decode().splitlines() if not line.startswith("#")]
     require(not result.returncode and len(lines) == 1 and
             " ".join(lines[0].split()[1:]) == node["ssh_host_key"], "WORKER_HOST_CHANGED")
 

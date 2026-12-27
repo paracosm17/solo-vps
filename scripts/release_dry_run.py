@@ -42,6 +42,26 @@ V12_CONTRACT = {
     "scripts/coolify_nodes.py": ("SSH_ENFORCEMENT_REQUIRED", "panel_id", "4.7.13"),
     "scripts/node_inventory.py": ("INVENTORY_ONLY", "PRIVATE_LINK_REQUIRED"),
 }
+V13_CONTRACT = {
+    **V12_CONTRACT,
+    "releases/v1.3.0.md": ("4.7.13", "4.7.10", "FULL_SOURCE", "24.04", "26.04"),
+    "reviews/v1.3-acceptance.md": ("V3", "V2", "NO_OP", "RETIRED", "4.7.13"),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v1.3.0"',),
+    "skills/solo-vps-setup/SKILL.md": ("v1.3.0", "FULL_SOURCE", "worker status"),
+    **{"docs/workers" + suffix + ".md": ("worker prepare-plan", "worker secure", "worker unpause",
+                                         "worker retire", "REBOOT_REQUIRED", "RETIRED")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/operator_worker.py": ("deny_bootstrap", "DRAIN_REQUIRED", "PLAN_CHANGED"),
+    "scripts/worker_target.py": ("OPERATION_PENDING", "CLAIM_MISMATCH", "SSH_DRIFT", "WORKER_BUSY"),
+    "scripts/worker_model.py": ("REBOOT_REQUIRED", "PRIVATE_LINK_REQUIRED", "RETIRED"),
+    "ansible/playbooks/worker.yml": ("solo_vps_worker_claim", "worker_filter.py"),
+}
+CONTRACTS = {
+    "v1.0.0": V1_CONTRACT,
+    "v1.1.0": V11_CONTRACT,
+    "v1.2.0": V12_CONTRACT,
+    "v1.3.0": V13_CONTRACT,
+}
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"
 REQUIRED_TRACKED = {
@@ -105,12 +125,12 @@ def run_git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedP
 
 
 def validate_version(version: str) -> str:
-    if version == "v1.0.0" or version == "v1.1.0" or version == "v1.2.0":
+    if version in CONTRACTS:
         return version[1:]
     match = VERSION_RE.fullmatch(version)
     if not match:
         raise ReleaseCheckError(
-            "expected v0.MINOR.PATCH or qualified v1.0.0 / v1.1.0 / v1.2.0"
+            "expected v0.MINOR.PATCH or a qualified version from " + ", ".join(CONTRACTS)
         )
     if int(match.group(1)) == 0:
         raise ReleaseCheckError("the first public release must start no lower than v0.1.0")
@@ -124,9 +144,8 @@ def require_release_files(root: Path, version_without_v: str) -> None:
             "root LICENSE is required before a public release; the selected project license must be published in the repository"
         )
 
-    contracts = {"1.0.0": V1_CONTRACT, "1.1.0": V11_CONTRACT, "1.2.0": V12_CONTRACT}
-    if version_without_v in contracts:
-        contract = contracts[version_without_v]
+    contract = CONTRACTS.get("v" + version_without_v)
+    if contract:
         for name, required in contract.items():
             source = root / name
             if source.is_symlink() or not source.is_file() or any(

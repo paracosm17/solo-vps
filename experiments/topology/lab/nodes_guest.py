@@ -27,7 +27,7 @@ def bootstrap(state):
     return Panel(state)
 
 
-def setup(state, worker_pin):
+def setup(state, worker_pin, *, port=22, alias="apps", ttl=870):
     api = bootstrap(state)
     local, = api.request("servers")
     need(local["ip"] == "host.docker.internal", "localhost")
@@ -36,7 +36,7 @@ def setup(state, worker_pin):
     conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=10)
     try:
         conn.request("POST", "/api/v1/security/keys",
-                     encode(dict(name="lab-worker", private_key=key.read_text())), api.headers)
+                     encode(dict(name="lab-worker-" + alias, private_key=key.read_text())), api.headers)
         response = conn.getresponse()
         need(response.status == 201, "fixture key")
         result = decode(response.read())
@@ -47,12 +47,23 @@ def setup(state, worker_pin):
     rows = [dict(name="primary", cluster="blue", role="controller",
                  host_fingerprint=fingerprint(base64.b64decode(public))),
             dict(name="front", cluster="blue", role="ingress", host_fingerprint=fingerprint(b"inventory-fixture")),
-            dict(name="apps", cluster="blue", role="worker", ip="192.168.247.1", user="root",
-                 port=22, ssh_host_key=worker_pin, private_key_uuid=result["uuid"],
-                 prepared_until=int(time.time()) + 870),
+            dict(name=alias, cluster="blue", role="worker", ip="192.168.247.1", user="root",
+                 port=port, ssh_host_key=worker_pin, private_key_uuid=result["uuid"],
+                 prepared_until=int(time.time()) + ttl),
             dict(name="future", cluster="green", role="planned")]
-    save(state / "registry.json", encode(dict(schema="solo-vps.inventory.v1", team=0,
-                                            controller_uuid=local["uuid"], nodes=rows)))
+    registry = state / "registry.json"
+    old = read(registry) if alias == "replacement" else None
+    if old:
+        need(decode(old)["controller_uuid"] == local["uuid"] and not decode(read(state / "registrations.json")),
+             "previous enrollment still exists")
+    save(registry, encode(dict(schema="solo-vps.inventory.v1", team=0,
+                               controller_uuid=local["uuid"], nodes=rows)), previous=old)
+
+
+def worker_alias(state):
+    alias = decode(read(state / "registry.json"))["nodes"][2]["name"]
+    need(alias in ("apps", "replacement"), "lab worker")
+    return alias
 
 
 def test(state):
@@ -66,7 +77,7 @@ def test(state):
 
     need(cli("list")["nodes"][1]["panel"] == "INVENTORY_ONLY", "edge")
     need(cli("plan", "--node", "front", status=2)["reason_code"] == "WORKER_ONLY", "role")
-    target = ("--node", "apps", "--validate")
+    target = ("--node", worker_alias(state), "--validate")
     cli("status")
     plan = cli("plan", *target)
     apply = (*target, "--exclusive", "--approve-plan")
@@ -80,7 +91,7 @@ def test(state):
     view = cli("status")
     need(view["nodes"][2]["panel"] == "REGISTERED", "unconfirmed")
     rows = Panel(state).request("servers")
-    need(len(rows) == 2 and sum(r["name"] == "apps" for r in rows) == 1, "duplicate")
+    need(len(rows) == 2 and sum(r["name"] == worker_alias(state) for r in rows) == 1, "duplicate")
     print("PASS", done["reason_code"], "2 servers, immediate usable", view["nodes"][2]["usable"])
     for _ in range(24):
         server, = [r for r in Panel(state).request("servers") if r["name"] == "apps"]
@@ -114,7 +125,7 @@ def deploy(state):
             conn.close()
 
     name = "worker-demo"
-    worker, = [s for s in api.request("servers") if s["name"] == "apps" and s["is_usable"]]
+    worker, = [s for s in api.request("servers") if s["name"] == worker_alias(state) and s["is_usable"]]
     projects = [s for s in api.request("projects") if s["name"] == name]
     project = projects[0] if projects else post("projects", dict(name=name))
     apps = [s for s in api.request("applications") if s["name"] == name]
@@ -146,6 +157,16 @@ if __name__ == "__main__":
     if action == "setup":
         state.mkdir()
         setup(state, sys.stdin.read().strip())
+    elif action in ("worker", "replacement"):
+        if action == "worker":
+            state.mkdir()
+        setup(state, sys.stdin.read().strip(), port=2222, alias="apps" if action == "worker" else "replacement", ttl=180)
+    elif action == "drain":
+        from v13_drain import drain
+        drain(state, HERE)
+    elif action == "absent":
+        from v13_drain import absent
+        absent(state, HERE)
     elif action == "refresh":
         bootstrap(state)
     elif action == "test":

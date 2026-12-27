@@ -56,11 +56,13 @@ def validate(root: Path) -> list[str]:
     require("validate" in release_recipe, "release-dry-run must depend on source validation")
     require("qa-static" in release_recipe, "release-dry-run must enforce the real pinned M20 QA gate")
 
-    require('version == "v1.0.0"' in script and "V1_CONTRACT" in script, "v1 release contract missing")
-    require('version == "v1.1.0"' in script and "V11_CONTRACT" in script and "v1.1.0" in docs,
-            "v1.1 observer contract missing")
-    require('version == "v1.2.0"' in script and "V12_CONTRACT" in script and
-            "make release-dry-run RELEASE_VERSION=v1.2.0" in docs, "v1.2 worker contract missing")
+    require("if version in CONTRACTS:" in script and 'contract = CONTRACTS.get("v" + version_without_v)' in script,
+            "dry-run must validate exactly the qualified versions")
+    for version, name in (("1.0", "V1"), ("1.1", "V11"), ("1.2", "V12"), ("1.3", "V13")):
+        tag = "v" + version + ".0"
+        require(f'"{tag}": {name}_CONTRACT' in script and tag in docs, f"{tag} release contract missing")
+        if version != "1.0":
+            require(f"make release-dry-run RELEASE_VERSION={tag}" in docs, f"{tag} verification missing")
     require("VERSION_RE" in script and "^v0\\." in script, "dry-run must enforce v0.x tag form")
     require("root LICENSE is required" in script, "dry-run must fail closed without LICENSE")
     require("status\", \"--porcelain=v1" in script, "dry-run must require clean Git status")
