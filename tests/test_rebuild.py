@@ -161,6 +161,33 @@ sys.exit(0 if data==b"private" else 2)"""
         with patch.object(fence, "verify"), self.assertRaisesRegex(Stop, "ISOLATION_NOT_CONFIRMED"):
             restore.isolated(book)
 
+    def test_empty_replacement_pins_checked_sensor_profile_not_the_disposable_container(self):
+        info = generation()["info"]
+        book = Box(identity={}, session=dict(admin="ops", domain="panel.example.org"))
+        local = dict(access=dict(uuid=digest(A.encode()), public=B))
+        checked = dict(sentinel="1.1.5", agent_id="sha256:" + A)
+        with patch.object(model, "distinct"), patch.object(restore, "sensor_preflight") as preflight, \
+                patch.object(restore.os.path, "lexists", return_value=False), \
+                patch.object(restore, "panel") as panel, patch.object(restore, "host") as runtime:
+            panel.database.return_value = ({}, A)
+            panel.images.return_value = info["platform"]
+            panel.control.target.return_value = local
+            panel.container.return_value = D
+            runtime.identify.return_value = {"version": model.VERSION}
+            runtime.private.return_value = runtime.marker.return_value = b"marker"
+            runtime.ENV.read_bytes.return_value = b"test"
+            runtime.components.return_value = checked
+            runtime.docker.side_effect = lambda *args: args[-1] if args[0] == "image" else B
+            first = restore.empty(book, info)
+            runtime.docker.side_effect = lambda *args: args[-1] if args[0] == "image" else C
+            self.assertEqual(restore.empty(book, info), first)
+            self.assertEqual(first["agent_image"], checked["agent_id"])
+            self.assertEqual(preflight.call_count, 2)
+            for change in (dict(sentinel="1.1.10"), dict(agent_id="sha256:" + C)):
+                runtime.components.return_value = {**checked, **change}
+                with self.assertRaisesRegex(Stop, "SENTINEL_PROFILE"):
+                    restore.empty(book, info)
+
     def test_no_sql_replay_after_ambiguous_import(self):
         info = generation()["info"]
         book = Box(current=True, phase="IMPORTING_PANEL", log={

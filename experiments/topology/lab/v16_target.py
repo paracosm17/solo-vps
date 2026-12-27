@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import hashlib
 import json
 import secrets
+import shlex
 import socket
 import ssl
 import sys
@@ -233,6 +234,51 @@ def isolate():
     print("PASS firewall before and after boot, no payload submitted")
 
 
+def rollover():
+    """Simulate Coolify's own stale sensor replacement on our empty, fenced test guest."""
+    w = owned()
+    base = w / "empty.qcow2"
+    disk = json.loads(p.lab.output("qemu-img", "info", "--output=json", w / "os.qcow2"))
+    need(disk["backing-filename"] == base.name and base.is_file() and not base.is_symlink(), "wrong overlay")
+    p.fixture("empty")
+    plan = invoke("restore-plan", want="RESTORE_PLAN")
+    need(plan["phase"] == "ISOLATED", "not an isolated blank guest")
+    cmd = "python3 -IB - " + shlex.quote(p.token("prod"))
+    guest(cmd, br"""import sys
+sys.path.insert(0, "/opt/solo-lab/tests")
+import lab_guest
+lab_guest.check_guest(sys.argv[1])
+sys.path.insert(0, "/root/solo-rebuild")
+from scripts import rebuild_restore as t
+from scripts import rebuild_journal as journal
+record = journal.journal()
+lab_guest.need(record["phase"]=="ISOLATED" and record["plan"]["code"]==journal.code(), "wrong trial")
+t.fence.verify()
+t.sensor_preflight(record["detail"]["evidence"])
+prior=t.running_sensor(record["detail"]["evidence"])
+t.panel.php(t.SENSOR_PROFILE + r"App\Actions\Server\StartSentinel::run($server, true, '1.1.5');")
+lab_guest.wait_for("replacement", lambda: lab_guest.docker(
+    "inspect", "-f", "{{.State.Health.Status}}", "coolify-sentinel") == "healthy")
+lab_guest.need(prior != t.running_sensor(record["detail"]["evidence"]), "sensor was not replaced")
+t.fence.verify()
+""")
+    need(invoke("restore-plan", want="RESTORE_PLAN") == plan, "checked replacement blocked restore")
+    tag = "docker.io/coollabsio/sentinel:1.1.5"
+    baseline = witness()
+    # Change just the tag, never start a different image. Restore it even on a test failure.
+    original = guest("docker image inspect -f '{{.Id}}' " + tag).stdout.decode().strip()
+    sensor, other = guest("docker inspect -f '{{.Image}}' coolify-sentinel coolify-db").stdout.decode().splitlines()
+    need(original == sensor and original != other and q.model.IMAGE.fullmatch(original)
+         and q.model.IMAGE.fullmatch(other), "sensor fixtures")
+    try:
+        guest(f"docker tag {other} {tag}")
+        invoke("restore-plan", want="SENTINEL_DRIFT")
+    finally:
+        guest(f"docker tag {original} {tag}")
+    need(invoke("restore-plan") == plan and witness() == baseline, "drift or plan mutated guest")
+    print("PASS pre-import sensor replacement accepted, tag drift refused, reservation unchanged")
+
+
 def invalid_bindings():
     """No service may start when a prepared target gate or files directory has changed."""
     plan = invoke("restore-plan", want="RESTORE_PLAN")
@@ -411,7 +457,7 @@ docker inspect -f '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $ids | sort""
 if __name__ == "__main__":
     for step in sys.argv[1:]:
         {"new": fresh, "preload": preload, "branch": lambda: trial(True), "blank": lambda: trial(False),
-         "code": q.helpers, "retag": wrong_image, "isolate": isolate, "closed": closed,
+         "code": q.helpers, "retag": wrong_image, "isolate": isolate, "closed": closed, "rollover": rollover,
          "uncertain": lambda: fault("PANEL_DATABASE"), "reauthorize": reauthorize,
          "interrupt": lambda: fault("PANEL_IMPORTED", "SENSOR_REPLACED", "STARTING_SERVICE",
                                     "DEPLOYED", "STAGED", "FIRST_WRITER"),

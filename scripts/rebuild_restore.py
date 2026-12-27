@@ -63,7 +63,8 @@ def empty(book, info):
     require(base["version"] == m.VERSION and panel.images() == info["platform"], "IMAGE_DRIFT")
     require(host.private(host.MARKER, 0) == host.marker(book.session["admin"], m.VERSION), "MARKER_DRIFT")
     components = host.components(book.session, base)
-    require(components["sentinel"] == "1.1.5", "SENTINEL_PROFILE")
+    require(components["sentinel"] == "1.1.5"
+            and components["agent_id"] == info["platform"]["images"]["coolify-sentinel"], "SENTINEL_PROFILE")
     sensor_preflight(info)
     panel.container()
     panel.panel_tls(book.session["domain"])
@@ -75,8 +76,11 @@ def empty(book, info):
     key_id = digest(key.encode())
     require(local["access"]["uuid"] == key_id, "LOCAL_KEY_MISMATCH")
     panel.ssh_access(key, local["access"]["public"])
+    # Coolify can replace a stalled sensor during the required isolation
+    # reboot. Pin the independently checked image and profile here. Bind the
+    # live container ID separately at the actual launch boundary.
     return dict(empty=empty_db, local=local, key=key_id, env=digest(host.ENV.read_bytes()),
-                panel=panel.container(), agent=host.docker("inspect", "-f", "{{.Id}}", "coolify-sentinel"))
+                panel=panel.container(), agent_image=components["agent_id"])
 
 
 def isolated(book):
