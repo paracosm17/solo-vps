@@ -85,7 +85,9 @@ test ! -e /var/lib/solo-vps-agent/permission.json
 test ! -e /opt/solo-vps-agent
 umask 022
 mkdir /opt/solo-vps-agent
-tar -xf - -C /opt/solo-vps-agent --no-same-owner
+tar -xf - -C /opt/solo-vps-agent --no-same-owner --no-same-permissions
+unsafe=$(find /opt/solo-vps-agent \\( ! -user root -o -perm /022 -o -type l \\) -print -quit)
+test -z "$unsafe"
 test -x /opt/solo-vps-agent/bin/solo-vps""", source)
     # Only adapt the address check on this private lab guest. No production
     # fallback, environment variable or alternate command is part of the executor.
