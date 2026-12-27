@@ -1,0 +1,359 @@
+"""Host-side package coordinator for one guided installation."""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts import maintenance_packages as packages, operator_stable as stable
+from scripts import portable_init, portable_model, portable_target
+from scripts.existing_common import HEX, Stop, decode, digest, encode, private_dir, read, require, save
+
+reservation = stable.reservation
+guard = reservation.guard
+host = stable.host
+ROOT = stable.ROOT
+BASE = Path("/var/lib/solo-vps-maintenance")
+RECEIPT = BASE / "package.json"
+PATH = reservation.setup.PATH
+BOOT = Path("/proc/sys/kernel/random/boot_id")
+
+
+def unit(key):
+    require(HEX.fullmatch(key), "PLAN_ID")
+    return "solo-vps-maintenance-" + key + ".service"
+
+
+def implementation():
+    return digest(encode([stable.controller(), *[digest((ROOT / "scripts" / name).read_bytes())
+                        for name in ("maintenance_host.py", "maintenance_packages.py", "operator_maintenance.py",
+                                     "portable_init.py", "portable_model.py", "portable_target.py",
+                                     "existing_common.py")]]))
+
+
+def receipt():
+    if not os.path.lexists(BASE):
+        return None
+    private_dir(BASE)
+    if not os.path.lexists(RECEIPT):
+        return None
+    raw = read(RECEIPT)
+    doc = decode(raw)
+    require(set(doc) == {"schema", "plan", "key", "state"} and doc["schema"] == 1
+            and doc["state"] in ("ARMED", "VERIFIED", "CANCELLED")
+            and digest(encode(doc["plan"])) == doc["key"] and raw == encode(doc), "JOURNAL_INVALID")
+    return doc
+
+
+def write(doc, previous):
+    if not os.path.lexists(BASE):
+        BASE.mkdir(mode=0o700)
+        portable_init.sync(BASE.parent)
+    save(RECEIPT, encode(doc), previous=encode(previous) if previous else None)
+
+
+def ticket(doc):
+    key = doc["key"]
+    return guard.validate_reservation(dict(schema_version=2, operation_kind="maintenance", state="active",
+        installation_id=doc["plan"]["installation"], operation_id=key, scope_id=unit(key),
+        request_sha256="sha256:" + key, generation=1, predecessor_sha256=None))
+
+
+def no_move():
+    """Never cross a pending portable service handoff, even between two RPCs."""
+    root = portable_init.BASE
+    if os.path.lexists(root):
+        portable_init.protected(root)
+        for path in root.iterdir():
+            portable_init.protected(path)
+            require(portable_model.ID.fullmatch(path.name), "CHECK_PORTABLE_STATE")
+            row = portable_target.durable_gate(path / "gate/state.json")
+            require(row["phase"] in (*portable_model.OPEN, "CANCELLED", "RELEASED", "EMPTY"), "MOVE_PENDING")
+
+
+@contextmanager
+def locked(write_access=False, *, allow_unpaired=False):
+    require(os.geteuid() == 0, "ON_VPS_ROOT_REQUIRED")
+    with guard._reservation_directory(PATH, 0) as (_, fd):
+        with guard._reservation_lock(fd, PATH.name, 0, exclusive=write_access, create=False):
+            names = set(os.listdir(fd))
+            registered = {"setup.json", "setup.log", ".reservation.json.lock"}
+            require(registered <= names and not names - registered - {PATH.name, reservation.ACTIVE},
+                    "GUIDED_HOST_BUSY_OR_UNSUPPORTED")
+            current = guard.read_reservation(fd, PATH.name, 0)
+            history = reservation.setup._history(fd, 0)
+            require(history and history["completed"] == "platform" and history["pending"] is None
+                    and not {"recovery", "edge", "connector"}.intersection(history["session"])
+                    and (history["verification"] or {}).get("reason_code") == "OK", "GUIDED_REQUIRED")
+            session = history["session"]
+            host.check_identity(session)
+            active = guard.read_private_json(fd, reservation.ACTIVE, 0)
+            if active or reservation.ACTIVE in names:
+                manifest = host.load_release(host.MANIFEST)
+                reservation.active_release(active, session, manifest["version"], manifest["artifacts"])
+            job = receipt()
+            if current:
+                require(job and current == ticket(job), "OTHER_WRITER")
+                require(job["plan"]["installation"] == session["installation_id"]
+                        and job["plan"]["session"] == digest(encode(session)), "WRONG_HOST")
+            elif job and job["state"] == "ARMED" and not allow_unpaired:
+                # An interrupted journal publication did not necessarily publish
+                # the host ticket. Never infer that an unpaired job is safe.
+                raise Stop("INCOMPLETE_CLAIM")
+            no_move()
+            yield fd, session, active, job, current
+
+
+def running():
+    # Compare all running containers but never export container labels, names or addresses.
+    ids = sorted(host.docker("ps", "--no-trunc", "-q").splitlines())
+    require(0 < len(ids) <= 256 and all(HEX.fullmatch(v) for v in ids), "CHECK_WORKLOADS")
+    rows = host.docker("inspect", "-f",
+        "{{.Id}} {{.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}",
+        *ids).splitlines()
+    require(len(rows) == len(ids) and all(re.fullmatch(item + r" sha256:[0-9a-f]{64} running (?:none|healthy)", line)
+            for item, line in zip(ids, rows)), "CHECK_WORKLOADS")
+    return dict(count=len(ids), fingerprint=digest(encode(rows)))
+
+
+def runtime(session, active):
+    observed = host.inspect(session, active)
+    services = running()
+    host.run("/usr/bin/systemctl", "is-active", "--quiet", "docker.service")
+    host.run("/usr/sbin/sshd", "-t")
+    listeners = host.run("/usr/bin/ss", "-H", "-ltn", "sport", "=", ":22")
+    require(listeners, "VERIFY_ADMIN")
+    return dict(coolify=observed["version"], panel=digest(encode(observed)), services=services)
+
+
+def actual_versions():
+    return {"docker-ce": host.docker("version", "--format", "{{.Server.Version}}"),
+            "docker-ce-cli": host.docker("version", "--format", "{{.Client.Version}}"),
+            "docker-compose-plugin": host.docker("compose", "version", "--short").removeprefix("v")}
+
+
+def match_runtime(installed):
+    actual = actual_versions()
+    require(all(installed[name].split(":")[-1].split("-")[0] == value for name, value in actual.items()),
+            "RUNTIME_MISMATCH")
+    return actual
+
+
+def reboot():
+    return os.path.lexists("/run/reboot-required")
+
+
+def snapshot(session, active, cache, api, component):
+    require(shutil.disk_usage("/").free >= 3 * 1024**3, "DISK")
+    facts = runtime(session, active)
+    installed = packages.versions(cache)
+    match_runtime(installed)
+    if component == "docker":
+        require(host.docker("info", "--format", "{{.LiveRestoreEnabled}}") == "true", "LIVE_RESTORE_REQUIRED")
+    changes = packages.select(cache, api, component)
+    return dict(component=component, installation=session["installation_id"], session=digest(encode(session)),
+                machine=session["identity"]["machine"], boot=BOOT.read_text().strip(), code=implementation(),
+                runtime=facts, installed=installed, changes=changes, apt=packages.apt_configuration(api),
+                reboot_pending=reboot())
+
+
+def report(doc):
+    plan = doc["plan"]
+    return dict(plan_id=doc["key"], component=plan["component"], packages=plan["changes"],
+                affected_containers=plan["runtime"]["services"]["count"],
+                impact="ENGINE_RESTART_POSSIBLE" if plan["component"] == "docker" else "SYSTEM_LIBRARIES",
+                reboot_pending=reboot(), changes=len(plan["changes"]), live_probe=True)
+
+
+def compare(plan, current):
+    before = plan["installed"]
+    after = dict(before, **{p["name"]: p["target"] for p in plan["changes"]})
+    if after == current and before != after:
+        return "AFTER"
+    if before == current:
+        return "BEFORE"
+    return "PARTIAL"
+
+
+def describe(component=None):
+    with locked(allow_unpaired=True) as (_, session, active, prior, reservation_record):
+        if reservation_record or (prior and prior["state"] == "ARMED"):
+            info = report(prior)
+            try:
+                with packages.database(False) as (cache, _):
+                    outcome = compare(prior["plan"], packages.versions(cache))
+            except (OSError, SystemError, ValueError):
+                outcome = "UNKNOWN"
+            paired = bool(reservation_record)
+            suggested = "CHECK_PACKAGE_STATE"
+            if outcome == "BEFORE":
+                suggested = "REVIEW_RESUME" if paired else "REVIEW_CANCEL"
+            if outcome == "AFTER" and paired:
+                suggested = "VERIFY_INSTALLED"
+            return dict(info, reason_code="MAINTENANCE_PENDING" if paired else "INCOMPLETE_CLAIM",
+                        package_state=outcome,
+                        unit_active=not stable.scope_empty(unit(prior["key"])), changes=0,
+                        next_action=suggested,
+                        exit_code=2)
+        with packages.database(False) as (cache, api):
+            if component is None:
+                inventory = packages.inspect(cache, api)
+                facts = runtime(session, active)
+                versions = match_runtime(packages.versions(cache))
+                return dict(reason_code="HOST_INSPECTED", live_probe=True, changes=0,
+                            coolify=facts["coolify"], channel="stable" if active else "reviewed",
+                            services=facts["services"]["count"], packages=inventory, runtime=versions,
+                            reboot_pending=reboot(), package_index="LOCAL", source="SEPARATE_ADMIN_REGISTRATION",
+                            last_package_effect=prior["state"] if prior else None)
+            plan = snapshot(session, active, cache, api, component)
+            info = report({"plan": plan, "key": digest(encode(plan))})
+            return dict(info, reason_code="PACKAGE_PLAN" if info["changes"] else "NO_OP")
+
+
+def verify(plan, session, active):
+    with packages.database(False) as (cache, _):
+        now = packages.versions(cache)
+        require(compare(plan, now) == "AFTER", "CHECK_PACKAGE_STATE")
+    try:
+        require(runtime(session, active) == plan["runtime"], "CHECK_WORKLOADS")
+        match_runtime(now)
+    except (OSError, ValueError, subprocess.SubprocessError, stable.Blocked):
+        raise Stop("PACKAGES_INSTALLED_VERIFY_HOST") from None
+
+
+def transact(mode, component, key):
+    """The transient unit is the only package writer. Never expire a reservation."""
+    require(Path("/proc/self/cgroup").read_text().strip() == "0::/system.slice/" + unit(key), "WRONG_SCOPE")
+    require(mode in ("apply", "resume") and component in packages.COMPONENTS, "CHECK_INPUTS")
+    with locked(True) as (fd, session, active, previous, current):
+        retry = mode == "resume"
+        require(retry == bool(current), "PENDING_JOB_REQUIRED" if retry else "MAINTENANCE_PENDING")
+        if retry:
+            require(previous["key"] == key and previous["plan"]["component"] == component
+                    and previous["plan"]["code"] == implementation(), "PLAN_CHANGED")
+            if previous["state"] == "CANCELLED":
+                return "CANCELLED"
+        with packages.database(True) as (cache, api):
+            now = packages.versions(cache)
+            state = compare(previous["plan"], now) if retry else "BEFORE"
+            require(state != "PARTIAL", "CHECK_PACKAGE_STATE")
+            if state == "BEFORE":
+                require(not retry or previous["state"] == "ARMED", "CHECK_PACKAGE_STATE")
+                plan = snapshot(session, active, cache, api, component)
+                require(digest(encode(plan)) == key, "PLAN_CHANGED")
+                if not plan["changes"]:
+                    return "NO_OP"
+                job = {"schema": 1, "key": key, "plan": plan, "state": "ARMED"}
+
+                def arm():
+                    require(plan["apt"] == packages.apt_configuration(api)
+                            and plan["runtime"] == runtime(session, active)
+                            and plan["code"] == implementation(), "PLAN_CHANGED")
+                    no_move()
+                    require(guard.read_reservation(fd, PATH.name, 0) == current and receipt() == previous,
+                            "STATE_CHANGED")
+                    if not retry:
+                        write(job, previous)
+                        guard.write_private(fd, PATH.name, 0, guard.encode_json(ticket(job)))
+                    require(guard.read_reservation(fd, PATH.name, 0) == ticket(job)
+                            and receipt() == job, "CLAIM_FAILED")
+
+                packages.commit(cache, api, component, plan["changes"], arm)
+            else:
+                job = previous
+        verify(job["plan"], session, active)
+        require(guard.read_reservation(fd, PATH.name, 0) == ticket(job), "CLAIM_FAILED")
+        write(dict(job, state="VERIFIED"), job)
+        return "VERIFIED"
+
+
+def release(fd, doc):
+    require(guard.read_reservation(fd, PATH.name, 0) == ticket(doc)
+            and receipt() == doc and doc["state"] in ("CANCELLED", "VERIFIED")
+            and stable.scope_empty(unit(doc["key"])), "VERIFY_SCOPE")
+    os.unlink(PATH.name, dir_fd=fd)
+    os.fsync(fd)
+
+
+def end(component, key, cancel=False):
+    with locked(True, allow_unpaired=cancel) as (fd, session, active, job, current):
+        require((current or cancel) and job and job["key"] == key and job["plan"]["component"] == component
+                and job["plan"]["code"] == implementation(), "PLAN_CHANGED")
+        require(stable.scope_empty(unit(key)), "OPERATION_ACTIVE")
+        if cancel:
+            require(job["state"] == "ARMED" and job["plan"]["installation"] == session["installation_id"]
+                    and job["plan"]["session"] == digest(encode(session)), "VERIFY_REQUIRED")
+            with packages.database(True) as (cache, _):
+                require(compare(job["plan"], packages.versions(cache)) == "BEFORE", "VERIFY_REQUIRED")
+                require(runtime(session, active) == job["plan"]["runtime"], "VERIFY_REQUIRED")
+                write(dict(job, state="CANCELLED"), job)
+                job = dict(job, state="CANCELLED")
+        if job["state"] != "CANCELLED":
+            require(job["state"] == "VERIFIED", "VERIFY_REQUIRED")
+            verify(job["plan"], session, active)
+        if current:
+            release(fd, job)
+        removed = job["state"] == "CANCELLED"
+        return dict(report(job), reason_code="CANCELLED" if removed else "PACKAGES_VERIFIED",
+                    changes=0 if removed else len(job["plan"]["changes"]),
+                    next_action="REVIEW_REBOOT" if reboot() else "VERIFY_APPLICATION")
+
+
+def dispatch(action, component, key):
+    require(stable.scope_empty(unit(key)), "OPERATION_ACTIVE")
+    if action == "cancel":
+        return end(component, key, cancel=True)
+    result = subprocess.run(["/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
+        "--unit=" + unit(key), "--property=Type=exec", "--property=ExitType=cgroup",
+        "--property=KillMode=control-group", "--property=UMask=0077",
+        "/usr/bin/python3", "-IB", str(ROOT / "scripts/maintenance_host.py"), action, component, key],
+        env=host.CLEAN, capture_output=True, stdin=subprocess.DEVNULL)
+    # Never surface dpkg, service output or arbitrary text from a subprocess.
+    require(0 < len(result.stdout) <= 256, "CHECK_MAINTENANCE")
+    out = decode(result.stdout)
+    require(set(out) == {"reason_code"} and re.fullmatch("[A-Z0-9_]{1,48}", out["reason_code"]),
+            "CHECK_MAINTENANCE")
+    code = out["reason_code"]
+    if result.returncode:
+        raise Stop(code)
+    if code == "NO_OP":
+        return dict(reason_code=code, plan_id=key, component=component, changes=0, live_probe=True)
+    require(code in ("VERIFIED", "CANCELLED"), "CHECK_MAINTENANCE")
+    for _ in range(30):
+        if stable.scope_empty(unit(key)):
+            break
+        time.sleep(0.2)
+    return end(component, key)
+
+
+def worker():
+    os.umask(0o077)
+    result = os.dup(1)
+    with open(os.devnull, "wb") as null:
+        os.dup2(null.fileno(), 1)
+        os.dup2(null.fileno(), 2)
+    os.environ.clear()
+    os.environ.update(packages.ENV)
+    status = 2
+    try:
+        code = transact(*sys.argv[1:])
+        status = 0
+    except Stop as problem:
+        code = str(problem)
+    except guard.GuardBusy:
+        code = "OPERATION_ACTIVE"
+    except Exception:
+        code = "CHECK_MAINTENANCE"
+    os.write(result, encode(dict(reason_code=code)))
+    os.close(result)
+    return status
+
+
+if __name__ == "__main__":
+    raise SystemExit(worker())
