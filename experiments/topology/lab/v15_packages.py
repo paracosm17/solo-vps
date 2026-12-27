@@ -43,6 +43,15 @@ def boot():
         break
     else:
         raise RuntimeError("application not healthy")
+    # The independent application can answer while Coolify is still starting.
+    for _ in range(40):
+        probe = invoke("sudo -n docker inspect -f '{{.State.Health.Status}}' coolify coolify-db coolify-redis",
+                       check=False)
+        if probe.returncode == 0 and probe.stdout.splitlines() == [b"healthy"] * 3:
+            break
+        time.sleep(3)
+    else:
+        raise RuntimeError("panel containers not healthy")
     checked()
 
 
