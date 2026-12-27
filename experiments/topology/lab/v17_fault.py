@@ -72,7 +72,7 @@ def launch():
 
 
 def start(mode):
-    need(mode in ("before", "after", "receipt", "manual", "disconnect"), "bad phase")
+    need(mode in ("before", "after", "receipt", "manual", "disconnect", "claim"), "bad phase")
     ready()
     work = private_copy()
     base = work / "agent-base.qcow2"
@@ -92,6 +92,18 @@ text = f.read_text()
 hook = "            install(invoke)\\n"
 assert text.count(hook) == 1
 f.write_text(text.replace(hook, sys.stdin.read()))'""", BOUNDARY.encode())
+    if mode == "claim":
+        root("""cd /opt/solo-vps-agent/scripts
+python3 -IB - <<'PY'
+from pathlib import Path
+file = Path("maintenance_host.py")
+text = file.read_text()
+line = '                            admit()\\n'
+assert text.count(line) == 1
+point = ('                            Path("/opt/solo-lab/agent-fault/armed").touch(exist_ok=False)\\n'
+         '                            os._exit(77)\\n')
+file.write_text(text.replace(line, line + point))
+PY""")
     if mode == "manual":
         root("""cd /opt/solo-vps-agent/scripts
 python3 -IB - <<'PY'
@@ -311,6 +323,43 @@ test -z "$units" """, check=False).returncode == 0:
     return result
 
 
+def claim_only():
+    """An admitted request that never reached INSTALLING cannot be resumed."""
+    real_guest()
+    p.fixture("probe", "heartbeat")
+    plan = command("plan", expect="PACKAGE_PLAN")
+    permit = request(plan)
+    authorize(permit)
+    packages, workloads = package_inventory(), containers()
+    history = root("sha256sum /var/log/dpkg.log")
+    command("run", actor=True, expect="CHECK_MAINTENANCE")
+    root(f"test -f {ZONE}/armed; test ! -e {ZONE}/entry")
+    state = command("status", actor=True, expect="ADMITTED")
+    need(state["operation"] == permit["operation"], "admission mismatch")
+    command("run", actor=True, expect="OWNER_REVIEW_REQUIRED")
+    prefix = "sudo -n /opt/solo-vps-agent/bin/solo-vps maintenance "
+    args = " ubuntu --json --exclusive --restore-tested --approve-plan " + permit["plan_id"]
+    pending = invoke(prefix + "status --json", check=False)
+    report = json.loads(pending.stdout)
+    need(pending.returncode == 2 and report["reason_code"] == "MAINTENANCE_PENDING"
+         and report["phase"] == "ARMED" and report["package_state"] == "BEFORE"
+         and report["next_action"] == "REVIEW_CANCEL", "unsafe resume advice")
+    blocked = invoke(prefix + "resume" + args, check=False)
+    need(blocked.returncode == 2 and json.loads(blocked.stdout)["reason_code"] == "OWNER_CANCEL_REQUIRED",
+         "owner resume started installation")
+    root("test -s /var/lib/solo-vps/operation-guard/reservation.json")
+    cancelled = json.loads(invoke(prefix + "cancel" + args).stdout)
+    need(cancelled["reason_code"] == "CANCELLED" and cancelled["changes"] == 0, "owner cancellation")
+    done = command("status", actor=True, expect="CANCELLED")
+    need(done["operation"] == state["operation"], "different permission")
+    command("run", actor=True, expect="NOT_AUTHORIZED")
+    root(f"test ! -e {ZONE}/entry; test ! -e /var/lib/solo-vps/operation-guard/reservation.json")
+    need(root("sha256sum /var/log/dpkg.log") == history
+         and packages == package_inventory() and workloads == containers(), "claim caused effects")
+    p.fixture("probe")
+    print("PASS crash after ADMITTED with ARMED, both resumes blocked, exact owner cancellation, no upgrades")
+
+
 def finish_receipt():
     real_guest()
     p.fixture("probe", "heartbeat")
@@ -364,4 +413,5 @@ if __name__ == "__main__":
          "third": lambda: start("receipt"), "finish": finish_receipt,
          "fourth": lambda: start("manual"), "manual": lambda: apply(lost=True, manual=True),
          "fifth": lambda: start("disconnect"), "connection": lambda: apply(cut=disconnect),
+         "sixth": lambda: start("claim"), "cancel": claim_only,
          "after": lambda: apply(lost=True), "discard": discard}[name]()
