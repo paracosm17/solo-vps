@@ -301,7 +301,7 @@ def main(argv=None):
         def error(self, message):
             if "--issue" in argv:
                 self.exit(2, "Invalid draft arguments. Choose one read-only query and check its --help.\n")
-            if argv and argv[0] in ("worker", "nodes", "custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
+            if argv and argv[0] in ("migrate", "worker", "nodes", "custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
                 self.exit(2, "Invalid operator arguments. Check the command help.\n")
             if argv and argv[0] == "move":
                 self.exit(2, "Invalid move arguments. Quote each file path and check solo-vps move --help.\n")
@@ -309,6 +309,14 @@ def main(argv=None):
 
     parser = OperatorParser(prog="solo-vps")
     commands = parser.add_subparsers(dest="command", required=True)
+    if argv[:1] == ["migrate"]:
+        if not (ROOT / "scripts/operator_migrate.py").is_file() or not (ROOT / "templates/portable/runner.py").is_file():
+            print('{"schema":"solo-vps.migrate.v1","request_ok":false,"reason_code":"FULL_SOURCE","exit_code":2}')
+            return 2
+        from scripts import operator_migrate
+        operator_migrate.parser(commands)
+        return operator_migrate.command(parser.parse_args(argv))
+    commands.add_parser("migrate", help="move a portable Coolify service between hosts (full source checkout only)")
     if argv[:1] == ["worker"]:
         if not (ROOT / "ansible/playbooks/worker.yml").is_file() or not (ROOT / "scripts/operator_worker.py").is_file():
             print('{"schema":"solo-vps.worker.v1","request_ok":false,"reason_code":"FULL_SOURCE","exit_code":2}')

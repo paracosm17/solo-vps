@@ -755,6 +755,10 @@ class OperatorCliTests(unittest.TestCase):
             self.assertEqual(run.returncode, 2)
             self.assertEqual(json.loads(run.stdout)["reason_code"], "FULL_SOURCE")
 
+            run = subprocess.run([str(installed), "migrate", "status"], cwd=home, capture_output=True)
+            self.assertEqual(run.returncode, 2)
+            self.assertEqual(json.loads(run.stdout)["reason_code"], "FULL_SOURCE")
+
             run = subprocess.run([str(installed), "worker", "status"], cwd=home, capture_output=True)
             self.assertEqual(run.returncode, 2)
             self.assertEqual(json.loads(run.stdout)["reason_code"], "FULL_SOURCE")

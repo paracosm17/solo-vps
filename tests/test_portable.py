@@ -1,0 +1,256 @@
+"""Two independent durable gates, a one-shot direction decision and a redacted controller."""
+import base64
+from copy import deepcopy
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from scripts import portable_controller as controller, portable_files as files
+from scripts import portable_database as database, portable_model as model
+from scripts.existing_common import Stop, digest
+from scripts.node_inventory import ED25519
+
+
+def example():
+    def endpoint(n):
+        return dict(host=f"192.0.2.{n}", port=22, slot="blog", service=str(n) * 20,
+                    ssh_host_key="ssh-ed25519 " + base64.b64encode(ED25519 + bytes([n]) * 32).decode())
+    return dict(schema=model.FORMAT, app="blog", recipient="age1" + "a" * 58, source=endpoint(1), target=endpoint(2),
+                image="sha256:" + "1" * 64, postgres="sha256:" + "2" * 64)
+
+
+class Records:
+    def __init__(self, root, point=None):
+        self.code = "v1"
+        self.state = root
+        self.spec = example()
+        self.fail = point
+        self.log = []
+        self.proof = digest(b"sealed")
+        self.args = SimpleNamespace(action="status", lab=True)
+        self.entries = {}
+        for name, phase in [("source", "PRIMARY"), ("target", "EMPTY")]:
+            key = digest(name.encode())
+            self.entries[name] = dict(machine=key, ticket=model.ticket(phase, key),
+                                      deployment=key, boot=key, command="same", empty=name == "target")
+
+    def call(self, side, action, **request):
+        record = self.entries[side]
+        if action == "observe":
+            return deepcopy(record)
+        if record != request["expected"]:
+            raise Stop("PLAN_CHANGED")
+        if action == "export":
+            return dict(proof=self.proof, db="fake")
+        op = request["operation"]
+        phase = {"close": "CLOSING", "freeze": "FROZEN", "reserve": "RESERVED", "restore": "STAGED",
+                 "release": "RELEASED", "accept": "OPENING", "start": "ACTIVE", "cancel": "RETURNING",
+                 "abandon": "CANCELLED", "reopen": "RETURNED", "withdraw": "RETURNED"}[action]
+        proof = model.ZERO if phase in ("CLOSING", "RESERVED") else self.proof
+        record["ticket"] = model.ticket(phase, record["ticket"]["generation"], op, proof)
+        self.log.append(action)
+        if sum(int(x["ticket"]["phase"] in model.OPEN) for x in self.entries.values()) > 1:
+            raise AssertionError("two writers")
+        if self.fail == action:
+            self.fail = None
+            raise Stop("OUTCOME_UNKNOWN")
+        return deepcopy(record)
+
+    def run(self, action):
+        self.args.action = action + "-plan"
+        return controller.workflow(self)
+
+    def apply(self, action, plan=None):
+        approval = plan or self.run(action)["plan_id"]
+        self.args.action = action
+        self.args.approve_plan = approval
+        return controller.workflow(self)
+
+
+class TransferTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        stub = patch.object(controller, "age", side_effect=lambda _, data: digest(data).encode())
+        stub.start()
+        self.addCleanup(stub.stop)
+
+    def test_pinned_profile(self):
+        model.profile(example(), False)
+        for field in ("host", "service", "ssh_host_key"):
+            bad = example()
+            bad["target"][field] = bad["source"][field]
+            with self.subTest(field=field), self.assertRaises(Stop):
+                model.profile(bad, False)
+        for field, value in (("host", "127.0.0.1"), ("port", True), ("slot", "../other"), ("option", "x")):
+            bad = example()
+            bad["target"][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                model.profile(bad, False)
+        with self.assertRaises(Stop):
+            model.profile(example(), True)
+
+    def test_all_forward_ack_losses(self):
+        for point in ("reserve", "close", "freeze", "restore", "release", "accept", "start"):
+            with self.subTest(point=point), tempfile.TemporaryDirectory() as root:
+                session = Records(Path(root), point)
+                with self.assertRaisesRegex(Stop, "OUTCOME_UNKNOWN"):
+                    session.apply("stage")
+                    session.apply("activate")
+                if point in ("reserve", "close", "freeze", "restore"):
+                    session.apply("stage")
+                session.apply("activate")
+                self.assertEqual(session.apply("activate")["reason_code"], "NO_OP")
+                self.assertEqual(session.log, ["reserve", "close", "freeze", "restore", "release", "accept", "start"])
+                with self.assertRaisesRegex(Stop, "DIRECTION_LOCKED"):
+                    session.run("return")
+
+    def test_return_never_opens_two_writers(self):
+        for point in ("cancel", "abandon", "reopen"):
+            with self.subTest(point=point), tempfile.TemporaryDirectory() as root:
+                session = Records(Path(root), point)
+                session.apply("stage")
+                with self.assertRaisesRegex(Stop, "OUTCOME_UNKNOWN"):
+                    session.apply("return")
+                session.apply("return")
+                self.assertEqual(session.apply("return")["reason_code"], "NO_OP")
+                with self.assertRaisesRegex(Stop, "DIRECTION_LOCKED"):
+                    session.run("activate")
+                self.assertEqual(session.log[-3:], ["cancel", "abandon", "reopen"])
+
+    def test_reissue_after_reservation(self):
+        session = Records(self.root, "reserve")
+        with self.assertRaisesRegex(Stop, "OUTCOME_UNKNOWN"):
+            session.apply("stage")
+        op, _, pair = controller.observe(session)
+        self.assertEqual(session.apply("return")["phase"], "RETURNED")
+        self.assertNotIn("close", session.log)
+        with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+            controller.perform(session, "stage", op, pair)
+
+    def test_empty_source(self):
+        session = Records(self.root)
+        session.entries["source"]["empty"] = True
+        with self.assertRaisesRegex(Stop, "EMPTY_SOURCE"):
+            session.apply("stage")
+        self.assertFalse(session.log)
+
+    def test_lost_local_copy_after_release(self):
+        session = Records(self.root, "release")
+        session.apply("stage")
+        with self.assertRaisesRegex(Stop, "OUTCOME_UNKNOWN"):
+            session.apply("activate")
+        folder, = self.root.glob("transfer-*")
+        folder.rename(self.root / "saved")
+        session.args.action = "status"
+        observation = controller.workflow(session)
+        self.assertEqual(observation["reason_code"], "ARCHIVE_REQUIRED")
+        self.assertEqual(observation["phase"], "RELEASED")
+        self.assertEqual(observation["direction"], "FORWARD_ONLY")
+        self.assertEqual(session.apply("archive")["reason_code"], "ARCHIVED")
+        self.assertEqual(session.apply("archive")["reason_code"], "NO_OP")
+        self.assertEqual(session.apply("activate")["phase"], "PRIVATE_READY")
+
+    def test_service_unavailable_after_first_target_write(self):
+        session = Records(self.root)
+        session.apply("stage")
+        session.apply("activate")
+        session.args.action = "status"
+        def degraded(side, action):
+            if action == "observe":
+                raise Stop("APPLICATION_HEALTH")
+            self.assertEqual(action, "receipt")
+            return session.entries[side]["ticket"]
+        with patch.object(session, "call", side_effect=degraded):
+            info = controller.workflow(session)
+        self.assertEqual(info["reason_code"], "APPLICATION_HEALTH")
+        self.assertEqual(info["phase"], "UNVERIFIED")
+        self.assertEqual(info["direction"], "FORWARD_ONLY")
+        self.assertEqual(info["receipts"], {"source": "RELEASED", "target": "ACTIVE"})
+
+    def test_plan_binds_direction_and_boot(self):
+        session = Records(self.root)
+        approval = session.run("stage")["plan_id"]
+        session.entries["source"]["boot"] = "another"
+        with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+            session.apply("stage", approval)
+        self.assertFalse(session.log)
+        session.apply("stage")
+        other = session.run("return")["plan_id"]
+        with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+            session.apply("activate", other)
+        self.assertNotIn("release", session.log)
+
+    def test_stale_controller_cannot_reverse_release(self):
+        session = Records(self.root)
+        session.apply("stage")
+        op, phase, pair = controller.observe(session)
+        self.assertEqual(phase, "STAGED")
+        session.apply("activate")
+        with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+            controller.perform(session, "return", op, pair)
+
+    def test_changed_code_mixed_receipts(self):
+        session = Records(self.root)
+        session.apply("stage")
+        session.code = "different"
+        with self.assertRaisesRegex(Stop, "OPERATION_DRIFT"):
+            session.run("activate")
+        session.code = "v1"
+        session.entries["target"]["ticket"]["proof"] = "a" * 64
+        with self.assertRaisesRegex(Stop, "DATA_DRIFT"):
+            session.run("activate")
+
+    def test_missing_or_corrupt_archive_prevents_activation(self):
+        session = Records(self.root)
+        session.apply("stage")
+        folder, = self.root.glob("transfer-*")
+        doc = folder / "data.age"
+        doc.write_bytes(b"wrong")
+        with self.assertRaisesRegex(Stop, "ARCHIVE_DRIFT"):
+            session.run("activate")
+        folder.rename(folder.with_name("saved"))
+        with self.assertRaisesRegex(Stop, "ARCHIVE_REQUIRED"):
+            session.run("activate")
+        self.assertEqual(session.apply("return")["phase"], "RETURNED")
+
+    def test_two_service_commands(self):
+        session = Records(self.root)
+        session.entries["target"]["command"] = "another"
+        with self.assertRaisesRegex(Stop, "COMMAND_DRIFT"):
+            session.run("stage")
+
+    def test_copy_bounds(self):
+        self.assertEqual(files.contents({"dir": [0o700, None], "dir/x": [0o600, "YQ=="]})[1], 1)
+        for name in ("../other", "boo/../x", "/abs", "", "./child", "child/x", "test\n", "x\\y"):
+            with self.subTest(name=name), self.assertRaises(Stop):
+                files.contents({name: [0o600, ""]})
+        for mode in (0o1777, -1, True, 0o666, 0o200):
+            with self.subTest(mode=mode), self.assertRaises(Stop):
+                files.contents({"x": [mode, ""]})
+        with patch.object(files, "LIMIT", 1), self.assertRaises(Stop):
+            files.contents({"x": [0o600, "YQ=="], "y": [0o600, "Yg=="]})
+
+    def test_rendered_dump(self):
+        def data(key, payload):
+            return b"\\restrict " + key + b"\nCOPY events\n" + payload + b"\n\\unrestrict " + key + b"\n"
+        db = database.Database("fake")
+        with patch.object(db, "dump", side_effect=[data(b"a", b"1"), data(b"b", b"1"),
+                                                   data(b"b", b"2"), b"no footer"]):
+            first = db.signature()
+            self.assertEqual(first, db.signature())
+            self.assertNotEqual(first, db.signature())
+            with self.assertRaisesRegex(Stop, "PG_DUMP_FORMAT"):
+                db.signature()
+
+    def test_role_and_size(self):
+        db = database.Database("fake")
+        with patch.object(db, "sql", side_effect=[b"t", b""]):
+            with self.assertRaisesRegex(Stop, "DATABASE_ROLE"):
+                db.check()
+        with patch.object(database, "LIMIT", 6):
+            with self.assertRaisesRegex(Stop, "DUMP_FORMAT"):
+                db.import_dump(b"PGDMPff", "a" * 64)
