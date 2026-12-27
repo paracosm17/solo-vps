@@ -121,7 +121,7 @@ def locked(write_access=False, *, allow_unpaired=False):
                 # Never delete it, or start a new transaction over it.
                 require(allow_unpaired, "CHECK_GUARD_DIRECTORY")
                 interrupted_files(fd, extra, job, current)
-                require(job["state"] == "ARMED", "CHECK_GUARD_DIRECTORY")
+                require(job["state"] == "ARMED" or not write_access, "CHECK_GUARD_DIRECTORY")
             history = reservation.setup._history(fd, 0)
             require(history and history["completed"] == "platform" and history["pending"] is None
                     and not {"recovery", "edge", "connector"}.intersection(history["session"])
@@ -221,7 +221,13 @@ def compare(plan, current):
 
 
 def describe(component=None):
-    with locked(allow_unpaired=True) as (_, session, active, prior, reservation_record):
+    with locked(allow_unpaired=True) as (fd, session, active, prior, reservation_record):
+        if prior and prior["state"] == "CANCELLED" and any(
+                name.startswith(".reservation.json.") and name.endswith(".tmp") for name in os.listdir(fd)):
+            require(prior["plan"]["installation"] == session["installation_id"]
+                    and prior["plan"]["session"] == digest(encode(session)), "WRONG_HOST")
+            return dict(report(prior), reason_code="CHECK_GUARD_DIRECTORY", phase="CANCELLED",
+                        installer=prior["installer"], changes=0, next_action="REVIEW_TEMPORARY_CLAIM", exit_code=2)
         if reservation_record or (prior and prior["state"] in ("ARMED", "INSTALLING")):
             info = report(prior)
             try:
@@ -371,7 +377,7 @@ def dispatch(action, component, key):
     require(os.geteuid() == 0, "ON_VPS_ROOT_REQUIRED")
     require(action in ("apply", "resume", "cancel") and component in packages.COMPONENTS, "CHECK_INPUTS")
     require(stable.scope_empty(unit(key)), "OPERATION_ACTIVE")
-    if action == "cancel":  # Runs only after the transient unit has gone.
+    if action == "cancel":
         return end(component, key, cancel=True)
     result = subprocess.run(["/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
         "--unit=" + unit(key), "--property=Type=exec", "--property=ExitType=cgroup",

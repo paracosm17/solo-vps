@@ -162,6 +162,23 @@ class Transaction(unittest.TestCase):
             read.return_value = b"unknown"
             self.assertRaisesRegex(Stop, "UNKNOWN_TEMPORARY_CLAIM", host.interrupted_files, 8, {temp}, self.doc, None)
 
+    def test_cancelled_unpublished_ticket_preserves_diagnosis(self):
+        session = {"installation_id": self.plan["installation"]}
+        self.plan["session"] = digest(encode(session))
+        self.doc.update(state="CANCELLED", key=digest(encode(self.plan)))
+
+        @contextmanager
+        def previous(**options):
+            yield 5, session, None, self.doc, None
+
+        with patch.object(host, "locked", previous), patch.object(host.os, "listdir",
+                return_value=[".reservation.json.0123456789abcdef.tmp"]), patch.object(host.os, "unlink") as unlink:
+            info = host.describe()
+            self.assertEqual(info["phase"], "CANCELLED")
+            self.assertEqual(info["plan_id"], self.doc["key"])
+            self.assertEqual((info["reason_code"], info["changes"]), ("CHECK_GUARD_DIRECTORY", 0))
+            unlink.assert_not_called()
+
     def test_stable_worker_rechecks_portable_gate(self):
         candidate = dict(origin={"version": "4.7.12"}, target={"version": "4.7.13"})
         lease = Mock()
