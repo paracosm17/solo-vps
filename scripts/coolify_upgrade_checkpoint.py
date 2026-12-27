@@ -12,6 +12,10 @@ import tarfile
 import tempfile
 
 
+ENGINE = ["/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "exec"]
+CLEAN = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8", "HOME": "/root"}
+
+
 def checkpoint(data: Path, destination: Path, run=subprocess.run) -> Path:
     # Never overwrite an earlier checkpoint, including after a failed attempt.
     for name in ("source", "ssh", ".solo-vps-managed"):
@@ -26,15 +30,15 @@ def checkpoint(data: Path, destination: Path, run=subprocess.run) -> Path:
     dump = result / "coolify-db.dump"
     with dump.open("xb") as stream:
         os.chmod(dump, 0o600)
-        run(["/usr/bin/docker", "exec", "coolify-db", "sh", "-c",
+        run([*ENGINE, "coolify-db", "sh", "-c",
              'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom'],
-            stdout=stream, stderr=subprocess.PIPE, check=True)
+            stdout=stream, stderr=subprocess.PIPE, check=True, env=CLEAN, cwd="/", timeout=900)
     if dump.stat().st_size == 0:
         raise ValueError("empty Coolify database dump")
     # Validate the archive with the matching PostgreSQL tools already in the container.
     with dump.open("rb") as stream:
-        run(["/usr/bin/docker", "exec", "-i", "coolify-db", "pg_restore", "--list"],
-            stdin=stream, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
+        run([*ENGINE, "-i", "coolify-db", "pg_restore", "--list"],
+            stdin=stream, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True, env=CLEAN, cwd="/", timeout=900)
     archive = result / "control-plane.tar.gz"
     with tarfile.open(archive, "w:gz", dereference=False) as stream:
         for name in ("source", "ssh", ".solo-vps-managed"):
