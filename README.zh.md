@@ -21,7 +21,7 @@
 
 Solo VPS 可以在一台全新的 Ubuntu 服务器上安装并验证 Coolify。通过 HTTPS 登录面板后，你可以启动现成的服务、部署容器镜像，或将自己的应用接入 GitHub Actions。
 
-**[v1.5.0 新功能](releases/v1.5.0.md) · 逐项更新。** 为 Solo VPS、Coolify、Docker 或 Ubuntu [查看维护计划](docs/maintenance.zh.md)。核对版本，批准单个步骤，断线后查询实际结果。
+**[v1.6.0 新增](releases/v1.6.0.md) · 演练服务器丢失。** 使用同一份加密备份[恢复 Coolify、可迁移服务的数据库和上传文件](docs/rebuild.zh.md)。请预先准备空白目标主机。注册所有者会阻止导入。
 
 在 Linux 项目目录运行离线示例，使用模拟数据，无需服务器或密钥。
 
@@ -53,7 +53,7 @@ bin/solo-vps nodes demo
 | 工作站 | 支持 SSH 和 SCP 的 Windows PowerShell 或 Linux/WSL |
 | 域名 | 可修改 DNS 记录 |
 
-以下方式**任选其一**。[v1.5.0](releases/v1.5.0.md) 的手动安装和安装向导均支持上述两个 Ubuntu 版本。
+以下方式**任选其一**。[v1.6.0](releases/v1.6.0.md) 的手动安装和安装向导均支持上述两个 Ubuntu 版本。
 
 - **[手动配置 VPS 和 Coolify](https://docs.solo-vps.smisla.net/zh/quick-start/)**。逐条执行命令，按步骤完成配置并验证管理员登录。
 - **[使用安装向导](docs/setup.zh.md)**。按提示在两个 SSH 会话中操作。保持服务商控制台可用，在浏览器中注册首个所有者账户。
@@ -68,11 +68,11 @@ make setup → make apply → make secure → make platform → make verify
 
 ### 维护与实验性功能
 
-在已注册的 Linux 控制端上，进入已验证的 v1.5.0 源码目录，运行 `bin/solo-vps next` 查看当前状态和上次报告。若操作中断，请保留操作日志，先[检查原因](docs/agents.zh.md)再重试。
+在已注册的 Linux 控制端上，进入已验证的 v1.6.0 源码目录，运行 `bin/solo-vps next` 查看当前状态和上次报告。若操作中断，请保留操作日志，先[检查原因](docs/agents.zh.md)再重试。
 
 默认的 **Reviewed** 通道安装 [Coolify 4.7.10](config/coolify-release.yml)。实验性的**智能体安装技能和 Coolify Stable 通道仅支持 Ubuntu 24.04 amd64**。Stable 仅用于可随时重建的测试主机。[私有虚拟机测试](reviews/2026-12-17-solo-vps-test-lab.md)覆盖了从 4.7.10 到 4.7.11 的补丁升级。如果已对正常运行的 4.7.11 面板执行冷迁移，请核对[恢复管理能力的前提条件](https://docs.solo-vps.smisla.net/zh/move/#recover-management)。
 
-若要用新的测试 VPS 试用安装技能，请[下载 v1.5.0 安装包](https://github.com/paracosm17/solo-vps/releases/download/v1.5.0/solo-vps-setup.zip)，然后[验证文件并准备私有配置](docs/agents.zh.md)。只向智能体提供文件路径。使用公网 DNS 的完整 `--apply` 流程仍待验证。
+若要用新的测试 VPS 试用安装技能，请[下载 v1.6.0 安装包](https://github.com/paracosm17/solo-vps/releases/download/v1.6.0/solo-vps-setup.zip)，然后[验证文件并准备私有配置](docs/agents.zh.md)。只向智能体提供文件路径。使用公网 DNS 的完整 `--apply` 流程仍待验证。
 
 可以先用示例数据运行[离线演示](experiments/topology/README.md)。操作实际部署前，请先核对 [Mini 的要求](https://docs.solo-vps.smisla.net/zh/mini/)。
 
@@ -85,7 +85,7 @@ make setup → make apply → make secure → make platform → make verify
 | 备份数据库或服务器 | [PostgreSQL](https://docs.solo-vps.smisla.net/zh/operations/postgresql-backups/) · [异地备份](https://docs.solo-vps.smisla.net/zh/operations/offsite-backups/) |
 | 确认迁移后能保留哪些数据 | [离线迁移清单](docs/move.zh.md)（预览） |
 | 检查现有基础设施 | [观察现有主机](docs/existing.zh.md) |
-| 比较当前版本、已审核版本和上游版本 | [跨版本更新](docs/operations/updates.zh.md)（v1.5.0 CLI） |
+| 比较当前版本、已审核版本和上游版本 | [跨版本更新](docs/operations/updates.zh.md)（v1.6.0 CLI） |
 | 设置告警、历史日志或主机指标 | [可用性](https://docs.solo-vps.smisla.net/zh/operations/external-uptime/) · [日志](https://docs.solo-vps.smisla.net/zh/operations/observability/) · [指标](https://docs.solo-vps.smisla.net/zh/operations/metrics/) |
 | 更新或恢复已有安装 | [更新步骤](https://docs.solo-vps.smisla.net/zh/operations/updates/) · [原主机丢失后的恢复](https://docs.solo-vps.smisla.net/zh/disaster-recovery/) |
 | 查找命令 | [命令参考](https://docs.solo-vps.smisla.net/zh/command-reference/) |

@@ -949,7 +949,7 @@ validate-disaster-recovery: ## Validate M16 lost-VPS recovery inputs, staging an
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(DISASTER_RECOVERY_CONTRACT_VALIDATOR) .
 
 test-disaster-recovery: ## Run M16 recovery-kit, Coolify-instance restore and contract regressions
-	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_disaster_recovery tests.test_disaster_recovery_contract
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_rebuild tests.test_disaster_recovery tests.test_disaster_recovery_contract
 
 recovery-kit-export: ## Export a private recovery kit; copy and verify it off the VPS before claiming DR readiness
 	@test -n "$(RECOVERY_KIT_OUTPUT)" || { printf '%s\n' 'ERROR: set RECOVERY_KIT_OUTPUT to a new protected archive path.' >&2; exit 2; }

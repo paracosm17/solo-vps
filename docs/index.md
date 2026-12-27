@@ -14,6 +14,8 @@ If both hosts are ready, [move a compatible service](portable.md) in a maintenan
 
 Before changing the panel, Docker or Ubuntu, [review one maintenance step](maintenance.md). The administrator can separately select a compatible staged release.
 
+[Rehearse restoring a host](rebuild.md) on a specially prepared, isolated replacement with no registered users. Check Coolify, Portable databases and uploads before a separate traffic decision.
+
 ## Start here
 
 For your first Solo VPS installation, use a fresh VPS running **Ubuntu 26.04 LTS** (recommended) or **24.04 LTS**. Keep the provider console open until you have verified the new SSH login.

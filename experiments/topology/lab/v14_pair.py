@@ -30,7 +30,7 @@ def guest(node, command, data=b"", check=True):
     return p.invoke(node, "sudo -n bash -euo pipefail -c " + shlex.quote(command), data, check=check)
 
 
-def images():
+def images(*, standalone=False):
     base = 'alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2'
     spec = ('FROM ' + base + '\nRUN apk add --no-cache python3 postgresql-client\nCOPY app.py /demo.py\n').encode()
     archive = io.BytesIO()
@@ -51,6 +51,8 @@ def images():
     # Transfer only the synthetic image, entirely in memory.
     image = guest("prod", f"docker save {IMAGE} | gzip -1").stdout
     need(0 < len(image) < (256 << 20), "bounded image transport")
+    if standalone:
+        return image
     guest("edge", "gzip -d | docker load", image)
     proof = [guest(node, f"docker image inspect --format '{{{{.Id}}}}' {IMAGE} {PG}").stdout for node in NODES]
     need(proof[0] == proof[1] and len(proof[0].splitlines()) == 2, "image identity mismatch")
@@ -99,10 +101,10 @@ nft list chain inet portable_lab external | grep -q 'counter packets 0 bytes 0 d
     print("PASS fixture outbound fence")
 
 
-def enroll(node, slot="notes", restart=False, stop=False):
+def enroll(node, slot="notes", restart=False, stop=False, *, standalone=False):
     slot = physical(slot)
     result = guest("prod", f"python3 -IB {WORK}/experiments/topology/lab/v14_panel.py {p.token('prod')} "
-                   + node + " " + slot + (" restart" if restart else " stop" if stop else ""))
+                   + node + " " + slot + (" restart" if restart else " stop" if stop else " standalone" if standalone else ""))
     row = json.loads(result.stdout)
     need(re.fullmatch("[a-z0-9]{16,64}", row["service"]), "panel ID")
     dest = p.lab.owned(p.work(node)) / ("service-" + slot)

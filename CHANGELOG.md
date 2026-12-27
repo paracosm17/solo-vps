@@ -6,6 +6,14 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-27
+
+- [Rebuild a small guided Coolify host](docs/rebuild.md) from an encrypted generation that covers the panel and every declared Portable PostgreSQL service and upload.
+- Plan one maintenance outage. Verify the exact copy independently and isolate an empty replacement across a reboot before transferring data.
+- Keep the new administrator and local panel SSH key. Verify the saved settings, databases, uploads and service health before opening each private writer.
+- Check interrupted operations by phase and write access. Stop on ambiguous imports and require a new approval to resume a staged opening after reboot. Public traffic stays under owner control.
+- See [the release scope](releases/v1.6.0.md) and [recovery evidence](reviews/v1.6-acceptance.md).
+
 ## [1.5.0] - 2026-12-27
 
 - [Review one maintenance step](docs/maintenance.md) for a compatible Solo VPS checkout, a Coolify Stable patch, Docker or selected Ubuntu security packages.

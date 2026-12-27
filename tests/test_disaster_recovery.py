@@ -425,6 +425,11 @@ class CoolifyInstanceRestoreTests(unittest.TestCase):
 
         value = restore.resolve_localhost_private_key_uuid("coolify", "coolify", runner=runner)
         self.assertEqual(value, "localhostkey123")
+        self.assertIn("/var/run/postgresql", seen["command"])
+        self.assertIn("5432", seen["command"])
+        self.assertIn("/usr/bin/env", seen["command"])
+        restore.resolve_localhost_private_key_uuid("coolify", "coolify", runner=runner, container="a" * 64)
+        self.assertEqual(seen["command"][2], "a" * 64)
         sql = seen["command"][-1]
         self.assertIn("JOIN private_keys", sql)
         self.assertIn("s.id = 0", sql)

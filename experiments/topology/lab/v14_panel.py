@@ -33,7 +33,8 @@ def run():
 
     name = "portable-move"
     servers = api("GET", "servers")
-    need(len(servers) == 2, "panel and one worker")
+    standalone = len(sys.argv) == 5 and sys.argv[4] == "standalone"
+    need(len(servers) == (1 if standalone else 2), "unexpected panel inventory")
     selected, = [row for row in servers if (row["ip"] == "host.docker.internal") == (side == "prod")]
     need(selected["is_usable"], "server unavailable")
     existing = [r for r in api("GET", "projects") if r["name"] == name]

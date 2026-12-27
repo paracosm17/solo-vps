@@ -104,6 +104,7 @@ plugins:
             Deployment workers: Рабочие узлы
             Move one service: Перенос сервиса
             Maintenance window: Окно обслуживания
+            Rebuild a host: Восстановление сервера
             Mini and Autopilot: Mini и Autopilot
             Files and state: Файлы и состояние
             Architecture: Архитектура
@@ -176,6 +177,7 @@ plugins:
             Deployment workers: 部署节点
             Move one service: 迁移单个服务
             Maintenance window: 维护窗口
+            Rebuild a host: 重建主机
             Mini and Autopilot: Mini 与 Autopilot
             Files and state: 文件与状态
             Architecture: 系统架构
@@ -225,7 +227,7 @@ validation:
     anchors: warn
 
 extra:
-  version: v1.5.0
+  version: v1.6.0
   icons:
     index: BookOpen
     quick-start: Rocket
@@ -322,6 +324,7 @@ nav:
       - Deployment workers: workers.md
       - Move one service: portable.md
       - Maintenance window: maintenance.md
+      - Rebuild a host: rebuild.md
       - Mini and Autopilot: mini.md
       - Files and state: state-layout.md
       - Architecture: architecture.md

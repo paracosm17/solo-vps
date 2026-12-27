@@ -7,7 +7,7 @@ import subprocess
 from scripts.existing_common import digest, require
 from scripts.portable_model import LIMIT
 
-ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"}
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C", "DOCKER_HOST": "unix:///var/run/docker.sock"}
 
 
 def run(*argv, data=b"", limit=2 << 20, timeout=40, failure="DOCKER_FAILED"):

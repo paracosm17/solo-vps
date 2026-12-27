@@ -21,8 +21,9 @@ PROXY_UNIT = re.compile(r"solo-vps-proxy-[0-9a-f]{64}\.service")
 PLATFORM_UNIT = re.compile(r"solo-vps-platform-[0-9a-f]{64}\.service")
 SETUP_UNIT = re.compile(r"solo-vps-setup-[0-9a-f]{64}\.service")
 MAINTENANCE_UNIT = re.compile(r"solo-vps-maintenance-[0-9a-f]{64}\.service")
+REBUILD_UNIT = re.compile(r"solo-vps-rebuild-[0-9a-f]{64}\.service")
 SCOPE_UNITS = {"proxy": PROXY_UNIT, "platform": PLATFORM_UNIT, "setup": SETUP_UNIT,
-               "maintenance": MAINTENANCE_UNIT}
+               "maintenance": MAINTENANCE_UNIT, "rebuild": REBUILD_UNIT}
 PROXY_NONCE = re.compile(r"[0-9a-f]{64}")
 PROXY_ADMIN = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 PROXY_CHECKPOINT = re.compile(r"/var/lib/solo-vps/checkpoints/proxy-[A-Za-z0-9_-]{1,64}")
@@ -388,9 +389,9 @@ def validate_reservation(record):
         or not isinstance(record["operation_kind"], str) or record["operation_kind"] not in SCOPE_UNITS
         or not _matches(SCOPE_UNITS[record["operation_kind"]], record["scope_id"])
         or not _matches(DIGEST, record["request_sha256"])
-        or (record["operation_kind"] == "maintenance" and (
+        or (record["operation_kind"] in ("maintenance", "rebuild") and (
             record["state"] != "active" or record["generation"] != 1
-            or record["scope_id"] != "solo-vps-maintenance-" + record["operation_id"] + ".service"
+            or record["scope_id"] != "solo-vps-" + record["operation_kind"] + "-" + record["operation_id"] + ".service"
             or record["request_sha256"] != "sha256:" + record["operation_id"]))
         or (record["predecessor_sha256"] is not None and not _matches(DIGEST, record["predecessor_sha256"]))
         or (record["generation"] == 1 and record["predecessor_sha256"] is not None)

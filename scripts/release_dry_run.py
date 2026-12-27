@@ -83,6 +83,21 @@ V15_CONTRACT = {
     "scripts/maintenance_source.py": ("SOURCE_SELECTED", "SIBLING_REQUIRED", "STATE_CHANGED"),
     "scripts/maintenance_packages.py": ("DEPENDENCY_REVIEW", "PACKAGE_SET_CHANGED", "noble-security"),
 }
+V16_CONTRACT = {
+    **V15_CONTRACT,
+    "releases/v1.6.0.md": ("4.7.13", "4.7.10", "FULL_SOURCE", "24.04", "26.04"),
+    "reviews/v1.6-acceptance.md": ("V3", "V2", "4.7.13"),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v1.6.0"',),
+    "skills/solo-vps-setup/SKILL.md": ("v1.6.0", "FULL_SOURCE", "worker status"),
+    **{"docs/rebuild" + suffix + ".md": ("rebuild capture-plan", "rebuild inspect", "rebuild isolate",
+                                          "rebuild restore-plan", "rebuild status", "INSPECT_PARTIAL_IMPORT",
+                                          "PRIVATE_VERIFIED", "FULL_SOURCE", "OWNER_ATTESTED")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/rebuild_capture.py": ("CHECK_SOURCE_AFTER_REBOOT", "CLOSING", "STORED"),
+    "scripts/rebuild_restore.py": ("REBOOT_REQUIRED", "INSPECT_PARTIAL_IMPORT", "PRIVATE_VERIFIED"),
+    "scripts/rebuild_panel.py": ("PANEL_SCOPE", "INVENTORY_DISAGREES", "TARGET_OCCUPIED"),
+    "scripts/operator_rebuild.py": ("GENERATION_CHECKED", "ARCHIVE_MISMATCH", "VERIFY_EXTERNAL_COPY"),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
@@ -90,6 +105,7 @@ CONTRACTS = {
     "v1.3.0": V13_CONTRACT,
     "v1.4.0": V14_CONTRACT,
     "v1.5.0": V15_CONTRACT,
+    "v1.6.0": V16_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"

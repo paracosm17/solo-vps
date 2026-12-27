@@ -1,12 +1,12 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2026-12-27
-> **v1.5.0 scope** · [Release notes](releases/v1.5.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
+> **v1.6.0 scope** · [Release notes](releases/v1.6.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Rebuild a declared installation on new hardware from an independent protected copy. Keep the recovered services isolated until the owner verifies the data and decides where traffic should go.
+> **Next action:** Delegate one approved maintenance action to an agent without granting shell, Docker or signing access. Prove that expired, revoked and replayed instructions cannot start another change.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
@@ -19,7 +19,7 @@ Each row is a delivery target. Only a linked acceptance record establishes what 
 | [1.3](reviews/v1.3-acceptance.md) | Prepare, service and replace a deployment worker (V3) | Fresh Ubuntu, independent administrator, deny public ports, deploy via Coolify, drain, revoke and replace with a distinct identity |
 | [1.4](reviews/v1.4-acceptance.md) | Move a portable service, uploads and PostgreSQL with downtime (V3) | Restore on another host, compare data, fence the previous writer, rehearse interruption and rollback |
 | [1.5](reviews/v1.5-acceptance.md) | Review one change per maintenance window (V3) | Explain compatible actions for Solo VPS, Coolify, Docker and Ubuntu, bind changes to the plan and recheck availability |
-| 1.6 | Rebuild a small installation from protected copies | Isolated fresh targets, independent keys, exact snapshot, application checks and explicit traffic handoff |
+| [1.6](reviews/v1.6-acceptance.md) | Rebuild one guided installation from a protected copy (V3) | Empty target, independent SSH and registration, exact snapshot, application checks and explicit stop before handing off traffic |
 | 1.7 | Delegate bounded maintenance | Signed actions with expiry, separation of owner and agent, replay and revocation tests |
 | 1.8 | Choose where a workload belongs | Resource, price, performance and policy constraints, with a reason for every excluded node |
 | 1.9 | Trust retries and upgrades | Timed soak, crash and compatibility matrix, concise operator surface |
