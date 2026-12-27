@@ -131,6 +131,17 @@ class Transaction(unittest.TestCase):
         self.key = digest(encode(self.plan))
         self.doc = dict(schema=1, state="ARMED", plan=self.plan, key=self.key, installer="NOT_STARTED")
 
+    def test_check_present_and_missing_container_health(self):
+        row = KEY + " sha256:" + "b" * 64 + " running "
+        for health in ("none", "healthy", "unhealthy", "starting"):
+            with self.subTest(health=health), patch.object(host.host, "docker",
+                                                           side_effect=[KEY, row + health]) as docker:
+                if health in ("none", "healthy"):
+                    self.assertEqual(host.running()["count"], 1)
+                else:
+                    self.assertRaisesRegex(Stop, "CHECK_WORKLOADS", host.running)
+                self.assertIn('index .State "Health"', docker.call_args.args[2])
+
     def test_durable_ticket(self):
         current = host.ticket(self.doc)
         self.assertEqual(host.guard.validate_reservation(current), current)

@@ -149,7 +149,7 @@ def running():
     ids = sorted(host.docker("ps", "--no-trunc", "-q").splitlines())
     require(0 < len(ids) <= 256 and all(HEX.fullmatch(v) for v in ids), "CHECK_WORKLOADS")
     rows = host.docker("inspect", "-f",
-        "{{.Id}} {{.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}",
+        '{{.Id}} {{.Image}} {{.State.Status}} {{if index .State "Health"}}{{.State.Health.Status}}{{else}}none{{end}}',
         *ids).splitlines()
     require(len(rows) == len(ids) and all(re.fullmatch(item + r" sha256:[0-9a-f]{64} running (?:none|healthy)", line)
             for item, line in zip(ids, rows)), "CHECK_WORKLOADS")
