@@ -1,8 +1,8 @@
-# ADR-0016 · A protected recovery generation for one guided installation
+# ADR-0016: A protected recovery generation for one guided installation
 
-## Status
+Status: Accepted
 
-Accepted for the experimental single-host profile in 1.6. See [the recovery exercise](../../reviews/v1.6-acceptance.md).
+This decision applies to the experimental single-host profile in 1.6. See [the recovery exercise](../../reviews/v1.6-acceptance.md).
 
 ## Context
 
