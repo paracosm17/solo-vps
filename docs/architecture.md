@@ -82,7 +82,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | ADR | Status | Proposal |
 | --- | --- | --- |
 | [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | **Accepted** | [Register application hosts](nodes.md) in one team while preserving ingress ownership |
-| [`ADR-0013`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | **Proposed** | Prepare and retire private deployment workers without moving the gateway |
+| [`ADR-0013`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | **Accepted** | Prepare and retire private deployment workers without moving the gateway |
 
 ## Trust and exposure boundaries
 

@@ -75,13 +75,25 @@ class ModelTests(unittest.TestCase):
     def test_unit_definition_before_start(self):
         name = target.DEPLOY
         approved = dict(NeedDaemonReload="no", DropInPaths="", FragmentPath=str(target.UNITS / name))
+        first = dict(approved, FragmentPath=str(target.UNITS / target.FILTER), ActiveState="active")
+        payload = b"file"
+        expected = digest(payload)
+        with patch.object(worker_filter, "unit_state", side_effect=[first, approved]), patch.object(
+                worker_filter, "exclusive_filter", return_value=True), patch.object(
+                Path, "is_symlink", return_value=False), patch.object(
+                Path, "read_bytes", return_value=payload), patch.object(worker_filter, "matches", return_value=True):
+            self.assertTrue(worker_filter.before_start(expected, expected, expected))
         for modified in (dict(NeedDaemonReload="yes"), dict(DropInPaths="/extra"), dict(FragmentPath="/other")):
             bad = dict(approved, **modified)
             with patch.object(worker_filter, "unit_state", return_value=bad), patch.object(
                     worker_filter, "exclusive_filter", return_value=True):
                 with self.assertRaisesRegex(Stop, "SERVICE_DRIFT"):
                     target.unit(name)
-                self.assertFalse(worker_filter.before_start("a", "b"))
+            with patch.object(worker_filter, "unit_state", side_effect=[first, bad]) as state, patch.object(
+                    worker_filter, "exclusive_filter", return_value=True), patch.object(
+                    Path, "is_symlink", return_value=False), patch.object(Path, "read_bytes", return_value=payload):
+                self.assertFalse(worker_filter.before_start(expected, expected))
+                self.assertEqual([entry.args[0] for entry in state.call_args_list], list(worker_filter.SERVICES))
         with patch.object(worker_filter, "unit_state", return_value=approved):
             target.unit(name)  # The activation state is intentionally transitional.
             with self.assertRaisesRegex(Stop, "SERVICE_DRIFT"):

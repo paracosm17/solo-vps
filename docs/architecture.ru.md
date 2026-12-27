@@ -82,7 +82,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | ADR | Статус | Предложение |
 | --- | --- | --- |
 | [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | **Accepted** | [Реестр серверов приложений](nodes.md) в одной команде с отдельным управлением входом |
-| [`ADR-0013`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | **Proposed** | Подготовка и вывод из эксплуатации рабочих узлов с отдельным входом |
+| [`ADR-0013`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | **Accepted** | Подготовка и вывод из эксплуатации рабочих узлов с отдельным входом |
 
 ## Доступ и сетевые ограничения
 

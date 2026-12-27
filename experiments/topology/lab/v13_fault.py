@@ -41,9 +41,10 @@ def interstage():
     before = w.witness()
     original = w.call("secure-plan")
     # Enable only. Never execute the stock ruleset or flush lab firewall state.
-    link.worker("test $(systemctl is-enabled nftables.service || :) = disabled; test -z \"$(nft list tables)\"")
+    link.worker('state=$(systemctl show -p UnitFileState --value nftables.service); '
+                'test "$state" = disabled; tables=$(nft list tables); test -z "$tables"')
     try:
-        link.worker("systemctl enable nftables.service; test -z \"$(nft list tables)\"")
+        link.worker('systemctl enable nftables.service; tables=$(nft list tables); test -z "$tables"')
         need(w.approved("secure", original["plan_id"], code=2)["reason_code"] == "EXISTING_FILTER"
              and w.witness() == before, "enabled generic loader")
     finally:
@@ -112,7 +113,7 @@ def harden():
     p.login("edge")
     restart()
     held = w.witness()
-    link.worker('test -z "$(docker ps -aq)" && test -z "$(docker volume ls -q)"')
+    link.worker('ids=$(docker ps -aq); volumes=$(docker volume ls -q); test -z "$ids"; test -z "$volumes"')
     try:
         link.worker("systemctl stop docker.socket docker.service")
         need(w.call("secure-plan", code=2)["reason_code"] == "CHECK_DOCKER_INSTALL"

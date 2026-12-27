@@ -52,7 +52,8 @@ test -n "$id" && test "$(echo "$id" | wc -l)" = 1 || exit 1
 published=$(docker port "$id")
 test -z "$published"
 docker exec "$id" wget -qO- http://127.0.0.1 | grep -q 'Welcome to nginx'
-test -z "$(docker ps -q --filter name=^/coolify$)"
+panels=$(docker ps -q --filter name=^/coolify$)
+test -z "$panels"
 """)
     link.panel('web=$(sudo -n docker ps -q --filter ancestor=nginx:alpine); test -z "$web"')
     w.call("status")
@@ -106,7 +107,7 @@ fi""").stdout)
         need(w.call("retire-plan", code=2)["reason_code"] == "WORKER_BUSY", "retirement while busy")
         for item in inventory:
             link.worker("docker rm -f " + item["Id"])
-    link.worker('test -z "$(docker ps -aq)" && test -z "$(docker volume ls -q)"')
+    link.worker('ids=$(docker ps -aq); volumes=$(docker volume ls -q); test -z "$ids"; test -z "$volumes"')
     print("PASS isolated owner drain", len(inventory))
 
 

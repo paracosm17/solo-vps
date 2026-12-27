@@ -84,7 +84,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | ADR | 状态 | 提案 |
 | --- | --- | --- |
 | [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | 已采纳 | 在一个团队中[注册应用主机](nodes.md)，入口由原负责人管理 |
-| [`ADR-0013`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | 提议中 | 准备和停用专用的部署节点，不改变入口 |
+| [`ADR-0013`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | 已采纳 | 准备和停用专用的部署节点，不改变入口 |
 
 ## 信任边界和网络暴露范围
 

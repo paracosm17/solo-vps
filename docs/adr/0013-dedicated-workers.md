@@ -1,6 +1,6 @@
 # ADR-0013: Dedicated application workers
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

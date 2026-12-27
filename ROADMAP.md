@@ -1,12 +1,12 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2026-12-27
-> **v1.2.0 scope** · [Release notes](releases/v1.2.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
+> **v1.3.0 scope** · [Release notes](releases/v1.3.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Extend the isolated worker rehearsal to replacement and independent key revocation before supporting application moves.
+> **Next action:** Exercise a cold application move between enrolled hosts. Check the only writer, database contents and files across interruption and return.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
@@ -16,7 +16,7 @@ Each row is a delivery target. Only a linked acceptance record establishes what 
 
 | Version | User outcome | Evidence required for that scope |
 | --- | --- | --- |
-| 1.3 | Prepare, service and replace a deployment worker | Fresh Ubuntu, independent administrator, deny public ports, deploy via Coolify, drain, revoke and replace with a distinct identity |
+| [1.3](reviews/v1.3-acceptance.md) | Prepare, service and replace a deployment worker (V3) | Fresh Ubuntu, independent administrator, deny public ports, deploy via Coolify, drain, revoke and replace with a distinct identity |
 | 1.4 | Move an application, files and a database | Restore on another host, compare data, fence the previous writer, rehearse interruption and rollback |
 | 1.5 | Run a maintenance window | Explain compatible actions for Solo VPS, Coolify, Docker and Ubuntu, bind changes to the plan and recheck availability |
 | 1.6 | Rebuild a small installation from protected copies | Isolated fresh targets, independent keys, exact snapshot, application checks and explicit traffic handoff |
