@@ -281,6 +281,27 @@ sha256sum /var/lib/solo-vps-agent/permission.json /var/lib/solo-vps-maintenance/
           "package records and", len(workloads), "unchanged workloads, private DB, upload, SSH, TLS and repeat")
 
 
+def test_ca_after_boot():
+    """Coolify may recreate Sentinel during startup. Keep test trust outside every grant."""
+    real_guest()
+    root("""test ! -e /var/lib/solo-vps/operation-guard/reservation.json
+test ! -e /var/lib/solo-vps-maintenance/package.json""")
+    # Wait for the normal startup jobs before reattaching the private lab CA and network.
+    for _ in range(90):
+        if invoke("""test "$(cut -d. -f1 /proc/uptime)" -ge 75 &&
+test "$(sudo -n docker inspect -f '{{.State.Health.Status}}' coolify)" = healthy &&
+test "$(sudo -n docker inspect -f '{{.State.Health.Status}}' coolify-sentinel)" = healthy""",
+                  check=False).returncode == 0:
+            break
+        time.sleep(2)
+    else:
+        raise RuntimeError("check panel startup")
+    identity = root("docker inspect -f '{{.Id}}' coolify-sentinel")
+    p.fixture("sentinel-trust", "probe")
+    need(identity == root("docker inspect -f '{{.Id}}' coolify-sentinel"), "sensor replacement during setup")
+    print("PASS private test trust and fresh heartbeat before the next grant")
+
+
 def restart():
     """A reboot cannot extend a ready grant."""
     real_guest()
@@ -302,6 +323,7 @@ def restart():
     command("revoke", "--operation", permit["operation"], expect="REVOKED")
     need(package_inventory() == original, "package change")
     print("PASS earlier boot permission unusable")
+    test_ca_after_boot()
 
 
 def withdraw():

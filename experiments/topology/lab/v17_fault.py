@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from v15_packages import power_down, private_copy
 from v17_agent import (ACCOUNT, apply, authorize, command, containers, invoke, need, p, package_inventory, real_guest,
-                       request, root)
+                       request, root, test_ca_after_boot)
 
 ZONE = "/opt/solo-lab/agent-fault"
 BOUNDARY = '''            # Test-only pause after the real archive checks on a cold disposable overlay.
@@ -63,11 +63,7 @@ def launch():
         time.sleep(2)
         if invoke("sudo -n systemctl is-active --quiet docker", check=False).returncode == 0:
             break
-    for _ in range(80):
-        if invoke("""test "$(sudo -n docker inspect -f '{{.State.Health.Status}}' coolify)" = healthy""",
-                  check=False).returncode == 0:
-            break
-        time.sleep(3)
+    test_ca_after_boot()
     ready()
 
 
