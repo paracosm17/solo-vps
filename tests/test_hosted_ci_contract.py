@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import pathlib
+import re
 import shutil
 import tempfile
 import unittest
 
-from scripts.validate_hosted_ci_contract import ContractError, validate_root
+from scripts.validate_hosted_ci_contract import DOCS_WORKFLOW, ContractError, validate_root
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -15,7 +16,13 @@ class HostedCiContractTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.tmp.name) / "repo"
-        for relative in (".github/workflows/repository-ci.yml", "Makefile", "docs/testing.md", "docs/release-process.md"):
+        for relative in (
+            ".github/workflows/repository-ci.yml",
+            DOCS_WORKFLOW,
+            "Makefile",
+            "docs/testing.md",
+            "docs/release-process.md",
+        ):
             target = self.root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / relative, target)
@@ -44,6 +51,36 @@ class HostedCiContractTests(unittest.TestCase):
             path.write_text("".join(lines), encoding="utf-8")
             return
         self.fail("ci-fast-source target not found")
+
+    def test_documentation_actions_require_full_commit_pins(self) -> None:
+        path = self.root / DOCS_WORKFLOW
+        source = path.read_text(encoding="utf-8")
+        for action in ("actions/setup-node", "actions/deploy-pages"):
+            with self.subTest(action=action):
+                changed, n = re.subn(re.escape(action) + "@[0-9a-f]{40}", action + "@main", source)
+                self.assertGreater(n, 0)
+                path.write_text(changed, encoding="utf-8")
+                with self.assertRaisesRegex(ContractError, "full commit SHA"):
+                    validate_root(self.root)
+
+    def test_documentation_checkouts_do_not_save_credentials(self) -> None:
+        path = self.root / DOCS_WORKFLOW
+        original = path.read_text(encoding="utf-8")
+        setting = "persist-credentials: false"
+        matches = list(re.finditer(setting, original))
+        self.assertGreaterEqual(len(matches), 2)
+        for match in matches:
+            for replacement in ("", "persist-credentials: true"):
+                with self.subTest(offset=match.start(), replacement=replacement):
+                    changed = original[:match.start()] + replacement + original[match.end():]
+                    path.write_text(changed, encoding="utf-8")
+                    with self.assertRaisesRegex(ContractError, "persist-credentials"):
+                        validate_root(self.root)
+
+    def test_documentation_build_cannot_request_write_permissions(self) -> None:
+        self.mutate(str(DOCS_WORKFLOW), "  build:\n", "  build:\n    permissions: write-all\n")
+        with self.assertRaisesRegex(ContractError, "read-only"):
+            validate_root(self.root)
 
     def test_current_contract_is_valid(self) -> None:
         validate_root(self.root)

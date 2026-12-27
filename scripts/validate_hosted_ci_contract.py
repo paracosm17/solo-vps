@@ -14,6 +14,7 @@ class ContractError(ValueError):
 
 
 WORKFLOW = pathlib.Path(".github/workflows/repository-ci.yml")
+DOCS_WORKFLOW = pathlib.Path(".github/workflows/docs.yml")
 MAKEFILE = pathlib.Path("Makefile")
 TESTING_DOC = pathlib.Path("docs/testing.md")
 RELEASE_DOC = pathlib.Path("docs/release-process.md")
@@ -236,8 +237,36 @@ def validate_docs(root: pathlib.Path) -> None:
     )
 
 
+def validate_docs_workflow(root: pathlib.Path) -> None:
+    data = load_yaml_strings(root / DOCS_WORKFLOW)
+    jobs = data.get("jobs")
+    if not isinstance(jobs, dict) or not {"build", "deploy"}.issubset(jobs):
+        raise ContractError("documentation workflow must have build and deploy jobs")
+    if data.get("permissions") != {"contents": "read"}:
+        raise ContractError("documentation workflow permissions must be read-only")
+
+    for name, job in jobs.items():
+        if not isinstance(job, dict) or not isinstance(job.get("steps"), list):
+            raise ContractError(f"expected documentation steps for {name}")
+        if name != "deploy" and job.get("permissions", data["permissions"]) != {"contents": "read"}:
+            raise ContractError(f"documentation job {name} must be read-only")
+        for step in job["steps"]:
+            if not isinstance(step, dict):
+                raise ContractError(f"invalid documentation step in {name}")
+            if "uses" not in step:
+                continue
+            ref = step["uses"]
+            if not isinstance(ref, str) or not re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", ref):
+                raise ContractError(f"documentation actions in {name} require a full commit SHA")
+            if ref.partition("@")[0].lower() == "actions/checkout":
+                options = step.get("with")
+                if not isinstance(options, dict) or options.get("persist-credentials") != "false":
+                    raise ContractError(f"documentation checkout in {name} requires persist-credentials: false")
+
+
 def validate_root(root: pathlib.Path) -> None:
     validate_workflow(root)
+    validate_docs_workflow(root)
     validate_makefile(root)
     validate_docs(root)
 
