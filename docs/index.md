@@ -8,7 +8,7 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 
 Already have your own ingress and backups? [Compare an existing installation](existing.md) using the offline demo.
 
-Use the experimental [server inventory](nodes.md) to see each role or add a prepared application host to Coolify 4.7.13.
+Need more capacity? [Prepare a dedicated worker](workers.md) on a private network, then use the experimental [server inventory](nodes.md) to register it in Coolify 4.7.13. The gateway keeps its own role.
 
 ## Start here
 

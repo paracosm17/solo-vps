@@ -2,7 +2,54 @@
 
 This is a disposable KVM rehearsal. It uses two Ubuntu 24.04 amd64 guests. The guest called `edge` by the pair driver represents a **fresh application worker** here. It never runs the ingress profile. The ingress and second cluster in the example are declarations. No real provider, external DNS or application data are required.
 
-## Reproduction
+## Dedicated worker with v1.3
+
+Use a private, empty `LAB` with `.own-lab` as described in [the pair guide](README.md). Use a mode 0700 parent, the pinned Ansible controller in its `tools` directory and a clean full source checkout. Run only on your own disposable guests. Use the lab shell with `umask 077` from this directory. Do not run the v1.2 preparation steps below in the same pair. The command `pair.py boot` verifies the Ubuntu image, starts the controller first and links two guests over a private socket.
+
+```bash
+set -eu
+python3 -Bu pair.py boot
+git bundle create "$LAB/controller.bundle" HEAD
+trap 'rm -f "$LAB/controller.bundle"' EXIT
+python3 -Bu - <<'PY'
+import pair as p
+import v11_history as history
+
+for name in p.NODES:
+    p.pin(name)
+history.LEGACY = p.BASE = p.lab.output("git", "rev-parse", "HEAD", cwd=p.ROOT)
+p.provision(bundle=p.HOME / "controller.bundle")
+p.fixture("probe")
+history.patch("4.7.11")
+history.patch("4.7.13")
+PY
+python3 -Bu nodes_pair.py copy note outage strict
+python3 -Bu v13_worker.py init prepare
+python3 -Bu v13_fault.py interstage harden
+python3 -Bu v13_network.py keys login active source volume publication
+python3 -Bu v13_fault.py override before after ack
+python3 -Bu v13_accept.py legacy worker workload
+```
+
+The test-only `interstage` control assumes the stock inactive, disabled nftables service. `harden` interrupts after the play, tests a stopped engine and resumes on a new boot. `override` tests refusal on a stopped listener with a changed systemd drop-in. The three following injections stop during pause. The two real speakers on the private link are the controller and the worker. During the test the controller holds disposable keys on the guest. It also owns its own fixture token. Neither credential is for a real machine.
+
+Only proceed after the independent application and controller checks pass. In this exercise the sample application is stateless. `drain` deletes only the lab's synthetic application, server record and panel key via the API. It does not remove the provider host. Wait for the brief preparation allowance to expire before confirming absence. If the panel still has a server or resource, stop to investigate. `finish-drain` acts as the application owner and explicitly removes only the expected disposable containers after archival. No worker command does that. Reboot ends any remaining test sessions. `replace` requires retirement and destroys the old disposable guest. It archives the disposable credential for one negative test. If repeating a cycle on a lab that already has an archive, review the old fixture before explicitly running `clear-previous` while the current listener is available.
+
+```bash
+python3 -Bu v13_accept.py copy refresh drain
+# Once the enrollment window has elapsed and the lab operator confirms absence
+python3 -Bu v13_accept.py refresh absent finish-drain
+python3 -Bu v13_worker.py reboot retire reboot
+python3 -Bu v13_network.py denied
+python3 -Bu v13_accept.py replace
+python3 -Bu v13_worker.py new prepare secure
+python3 -Bu v13_network.py keys login source
+python3 -Bu v13_accept.py stale legacy replacement workload
+```
+
+For a separate 26.04 check use a new empty lab with both guest forwards free. Prepare the same HEAD bundle and use `python3 -Bu v13_single.py boot source prepare secure platform onboard verify replay baseline`. The address adapter is confined to the isolated VM. Always use [the cleanup procedure](#cleanup) for both labs. See the [record of the actual runs](../../../reviews/v1.3-acceptance.md) for differences between the independent tests.
+
+## Reproduction for v1.2
 
 Follow the private directory, marker, QEMU and pinned cloud image prerequisites in [the pair guide](README.md). Use a clean lab, a full clone containing v1.1.0 and this experiment, and the directory containing `pair.py`. Do **only** the boot step from the old pair workflow. Do not run its `single`, edge or Mini steps. Keep `LAB` exported, `umask 077` and these guests inside the isolated controller. Package and image downloads require outbound access.
 

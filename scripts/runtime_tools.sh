@@ -31,6 +31,6 @@ fi
 
 "$PYTHON_BIN" -m venv "$RUNTIME_VENV"
 "$RUNTIME_VENV/bin/python" -m pip install --disable-pip-version-check --no-cache-dir -r tools/runtime-requirements.txt
-ANSIBLE_COLLECTIONS_PATH="$COLLECTIONS_DIR" "$RUNTIME_VENV/bin/ansible-galaxy" collection install -r ansible/requirements.yml -p "$COLLECTIONS_DIR"
+ANSIBLE_COLLECTIONS_PATH="$COLLECTIONS_DIR" "$PYTHON_BIN" -IB scripts/collection_install.py "$RUNTIME_VENV/bin/ansible-galaxy" collection install -r ansible/requirements.yml -p "$COLLECTIONS_DIR"
 runtime_ready
 echo "PASS pinned Ansible runtime installed"

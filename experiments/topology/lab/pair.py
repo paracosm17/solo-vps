@@ -155,9 +155,14 @@ def fixture(*actions):
     print("PASS fixture", *actions)
 
 
-def provision(*, replacement=False):
+def source(bundle=None):
     lab.require(lab.output("git", "rev-parse", "--verify", BASE + "^{commit}", cwd=ROOT) == BASE,
                 "fetch the qualified baseline first")
+    fetch = f"git fetch -q --depth 1 --no-tags origin {BASE}"
+    if bundle is not None:
+        lab.require(bundle.parent == HOME and not bundle.is_symlink() and bundle.is_file(), "lab bundle")
+        invoke("prod", "umask 077; set -C; cat > /root/lab.bundle", bundle.read_bytes(), root=True)
+        fetch = "git fetch -q --no-tags /root/lab.bundle HEAD && rm /root/lab.bundle"
     print("install single via guided setup")
     invoke("prod", f"""set -eu
 umask 077
@@ -168,7 +173,7 @@ mkdir /root/solo-vps
 cd /root/solo-vps
 git init -q
 git remote add origin https://github.com/paracosm17/solo-vps.git
-git fetch -q --depth 1 --no-tags origin {BASE}
+{fetch}
 git checkout -q --detach {BASE}
 test "$(git rev-parse HEAD)" = {BASE}
 test -z "$(git status --porcelain --ignored)"
@@ -177,6 +182,10 @@ git archive HEAD scripts ansible config tests/lab_guest.py tests/lab_guided.py |
 """, root=True)
     check = invoke("prod", "cd /root/solo-vps && (bin/solo-vps setup --check --json || test $? = 2)", root=True)
     lab.require(json.loads(check.stdout)["reason_code"] == "ADDRESS", "address guard")
+
+
+def provision(*, replacement=False, bundle=None):
+    source(bundle)
     setup("prepare", "APPLIED")
     invoke("prod", "sudo -n true")
     setup("secure", "SECURED")

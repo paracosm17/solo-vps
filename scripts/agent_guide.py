@@ -34,6 +34,7 @@ https://docs.solo-vps.smisla.net/agents/
 https://github.com/paracosm17/solo-vps/tree/{RELEASE}
 """
 ROLES = {
+    "worker": "Deployment worker. The only Coolify controller is on a separate machine.",
     "single": "Single application VPS. This node runs Docker and the only Coolify controller.",
     "prod": "Mini application node. This node keeps Docker, Coolify and all application data.",
     "standby": "Private replacement ingress. Only TLS via the private Unix socket is authorized. Keep public traffic disabled.",
@@ -48,12 +49,18 @@ def notes(role):
                 "One ingress, one application node and one database writer. Keep the panel private.\n"
                 "Never run standalone provisioning, upgrade or recovery against a Mini member.")
     command = "solo-vps status --json" if single else "solo-vps mini status --profile PATH"
+    if role == "worker":
+        command = "bin/solo-vps worker status --state PATH"
+        topology = ("A dedicated private SSH listener serves the panel. Keep public application ports closed.\n"
+                    "Use nodes status on the controller for registration. Check worker status before using this host.\n"
+                    "A retired worker stays isolated. Never run standalone provisioning or install a second panel.")
     if role == "standby":
         command = "solo-vps autopilot replacement-status --profile PATH"
         topology = ("Private HAProxy -> dedicated WireGuard link -> existing origin. The active ingress is separate.\n"
                     "Readiness does not transfer traffic. Keep the panel and database on the application node.")
-    return {"AGENTS.md": GUIDE.encode(), "INFRA.md": (
-        f"# Solo VPS {RELEASE} / guide v{VERSION}\n\n{ROLES[role]}\n{topology}\n\n"
+    release = "v1.3.0" if role == "worker" else RELEASE
+    return {"AGENTS.md": GUIDE.replace(RELEASE, release).encode(), "INFRA.md": (
+        f"# Solo VPS {release} / guide v{VERSION}\n\n{ROLES[role]}\n{topology}\n\n"
         f"Check live state on the registered controller with {command}.\n"
         "Use the owner's private profile. Preserve all operation records on failure.\n"
         "Check independent recovery access and verified backups before changes.\n"
@@ -218,7 +225,7 @@ def inspect():
                 raise FileNotFoundError()
             for role in ROLES:
                 if actual == notes(role):
-                    return dict(result, reason_code="GUIDE_OK", role=role, guide_release=RELEASE,
+                    return dict(result, reason_code="GUIDE_OK", role=role, guide_release="v1.3.0" if role == "worker" else RELEASE,
                                 request_ok=True, exit_code=0, runtime="UNKNOWN")
     except FileNotFoundError:
         return dict(result, reason_code="GUIDE_MISSING", request_ok=False, exit_code=2)

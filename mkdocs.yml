@@ -101,6 +101,7 @@ plugins:
             AI agents: ИИ-агенты
             Existing infrastructure: Действующая инфраструктура
             Server inventory: Реестр серверов
+            Deployment workers: Рабочие узлы
             Mini and Autopilot: Mini и Autopilot
             Files and state: Файлы и состояние
             Architecture: Архитектура
@@ -170,6 +171,7 @@ plugins:
             AI agents: AI 智能体
             Existing infrastructure: 现有基础设施
             Server inventory: 服务器清单
+            Deployment workers: 部署节点
             Mini and Autopilot: Mini 与 Autopilot
             Files and state: 文件与状态
             Architecture: 系统架构
@@ -219,7 +221,7 @@ validation:
     anchors: warn
 
 extra:
-  version: v1.2.0
+  version: v1.3.0
   icons:
     index: BookOpen
     quick-start: Rocket
@@ -313,6 +315,7 @@ nav:
       - AI agents: agents.md
       - Existing infrastructure: existing.md
       - Server inventory: nodes.md
+      - Deployment workers: workers.md
       - Mini and Autopilot: mini.md
       - Files and state: state-layout.md
       - Architecture: architecture.md

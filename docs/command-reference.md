@@ -1,6 +1,8 @@
 # Command reference
 
-From the **full v1.2.0 source** on Linux, try `bin/solo-vps nodes demo` for the [server inventory](nodes.md). `nodes list` describes the owner's declaration. `nodes status` contacts Coolify through local Docker. A trusted operator keeps the token, Docker access and approval. `FULL_SOURCE` means the installed launcher lacks this experiment.
+On the trusted provisioning controller, [worker operations](workers.md) use the dedicated host profile. `bin/solo-vps worker status --state "$w"` probes that host over SSH. Check the separate panel record with `nodes status`.
+
+From the **full v1.3.0 source** on Linux, try `bin/solo-vps nodes demo` for the [server inventory](nodes.md). `nodes list` describes the owner's declaration. `nodes status` contacts Coolify through local Docker. A trusted operator keeps the token, Docker access and approval. `FULL_SOURCE` means the installed launcher lacks this experiment.
 
 For externally operated ingress, [inspect the supplied owner snapshot](existing.md) first. Keep both controller registrations.
 
@@ -15,9 +17,9 @@ bin/solo-vps inspect --json
 bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 ```
 
-## Workflows in v1.2.0
+## Workflows in v1.3.0
 
-Run these commands from the reviewed v1.2.0 checkout.
+Run these commands from the reviewed v1.3.0 checkout.
 
 | Task | First command | Result |
 | --- | --- | --- |
@@ -30,13 +32,13 @@ Run these commands from the reviewed v1.2.0 checkout.
 
 ### Refresh the launcher
 
-From a full verified v1.2.0 checkout, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
+From a full verified v1.3.0 checkout, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
 
 ## Operator CLI
 
-In a v1.2.0 checkout, add `--issue` to `setup`, `move`, `next`, `status`, `logs`, `versions` or `update --plan` for a [local Markdown draft](agents.md). This selects read-only mode and keeps the query's network requirements and exit code. Choose one output format. Combining it with `--json`, inventory creation or update approval is rejected.
+In a v1.3.0 checkout, add `--issue` to `setup`, `move`, `next`, `status`, `logs`, `versions` or `update --plan` for a [local Markdown draft](agents.md). This selects read-only mode and keeps the query's network requirements and exit code. Choose one output format. Combining it with `--json`, inventory creation or update approval is rejected.
 
-For a new VPS, [guided installation](setup.md) runs from the full v1.2.0 source on the server. `bin/solo-vps setup` is interactive. `setup --check` and `setup --json` only inspect the local prerequisites and handoff state. They never dispatch a change. `install` only installs a launcher.
+For a new VPS, [guided installation](setup.md) runs from the full v1.3.0 source on the server. `bin/solo-vps setup` is interactive. `setup --check` and `setup --json` only inspect the local prerequisites and handoff state. They never dispatch a change. `install` only installs a launcher.
 
 For an existing server, start with `bin/solo-vps next` on the registered Linux controller. Get one recommendation from current status and the last report without changing the server or contacting GitHub. Use `status` and `logs` for details. At exit 2 stop and review the reason with the owner.
 
@@ -50,10 +52,10 @@ Before changing servers, run [`bin/solo-vps move --init`](move.md) once on the w
 
 Use the existing Linux controller with a working configuration and Ansible inventory. As the installation owner, open a clean checkout of **the release managing this VPS**. Registration checks the repository, tag and commit against the published release on GitHub. A ZIP extraction without Git metadata cannot be registered.
 
-This example assumes a verified v1.2.0 installation from the official repository. Check that `make paths` shows the intended configuration. If already registered, skip to `next`.
+This example assumes a verified v1.3.0 installation from the official repository. Check that `make paths` shows the intended configuration. If already registered, skip to `next`.
 
 ```bash
-bin/solo-vps register --source "$PWD" --tag v1.2.0
+bin/solo-vps register --source "$PWD" --tag v1.3.0
 ```
 
 After `Registered installation`, ask for one recommendation.
@@ -62,7 +64,7 @@ After `Registered installation`, ask for one recommendation.
 bin/solo-vps next
 ```
 
-On exit 2, investigate the reason before proceeding. Use `bin/solo-vps status` for the live checks or `bin/solo-vps logs` for history. The launcher can be newer than the registered release. For example, if you installed a separate v1.2.0 launcher for a server managed by v0.2.9, use the **v0.2.9 source path and tag** when calling the installed `solo-vps register`.
+On exit 2, investigate the reason before proceeding. Use `bin/solo-vps status` for the live checks or `bin/solo-vps logs` for history. The launcher can be newer than the registered release. For example, if you installed a separate v1.3.0 launcher for a server managed by v0.2.9, use the **v0.2.9 source path and tag** when calling the installed `solo-vps register`.
 
 For a custom installation, pass `--config`, `--inventory`, `--playbook` (the ansible-playbook executable) and `--collections` during registration or export the corresponding Make overrides. Select a different installation with `SOLO_VPS_STATE_DIR` and use the same setting on subsequent calls. Resolve a conflict by selecting the intended source and state directory. See the [persistent layout](state-layout.md).
 
@@ -76,10 +78,10 @@ After a successful [Stable patch check](operations/status-and-logs.md), `status 
 
 ### Pin the SSH host key
 
-To bind live observations and plan approval to a specific host key, obtain the server’s OpenSSH Ed25519 public host key and verify its `SHA256:` fingerprint through a trusted independent channel, such as the provider console. On the controller, set `ACTIVE_SOURCE` to the active v1.2.0 checkout, `HOST_KEY_FILE` to the public key file and `HOST_KEY_FINGERPRINT` to the independently verified fingerprint. For an existing registration, use the original source and controller inputs.
+To bind live observations and plan approval to a specific host key, obtain the server’s OpenSSH Ed25519 public host key and verify its `SHA256:` fingerprint through a trusted independent channel, such as the provider console. On the controller, set `ACTIVE_SOURCE` to the active v1.3.0 checkout, `HOST_KEY_FILE` to the public key file and `HOST_KEY_FINGERPRINT` to the independently verified fingerprint. For an existing registration, use the original source and controller inputs.
 
 ```bash
-bin/solo-vps register --source "$ACTIVE_SOURCE" --tag v1.2.0 \
+bin/solo-vps register --source "$ACTIVE_SOURCE" --tag v1.3.0 \
   --host-public-key "$HOST_KEY_FILE" --confirm-host-key "$HOST_KEY_FINGERPRINT"
 ```
 
@@ -95,14 +97,14 @@ Run `bin/solo-vps status` to verify the connection. Compute a fresh plan after e
 
 Apply a patch only on a disposable test server.
 
-In v1.2.0, run `sudo bin/solo-vps update --channel stable --plan` on the guided Ubuntu 24.04 amd64 VPS. Add `--json` for a read-only report. Applying requires confirmation. For a pending plan, replace `--plan` with `--resume PLAN_ID` to continue or `--cancel-plan PLAN_ID` to abandon an untouched plan before switching. [Check the phase and recovery requirements](operations/updates.md) first.
+In v1.3.0, run `sudo bin/solo-vps update --channel stable --plan` on the guided Ubuntu 24.04 amd64 VPS. Add `--json` for a read-only report. Applying requires confirmation. For a pending plan, replace `--plan` with `--resume PLAN_ID` to continue or `--cancel-plan PLAN_ID` to abandon an untouched plan before switching. [Check the phase and recovery requirements](operations/updates.md) first.
 
-**Upgrading the launcher from 0.x or 1.0.x.** Run the installer from the full verified v1.2.0 checkout on the controller. An older launcher can fetch a partial bundle. If status, inspect, fleet, Mini, Autopilot or Stable returns `INCOMPLETE_CONTROLLER`, use the same tag and commit below. The installer preserves the previous directory and switches to a complete v4 layout. Keep the original wizard checkout.
+**Upgrading the launcher from 0.x or 1.0.x.** Run the installer from the full verified v1.3.0 checkout on the controller. An older launcher can fetch a partial bundle. If status, inspect, fleet, Mini, Autopilot or Stable returns `INCOMPLETE_CONTROLLER`, use the same tag and commit below. The installer preserves the previous directory and switches to a complete v4 layout. Keep the original wizard checkout.
 
 The installed launcher needs v4 for `fleet`. Use a verified full checkout for `custody collect` and live `reader` operations (`FULL_SOURCE`). Finish any pending Stable operation with the exact original code. For rollback, run the new installer with the previous verified tag and commit.
 
 ```bash
-bin/solo-vps install --fetch --tag v1.2.0 --commit "$COMMIT"
+bin/solo-vps install --fetch --tag v1.3.0 --commit "$COMMIT"
 ~/.local/bin/solo-vps fleet demo
 ~/.local/bin/solo-vps custody check --help
 ```
