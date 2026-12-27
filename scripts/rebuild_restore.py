@@ -24,11 +24,31 @@ def sensor_preflight(info):
     panel.php(SENSOR_PROFILE)
 
 
+def running_sensor(info):
+    ref, image, running = host.docker("inspect", "-f", "{{.Id}} {{.Image}} {{.State.Running}}",
+                                      "coolify-sentinel").split()
+    require(m.HEX.fullmatch(ref) and image == info["platform"]["images"]["coolify-sentinel"]
+            and running == "true", "CHECK_SENSOR")
+    return ref
+
+
+def changed_sensor(book, info):
+    previous = book.log["detail"].get("sensor_before")
+    require(isinstance(previous, str) and m.HEX.fullmatch(previous), "CHECK_SENSOR")
+    ref = running_sensor(info)
+    require(ref != previous and panel.images() == info["platform"], "CHECK_SENSOR")
+    return ref
+
+
 def start_sensor(book, info):
     # A known rejection is safe to correct before recording a launch intent.
     # After that boundary, even a lost reply permits observation only.
     sensor_preflight(info)
-    book.advance("BINDING_SENSOR")
+    # The panel may already have recreated a stalled sensor on boot. Compare
+    # with the instance immediately preceding this intent, not the empty host.
+    before = running_sensor(info)
+    book.advance("BINDING_SENSOR", sensor_before=before)
+    require(running_sensor(info) == before, "CHECK_SENSOR")
     panel.php(SENSOR_PROFILE + r"""
 App\Actions\Server\StartSentinel::run($server, true, '1.1.5');""")
 
@@ -341,14 +361,17 @@ def apply(book, request, doc):
         start_sensor(book, doc["info"])
     if book.phase == "BINDING_SENSOR":
         isolated(book)
-        old = book.log["plan"]["target"]["agent"]
-        ref = host.docker("inspect", "-f", "{{.Id}}", "coolify-sentinel")
-        require(ref != old and m.HEX.fullmatch(ref) and panel.images() == doc["info"]["platform"], "CHECK_SENSOR")
+        ref = changed_sensor(book, doc["info"])
         bind_sensor(book, ref)
-        book.advance("SENSOR_STARTED")
+        require(running_sensor(doc["info"]) == ref, "CHECK_SENSOR")
+        book.advance("SENSOR_STARTED", sensor_after=ref)
     if book.phase == "SENSOR_STARTED":
-        prior = host.docker("inspect", "-f", "{{.State.StartedAt}}", "coolify-sentinel")
+        ref = book.log["detail"].get("sensor_after")
+        require(ref == running_sensor(doc["info"]), "CHECK_SENSOR")
+        prior = host.docker("inspect", "-f", "{{.State.StartedAt}}", ref)
         panel.wait(lambda: active_sensor(prior), "CHECK_PRIVATE_HEARTBEAT", attempts=75)
+        require(ref == running_sensor(doc["info"])
+                and prior == host.docker("inspect", "-f", "{{.State.StartedAt}}", ref), "CHECK_SENSOR")
         book.advance("PREPARING_SERVICES")
     isolated(book)
     verified_panel(book, doc)

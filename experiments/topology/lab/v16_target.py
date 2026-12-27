@@ -293,6 +293,7 @@ def fault(*actions):
     key = invoke("restore-plan", want="RESTORE_PLAN")["plan_id"]
     invoke("restore", "0" * 64, want="PLAN_CHANGED")
     auth = guest("sha256sum /home/ops/.ssh/authorized_keys").stdout
+    replacement = None
     for point in actions:
         uncertain = point in ("IMPORTING_PANEL", "PANEL_DATABASE")
         invoke("restore", key, lost=point)
@@ -311,12 +312,19 @@ def fault(*actions):
         need(invoke("restore-plan")["plan_id"] == key, "unexpected new transaction")
         if point == "PANEL_IMPORTED":
             unexpected_key(key)
-            sensor = guest("docker inspect -f '{{.Id}} {{.State.StartedAt}}' coolify-sentinel").stdout
+            sensor = guest("docker inspect -f '{{.Id}}' coolify-sentinel").stdout
             invoke("restore", key, lost="FOREIGN_REGISTRY", want="PANEL_ACTION")
             need(invoke("status", want="RESTORE_PENDING")["phase"] == point, "false launch intent")
-            need(sensor == guest("docker inspect -f '{{.Id}} {{.State.StartedAt}}' coolify-sentinel").stdout,
-                 "unexpected sensor change")
-            print("PASS registry refusal before sensor launch intent")
+            changed = sensor != guest("docker inspect -f '{{.Id}}' coolify-sentinel").stdout
+            print("PASS registry refusal before sensor launch intent, independent replacement", changed)
+        if point == "SENSOR_REPLACED":
+            need(pending["phase"] == "BINDING_SENSOR", "sensor phase")
+            row = json.loads(guest("cat /var/lib/solo-vps-rebuild/journal.json").stdout)
+            replacement = guest("docker inspect -f '{{.Id}}' coolify-sentinel").stdout.decode().strip()
+            need(replacement and replacement != row["detail"]["sensor_before"], "sensor unchanged")
+        if replacement is not None:
+            need(replacement == guest("docker inspect -f '{{.Id}}' coolify-sentinel").stdout.decode().strip(),
+                 "second sensor replacement")
         if point == "STARTING_SERVICE":
             invalid_bindings()
         if point == "STAGED":
@@ -405,5 +413,6 @@ if __name__ == "__main__":
         {"new": fresh, "preload": preload, "branch": lambda: trial(True), "blank": lambda: trial(False),
          "code": q.helpers, "retag": wrong_image, "isolate": isolate, "closed": closed,
          "uncertain": lambda: fault("PANEL_DATABASE"), "reauthorize": reauthorize,
-         "interrupt": lambda: fault("PANEL_IMPORTED", "STARTING_SERVICE", "DEPLOYED", "STAGED", "FIRST_WRITER"),
+         "interrupt": lambda: fault("PANEL_IMPORTED", "SENSOR_REPLACED", "STARTING_SERVICE",
+                                    "DEPLOYED", "STAGED", "FIRST_WRITER"),
          "finish": final}[step]()

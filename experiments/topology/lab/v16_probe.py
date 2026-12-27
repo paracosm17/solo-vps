@@ -21,7 +21,7 @@ def main():
     from scripts import rebuild_host as handler, setup_host
     from scripts import rebuild_restore as target, rebuild_journal as journal
     test.need(journal.m.ROOT == HERE and not setup_host.usable_addresses(), "guest or address")
-    test.need(interrupt in {"NONE", "FOREIGN_PANEL_KEY", "FOREIGN_DB_KEY", "FOREIGN_REGISTRY", "FIRST_WRITER", "DEPLOYED", "PANEL_DATABASE", *journal.RESTORE, *journal.CAPTURE}, "fault")
+    test.need(interrupt in {"NONE", "FOREIGN_PANEL_KEY", "FOREIGN_DB_KEY", "FOREIGN_REGISTRY", "FIRST_WRITER", "SENSOR_REPLACED", "DEPLOYED", "PANEL_DATABASE", *journal.RESTORE, *journal.CAPTURE}, "fault")
     run = handler.handle
     bind = target.bind_sensor
     change = journal.Ledger.advance
@@ -56,9 +56,20 @@ def main():
         check = "if (count($parts)<2"
         if interrupt == "FOREIGN_DB_KEY" and check in body:
             body = body.replace(check, "$parts[1]='test-only-unrelated';\n" + check)
-        if interrupt == "FOREIGN_REGISTRY" and body == target.SENSOR_PROFILE:
-            body = body.replace("'docker.io'", "'unrelated.test'")
-        return execute_php(body)
+        launch = "StartSentinel::run" in body
+        if interrupt == "FOREIGN_REGISTRY":
+            # The panel's own boot jobs may restart its sensor independently.
+            # Prove that this request never calls the launch action.
+            test.need(not launch, "unexpected sensor request")
+            if body == target.SENSOR_PROFILE:
+                body = body.replace("'docker.io'", "'unrelated.test'")
+        result = execute_php(body)
+        if interrupt == "SENSOR_REPLACED" and launch:
+            receipt = journal.journal()
+            test.need(receipt["phase"] == "BINDING_SENSOR", "sensor intent")
+            journal.require_unit(receipt["key"])
+            os._exit(77)
+        return result
 
     observe_local = target.panel.control.target
 

@@ -332,8 +332,9 @@ class ControlTests(unittest.TestCase):
     def test_registry_rejection_must_not_publish_an_ambiguous_launch(self):
         info = generation()["info"]
         phases = []
-        book = Box(advance=phases.append)
-        with patch.object(restore, "sensor_image"), patch.object(restore.panel, "php") as php:
+        book = Box(advance=lambda phase, **kw: phases.append((phase, kw)))
+        with patch.object(restore, "sensor_image"), patch.object(restore.panel, "php") as php, \
+                patch.object(restore, "running_sensor", return_value=B):
             php.side_effect = Stop("PANEL_ACTION")
             with self.assertRaisesRegex(Stop, "PANEL_ACTION"):
                 restore.start_sensor(book, info)
@@ -343,9 +344,40 @@ class ControlTests(unittest.TestCase):
             php.side_effect = (None, Stop("PANEL_ACTION"))
             with self.assertRaisesRegex(Stop, "PANEL_ACTION"):
                 restore.start_sensor(book, info)
-            self.assertEqual(phases, ["BINDING_SENSOR"])
+            self.assertEqual(phases, [("BINDING_SENSOR", dict(sensor_before=B))])
             self.assertTrue(php.call_args.args[0].startswith(restore.SENSOR_PROFILE))
             self.assertIn("StartSentinel", php.call_args.args[0])
+
+    def test_automatic_restart_before_intent_does_not_confirm_a_lost_launch(self):
+        info = generation()["info"]
+        detail = {}
+        book = Box(log=dict(plan=dict(target=dict(agent=A)), detail=detail))
+        book.advance = lambda phase, **values: detail.update(values)
+        with patch.object(restore, "sensor_preflight"), patch.object(restore.panel, "php") as php, \
+                patch.object(restore.panel, "images", return_value=info["platform"]), \
+                patch.object(restore.host, "docker") as docker:
+            def sensor(ref, image=A):
+                return f"{ref} sha256:{image} true"
+
+            docker.return_value = sensor(B)
+            restore.start_sensor(book, info)
+            self.assertEqual(detail, dict(sensor_before=B))
+            with self.assertRaisesRegex(Stop, "CHECK_SENSOR"):
+                restore.changed_sensor(book, info)
+            for ref in (sensor(C, B), sensor(C).replace("true", "false")):
+                docker.return_value = ref
+                with self.assertRaisesRegex(Stop, "CHECK_SENSOR"):
+                    restore.changed_sensor(book, info)
+            docker.return_value = sensor(C)
+            self.assertEqual(restore.changed_sensor(book, info), C)
+            detail.clear()
+            with self.assertRaisesRegex(Stop, "CHECK_SENSOR"):
+                restore.changed_sensor(book, info)
+            php.assert_called_once()
+            docker.side_effect = [sensor(B), sensor(C)]
+            with self.assertRaisesRegex(Stop, "CHECK_SENSOR"):
+                restore.start_sensor(book, info)
+            php.assert_called_once()
 
     def test_compose_pins_each_image(self):
         for name, ref in (("coolify-db", "postgres:15-alpine"), ("coolify-redis", "redis:7-alpine"),
