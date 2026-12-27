@@ -18,7 +18,7 @@ def main():
     token, feed, fault, action, *args = sys.argv[1:]
     check_guest(token)
     need(feed in ("4.7.11", "4.7.13"), "historical Stable replies")
-    need(fault in ("clean", "before", "after", "journal", "armed", "verified", "stable", "pause"), "injection")
+    need(fault in ("clean", "before", "after", "journal", "armed", "verified", "stable", "pause", "failed", "drift"), "injection")
     sys.path.insert(0, str(HERE))
     from scripts import setup_host, stable_release, operator_stable, maintenance_host as h
     need(h.ROOT == HERE and not setup_host.usable_addresses(), "guest code or address")
@@ -61,7 +61,14 @@ def main():
             print(json.dumps(result))
             return result["exit_code"]
         need(action == "maintenance_host", "wrong worker")
-        if fault in ("before", "after", "pause"):
+        if fault == "drift":
+            # Change only the effective hook in memory, with no installation.
+            # Refuse even a hypothetical attempt to write a new reservation.
+            _, api = h.packages.system()
+            api.config.set("DPkg::Pre-Invoke::", "/usr/bin/true")
+            h.write = lambda *_: need(False, "stale plan reached reservation")
+            h.packages.commit = lambda *_: need(False, "stale plan reached commit")
+        if fault in ("before", "after", "pause", "failed"):
             apt, _ = h.packages.system()
             install = apt.Cache.install_archives
 
@@ -74,6 +81,9 @@ def main():
                 code = install(cache, *a, **kw)
                 if fault == "after":
                     os._exit(77)
+                if fault == "failed":
+                    need(code == a[0].RESULT_COMPLETED, "fixture installer did not finish")
+                    return a[0].RESULT_FAILED
                 return code
 
             apt.Cache.install_archives = interrupted

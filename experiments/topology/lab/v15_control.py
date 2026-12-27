@@ -101,7 +101,8 @@ def cli(*args, feed="4.7.11", fault="clean", expected=None):
          and doc["request_ok"] == (result.returncode == 0), "invalid response")
     print(*args[:2], fault, doc["reason_code"], doc.get("package_state", "-"), doc.get("changes", "-"))
     if expected:
-        need(doc["reason_code"] == expected, "check " + expected)
+        allowed = expected if isinstance(expected, tuple) else (expected,)
+        need(doc["reason_code"] in allowed, "check " + " or ".join(allowed))
     else:
         need(result.returncode == 0, "unexpected refusal")
     return doc

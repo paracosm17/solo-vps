@@ -239,6 +239,8 @@ def describe(component=None):
             suggested = "CHECK_PACKAGE_STATE"
             if outcome == "BEFORE" and prior["state"] == "ARMED":
                 suggested = "REVIEW_RESUME" if paired else "REVIEW_CANCEL"
+            if prior["state"] == "CANCELLED" and paired:
+                suggested = "FINISH_CANCELLATION"
             if outcome == "AFTER" and paired and prior["state"] in ("INSTALLING", "VERIFIED"):
                 suggested = "VERIFY_INSTALLED"
             return dict(info, reason_code="MAINTENANCE_PENDING" if paired else "INCOMPLETE_CLAIM",
@@ -264,14 +266,24 @@ def describe(component=None):
 
 
 def verify(plan, session, active):
-    with packages.database(False) as (cache, _):
-        now = packages.versions(cache)
-        require(compare(plan, now) == "AFTER", "CHECK_PACKAGE_STATE")
-    try:
-        require(runtime(session, active) == plan["runtime"], "CHECK_WORKLOADS")
-        match_runtime(now)
-    except (OSError, ValueError, subprocess.SubprocessError, stable.Blocked):
-        raise Stop("PACKAGES_INSTALLED_VERIFY_HOST") from None
+    # Docker may still be handing live workloads back to the new daemon.
+    # Repeat reads only. Never call the installer to repair a health check.
+    deadline = time.monotonic() + 60
+    for attempt in range(13):
+        with packages.database(False) as (cache, _):
+            now = packages.versions(cache)
+            require(compare(plan, now) == "AFTER", "CHECK_PACKAGE_STATE")
+        try:
+            facts = runtime(session, active)
+            require(facts == plan["runtime"], "WORKLOAD_DRIFT")
+            match_runtime(now)
+            return
+        except (OSError, ValueError, subprocess.SubprocessError, stable.Blocked, host.setup_host.Stop) as exc:
+            if (plan["component"] != "docker" or attempt == 12 or time.monotonic() + 5 > deadline
+                    or str(exc) not in ("HOST_COMMAND_FAILED", "UNHEALTHY", "SENTINEL_STALE",
+                                        "RUNTIME_MISMATCH", "CHECK_WORKLOADS")):
+                raise Stop("PACKAGES_INSTALLED_VERIFY_HOST") from None
+            time.sleep(5)
 
 
 def transact(mode, component, key):

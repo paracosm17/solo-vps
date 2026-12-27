@@ -52,6 +52,11 @@ def boot():
         time.sleep(3)
     else:
         raise RuntimeError("panel containers not healthy")
+    # Sentinel's first heartbeat may arrive after the panel is ready.
+    for _ in range(12):
+        if cli("status", expected=("HOST_INSPECTED", "SENTINEL_STALE"))["reason_code"] == "HOST_INSPECTED":
+            break
+        time.sleep(5)
     checked()
 
 
@@ -147,17 +152,28 @@ def claims():
     print("PASS isolated unpaired and paired claim cancellation")
 
 
-def docker():
+def docker(failed=False):
     key, old, workloads, plan = before("docker")
-    execute("apply", "docker", key, fault="after", expected="CHECK_MAINTENANCE")
+    installer = "FAILED" if failed else "UNKNOWN"
+    if failed:
+        execute("apply", "docker", key, fault="drift", expected="PLAN_CHANGED")
+        need(cli("plan", "docker") == plan and package_inventory() == old, "hook drift")
+        execute("apply", "docker", key, fault="failed", expected="INSTALLER_FAILED")
+    else:
+        execute("apply", "docker", key, fault="after", expected="CHECK_MAINTENANCE")
     state = cli("status", expected="MAINTENANCE_PENDING")
-    need(state["package_state"] == "AFTER" and state["installer"] == "UNKNOWN", "post-install")
+    need(state["package_state"] == "AFTER" and state["installer"] == installer, "post-install")
     execute("cancel", "docker", key, expected="VERIFY_REQUIRED")
     execute("apply", "docker", key, expected="MAINTENANCE_PENDING")
     before_resume = package_inventory()
-    result = execute("resume", "docker", key, expected="VERIFIED_AFTER_INTERRUPTION")
+    result = execute("resume", "docker", key,
+                     expected="VERIFIED_AFTER_INSTALLER_ERROR" if failed else "VERIFIED_AFTER_INTERRUPTION")
+    need(result["exit_code"] == (2 if failed else 0) and
+         result["next_action"] == ("REVIEW_INSTALLER" if failed else
+                                   "REVIEW_REBOOT" if result["reboot_pending"] else "VERIFY_APPLICATION"),
+         "installer outcome suppressed")
     need(before_resume == package_inventory(), "changed packages on verify")
-    assert_after("docker", old, workloads, plan, result, "UNKNOWN")
+    assert_after("docker", old, workloads, plan, result, installer)
 
 
 def ubuntu():
@@ -183,4 +199,4 @@ def ubuntu():
 if __name__ == "__main__":
     for step in sys.argv[1:]:
         {"branch": branch, "discard": discard, "attempt": attempt, "claims": claims,
-         "docker": docker, "ubuntu": ubuntu}[step]()
+         "docker": docker, "ubuntu": ubuntu, "failed": lambda: docker(True)}[step]()

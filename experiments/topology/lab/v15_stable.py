@@ -1,7 +1,12 @@
 """Exercise the maintenance frontend against two qualified historical Stable answers."""
 import sys
 
-from v15_control import checked, cli, containers, execute, history, need, package_inventory
+from v15_control import checked, cli, containers, execute, history, invoke, need, package_inventory
+
+
+def pending_files():
+    return invoke("sudo -n sha256sum /var/lib/solo-vps/operation-guard/reservation.json "
+                  "/var/lib/solo-vps/operation-guard/stable-job.json").stdout
 
 
 def step(target, interrupt):
@@ -19,8 +24,10 @@ def step(target, interrupt):
         execute("apply", "coolify", key, feed=target, fault="stable", expected="CHECK_OPERATION")
         stopped = cli("plan", "coolify", feed=target, expected="TRANSACTION_PENDING")
         need(stopped["plan_id"] == key and stopped["phase"] == "verifying", "missing cursor")
-        cli("plan", "docker", expected="CHECK_GUARD_DIRECTORY")
+        prior = pending_files()
+        cli("plan", "docker", expected="GUIDED_HOST_BUSY_OR_UNSUPPORTED")
         execute("cancel", "coolify", key, feed=target, expected="CANCEL_UNSAFE")
+        need(len(prior.splitlines()) == 2 and pending_files() == prior, "changed pending job")
     result = execute("resume" if interrupt else "apply", "coolify", key, feed=target, expected="UPDATED")
     need(result["target"] == target and result["plan_id"] == key, "wrong checkpoint")
     same = cli("plan", "coolify", feed=target, expected="CURRENT")

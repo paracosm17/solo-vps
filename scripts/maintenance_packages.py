@@ -20,6 +20,35 @@ ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C", "DEBIAN_FRONTEND": 
 VERSION = re.compile(r"[0-9][A-Za-z0-9.+:~_-]{0,110}")
 
 
+def installer_policy(config):
+    # The administrator trusts the host's existing package hooks. Bind the effective
+    # invocation and the files dpkg reads at install time, even across a resume.
+    require(config.find_file("Dir::Bin::dpkg") == "/usr/bin/dpkg"
+            and config.find("DPkg::Path") == ENV["PATH"]
+            and not config.value_list("DPkg::Options"), "APT_POLICY")
+    rows = [line for line in config.dump().splitlines()
+            if line.casefold().startswith(("dpkg::", "dir::bin::dpkg "))]
+    require(rows, "APT_POLICY")
+    return digest(encode(rows))
+
+
+def policy_files():
+    paths = [Path("/usr/bin/dpkg"), Path("/etc/dpkg/dpkg.cfg")]
+    main = Path("/etc/apt/apt.conf")
+    if os.path.lexists(main):
+        paths.append(main)
+    for subdir in (Path("/etc/dpkg/dpkg.cfg.d"), Path("/etc/apt/apt.conf.d")):
+        info = subdir.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022, "APT_POLICY")
+        paths.extend(sorted(subdir.iterdir()))
+    require(len(paths) <= 128, "APT_POLICY")
+    files = []
+    for path in paths:
+        check_file(path, 4 << 20 if path == paths[0] else 1 << 20)
+        files.append((str(path), digest(path.read_bytes())))
+    return digest(encode(files))
+
+
 def apt_configuration(api):
     """Only the dedicated Deb822 profile. Do not accept Trusted or insecure overrides."""
     flags = ("APT::Get::AllowUnauthenticated", "Acquire::AllowInsecureRepositories",
@@ -56,7 +85,7 @@ def apt_configuration(api):
     for name in ("/usr/share/keyrings/ubuntu-archive-keyring.gpg", "/etc/apt/keyrings/docker.asc"):
         check_file(Path(name), 1 << 20)
         keys.append(digest(Path(name).read_bytes()))
-    return digest(encode([ubuntu, docker, keys]))
+    return digest(encode([ubuntu, docker, keys, installer_policy(api.config), policy_files()]))
 
 
 def check_file(path, maximum):

@@ -65,6 +65,20 @@ class Packages(unittest.TestCase):
                       name="docker-ce", is_installed=True, marked_upgrade=True, marked_delete=False,
                       marked_downgrade=False, marked_reinstall=False, mark_install=Mock())
 
+    def test_installer_configuration_binds_hooks_and_rejects_redirects(self):
+        data = 'Dir::Bin::dpkg "/usr/bin/dpkg";\nDPkg::Pre-Install-Pkgs:: "/usr/bin/true";'
+        config = NS(dump=Mock(return_value=data), find_file=Mock(return_value="/usr/bin/dpkg"),
+                    find=Mock(return_value=apt.ENV["PATH"]), value_list=Mock(return_value=[]))
+        policy = apt.installer_policy(config)
+        for change in ("DPkg::Pre-Invoke", "DPkg::Post-Invoke", "DPkg::Pre-Install-Pkgs"):
+            with self.subTest(change=change):
+                config.dump.return_value = data + "\n" + change + ':: "/usr/bin/true";'
+                self.assertNotEqual(apt.installer_policy(config), policy)
+        for method, value in (("find", "/opt/bin"), ("value_list", ["--root=/test"]),
+                              ("find_file", "/opt/dpkg")):
+            with patch.object(config, method, return_value=value):
+                self.assertRaisesRegex(Stop, "APT_POLICY", apt.installer_policy, config)
+
     def test_limits(self):
         row = apt.candidate(self.pkg, "docker", self.api)
         self.assertEqual((row["name"], row["sha256"]), ("docker-ce", KEY))
@@ -231,6 +245,23 @@ class Transaction(unittest.TestCase):
         self.assertEqual((info["package_state"], info["unit_active"], info["changes"]), ("UNKNOWN", True, 0))
         self.assertEqual(info["plan_id"], self.key)
 
+    def test_cancelled_claim_explains_finalize_without_reinstall(self):
+        self.doc["state"] = "CANCELLED"
+
+        @contextmanager
+        def pending(*args, **kwargs):
+            yield 1, {}, None, self.doc, host.ticket(self.doc)
+
+        with patch.object(host, "locked", pending), patch.object(host.os, "listdir", return_value=[]), \
+                patch.object(host, "implementation", return_value=self.plan["code"]), \
+                patch.object(host.stable, "scope_empty", return_value=True), patch.object(apt, "commit") as commit, \
+                patch.object(apt, "database", side_effect=Stop("DPKG_INCOMPLETE")), \
+                patch.object(host.Path, "read_text", return_value="0::/system.slice/" + host.unit(self.key)):
+            info = host.describe()
+            self.assertEqual((info["phase"], info["next_action"]), ("CANCELLED", "FINISH_CANCELLATION"))
+            self.assertEqual(host.transact("resume", "docker", self.key), "CANCELLED")
+            commit.assert_not_called()
+
     def test_no_unlocked_release_or_active_worker(self):
         with patch.object(host.guard, "read_reservation", return_value=host.ticket(self.doc)), \
                 patch.object(host, "receipt", return_value=self.doc), patch.object(host.os, "unlink") as unlink:
@@ -253,6 +284,22 @@ class Transaction(unittest.TestCase):
                 for phase in ("ACTIVE", "PRIMARY", "EMPTY", "CANCELLED", "RETURNED", "RELEASED"):
                     gate.return_value = {"phase": phase}
                     host.no_move()
+
+    def test_engine_warmup_only_repeats_read_checks(self):
+        @contextmanager
+        def database(write):
+            self.assertFalse(write)
+            yield Mock(), Mock()
+
+        with patch.object(apt, "database", database), patch.object(apt, "commit") as install, \
+                patch.object(apt, "versions", return_value={"a": "3", "b": "4"}), \
+                patch.object(host, "match_runtime") as versions, patch.object(host.time, "sleep") as wait, \
+                patch.object(host, "runtime", side_effect=[Stop("UNHEALTHY"), self.plan["runtime"], {}]):
+            host.verify(self.plan, {}, None)
+            self.assertRaisesRegex(Stop, "PACKAGES_INSTALLED_VERIFY_HOST", host.verify, self.plan, {}, None)
+            wait.assert_called_once_with(5)
+            versions.assert_called_once()
+            install.assert_not_called()
 
     def test_retry_rules(self):
         @contextmanager
