@@ -320,6 +320,15 @@ class ControlTests(unittest.TestCase):
             with self.assertRaisesRegex(Stop, "KEY_HISTORY"):
                 control.history(expected)
 
+    def test_sensor_tag_must_still_match_the_captured_image(self):
+        info = generation()["info"]
+        with patch.object(restore.host, "docker", return_value="sha256:" + A) as docker:
+            restore.sensor_image(info)
+            self.assertEqual(docker.call_args.args[-1], "docker.io/coollabsio/sentinel:1.1.5")
+            docker.return_value = "sha256:" + B
+            with self.assertRaisesRegex(Stop, "SENTINEL_DRIFT"):
+                restore.sensor_image(info)
+
     def test_compose_pins_each_image(self):
         for name, ref in (("coolify-db", "postgres:15-alpine"), ("coolify-redis", "redis:7-alpine"),
                           ("coolify", "docker.io/coollabsio/coolify:4.7.10")):
@@ -331,6 +340,40 @@ class ControlTests(unittest.TestCase):
                     control.reference(item, name, "sha256:" + C)
                 docker.side_effect = [docker.return_value, "sha256:" + A]
                 self.assertEqual(control.reference(item, name, "sha256:" + A), ref + "@sha256:" + B)
+
+    def test_panel_environment_publication_sync_and_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Path(tmp) / ".env"
+            original = b"APP_KEY=base64:fresh\n"
+            env.write_bytes(original)
+            env.chmod(0o600)
+            previous = env.stat()
+            old = Path(tmp) / ".env.solo-vps-recovery.tmp"
+            old.write_bytes(b"unrelated")
+            with patch.object(instance.os, "fsync", side_effect=OSError("disk")), \
+                    patch.object(instance.os, "replace") as change, self.assertRaises(OSError):
+                instance.update_previous_keys(env, "base64:example")
+            change.assert_not_called()
+            with patch.object(instance.os, "replace", side_effect=OSError("disk")), self.assertRaises(OSError):
+                instance.update_previous_keys(env, "base64:example")
+            self.assertEqual(env.read_bytes(), original)
+            self.assertEqual(set(Path(tmp).iterdir()), {env, old})
+            sync = os.fsync
+            def sync_check(fd):
+                meta = os.fstat(fd)
+                if os.path.samestat(meta, env.parent.stat()):
+                    self.assertEqual(instance.parse_env(env)["APP_PREVIOUS_KEYS"], "base64:example")
+                    raise OSError("parent sync failed")
+                self.assertEqual(meta.st_mode, previous.st_mode)
+                self.assertEqual(meta.st_nlink, 0)
+                self.assertEqual(env.read_bytes(), original)
+                sync(fd)
+            with patch.object(instance.os, "fsync", side_effect=sync_check) as calls, \
+                    self.assertRaisesRegex(OSError, "parent sync failed"):
+                instance.update_previous_keys(env, "base64:example")
+            self.assertEqual(calls.call_count, 2)
+            self.assertEqual(old.read_bytes(), b"unrelated")
+            self.assertEqual(set(Path(tmp).iterdir()), {env, old})
 
     def test_atomic_ssh_access(self):
         with tempfile.TemporaryDirectory() as temp:

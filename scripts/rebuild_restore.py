@@ -8,6 +8,14 @@ from scripts import rebuild_model as m, rebuild_panel as panel, stable_host as h
 from scripts.existing_common import decode, digest, require
 
 
+def sensor_image(info):
+    # Coolify starts the sensor by tag. Require this exact local resolution
+    # before the import and again just before asking it to start the service.
+    expected = info["platform"]["images"]["coolify-sentinel"]
+    tag = "docker.io/coollabsio/sentinel:1.1.5"
+    require(host.docker("image", "inspect", "-f", "{{.Id}}", tag) == expected, "SENTINEL_DRIFT")
+
+
 def empty(book, info):
     m.distinct(info["source"], book.identity)
     panel.inventory([], present=set())
@@ -19,13 +27,18 @@ def empty(book, info):
     require(host.private(host.MARKER, 0) == host.marker(book.session["admin"], m.VERSION), "MARKER_DRIFT")
     components = host.components(book.session, base)
     require(components["sentinel"] == "1.1.5", "SENTINEL_PROFILE")
+    sensor_image(info)
     panel.container()
     panel.panel_tls(book.session["domain"])
     for item in info["inventory"]["services"]:
         for kind in ("image", "postgres"):
             require(host.docker("image", "inspect", "--format", "{{.Id}}", item[kind]) == item[kind],
                     "PRELOAD_IMAGES")
-    return dict(empty=empty_db, local=panel.control.target(info["platform"]), key=digest(key.encode()), env=digest(host.ENV.read_bytes()),
+    local = panel.control.target(info["platform"])
+    key_id = digest(key.encode())
+    require(local["access"]["uuid"] == key_id, "LOCAL_KEY_MISMATCH")
+    panel.ssh_access(key, local["access"]["public"])
+    return dict(empty=empty_db, local=local, key=key_id, env=digest(host.ENV.read_bytes()),
                 panel=panel.container(), agent=host.docker("inspect", "-f", "{{.Id}}", "coolify-sentinel"))
 
 
@@ -307,6 +320,8 @@ def apply(book, request, doc):
         isolated(book)
         panel.start_proxy()
         panel.wait(lambda: verified_panel(book, doc), "CHECK_RESTORED_PANEL", attempts=30)
+        isolated(book)
+        sensor_image(doc["info"])
         book.advance("BINDING_SENSOR")
         panel.php(r"App\Actions\Server\StartSentinel::run($server, true, '1.1.5');")
     if book.phase == "BINDING_SENSOR":

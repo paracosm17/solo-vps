@@ -201,6 +201,8 @@ def isolate():
     ready()
     inbound(True)
     outbound(True)
+    invoke("isolate-plan", lost="FOREIGN_PANEL_KEY", want="LOCAL_KEY_MISMATCH")
+    invoke("status", want="NO_RECOVERY")
     key = invoke("isolate-plan", want="ISOLATE_PLAN")["plan_id"]
     invoke("isolate", "0" * 64, want="PLAN_CHANGED")
     invoke("status", want="NO_RECOVERY")
@@ -301,6 +303,19 @@ def fault(*actions):
             need(pending["writer_access"] == ["CLOSED", "CLOSED"], "writer before opening")
             for slot in CASES:
                 check.no_writer("prod", slot)
+            reboot()
+            closed()
+            for slot in CASES:
+                app.wait_service("prod", check.service("prod", slot))
+                check.no_writer("prod", slot)
+            p.fixture("heartbeat")
+            renewed = invoke("restore-plan", want="REAUTHORIZE_OPENING")
+            need(renewed["plan_id"] != key and renewed["operation"] == pending["operation"], "stale renewal")
+            before = witness()
+            invoke("restore", key, want="PLAN_CHANGED")
+            need(witness() == before, "unexpected effect after restart")
+            key = renewed["plan_id"]
+            print("PASS restart with all restored writers still closed, original approval refused")
         if point == "FIRST_WRITER":
             need(pending["writer_access"] == ["ACTIVE", "CLOSED"] and pending["rollback"] is False, "partial handoff")
             check.no_writer("prod", "notes")

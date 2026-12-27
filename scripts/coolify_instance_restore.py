@@ -101,6 +101,9 @@ def parse_env(path: Path) -> dict[str, str]:
 def update_previous_keys(path: Path, previous_key: str) -> None:
     if not previous_key or "\n" in previous_key or "\r" in previous_key:
         raise CoolifyInstanceRestoreError("previous APP_KEY is empty or multiline")
+    before = require_regular(path, "Coolify environment", private=True).lstat()
+    if before.st_nlink != 1:
+        raise CoolifyInstanceRestoreError("panel environment has other links")
     lines = path.read_text(encoding="utf-8").splitlines()
     current = parse_env(path)
     current_key = current.get("APP_KEY", "")
@@ -122,21 +125,42 @@ def update_previous_keys(path: Path, previous_key: str) -> None:
         output.append(line)
     if not replaced:
         output.append(replacement)
-    temp = path.with_name(path.name + ".solo-vps-recovery.tmp")
+    # Nothing is named until the replacement, including permissions, has
+    # reached the filesystem. Never truncate the live panel environment.
+    parent = os.open(path.parent, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        def unchanged():
+            now = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+            if (not os.path.samestat(parent_info, path.parent.lstat())
+                    or not os.path.samestat(before, now) or before.st_ctime_ns != now.st_ctime_ns):
+                raise CoolifyInstanceRestoreError("panel environment changed")
+
+        parent_info = os.fstat(parent)
+        unchanged()
+        fd = os.open(".", os.O_WRONLY | os.O_TMPFILE, 0o600, dir_fd=parent)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write("\n".join(output) + "\n")
             handle.flush()
-            os.fsync(handle.fileno())
-        os.chown(temp, path.stat().st_uid, path.stat().st_gid)
-        os.chmod(temp, stat.S_IMODE(path.stat().st_mode))
-        os.replace(temp, path)
+            os.fchown(fd, before.st_uid, before.st_gid)
+            os.fchmod(fd, stat.S_IMODE(before.st_mode))
+            os.fsync(fd)
+            unchanged()
+            tmp = ".solo-env-" + secrets.token_hex(16)
+            os.link(f"/proc/self/fd/{fd}", tmp, dst_dir_fd=parent, follow_symlinks=True)
+            try:
+                unchanged()
+                if not os.path.samestat(os.fstat(fd), os.stat(tmp, dir_fd=parent, follow_symlinks=False)):
+                    raise CoolifyInstanceRestoreError("environment publication conflict")
+                os.replace(tmp, path.name, src_dir_fd=parent, dst_dir_fd=parent)
+                os.fsync(parent)
+            finally:
+                try:
+                    if os.path.samestat(os.fstat(fd), os.stat(tmp, dir_fd=parent, follow_symlinks=False)):
+                        os.unlink(tmp, dir_fd=parent)
+                except FileNotFoundError:
+                    pass
     finally:
-        try:
-            temp.unlink()
-        except FileNotFoundError:
-            pass
+        os.close(parent)
 
 
 def _read_managed_marker(path: Path, expected_version: str) -> str:

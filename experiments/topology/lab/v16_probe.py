@@ -21,7 +21,7 @@ def main():
     from scripts import rebuild_host as handler, setup_host
     from scripts import rebuild_restore as target, rebuild_journal as journal
     test.need(journal.m.ROOT == HERE and not setup_host.usable_addresses(), "guest or address")
-    test.need(interrupt in {"NONE", "FIRST_WRITER", "DEPLOYED", "PANEL_DATABASE", *journal.RESTORE, *journal.CAPTURE}, "fault")
+    test.need(interrupt in {"NONE", "FOREIGN_PANEL_KEY", "FIRST_WRITER", "DEPLOYED", "PANEL_DATABASE", *journal.RESTORE, *journal.CAPTURE}, "fault")
     run = handler.handle
     bind = target.bind_sensor
     change = journal.Ledger.advance
@@ -47,6 +47,15 @@ def main():
                                   and fields.get("deployed") and not fields.get("starting")):
             journal.require_unit(book.key)
             os._exit(77)
+
+    observe_local = target.panel.control.target
+
+    def local(platform):
+        result = observe_local(platform)
+        if interrupt == "FOREIGN_PANEL_KEY":
+            # Change only the reported file identity. Never write a key.
+            result["access"]["public"] = journal.m.fingerprint(["unrelated"])
+        return result
 
     original_binding = target.panel.control.bind_fresh
 
@@ -79,6 +88,7 @@ def main():
 
     with patch.object(setup_host, "usable_addresses", addresses), patch.object(handler, "handle", checked), \
             patch.object(target, "bind_sensor", trust), patch.object(journal.Ledger, "advance", stop), \
+            patch.object(target.panel.control, "target", local), \
             patch.object(target.panel.control, "bind_fresh", bind_after_import), \
             patch.object(target.panel.portable_target.Host, "open", writer):
         return handler.main()
