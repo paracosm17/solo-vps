@@ -145,10 +145,24 @@ def external():
         SNAPSHOT.write_text(item["id"])
         time.sleep(1)
         sp.run([*RESTIC, "backup", marker.name], cwd=path, check=True, capture_output=True)
-        recent, = json.loads(sp.check_output([*RESTIC, "snapshots", "--json", "--latest", "1"]))
-        need(recent["id"] != item["id"], "positive control missing")
+    verify_external()
+
+
+def verify_external():
+    # restic snapshots --latest groups by paths. The decoy has other paths.
+    exact = SNAPSHOT.read_text()
+    items = json.loads(sp.check_output([*RESTIC, "snapshots", "--json"]))
+    need(len(items) == 2, "wrong backup repository")
+    selected, = [item for item in items if item["id"] == exact]
+    newer, = [item for item in items if item["id"] != exact]
+    need({Path(p).name for p in selected["paths"]} == {CIPHER.name, IMAGE.name}
+         and [Path(p).name for p in newer["paths"]] == ["decoy"]
+         and newer["time"][:19] > selected["time"][:19], "positive control missing")
     sp.run([*RESTIC, "check", "--read-data"], check=True, capture_output=True)
-    CIPHER.unlink()
+    if CIPHER.exists():
+        need(not CIPHER.is_symlink() and hashlib.sha256(CIPHER.read_bytes()).hexdigest() == PIN.read_text(),
+             "unexpected archive")
+        CIPHER.unlink()
     fetch()
 
 
@@ -222,4 +236,4 @@ def lose():
 if __name__ == "__main__":
     for action in sys.argv[1:]:
         {"early": early, "reboot": power_loss, "capture": capture, "external": external,
-         "verify": rehearsal, "lose": lose, "fetch": fetch}[action]()
+         "check-external": verify_external, "verify": rehearsal, "lose": lose, "fetch": fetch}[action]()
