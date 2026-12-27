@@ -8,7 +8,7 @@
   <a href="https://docs.solo-vps.smisla.net/"><img src="https://img.shields.io/badge/docs-EN%20%2F%20RU%20%2F%20ZH-3273dc" alt="Documentation in English, Russian and Simplified Chinese"></a>
   <a href="https://docs.solo-vps.smisla.net/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2ea44f" alt="Apache-2.0 license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Personal%20%2B%20Apache--2.0-455a64" alt="Personal + Apache-2.0 license"></a>
 </p>
 
 <p align="center">
@@ -110,4 +110,4 @@ Bug reports, documentation corrections and focused improvements are welcome. Sta
 
 ## License
 
-[Apache License 2.0](LICENSE). See the [license decision](docs/license-choice.md) for the project's contribution terms.
+You can install Solo VPS on your own servers and modify it privately for personal, noncommercial use. Keep author credits and mark your changes. For new original contributions, redistribution, client work and business use require separate written permission. The [personal license](LICENSE) applies only to additions after `946328835a`. Earlier [Apache-2.0](LICENSES/Apache-2.0.txt) rights remain intact. See the [license decision](docs/license-choice.md).

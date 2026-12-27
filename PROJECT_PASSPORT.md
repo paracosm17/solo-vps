@@ -7,7 +7,7 @@
 > **Owner ideas and open design questions:** [Product backlog](BACKLOG.md).
 > **Engineering process:** [`.agents/skills/solo-vps-project-engineer/SKILL.md`](.agents/skills/solo-vps-project-engineer/SKILL.md).
 
-Solo VPS is an opinionated open-source path from a clean Ubuntu VPS to a small, reproducible application platform for a solo developer operating it directly.
+Solo VPS is an opinionated path from a clean Ubuntu VPS to a small, reproducible application platform for a solo developer operating it directly.
 
 The [topology lab](experiments/topology/README.md) explores splitting HTTPS ingress from the application VPS. Its planner, discovery profiles, recovery fixtures and client switch remain outside the maintained single-host contract. No installation, upgrade or skill opts into a cluster.
 
@@ -422,12 +422,6 @@ Implementation facts must not be invented to satisfy an aspirational Passport se
 
 ## 15. License
 
-The project license is **Apache-2.0**.
+The [personal license](LICENSE) covers new original additions by paracosm17 after `946328835aa679201f3e7e78720eb9c066c86303`. Existing [Apache-2.0](LICENSES/Apache-2.0.txt) rights remain intact. Keep third-party notices. Do not label a mixed distribution as entirely Apache-2.0.
 
-Use SPDX identifier:
-
-```text
-SPDX-License-Identifier: Apache-2.0
-```
-
-The canonical license text is [`LICENSE`](LICENSE); rationale is in [`docs/license-choice.md`](docs/license-choice.md).
+See the [license decision](docs/license-choice.md) and [contribution policy](CONTRIBUTING.md).

@@ -8,7 +8,7 @@
   <a href="https://docs.solo-vps.smisla.net/ru/"><img src="https://img.shields.io/badge/docs-EN%20%2F%20RU%20%2F%20ZH-3273dc" alt="Документация на русском, английском и китайском"></a>
   <a href="https://docs.solo-vps.smisla.net/ru/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2ea44f" alt="Лицензия Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Personal%20%2B%20Apache--2.0-455a64" alt="Лицензия Personal + Apache-2.0"></a>
 </p>
 
 <p align="center">
@@ -110,4 +110,4 @@ make setup → make apply → make secure → make platform → make verify
 
 ## Лицензия
 
-[Apache License 2.0](LICENSE). Условия внесения изменений описаны в [решении о лицензии](docs/license-choice.ru.md).
+Можно устанавливать Solo VPS на свои серверы и дорабатывать для личных некоммерческих задач. Сохраняйте авторство и отмечайте изменения. Для распространения новых доработок автора, работы с клиентами и использования в бизнесе нужно отдельное письменное разрешение. [Личная лицензия](LICENSE) касается только новых авторских материалов после `946328835a`. Прежние права по [Apache-2.0](LICENSES/Apache-2.0.txt) сохраняются. [Подробнее](docs/license-choice.ru.md).
