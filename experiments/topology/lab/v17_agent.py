@@ -312,7 +312,7 @@ test "$(sudo -n docker inspect -f '{{.State.Health.Status}}' coolify-sentinel)" 
         identity = root(inspect)
         outside_grant(revoked)
         try:
-            p.fixture("sentinel-trust", "probe")
+            p.fixture("sentinel-trust")
         except RuntimeError:
             outside_grant(revoked)
             if attempt or root(inspect) == identity:
@@ -320,10 +320,14 @@ test "$(sudo -n docker inspect -f '{{.State.Health.Status}}' coolify-sentinel)" 
         else:
             outside_grant(revoked)
             if identity == root(inspect):
-                print("PASS private test trust and fresh heartbeat before the next grant")
-                return
+                break
         print("CHECK replaced lab sensor during trust setup")
-    raise RuntimeError("sensor replacement during setup")
+    else:
+        raise RuntimeError("sensor replacement during setup")
+    p.fixture("probe")
+    outside_grant(revoked)
+    need(identity == root(inspect), "sensor replacement during probe")
+    print("PASS private test trust and fresh heartbeat before the next grant")
 
 
 def restart():
