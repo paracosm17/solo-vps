@@ -4,6 +4,10 @@ Add a server for applications while keeping one Coolify panel. This opt-in workf
 
 ## Before the first plan
 
+Before changing the server, verify **Coolify 4.7.13** and the [registration prerequisites](nodes.md) including `SSH_HOST_KEY_CHECKING=enforce`. The normal Reviewed installation uses 4.7.10. It cannot enroll this worker via this integration. Do not change channels or restart a production panel as part of preparation.
+
+Require sole control of the firewall. Exclude boot jobs that reload or flush nftables. Solo VPS refuses an active or enabled stock `nftables.service` and leaves it untouched. Use a distinct Ed25519 bootstrap key. From the first claim through hardening the receipt pins its public fingerprint. Keep the exact file until `READY`.
+
 Use a clean, verified full v1.3.0 checkout. The installed launcher reports `FULL_SOURCE`. Keep a tested recovery console open. Confirm the machine is dedicated and empty and that no other operator, automation or provider provisioning job can write to it. A plan contacts the host over pinned SSH. Only `nodes demo` and `nodes list` inspect the inventory offline.
 
 - Use key-only root bootstrap on guest port 22. A management NAT can use another external port. Keep the console and the bootstrap key until `secure` succeeds. Avoid customized sshd include trees and Match blocks.
@@ -85,8 +89,14 @@ bin/solo-vps worker retire-plan --state "$w"
 bin/solo-vps worker retire --state "$w" --exclusive --console --drained --approve-plan "$retire_id"
 ```
 
+Deleting the entry in Coolify does not prove the guest is empty. The application or Sentinel can remain on the host. From the verified administrator shell, inspect `sudo docker ps -a`, `sudo docker volume ls` and `sudo ss -Hnt sport = :2222` (substitute the deployment port). `DEPLOY_SESSION_ACTIVE` means a connection still exists. Let it close or drain it through the panel. Recheck the application owner’s backups and job state before removing any remaining resources. Generate a new plan only after the checks succeed.
+
 `WORKER_BUSY` includes stopped containers and volumes. Check Sentinel and residual jobs independently. `RETIRED` means that the worker's dedicated key is removed and the deployment listener is off. Check the old key fails before and after reboot, verify the administrator separately and confirm the new deployment. Keep the previous server isolated until the owner signs off. Solo VPS never purchases or deletes the machine.
 
 ## Interrupted operation
 
 Run `worker status` with the same checkout and profile. If the first administrator is incomplete, use the verified console and repeat `prepare-plan`. `NO_OP` preserves a finished receipt. With `OPERATION_PENDING` or `REBOOT_REQUIRED`, stop every previous controller, verify the prior effects in the console and reboot the dedicated worker in an approved window. Review the **same stage** again and approve the new plan only if it returns `RESUME`. A mismatched guard, unknown keys or a changed file requires investigation. Never erase the reservation. The worker stays outside single and Mini even after retirement.
+
+A changed bootstrap credential yields `BOOTSTRAP_KEY`. Restore the exact original file on the controller. For `SERVICE_DRIFT`, keep the listener closed and review the effective units, overrides and daemon state on the console. A changed file or unapproved drop-in blocks activation.
+
+`CHECK_DOCKER_INSTALL` during an interrupted `secure` means the CLI cannot prove the engine is empty. Preserve the claim. Keep the machine isolated at the provider and block panel jobs. In the console check `sudo dpkg --audit`, the approved files, `systemctl cat solo-worker-filter docker` and the live `sudo nft list table inet solo_worker`. Only a qualified operator may finish a known incomplete package operation or start a known stopped daemon after confirming the exact policy and Docker dependency. If any origin or data is unclear, stop for recovery. Do not delete volumes. With an empty, working engine, use a fresh reboot and the same checkout to repeat the secure plan.

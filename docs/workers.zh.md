@@ -4,6 +4,10 @@
 
 ## 生成计划之前
 
+更改主机前确认已有 **Coolify 4.7.13**，并满足[注册条件](nodes.md)，包括 `SSH_HOST_KEY_CHECKING=enforce`。默认 Reviewed 安装的是 4.7.10，无法通过此集成注册节点。准备节点时不要切换更新通道或重启生产面板。
+
+排除启动时重新加载或清空 nftables 的其他任务。如果系统 `nftables.service` 正在运行或已启用，Solo VPS 会拒绝操作并保留服务原状。首次登录使用独立的 Ed25519 密钥。主机的操作记录绑定首次登录密钥的公钥指纹，直至加固完成。保留原文件直到 `READY`。
+
 在完整且经过核验的 v1.3.0 源码目录中操作。已安装的精简版命令会返回 `FULL_SOURCE`。确认可以通过服务商的独立控制台恢复访问，并保持控制台打开。确认机器专用且空闲，服务商的初始化已结束，没有其他管理员或自动任务会修改机器。计划通过固定主机密钥的 SSH 连接检查目标。可用 `nodes demo` 和 `nodes list` 离线查看清单。
 
 - 首次使用密钥通过来宾系统的 22 端口以 root 登录。外部端口映射可使用不同的端口。保留密钥和控制台直至 `secure` 成功。使用标准 sshd 配置，不添加额外的 Include 或 Match 规则。
@@ -85,8 +89,14 @@ bin/solo-vps worker retire-plan --state "$w"
 bin/solo-vps worker retire --state "$w" --exclusive --console --drained --approve-plan "$retire_id"
 ```
 
+从 Coolify 移除记录后，应用或 Sentinel 仍可能在主机上运行。用已验证的管理员会话执行 `sudo docker ps -a`、`sudo docker volume ls` 和 `sudo ss -Hnt sport = :2222`，替换为实际部署端口。出现 `DEPLOY_SESSION_ACTIVE` 时，等待连接关闭或通过面板排空任务。清理任何残留资源前，与应用所有者确认备份并检查作业状态。检查通过后重新生成计划。
+
 `WORKER_BUSY` 也可能来自已停止的容器或数据卷。单独检查 Sentinel 和残留任务。`RETIRED` 表示已移除专用部署密钥并停用部署服务。验证旧密钥在重启前后均失效，分别检查管理员登录和新部署。在所有者验收之前保持旧主机隔离。Solo VPS 不会购买或删除服务器。
 
 ## 操作中断
 
 使用原来的源码和配置执行 `worker status`。如果管理员尚未准备好，通过独立控制台核验后重试 `prepare-plan`。`NO_OP` 保留已完成的回执。若返回 `OPERATION_PENDING` 或 `REBOOT_REQUIRED`，停止全部旧控制端，在控制台核对已发生的变更，并在批准的窗口内重启该专用节点。重新生成**同一阶段**的计划，只有返回 `RESUME` 才批准新的计划。若发现未知密钥、文件或状态不一致，请先调查。禁止删除操作保留记录。已退役的节点仍与 single 和 Mini 隔离。
+
+遇到 `BOOTSTRAP_KEY`，在控制端恢复原始密钥文件。遇到 `SERVICE_DRIFT`，保持端口关闭，在控制台检查实际加载的 systemd 单元、覆盖配置和管理器状态。被修改的文件或额外的 drop-in 会阻止启用服务。
+
+`secure` 中断后出现 `CHECK_DOCKER_INSTALL` 表示无法确认引擎为空。保留操作记录，在供应商一侧隔离节点并暂停面板任务。在控制台检查 `sudo dpkg --audit`、已批准的文件、`systemctl cat solo-worker-filter docker` 和当前 `sudo nft list table inet solo_worker`。管理员确认策略和 Docker 依赖后，才能完成已知的中断安装或重新启动已停止的 Docker。来源或数据不明时停止并按恢复流程处理。不要删除卷。引擎恢复正常且为空后，重启节点，用同一版本重新生成加固计划。

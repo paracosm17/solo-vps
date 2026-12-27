@@ -74,15 +74,29 @@
           loop:
             - solo-worker-filter.service
             - solo-worker-ssh.service
+        - name: Load both unit definitions before permitting either service
+          ansible.builtin.systemd_service:
+            daemon_reload: true
+        - name: Reject service overrides before starting the filter
+          ansible.builtin.script:
+            cmd: >-
+              ../../scripts/worker_filter.py
+              {{ worker_files['solo-worker-filter.service'] | hash('sha256') }}
+              {{ worker_files['solo-worker-ssh.service'] | hash('sha256') }}
+            executable: /usr/bin/python3
+          changed_when: false
         - name: Enable the inbound filter before installing the engine
           ansible.builtin.systemd_service:
             name: solo-worker-filter.service
-            daemon_reload: true
             enabled: true
             state: started
         - name: Check the current rules before Docker installation
           ansible.builtin.script:
-            cmd: "../../scripts/worker_filter.py {{ worker_files['inbound.nft'] | hash('sha256') }}"
+            cmd: >-
+              ../../scripts/worker_filter.py
+              {{ worker_files['solo-worker-filter.service'] | hash('sha256') }}
+              {{ worker_files['solo-worker-ssh.service'] | hash('sha256') }}
+              {{ worker_files['inbound.nft'] | hash('sha256') }}
             executable: /usr/bin/python3
           changed_when: false
         - name: Install the Ubuntu Docker and Compose packages
@@ -111,6 +125,15 @@
             group: root
             mode: '0600'
             validate: /usr/sbin/sshd -t -f %s
+        - name: Recheck both unit definitions and live rules before enabling SSH
+          ansible.builtin.script:
+            cmd: >-
+              ../../scripts/worker_filter.py
+              {{ worker_files['solo-worker-filter.service'] | hash('sha256') }}
+              {{ worker_files['solo-worker-ssh.service'] | hash('sha256') }}
+              {{ worker_files['inbound.nft'] | hash('sha256') }}
+            executable: /usr/bin/python3
+          changed_when: false
         - name: Enable only the private deployment listener
           ansible.builtin.systemd_service:
             name: solo-worker-ssh.service
@@ -126,6 +149,15 @@
           changed_when: false
           register: worker_channel
           failed_when: worker_channel.rc != 0 or worker_channel.stdout | trim | length > 0
+        - name: Require approved units and active policy before changing access
+          ansible.builtin.script:
+            cmd: >-
+              ../../scripts/worker_filter.py
+              {{ worker_files['solo-worker-filter.service'] | hash('sha256') }}
+              {{ worker_files['solo-worker-ssh.service'] | hash('sha256') }}
+              {{ worker_files['inbound.nft'] | hash('sha256') }}
+            executable: /usr/bin/python3
+          changed_when: false
         - name: Set deployment access without changing containers
           ansible.builtin.systemd_service:
             name: solo-worker-ssh.service

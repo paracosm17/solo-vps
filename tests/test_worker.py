@@ -60,13 +60,32 @@ class ModelTests(unittest.TestCase):
             self.assertNotEqual(expected, worker_filter.rules(rendered(1, *wrong)))
 
     def test_genuine_denial_required(self):
-        with patch.object(operator_worker.subprocess, "run") as run:
+        with patch.object(operator_worker.subprocess, "run") as run, patch.object(
+                operator_worker, "bootstrap_key", return_value="key"):
             for rc, output in ((0, b""), (255, b"unreachable"), (255, b"Host key verification failed")):
                 run.return_value = SimpleNamespace(returncode=rc, stderr=output)
                 with self.assertRaisesRegex(Stop, "CHECK_BOOTSTRAP_ACCESS"):
-                    operator_worker.deny_bootstrap(Path("/dummy"), Path("/dummy"), sample())
+                    operator_worker.deny_bootstrap(Path("/dummy"), Path("/dummy"), sample(), "key")
             run.return_value = SimpleNamespace(returncode=255, stderr=b"root: Permission denied (publickey).")
-            operator_worker.deny_bootstrap(Path("/dummy"), Path("/dummy"), sample())
+            operator_worker.deny_bootstrap(Path("/dummy"), Path("/dummy"), sample(), "key")
+
+            with self.assertRaisesRegex(Stop, "BOOTSTRAP_KEY"):
+                operator_worker.deny_bootstrap(Path("/dummy"), Path("/dummy"), sample(), "different")
+
+    def test_unit_definition_before_start(self):
+        name = target.DEPLOY
+        approved = dict(NeedDaemonReload="no", DropInPaths="", FragmentPath=str(target.UNITS / name))
+        for modified in (dict(NeedDaemonReload="yes"), dict(DropInPaths="/extra"), dict(FragmentPath="/other")):
+            bad = dict(approved, **modified)
+            with patch.object(worker_filter, "unit_state", return_value=bad), patch.object(
+                    worker_filter, "exclusive_filter", return_value=True):
+                with self.assertRaisesRegex(Stop, "SERVICE_DRIFT"):
+                    target.unit(name)
+                self.assertFalse(worker_filter.before_start("a", "b"))
+        with patch.object(worker_filter, "unit_state", return_value=approved):
+            target.unit(name)  # The activation state is intentionally transitional.
+            with self.assertRaisesRegex(Stop, "SERVICE_DRIFT"):
+                target.unit(name, True)
 
     def test_new_keyscan_banner(self):
         node = sample()
@@ -96,7 +115,16 @@ class ModelTests(unittest.TestCase):
             with self.assertRaisesRegex(Stop, "SSH_DRIFT"):
                 target.management(sample(), "1 2 3 22")
 
+    def test_loader_can_flush_rules_on_reboot(self):
+        with patch.object(worker_filter.subprocess, "run") as run:
+            for state, active, allowed in (("disabled", "inactive", True), ("enabled", "inactive", False),
+                                           ("disabled", "active", False)):
+                run.return_value = SimpleNamespace(returncode=0, stdout=(
+                    f"UnitFileState={state}\nActiveState={active}\nLoadState=loaded\n"))
+                self.assertEqual(worker_filter.exclusive_filter(), allowed)
+
     def test_busy_and_drift(self):
+        self.enterContext(patch.object(worker_filter, "exclusive_filter", return_value=True))
         with patch.object(target, "run", side_effect=["", "", "one connection"]):
             with self.assertRaisesRegex(Stop, "DEPLOY_SESSION_ACTIVE"):
                 target.empty(sample())
@@ -132,10 +160,11 @@ class JournalTests(unittest.TestCase):
         self.host = self.enterContext(patch.object(target, "identity", return_value=("a"*64, "b"*64)))
         for name in ("ssh_layout", "clean", "empty", "quiet", "management", "policy", "regular"):
             self.enterContext(patch.object(target, name))
+        self.keys = self.enterContext(patch.object(target, "account_keys"))
         self.enterContext(patch.object(target, "managed", return_value={}))
         self.enterContext(patch.object(agent_guide, "preflight"))
         self.enterContext(patch.object(agent_guide, "publish"))
-        self.args = dict(profile=sample(), stage="prepare", lab=False, code="c"*64, owner="d"*64)
+        self.args = dict(profile=sample(), stage="prepare", lab=False, bootstrap="1"*64, code="c"*64, owner="d"*64)
 
     def request(self, action="show", **changes):
         return target.dispatch({**self.args, "action": action, **changes}, "", self.guard)
@@ -177,6 +206,30 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.request()["reason_code"], "RESUME")
         self.claim()
         self.assertEqual(self.request("finish")["phase"], "PREPARED")
+
+    def test_bootstrap_bound_until_verified_handoff(self):
+        plan = self.request()["plan_id"]
+        other = "2"*64
+        with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+            self.request("claim", approval=plan, bootstrap=other)
+        self.claim()
+        with self.assertRaisesRegex(Stop, "BOOTSTRAP_KEY"):
+            self.request("finish", bootstrap=other)
+        self.request("finish")
+        before = self.path.read_bytes()
+        for value in (other, None):
+            with self.assertRaisesRegex(Stop, "BOOTSTRAP_KEY"):
+                self.request(stage="secure", bootstrap=value)
+        self.keys.side_effect = Stop("ADMIN_DRIFT")
+        for stage in ("status", "prepare", "secure"):
+            with self.assertRaisesRegex(Stop, "ADMIN_DRIFT"):
+                self.request(stage=stage)
+        self.assertEqual(before, self.path.read_bytes())
+        self.keys.side_effect = None
+        self.args["stage"] = "secure"
+        self.claim()
+        self.request("finish")
+        self.assertEqual(self.request(bootstrap=None)["reason_code"], "NO_OP")
 
     def test_interrupted_commit_and_retry(self):
         self.claim()

@@ -50,13 +50,13 @@ def wizard(stage):
     print("PASS interactive wizard", stage)
 
 
-def replay():
+def replay(targets=("audit", "platform")):
     witness = """sudo -n docker inspect -f '{{.Id}} {{.RestartCount}} {{.State.StartedAt}}' \
 coolify coolify-db coolify-redis coolify-proxy coolify-sentinel"""
     p.fixture("probe", "heartbeat")
     before = p.invoke(ROOT, witness).stdout
     need(len(before.splitlines()) == 5, "panel inventory")
-    for target in ("audit", "platform"):
+    for target in targets:
         out = p.invoke(ROOT, "cd /home/ops/solo-vps && make " + target, timeout=1800)
         matches = list(p.lab.proof.RECAP_RE.finditer(out.stdout.decode()))
         need(matches and all(all(int(row[k]) == 0 for k in ("failed", "unreachable", "changed")) for row in matches),
@@ -78,5 +78,7 @@ if __name__ == "__main__":
             p.fixture("owner", "proxy", "route", "sentinel", "application")
         elif step == "replay":
             replay()
+        elif step == "baseline":
+            replay(("bootstrap", "verify", "audit"))
         else:
             wizard(step)

@@ -47,10 +47,9 @@ def record(ticket, membership, machine):
     require(phase in ("FRESH", "PREPARED", "READY", "PAUSED", "RETIRED")
             and type(ticket["generation"]) is int and 0 <= ticket["generation"] < 2**63, "INVALID_RECEIPT")
     require(phase != "FRESH" or ticket["pending"] is not None, "INVALID_RECEIPT")
-    if phase in ("READY", "PAUSED", "RETIRED"):
-        require(HEX.fullmatch(ticket["seal"]), "INVALID_RECEIPT")
-    else:
-        require(ticket["seal"] is None, "INVALID_RECEIPT")
+    # Until hardening completes the seal binds the actual bootstrap public key.
+    # Afterwards it describes the managed policy and the access phase.
+    require(isinstance(ticket["seal"], str) and HEX.fullmatch(ticket["seal"]), "INVALID_RECEIPT")
     pending = ticket["pending"]
     if pending is not None:
         require(isinstance(pending, dict) and set(pending) == {"stage", "boot", "owner", "code"}
@@ -75,8 +74,8 @@ def transition(stage, phase, pending, boot, code):
     return stage.upper()
 
 
-def approval(profile, stage, machine, boot, ticket, code):
-    return digest(encode([FORMAT, profile, stage, machine, boot, ticket, code]))
+def approval(profile, stage, machine, boot, ticket, code, bootstrap=None):
+    return digest(encode([FORMAT, profile, stage, machine, boot, ticket, code, bootstrap]))
 
 
 def filter_rules(data):

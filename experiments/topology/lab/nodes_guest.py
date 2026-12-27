@@ -94,7 +94,7 @@ def test(state):
     need(len(rows) == 2 and sum(r["name"] == worker_alias(state) for r in rows) == 1, "duplicate")
     print("PASS", done["reason_code"], "2 servers, immediate usable", view["nodes"][2]["usable"])
     for _ in range(24):
-        server, = [r for r in Panel(state).request("servers") if r["name"] == "apps"]
+        server, = [r for r in Panel(state).request("servers") if r["name"] == worker_alias(state)]
         if server["is_reachable"] and server["is_usable"]:
             need(cli("status")["nodes"][2]["usable"], "status")
             print("PASS validation")

@@ -123,6 +123,7 @@ def account_keys(profile, *, partial):
 
 
 def clean(profile, stage, resume):
+    require(worker_filter.exclusive_filter(), "EXISTING_FILTER")
     require(not any(os.path.lexists(path) for path in
                     ("/data/coolify", "/usr/bin/podman", "/usr/sbin/haproxy", "/etc/caddy", "/etc/kubernetes")),
             "DEDICATED_HOST_REQUIRED")
@@ -149,6 +150,9 @@ def clean(profile, stage, resume):
             with guide.directory(BASE) as fd:
                 require(set(os.listdir(fd)) <= {"sshd_config", "inbound.nft", "panel.pub"}, "CONFIG_DRIFT")
         if Path("/usr/bin/docker").exists():
+            # No daemon means that emptiness cannot be proved. Keep the claim.
+            require(run("systemctl", "is-active", "docker", reason="CHECK_DOCKER_INSTALL") == "active",
+                    "CHECK_DOCKER_INSTALL")
             empty(profile)
         if Path("/usr/sbin/nft").exists() and "table inet solo_worker" in run("nft", "list", "tables").splitlines():
             policy(profile)
@@ -168,17 +172,19 @@ def clean(profile, stage, resume):
 
 
 def policy(profile):
+    require(worker_filter.exclusive_filter(), "EXISTING_FILTER")
     require(worker_filter.matches(model.filter_rules(profile).encode()), "FILTER_DRIFT")
 
 
-def unit(name, active):
-    settings = run("systemctl", "show", "-p", "FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,UnitFileState",
-                   name, reason="SERVICE_DRIFT")
-    state = dict(line.split("=", 1) for line in settings.splitlines())
-    require(state["FragmentPath"] == str(UNITS / name) and not state["DropInPaths"]
-            and state["NeedDaemonReload"] == "no"
-            and state["UnitFileState"] == ("enabled" if active else "disabled")
-            and state["ActiveState"] == ("active" if active else "inactive"), "SERVICE_DRIFT")
+def unit(name, active=None):
+    try:
+        state = worker_filter.unit_state(name)
+    except subprocess.SubprocessError:
+        raise Stop("SERVICE_DRIFT") from None
+    require(worker_filter.approved(name, state), "SERVICE_DRIFT")
+    if active is not None:
+        require(state.get("UnitFileState") == ("enabled" if active else "disabled")
+                and state.get("ActiveState") == ("active" if active else "inactive"), "SERVICE_DRIFT")
 
 
 def empty(profile):
@@ -276,10 +282,17 @@ def dispatch(req, connection, guard):
         result = {"phase": phase, "pending": pending and pending["stage"],
                   "node": profile["name"], "cluster": profile["cluster"], "live_probe": True,
                   **guide.reference()}
+        bootstrap = None
+        if stage in ("prepare", "secure") and phase in ("FRESH", "PREPARED"):
+            bootstrap = req.get("bootstrap")
+            require(isinstance(bootstrap, str) and HEX.fullmatch(bootstrap)
+                    and (ticket is None or bootstrap == ticket["seal"]), "BOOTSTRAP_KEY")
         if action == "finish":
             require(pending == {"stage": stage, "code": code, "boot": boot, "owner": req["owner"]},
                     "CLAIM_MISMATCH")
             after = model.STAGES[stage][1]
+            if after == "PREPARED":
+                account_keys(profile, partial=False)
             if after in ("READY", "PAUSED", "RETIRED"):
                 if stage == "secure":
                     guide.publish("worker", "ops")
@@ -290,13 +303,15 @@ def dispatch(req, connection, guard):
             return dict(result, phase=after, reason_code=after, pending=None, changes=1)
         if stage == "status" and pending:
             return dict(result, reason_code="OPERATION_PENDING", exit_code=2, restart_needed=boot == pending["boot"])
+        if not pending and phase == "PREPARED":
+            account_keys(profile, partial=False)
         if not pending and phase in ("READY", "PAUSED", "RETIRED"):
             require(ticket["seal"] == digest(encode([model.files(profile), phase])), "PROFILE_CHANGED")
             result.update(managed(profile, phase, connection))
         if stage == "status":
             return dict(result, reason_code=phase, changes=0)
         op = model.transition(stage, phase, pending, boot, code)
-        plan = model.approval(profile, stage, machine, boot, ticket, code)
+        plan = model.approval(profile, stage, machine, boot, ticket, code, bootstrap)
         if op == "NO_OP":
             return dict(result, reason_code=op, changes=0, plan_id=plan)
         if stage in ("prepare", "secure"):
@@ -310,6 +325,8 @@ def dispatch(req, connection, guard):
             for path_item, content in locations(profile):
                 if stage != "retire" or path_item != BASE / "panel.pub" or os.path.lexists(path_item):
                     regular(path_item, content)
+            unit(FILTER, True)
+            unit(DEPLOY)
             policy(profile)
             management(profile, connection)
         guide.preflight("worker")
@@ -317,7 +334,7 @@ def dispatch(req, connection, guard):
             return dict(result, reason_code=op, changes=1, plan_id=plan)
         require(plan == req["approval"], "PLAN_CHANGED")
         require(HEX.fullmatch(req["owner"]), "CLAIM_MISMATCH")
-        item = ticket or dict(schema=model.FORMAT, membership=membership, machine=machine, phase=phase, seal=None, generation=0)
+        item = ticket or dict(schema=model.FORMAT, membership=membership, machine=machine, phase=phase, seal=bootstrap, generation=0)
         item["pending"] = dict(stage=stage, boot=boot, code=code, owner=req["owner"])
         persist(fd, guard, item)
         return dict(result, reason_code="CLAIMED", changes=1)

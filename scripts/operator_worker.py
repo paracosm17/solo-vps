@@ -27,7 +27,7 @@ modules.worker_target.main(request, sys.argv[1], modules.guard)
 ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 SAFE = re.compile("[A-Za-z0-9_./-]+")
 OPTIONS = ["-F", "/dev/null", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oIdentityAgent=none",
-           "-oUpdateHostKeys=no", "-oIdentitiesOnly=yes", "-oGlobalKnownHostsFile=/dev/null",
+           "-oUpdateHostKeys=no", "-oCertificateFile=none", "-oIdentitiesOnly=yes", "-oGlobalKnownHostsFile=/dev/null",
            "-oHostKeyAlgorithms=ssh-ed25519", "-oHostKeyAlias=solo-worker", "-oForwardAgent=no",
            "-oClearAllForwardings=yes", "-oConnectTimeout=10", "-oControlMaster=no", "-oControlPath=none"]
 
@@ -70,16 +70,28 @@ def check_key(path, expected=None):
     info = path.lstat()
     require(stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o600
             and info.st_nlink == 1 and info.st_uid == os.getuid(), "KEY_PERMISSIONS")
+    found = subprocess.run(["/usr/bin/ssh-keygen", "-y", "-P", "", "-f", path], env=ENV,
+                           capture_output=True, timeout=5)
+    public = found.stdout.decode().split()[:2]
+    require(not found.returncode and len(public) == 2 and public[0] == "ssh-ed25519", "INVALID_SSH_KEY")
     if expected:
-        found = subprocess.run(["/usr/bin/ssh-keygen", "-y", "-P", "", "-f", path], env=ENV,
-                               capture_output=True, timeout=5)
-        require(not found.returncode and found.stdout.decode().split()[:2] == expected.split(), "ADMIN_KEY")
+        require(public == expected.split(), "ADMIN_KEY")
+    return " ".join(public)
+
+
+def bootstrap_key(state, profile):
+    public = check_key(state / "bootstrap")
+    require(public not in {profile[key] for key in model.KEYS}, "KEY_REUSED")
+    return digest(public.encode())
 
 
 def probe(state, temp, sources_data, profile, request, user):
     import shlex
     key = state / ("bootstrap" if user == "root" else "admin")
-    check_key(key, profile["admin_key"] if user == "ops" else None)
+    if user == "root":
+        require(bootstrap_key(state, profile) == request["bootstrap"], "BOOTSTRAP_KEY")
+    else:
+        check_key(key, profile["admin_key"])
     remote = 'test "$(id -un)" = ' + user + " && "
     remote += ("sudo -n " if user == "ops" else "") + "/usr/bin/python3 -IBc " + shlex.quote(TARGET) + ' "$SSH_CONNECTION"'
     call = subprocess.run(["/usr/bin/ssh", *OPTIONS, "-oUserKnownHostsFile=" + str(temp / "known_hosts"),
@@ -92,7 +104,8 @@ def probe(state, temp, sources_data, profile, request, user):
     return result
 
 
-def deny_bootstrap(state, temp, profile):
+def deny_bootstrap(state, temp, profile, expected):
+    require(bootstrap_key(state, profile) == expected, "BOOTSTRAP_KEY")
     # A failed connection alone is insufficient. Require the pinned SSH daemon
     # to reject authentication with the previously successful bootstrap key.
     checked = subprocess.run(["/usr/bin/ssh", *OPTIONS, "-oUserKnownHostsFile=" + str(temp / "known_hosts"),
@@ -101,6 +114,7 @@ def deny_bootstrap(state, temp, profile):
                              env=ENV, capture_output=True, timeout=20)
     require(checked.returncode == 255 and b"Permission denied (publickey)" in checked.stderr,
             "CHECK_BOOTSTRAP_ACCESS")
+    require(bootstrap_key(state, profile) == expected, "BOOTSTRAP_KEY")
 
 
 def tools():
@@ -160,11 +174,14 @@ def execute(args):
         temp = Path(folder)
         save(temp / "known_hosts", ("solo-worker " + profile["ssh_host_key"] + "\n").encode())
         capability = secrets.token_hex(32)
+        bootstrap = None
+        if stage == "prepare" or (stage == "secure" and os.path.lexists(state / "bootstrap")):
+            bootstrap = bootstrap_key(state, profile)
 
         def request(action, user):
             same_directory(state, fd)
             require(read(state / "worker.json") == raw and sources()[1] == revision, "PLAN_CHANGED")
-            message = dict(action=action, stage=stage, profile=profile, lab=args.lab,
+            message = dict(action=action, stage=stage, profile=profile, lab=args.lab, bootstrap=bootstrap,
                            code=revision, owner=digest(capability.encode()), approval=getattr(args, "approve_plan", None))
             return probe(state, temp, modules, profile, message, user)
 
@@ -176,7 +193,7 @@ def execute(args):
         binary = tools()
         check_key(state / "admin", profile["admin_key"])
         if stage == "secure":
-            check_key(state / "bootstrap")
+            require(bootstrap_key(state, profile) == bootstrap, "BOOTSTRAP_KEY")
         claim = request("claim", user)
         if claim["reason_code"] != "CLAIMED":
             return claim
@@ -184,7 +201,7 @@ def execute(args):
         if failure:
             return failure
         if stage == "secure":
-            deny_bootstrap(state, temp, profile)
+            deny_bootstrap(state, temp, profile, bootstrap)
         return request("finish", "ops")
 
 
