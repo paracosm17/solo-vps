@@ -54,7 +54,7 @@ class SocketClients(TestCase):
             self.assertEqual(kwargs["env"]["HOME"], "/root")
             if argv[:3] != ("/usr/bin/docker", "--host", "unix:///var/run/docker.sock"):
                 self.fail("fell through to the saved remote context")
-            return type("Result", (), {"returncode": 0, "stdout": argv[-1] + "\\n"})
+            return type("Result", (), {"returncode": 0, "stdout": argv[-1] + "\n"})
 
         with patch.object(c.host.subprocess, "run", side_effect=docker) as run:
             for verb in ("inspect", "exec", "restart"):
