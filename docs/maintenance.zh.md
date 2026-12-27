@@ -43,6 +43,8 @@ bin/solo-vps maintenance status --json
 
 对于软件包，请重查 `maintenance status`。对于 Coolify，请重查 `maintenance plan coolify` 并遵循 Stable 记录。等待运行中的任务结束。即便退出码非零，变更也可能已生效。重试前先检查阶段及版本。
 
+如果 Stable 返回 `RATE_LIMIT`，请等到提供方恢复配额。重新运行 `maintenance plan coolify`，检查是否有未完成的任务，再决定是否批准。更新前会重新核对版本，因此生成计划成功后，下一次请求仍可能达到限额。
+
 | 软件包记录 | 使用原计划的操作 |
 | --- | --- |
 | `ARMED` + `BEFORE` | 预留完整时可审核后 `resume` 或 `cancel`。`INCOMPLETE_CLAIM` 只允许检查后取消。 |

@@ -18,7 +18,7 @@ Each row is a delivery target. Only a linked acceptance record establishes what 
 | --- | --- | --- |
 | [1.3](reviews/v1.3-acceptance.md) | Prepare, service and replace a deployment worker (V3) | Fresh Ubuntu, independent administrator, deny public ports, deploy via Coolify, drain, revoke and replace with a distinct identity |
 | [1.4](reviews/v1.4-acceptance.md) | Move a portable service, uploads and PostgreSQL with downtime (V3) | Restore on another host, compare data, fence the previous writer, rehearse interruption and rollback |
-| [1.5](reviews/v1.5-acceptance.md) | Review one change per maintenance window | Explain compatible actions for Solo VPS, Coolify, Docker and Ubuntu, bind changes to the plan and recheck availability |
+| [1.5](reviews/v1.5-acceptance.md) | Review one change per maintenance window (V3) | Explain compatible actions for Solo VPS, Coolify, Docker and Ubuntu, bind changes to the plan and recheck availability |
 | 1.6 | Rebuild a small installation from protected copies | Isolated fresh targets, independent keys, exact snapshot, application checks and explicit traffic handoff |
 | 1.7 | Delegate bounded maintenance | Signed actions with expiry, separation of owner and agent, replay and revocation tests |
 | 1.8 | Choose where a workload belongs | Resource, price, performance and policy constraints, with a reason for every excluded node |

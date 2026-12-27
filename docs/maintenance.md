@@ -43,6 +43,8 @@ Reopen SSH independently, confirm `sudo`, check services, data and external rout
 
 Read `maintenance status` again for packages. For Coolify, repeat `maintenance plan coolify` and follow its Stable receipt. Let a live worker finish. A nonzero exit may describe committed effects. Inspect the phase and versions before attempting a retry.
 
+If Stable reports `RATE_LIMIT`, pause requests until the provider quota resets. Run `maintenance plan coolify` again and inspect any pending job before approving a change. The version checks run again before an update, so an earlier plan can succeed while the next request hits the limit.
+
 | Package receipt | Action with the original plan |
 | --- | --- |
 | `ARMED` + `BEFORE` | With an intact reservation, review `resume` or `cancel`. With `INCOMPLETE_CLAIM`, only cancellation is available after checks. |
