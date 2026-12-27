@@ -56,11 +56,25 @@ V13_CONTRACT = {
     "scripts/worker_model.py": ("REBOOT_REQUIRED", "PRIVATE_LINK_REQUIRED", "RETIRED"),
     "ansible/playbooks/worker.yml": ("solo_vps_worker_claim", "worker_filter.py"),
 }
+V14_CONTRACT = {
+    **V13_CONTRACT,
+    "releases/v1.4.0.md": ("4.7.13", "4.7.10", "FULL_SOURCE", "24.04", "26.04"),
+    "reviews/v1.4-acceptance.md": ("V3", "V2", "4.7.13"),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v1.4.0"',),
+    "skills/solo-vps-setup/SKILL.md": ("v1.4.0", "FULL_SOURCE", "worker status"),
+    **{"docs/portable" + suffix + ".md": ("migrate stage-plan", "migrate return", "migrate activate",
+                                           "PRIVATE_READY", "ARCHIVE_REQUIRED", "FORWARD_ONLY")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/portable_target.py": ("FROZEN", "RELEASED", "OPENING", "application_connection"),
+    "scripts/portable_controller.py": ("PLAN_CHANGED", "OPERATION_DRIFT", "OUTCOME_UNKNOWN"),
+    "templates/portable/runner.py": ("LOCK_SH", "fsync", "permit"),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
     "v1.2.0": V12_CONTRACT,
     "v1.3.0": V13_CONTRACT,
+    "v1.4.0": V14_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"

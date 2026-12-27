@@ -25,6 +25,10 @@ The first public release, when the project is actually ready to publish one, sho
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## v1.4.0 verification
+
+Run `make release-dry-run RELEASE_VERSION=v1.4.0`. Preserve the checks below and compare the candidate with v1.3.0. Run a real [portable application transfer](../reviews/v1.4-acceptance.md) and a return before releasing the writer. Prove that an interrupted transfer never leaves both supported applications writing, check the roles and files on both machines and confirm a new transaction after a reboot. Verify the release archives, all three locales and published checksums at the final revision.
+
 ## v1.3.0 verification
 
 Run `make release-dry-run RELEASE_VERSION=v1.3.0`. Preserve the release checks below. Compare the changes with v1.2.0. Exercise the pinned collection installation on a clean controller, a dedicated worker on a private link, ordinary administrator access, the separate panel login, denied access, reboot, reversible maintenance and worker replacement. Verify the registered destination with an application. Record the scope of the [worker rehearsal](../reviews/v1.3-acceptance.md), the existing lifecycle baseline and any gaps. Check the skill, documentation, CI and archives on the release revision.
@@ -85,7 +89,7 @@ A public release is blocked unless all applicable checks below are true:
 10. the release notes preserve supported scope, known limitations and ROADMAP blockers;
 11. the exact set of Git refs/history intended for publication has been scanned for local state and private-key material, followed by an independent secret scanner such as Gitleaks before the first push;
 12. the requested tag does not already exist;
-13. `make release-dry-run RELEASE_VERSION=v1.3.0` passes for this release;
+13. `make release-dry-run RELEASE_VERSION=v1.4.0` passes for this release;
 14. the owner explicitly approves the actual tag/release/publish action.
 
 The v0.1.0 candidate also needs the ROADMAP gates that a source dry run cannot prove: an independent clean-host replay of the rendered public Quick Start, a successful GitHub Pages deployment with correct EN/RU links, and an enabled private vulnerability-reporting channel whose public **Report a vulnerability** entry point is visible. The [core clean-user replay](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-09-28-clean-user-replay.md) at `0fdba7f` passed: logged bootstrap, SSH hardening, `verify-coolify`, full `verify`, `audit`, and a second `make platform` with `changed=0`, plus owner-reported HTTPS application and automatic deployment. Changes through `659a5a7` affect documentation, CSS, release metadata and a documentation-validator test only; the core V4 evidence carries forward. Review later candidate diffs for operational equivalence and repeat affected clean-host evidence if operational behavior changes. Lost-VPS reconstruction and the `4.1.2` → `4.3.21` transition retain their separate V3 evidence.
