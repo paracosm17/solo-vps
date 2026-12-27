@@ -78,6 +78,17 @@ class Packages(unittest.TestCase):
             with self.subTest(attr=attr), patch.object(obj, attr, value), self.assertRaises(Stop):
                 apt.candidate(self.pkg, "docker", self.api)
 
+    def test_policy_cannot_hide_security_version(self):
+        self.pkg.name = "curl"
+        self.pkg.is_upgradable = True
+        self.pkg.versions = [self.target, NS(version="5:29.10.2", origins=[NS(archive="noble-security")])]
+        fake = Mock()
+        fake.__iter__ = Mock(return_value=iter([self.pkg]))
+        fake.__getitem__ = Mock(return_value=self.pkg)
+        with patch.object(apt, "versions", return_value={"curl": "5:29.10.1-1"}):
+            info = apt.inspect(fake, self.api)
+        self.assertEqual(info["ubuntu"]["blocked"][0]["reason_code"], "SECURITY_CANDIDATE_HIDDEN")
+
     def test_ubuntu_security(self):
         good = NS(archive="noble-security", label="Ubuntu", origin="Ubuntu",
                   site="security.ubuntu.com", component="main", trusted=True)
@@ -118,7 +129,7 @@ class Transaction(unittest.TestCase):
                          changes=[{"name": "a", "target": "3"}, {"name": "b", "target": "4"}],
                          runtime=dict(services=dict(count=2)), session=digest(encode({})), apt=KEY)
         self.key = digest(encode(self.plan))
-        self.doc = dict(schema=1, state="ARMED", plan=self.plan, key=self.key)
+        self.doc = dict(schema=1, state="ARMED", plan=self.plan, key=self.key, installer="NOT_STARTED")
 
     def test_durable_ticket(self):
         current = host.ticket(self.doc)
@@ -129,6 +140,42 @@ class Transaction(unittest.TestCase):
                 host.guard.validate_reservation(dict(current, **{field: value}))
         with self.assertRaises(host.guard.GuardError):
             host.guard.validate_reservation(dict(current, state="released", release_proof_sha256="sha256:" + KEY))
+
+    def test_no_dispatch_from_unprivileged_parent(self):
+        with patch.object(host.os, "geteuid", return_value=1000), patch.object(host.subprocess, "run") as run:
+            self.assertRaisesRegex(Stop, "ON_VPS_ROOT_REQUIRED", host.dispatch, "apply", "docker", self.key)
+            run.assert_not_called()
+
+    def test_guard_directory_sync_precedes_handoff(self):
+        with patch.object(host.portable_init, "sync"), patch.object(host.os, "fsync", side_effect=OSError()), \
+                patch.object(host, "receipt", return_value=self.doc), patch.object(host.guard, "read_reservation",
+                                                                          return_value=host.ticket(self.doc)):
+            self.assertRaisesRegex(Stop, "CLAIM_NOT_DURABLE", host.sync_claim, 8, self.doc)
+
+    def test_temporary_ticket_is_diagnostic_only(self):
+        temp = ".reservation.json.0123456789abcdef.tmp"
+        encoded = host.guard.encode_json(host.ticket(self.doc))
+        with patch.object(host.guard, "read_private", return_value=encoded[:84]) as read:
+            host.interrupted_files(8, {temp}, self.doc, None)
+            self.assertRaises(Stop, host.interrupted_files, 8, {temp}, self.doc, host.ticket(self.doc))
+            self.assertRaises(Stop, host.interrupted_files, 8, {temp, temp+"2"}, self.doc, None)
+            read.return_value = b"unknown"
+            self.assertRaisesRegex(Stop, "UNKNOWN_TEMPORARY_CLAIM", host.interrupted_files, 8, {temp}, self.doc, None)
+
+    def test_stable_worker_rechecks_portable_gate(self):
+        candidate = dict(origin={"version": "4.7.12"}, target={"version": "4.7.13"})
+        lease = Mock()
+        key = op.stable.fingerprint(candidate)
+        lease.job = {"id": key, "plan": candidate}
+        with patch.object(op.stable, "plan", return_value=candidate), \
+                patch.object(op.stable.os.path, "lexists", return_value=True), \
+                patch.object(host, "no_move", side_effect=[False, Stop("MOVE_PENDING"), Stop("MOVE_PENDING")]):
+            op.stable.portable_boundary()
+            for resume in (False, True):
+                with self.assertRaisesRegex(op.stable.Blocked, "CHECK_PORTABLE_STATE"):
+                    op.stable.run_job(lease, key, resume)
+        lease.begin.assert_not_called()
+        lease.reserve.assert_not_called()
 
     def test_receipt(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -160,7 +207,7 @@ class Transaction(unittest.TestCase):
         with patch.object(host.guard, "read_reservation", return_value=host.ticket(self.doc)), \
                 patch.object(host, "receipt", return_value=self.doc), patch.object(host.os, "unlink") as unlink:
             self.assertRaises(Stop, host.release, 5, self.doc)
-            with patch.object(host.stable, "scope_empty", return_value=False):
+            with patch.object(host.stable, "scope_empty", return_value=False), patch.object(host.os, "geteuid", return_value=0):
                 self.doc["state"] = "VERIFIED"
                 self.assertRaises(Stop, host.release, 5, self.doc)
                 self.assertRaises(Stop, host.dispatch, "resume", "docker", self.key)
@@ -204,8 +251,12 @@ class Transaction(unittest.TestCase):
             commit.assert_not_called()
             verify.assert_not_called()
             write.assert_not_called()
+            self.doc.update(state="INSTALLING", installer="UNKNOWN")
+            self.assertRaisesRegex(Stop, "CHECK_PACKAGE_STATE", host.transact, "resume", "docker", self.key)
+            commit.assert_not_called()
             versions.return_value = {"a": "3", "b": "4"}
-            self.assertEqual(host.transact("resume", "docker", self.key), "VERIFIED")
+            with patch.object(host, "sync_claim"):
+                self.assertEqual(host.transact("resume", "docker", self.key), "VERIFIED")
             commit.assert_not_called()
             verify.assert_called_once()
             write.assert_called_once_with(dict(self.doc, state="VERIFIED"), self.doc)

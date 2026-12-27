@@ -153,19 +153,32 @@ def versions(cache):
 
 def inspect(cache, api):
     current = versions(cache)
-    security = {p.name for p in cache if p.is_installed and p.is_upgradable and p.candidate
-                and any(o.archive == "noble-security" for o in p.candidate.origins)}
+    security = set()
+    engine = set()
+    for pkg in cache:
+        if not pkg.is_installed:
+            continue
+        for version in pkg.versions:
+            if api.version_compare(version.version, pkg.installed.version) <= 0:
+                continue
+            if pkg.name in DOCKER:
+                engine.add(pkg.name)
+            if any(origin.archive == "noble-security" for origin in version.origins):
+                security.add(pkg.name)
+                break
     result = {"installed": {name: current[name] for name in DOCKER if name in current},
               "ubuntu_security_outside_profile": len(security - set(SECURITY))}
     for kind, names in COMPONENTS.items():
         changes, blocked = [], []
         for name in names:
-            if name not in current or (kind == "ubuntu" and name not in security):
+            if name not in current or name not in (security if kind == "ubuntu" else engine):
                 continue
             package = cache[name]
-            if not package.is_upgradable:
-                continue
             try:
+                require(package.is_upgradable and package.candidate, "PACKAGE_POLICY")
+                if kind == "ubuntu":
+                    require(any(o.archive == "noble-security" for o in package.candidate.origins),
+                            "SECURITY_CANDIDATE_HIDDEN")
                 changes.append(candidate(package, kind, api))
             except Stop as error:
                 blocked.append(dict(name=name, reason_code=str(error)))
@@ -190,7 +203,7 @@ def select(cache, api, component):
     return changes
 
 
-def commit(cache, api, component, changes, claim):
+def commit(cache, api, component, changes, install):
     """Recheck the archive files before apt releases the inner dpkg lock."""
     apt, _ = system()
     require(api.pkgsystem_is_locked() and changes, "APT_LOCK_REQUIRED")
@@ -215,9 +228,11 @@ def commit(cache, api, component, changes, claim):
             require(seen == expected and len(fetcher.items) == len(seen), "PACKAGE_SET_CHANGED")
             require(sorted([candidate(p, component, api) for p in cache.get_changes()], key=lambda v: v["name"])
                     == sorted(changes, key=lambda v: v["name"]), "PACKAGE_SET_CHANGED")
-            claim()
-            progress = apt.progress.base.InstallProgress()
-            code = cache.install_archives(manager, progress)
-            require(code == manager.RESULT_COMPLETED, "DPKG_INCOMPLETE")
+            def invoke():
+                progress = apt.progress.base.InstallProgress()
+                code = cache.install_archives(manager, progress)
+                require(code == manager.RESULT_COMPLETED, "DPKG_INCOMPLETE")
+
+            install(invoke)
     finally:
         fetcher.shutdown()

@@ -45,8 +45,11 @@ def receipt():
         return None
     raw = read(RECEIPT)
     doc = decode(raw)
-    require(set(doc) == {"schema", "plan", "key", "state"} and doc["schema"] == 1
-            and doc["state"] in ("ARMED", "VERIFIED", "CANCELLED")
+    outcomes = {"ARMED": ("NOT_STARTED",), "CANCELLED": ("NOT_STARTED",),
+                "INSTALLING": ("UNKNOWN", "FAILED", "SUCCESS"), "VERIFIED": ("UNKNOWN", "FAILED", "SUCCESS")}
+    require(isinstance(doc, dict) and set(doc) == {"schema", "plan", "key", "state", "installer"}
+            and type(doc["schema"]) is int and doc["schema"] == 1
+            and doc["installer"] in outcomes.get(doc["state"], ())
             and digest(encode(doc["plan"])) == doc["key"] and raw == encode(doc), "JOURNAL_INVALID")
     return doc
 
@@ -65,16 +68,41 @@ def ticket(doc):
         request_sha256="sha256:" + key, generation=1, predecessor_sha256=None))
 
 
+def sync_claim(fd, job):
+    """A prior process may have died after rename and before the directory sync."""
+    try:
+        portable_init.sync(BASE.parent)
+        portable_init.sync(BASE)
+        os.fsync(fd)
+    except OSError:
+        raise Stop("CLAIM_NOT_DURABLE") from None
+    require(guard.read_reservation(fd, PATH.name, 0) == ticket(job) and receipt() == job, "CLAIM_FAILED")
+
+
+def interrupted_files(fd, names, job, current):
+    if not names:
+        return
+    require(not current and job and job["state"] in ("ARMED", "CANCELLED")
+            and len(names) == 1, "GUIDED_HOST_BUSY_OR_UNSUPPORTED")
+    name, = names
+    require(re.fullmatch(r"\.reservation\.json\.[0-9a-f]{16}\.tmp", name), "GUIDED_HOST_BUSY_OR_UNSUPPORTED")
+    data = guard.read_private(fd, name, 0)
+    require(data is not None and guard.encode_json(ticket(job)).startswith(data), "UNKNOWN_TEMPORARY_CLAIM")
+
+
 def no_move():
     """Never cross a pending portable service handoff, even between two RPCs."""
+    found = False
     root = portable_init.BASE
     if os.path.lexists(root):
         portable_init.protected(root)
         for path in root.iterdir():
+            found = True
             portable_init.protected(path)
             require(portable_model.ID.fullmatch(path.name), "CHECK_PORTABLE_STATE")
             row = portable_target.durable_gate(path / "gate/state.json")
             require(row["phase"] in (*portable_model.OPEN, "CANCELLED", "RELEASED", "EMPTY"), "MOVE_PENDING")
+    return found
 
 
 @contextmanager
@@ -84,9 +112,16 @@ def locked(write_access=False, *, allow_unpaired=False):
         with guard._reservation_lock(fd, PATH.name, 0, exclusive=write_access, create=False):
             names = set(os.listdir(fd))
             registered = {"setup.json", "setup.log", ".reservation.json.lock"}
-            require(registered <= names and not names - registered - {PATH.name, reservation.ACTIVE},
-                    "GUIDED_HOST_BUSY_OR_UNSUPPORTED")
+            require(registered <= names, "GUIDED_HOST_BUSY_OR_UNSUPPORTED")
+            extra = names - registered - {PATH.name, reservation.ACTIVE}
             current = guard.read_reservation(fd, PATH.name, 0)
+            job = receipt()
+            if extra:
+                # A private orphan can be diagnosed and a pristine claim cancelled.
+                # Never delete it, or start a new transaction over it.
+                require(allow_unpaired, "CHECK_GUARD_DIRECTORY")
+                interrupted_files(fd, extra, job, current)
+                require(job["state"] == "ARMED", "CHECK_GUARD_DIRECTORY")
             history = reservation.setup._history(fd, 0)
             require(history and history["completed"] == "platform" and history["pending"] is None
                     and not {"recovery", "edge", "connector"}.intersection(history["session"])
@@ -97,12 +132,11 @@ def locked(write_access=False, *, allow_unpaired=False):
             if active or reservation.ACTIVE in names:
                 manifest = host.load_release(host.MANIFEST)
                 reservation.active_release(active, session, manifest["version"], manifest["artifacts"])
-            job = receipt()
             if current:
                 require(job and current == ticket(job), "OTHER_WRITER")
                 require(job["plan"]["installation"] == session["installation_id"]
                         and job["plan"]["session"] == digest(encode(session)), "WRONG_HOST")
-            elif job and job["state"] == "ARMED" and not allow_unpaired:
+            elif job and job["state"] in ("ARMED", "INSTALLING") and not allow_unpaired:
                 # An interrupted journal publication did not necessarily publish
                 # the host ticket. Never infer that an unpaired job is safe.
                 raise Stop("INCOMPLETE_CLAIM")
@@ -133,7 +167,12 @@ def runtime(session, active):
 
 
 def actual_versions():
-    return {"docker-ce": host.docker("version", "--format", "{{.Server.Version}}"),
+    ctr = host.run("/usr/bin/ctr", "version")
+    server = ctr.partition("Server:")[2]
+    version = re.search(r"(?m)^\s*Version:\s*v?([0-9]+\.[0-9]+\.[0-9]+)\s*$", server)
+    require(version, "CONTAINERD_UNKNOWN")
+    return {"containerd.io": version[1],
+            "docker-ce": host.docker("version", "--format", "{{.Server.Version}}"),
             "docker-ce-cli": host.docker("version", "--format", "{{.Client.Version}}"),
             "docker-compose-plugin": host.docker("compose", "version", "--short").removeprefix("v")}
 
@@ -168,7 +207,7 @@ def report(doc):
     return dict(plan_id=doc["key"], component=plan["component"], packages=plan["changes"],
                 affected_containers=plan["runtime"]["services"]["count"],
                 impact="ENGINE_RESTART_POSSIBLE" if plan["component"] == "docker" else "SYSTEM_LIBRARIES",
-                reboot_pending=reboot(), changes=len(plan["changes"]), live_probe=True)
+                reboot_pending=reboot(), changes=len(plan["changes"]), live_probe=True, index_freshness="UNKNOWN")
 
 
 def compare(plan, current):
@@ -183,7 +222,7 @@ def compare(plan, current):
 
 def describe(component=None):
     with locked(allow_unpaired=True) as (_, session, active, prior, reservation_record):
-        if reservation_record or (prior and prior["state"] == "ARMED"):
+        if reservation_record or (prior and prior["state"] in ("ARMED", "INSTALLING")):
             info = report(prior)
             try:
                 with packages.database(False) as (cache, _):
@@ -192,12 +231,12 @@ def describe(component=None):
                 outcome = "UNKNOWN"
             paired = bool(reservation_record)
             suggested = "CHECK_PACKAGE_STATE"
-            if outcome == "BEFORE":
+            if outcome == "BEFORE" and prior["state"] == "ARMED":
                 suggested = "REVIEW_RESUME" if paired else "REVIEW_CANCEL"
-            if outcome == "AFTER" and paired:
+            if outcome == "AFTER" and paired and prior["state"] in ("INSTALLING", "VERIFIED"):
                 suggested = "VERIFY_INSTALLED"
             return dict(info, reason_code="MAINTENANCE_PENDING" if paired else "INCOMPLETE_CLAIM",
-                        package_state=outcome,
+                        package_state=outcome, phase=prior["state"], installer=prior["installer"],
                         unit_active=not stable.scope_empty(unit(prior["key"])), changes=0,
                         next_action=suggested,
                         exit_code=2)
@@ -210,7 +249,9 @@ def describe(component=None):
                             coolify=facts["coolify"], channel="stable" if active else "reviewed",
                             services=facts["services"]["count"], packages=inventory, runtime=versions,
                             reboot_pending=reboot(), package_index="LOCAL", source="SEPARATE_ADMIN_REGISTRATION",
-                            last_package_effect=prior["state"] if prior else None)
+                            last_package_effect=prior["state"] if prior else None,
+                            last_installer=prior["installer"] if prior else None,
+                            last_package_plan_id=prior["key"] if prior else None, index_freshness="UNKNOWN")
             plan = snapshot(session, active, cache, api, component)
             info = report({"plan": plan, "key": digest(encode(plan))})
             return dict(info, reason_code="PACKAGE_PLAN" if info["changes"] else "NO_OP")
@@ -249,7 +290,7 @@ def transact(mode, component, key):
                 require(digest(encode(plan)) == key, "PLAN_CHANGED")
                 if not plan["changes"]:
                     return "NO_OP"
-                job = {"schema": 1, "key": key, "plan": plan, "state": "ARMED"}
+                job = {"schema": 1, "key": key, "plan": plan, "state": "ARMED", "installer": "NOT_STARTED"}
 
                 def arm():
                     require(plan["apt"] == packages.apt_configuration(api)
@@ -261,15 +302,31 @@ def transact(mode, component, key):
                     if not retry:
                         write(job, previous)
                         guard.write_private(fd, PATH.name, 0, guard.encode_json(ticket(job)))
-                    require(guard.read_reservation(fd, PATH.name, 0) == ticket(job)
-                            and receipt() == job, "CLAIM_FAILED")
+                    sync_claim(fd, job)
 
-                packages.commit(cache, api, component, plan["changes"], arm)
+                def install(invoke):
+                    nonlocal job
+                    arm()
+                    installing = dict(job, state="INSTALLING", installer="UNKNOWN")
+                    write(installing, job)
+                    sync_claim(fd, installing)
+                    try:
+                        invoke()
+                    except Exception:
+                        write(dict(installing, installer="FAILED"), installing)
+                        raise Stop("INSTALLER_FAILED") from None
+                    job = dict(installing, installer="SUCCESS")
+                    write(job, installing)
+
+                packages.commit(cache, api, component, plan["changes"], install)
             else:
+                require(previous["state"] in ("INSTALLING", "VERIFIED"), "CHECK_PACKAGE_STATE")
                 job = previous
         verify(job["plan"], session, active)
         require(guard.read_reservation(fd, PATH.name, 0) == ticket(job), "CLAIM_FAILED")
-        write(dict(job, state="VERIFIED"), job)
+        verified = dict(job, state="VERIFIED")
+        write(verified, job)
+        sync_claim(fd, verified)
         return "VERIFIED"
 
 
@@ -298,16 +355,23 @@ def end(component, key, cancel=False):
             require(job["state"] == "VERIFIED", "VERIFY_REQUIRED")
             verify(job["plan"], session, active)
         if current:
+            sync_claim(fd, job)
             release(fd, job)
-        removed = job["state"] == "CANCELLED"
-        return dict(report(job), reason_code="CANCELLED" if removed else "PACKAGES_VERIFIED",
-                    changes=0 if removed else len(job["plan"]["changes"]),
-                    next_action="REVIEW_REBOOT" if reboot() else "VERIFY_APPLICATION")
+        cancelled = job["state"] == "CANCELLED"
+        result = {"SUCCESS": "PACKAGES_VERIFIED", "FAILED": "VERIFIED_AFTER_INSTALLER_ERROR",
+                  "UNKNOWN": "VERIFIED_AFTER_INTERRUPTION", "NOT_STARTED": "CANCELLED"}[job["installer"]]
+        return dict(report(job), reason_code=result, installer=job["installer"],
+                    changes=0 if cancelled else len(job["plan"]["changes"]),
+                    exit_code=2 if job["installer"] == "FAILED" else 0,
+                    next_action="REVIEW_INSTALLER" if job["installer"] == "FAILED" else
+                                "REVIEW_REBOOT" if reboot() else "VERIFY_APPLICATION")
 
 
 def dispatch(action, component, key):
+    require(os.geteuid() == 0, "ON_VPS_ROOT_REQUIRED")
+    require(action in ("apply", "resume", "cancel") and component in packages.COMPONENTS, "CHECK_INPUTS")
     require(stable.scope_empty(unit(key)), "OPERATION_ACTIVE")
-    if action == "cancel":
+    if action == "cancel":  # Runs only after the transient unit has gone.
         return end(component, key, cancel=True)
     result = subprocess.run(["/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
         "--unit=" + unit(key), "--property=Type=exec", "--property=ExitType=cgroup",
