@@ -6,12 +6,13 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+from unittest.mock import patch
 
 from v14_checks import no_writer, outbound, rows, service, web
 from v14_pair import NODES, cli, guest, need, p, physical
 from v14_run import SECOND as STATE, apply, check_copy
 from scripts import portable_controller as controller
-from scripts.existing_common import decode, lock, read, workspace
+from scripts.existing_common import Stop, lock, workspace
 
 
 def crash(args, temp, point):
@@ -41,6 +42,42 @@ def lost(action, point, expected):
     print("PASS dropped", point, "reply, durable", expected, "and stale approval refused")
 
 
+def publication_crash():
+    """On the target, exit after replacing STAGED and before the slot fsync."""
+    approval = cli("stage-plan", state=STATE)["plan_id"]
+    args = argparse.Namespace(lab=True, action="stage", approve_plan=approval, exclusive=True, restore_tested=True)
+    hook = """
+if req["action"] == "restore" and req["side"] == "target":
+    import os
+    replace = os.replace
+    def interrupt(before, after, *args, **kwargs):
+        replace(before, after, *args, **kwargs)
+        if str(after).endswith("/gate/state.json"):
+            os._exit(77)
+    os.replace = interrupt
+"""
+    fail_sync = """
+if req["action"] == "observe" and req["side"] == "target":
+    def fail(path):
+        raise OSError("synthetic directory sync error")
+    modules.portable_target.sync = fail
+"""
+    for injection, reason in ((hook, "OUTCOME_UNKNOWN"), (fail_sync, "GATE_NOT_DURABLE")):
+        remote = controller.REMOTE.replace("try:\n    out =", injection + "\ntry:\n    out =", 1)
+        with tempfile.TemporaryDirectory(dir=p.HOME) as temp, lock(STATE) as fd, \
+                patch.object(controller, "REMOTE", remote):
+            try:
+                controller.workflow(controller.Session(args, STATE, fd, Path(temp)))
+            except Stop as exc:
+                need(str(exc) == reason, "unexpected publication fault")
+            else:
+                raise RuntimeError("fault not reached")
+        args.action = "activate-plan"
+    state = cli("status", state=STATE, expected="STAGED")
+    need(state["direction"] == "NOT_RELEASED", "peer advanced after failed sync")
+    print("PASS handler exit between rename and fsync, failed durability refused, staged proof recovered")
+
+
 def before():
     with lock(STATE):
         cli("stage-plan", state=STATE, expected="OPERATION_ACTIVE")
@@ -51,7 +88,8 @@ def before():
     lost("stage", "freeze", "COPYING")
     no_writer("prod")
     no_writer("edge", "next")
-    apply("stage", STATE, code="STAGED")
+    publication_crash()
+    apply("stage", STATE, code="NO_OP")
     no_writer("prod")
     no_writer("edge", "next")
     rows("edge", ["first"], "next")

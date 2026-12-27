@@ -93,6 +93,18 @@ def granted():
                   ' psql -XAtq -d portable -c "' + query + '"\nstat -c "%u %a" /srv/solo-portable/' + physical(SLOT) + '/files/data')
     need(perms.stdout.splitlines() == [b"t", b"10001 700"], "did not reach permission change")
     print("PASS handler died after granting access, LOGIN and UID present but foreground gate closed")
+    web_name = "web-" + service("prod", SLOT)
+    guest("prod", "docker pause " + web_name)
+    try:
+        state = cli("status", state=BACK, expected="IMAGE_OR_RUNTIME")
+        need(state["phase"] == "UNVERIFIED" and state["direction"] == "FORWARD_ONLY"
+             and state["receipts"] == {"source": "RELEASED", "target": "OPENING"}
+             and state["interrupted_access"] == "UNKNOWN" and not state["return_authorized"],
+             "unknown access after combined failure")
+    finally:
+        guest("prod", "docker unpause " + web_name)
+    need(cli("status", state=BACK)["interrupted_access"] == grants, "lost interrupted permissions")
+    print("PASS unobservable web during OPENING, rights unknown, same grant evidence on resumption")
 
 
 def reclosed():

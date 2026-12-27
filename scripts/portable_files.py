@@ -84,6 +84,8 @@ def restore(folder, entries):
     checked, _ = contents(entries)
     if os.path.lexists(folder):
         require(scan(folder)[0] == entries, "TARGET_FILES_DIFFER")
+        # An earlier restore can have died after rename and before fsync.
+        sync(folder.parent)
         return
     with tempfile.TemporaryDirectory(prefix=".incoming-", dir=folder.parent.parent) as temp:
         stage = Path(temp) / "data"

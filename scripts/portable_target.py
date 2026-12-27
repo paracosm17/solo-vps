@@ -60,6 +60,23 @@ def root_file(path):
         return file.read(16385)
 
 
+def durable_gate(path):
+    """Never let another host act on an unflushed rename after an interrupted RPC."""
+    protected(path.parent)
+    raw = root_file(path)
+    row = model.validate(decode(raw))
+    require(raw == encode(row), "GATE_DRIFT")
+    # write_gate syncs the file before replacing it. A crash just after
+    # replace can leave the two directory entries visible only in cache.
+    try:
+        sync(path.parent)
+        sync(path.parent.parent)
+    except OSError:
+        raise Stop("GATE_NOT_DURABLE") from None
+    require(root_file(path) == raw, "GATE_CHANGED")
+    return row
+
+
 def write_gate(path, old, new):
     model.validate(new)
     temp = tempfile.NamedTemporaryFile(dir=path.parent.parent, delete=False)
@@ -98,8 +115,7 @@ class Host:
         self.side = req["side"]
         self.static = req["templates"]
         self.machine, self.boot = machine(self.spec, self.side)
-        self.row = model.validate(decode(root_file(self.state)))
-        require(root_file(self.state) == encode(self.row), "GATE_DRIFT")
+        self.row = durable_gate(self.state)
         self.web, self.database, self.storage, self.command, self.addresses = self.inspect()
         self.db = Database(self.database)
         self.deployment = digest(encode([self.storage, self.db.identity()]))

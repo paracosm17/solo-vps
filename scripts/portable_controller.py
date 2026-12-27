@@ -68,6 +68,7 @@ def archive(state, op, proof, *, data=None, spec=None):
     receipt = decode(read(folder / "receipt.json"))
     sha = digest(read(folder / "data.age", 2 * model.LIMIT))
     require(receipt == dict(operation=op, proof=proof, sha256=sha), "ARCHIVE_DRIFT")
+    portable_init.sync(state)
     return sha
 
 
@@ -178,7 +179,8 @@ def diagnostics(session, failure):
                  and rows["target"] in ("STAGED", "OPENING", "ACTIVE"))
     return dict(reason_code=failure, phase="UNVERIFIED", receipts=rows,
                 direction="FORWARD_ONLY" if committed else "CHECK_REQUIRED",
-                return_authorized=False, changes=0, live_probe=True, public_handoff=False, exit_code=2)
+                return_authorized=False, interrupted_access="UNKNOWN", changes=0,
+                live_probe=True, public_handoff=False, exit_code=2)
 
 
 def replace_archive(session, op, phase, pair, base):

@@ -295,6 +295,39 @@ class TransferTests(unittest.TestCase):
                     check(web, db, profile, endpoint, home)
             rpc.assert_not_called()
 
+    def test_a_peer_needs_a_durable_gate_not_just_a_visible_rename(self):
+        path = self.root / "gate" / "state.json"
+        for phase in ("STAGED", "RELEASED"):
+            row = model.ticket(phase, "a" * 64, "b" * 64, "c" * 64)
+            with self.subTest(phase=phase), patch.object(target, "protected"), \
+                    patch.object(target, "root_file", return_value=encode(row)), patch.object(target, "sync") as sync:
+                self.assertEqual(target.durable_gate(path), row)
+                self.assertEqual([c.args[0] for c in sync.call_args_list], [path.parent, self.root])
+                for failure in ([OSError()], [None, OSError()]):
+                    sync.side_effect = failure
+                    with self.assertRaisesRegex(Stop, "GATE_NOT_DURABLE"):
+                        target.durable_gate(path)
+
+    def test_unverified_permissions_are_unknown_when_endpoint_is_missing(self):
+        session = Records(self.root)
+        session.apply("stage")
+        session.fail = "accept"
+        with self.assertRaisesRegex(Stop, "OUTCOME_UNKNOWN"):
+            session.apply("activate")
+        session.args.action = "status"
+
+        def degraded(side, action):
+            if action == "observe":
+                raise Stop("DATABASE_ENDPOINT")
+            return session.entries[side]["ticket"]
+
+        with patch.object(session, "call", side_effect=degraded):
+            info = controller.workflow(session)
+        self.assertEqual(info["receipts"], {"source": "RELEASED", "target": "OPENING"})
+        self.assertEqual(info["direction"], "FORWARD_ONLY")
+        self.assertEqual(info["interrupted_access"], "UNKNOWN")
+        self.assertFalse(info["return_authorized"])
+
     def test_new_namespace_and_quiet_supervisor_required(self):
         with patch.object(target.service, "started", side_effect=[b"old", b"new", b"new"]) as read_start, \
                 patch.object(target.service, "stopped", side_effect=[False, True]) as quiet, \
