@@ -1,0 +1,73 @@
+# 逐项维护
+
+先运行 `maintenance status`，选择一项变更，验证应用后再决定下一步。即便启用了 Docker live restore，也要预留中断时间。
+
+使用已验证的完整仓库。已安装的启动器会返回 `FULL_SOURCE`。在完成向导安装的 Ubuntu 24.04 amd64 上，以 root 从单独的 root 自有仓库执行主机命令。保留原仓库直至未完成的任务结束。软件包模式不适用于 Mini、工作节点、恢复的主机或外部管理的主机。
+
+## 检查主机
+
+```bash
+bin/solo-vps maintenance status --json
+bin/solo-vps maintenance plan docker --json
+```
+
+`HOST_INSPECTED` 表示已检查面板、运行中的引擎、SSH 配置、22 端口监听和最多 256 个运行中的容器。有健康检查的容器必须为 `healthy`。仍须单独验证每个应用的实际读写。`NO_OP` 只涵盖选定组件及当前本地索引。
+
+软件包流程读取系统本地 APT 索引并检查来源。请在计划前自行刷新索引。`index_freshness` 保持 `UNKNOWN`。需要系统 Python、`python3-apt` 和向导使用的 Deb822 Ubuntu 与 Docker 软件源。检查 `blocked`、`ubuntu_security_outside_profile`、目标版本及 `reboot_pending`。
+
+- `docker` 涵盖已安装的 Docker CE 29、CLI、rootless extras、containerd 2、Compose 2 或 5、Buildx 0，且保持相同主版本。引擎重启可能影响所有应用。
+- `ubuntu` 仅处理[指定工具和库](https://github.com/paracosm17/solo-vps/blob/v1.5.0/scripts/maintenance_packages.py)中含 `noble-security` 候选项的更新。新增依赖、移除、锁定或版本冲突需要单独审核。另行安排内核更新和重启。
+- `coolify` 使用 [Stable](upgrades.md)。检查迁移和兼容性。用原仓库完成已开始的 Stable 任务。
+
+**批准 Docker 更新前请核对 `reconnect_if_stale`。** 引擎更换套接字后，运行中的代理与 Sentinel 可能仍连接旧套接字。授权包括按精确 ID 对每个过期客户端最多尝试一次重启，先处理代理。HTTPS 可能中断。最终检查核对活动套接字、通过 TLS 检查面板并等待新的 Sentinel 报告。请另行测试应用路由。其他直接使用套接字的客户端、不受支持的挂载或工作负载变化均需人工审核。
+
+主机已有可迁移服务槽位时，Stable 只允许以 4.7.13 为目标。Solo VPS 检查本机状态。请在两台主机上确认整个迁移流程已结束并暂停写入。
+
+审核现有的 APT 钩子。其配置和标准 dpkg 调用均与计划绑定。维护期间须保证主机及被调用程序可信。
+
+## 仅批准当前计划
+
+先独立验证备份恢复和控制台访问，暂停部署、迁移、定时变更及其他写入。妥善保管计划 ID。以下两个标志表示你已完成这些准备。备份和停止外部任务须另行执行。
+
+```bash
+bin/solo-vps maintenance apply docker --approve-plan "${DOCKER_PLAN:?}" \
+  --exclusive --restore-tested --json
+bin/solo-vps maintenance status --json
+```
+
+新建独立 SSH 会话，确认 `sudo`，核实服务、数据和外部路由后再解除暂停。其他组件请从 `maintenance plan ubuntu` 或 `maintenance plan coolify` 重新开始，并使用相应组件和计划 ID。发生偏差后不得复用之前的授权。
+
+## 响应丢失后
+
+对于软件包，请重查 `maintenance status`。对于 Coolify，请重查 `maintenance plan coolify` 并遵循 Stable 记录。等待运行中的任务结束。即便退出码非零，变更也可能已生效。重试前先检查阶段及版本。
+
+| 软件包记录 | 使用原计划的操作 |
+| --- | --- |
+| `ARMED` + `BEFORE` | 预留完整时可审核后 `resume` 或 `cancel`。`INCOMPLETE_CLAIM` 只允许检查后取消。 |
+| `INSTALLING` + `BEFORE`、部分完成或未知 | `CHECK_PACKAGE_STATE`。保留预留，人工检查 APT、dpkg、服务单元及实际版本。禁止重试和取消。 |
+| `INSTALLING` 或 `VERIFIED` + `AFTER` 且保留预留 | `resume` 会复查主机，无需重装。 |
+| `MAINTENANCE_PENDING` + `CANCELLED` | 使用原计划执行 `resume` 以解除预留，无需调用安装程序。重复 `cancel` 将返回 `VERIFY_REQUIRED`。 |
+| `CHECK_GUARD_DIRECTORY` + `CANCELLED` | 取消已记录。先检查残留的临时预留文件，再决定新操作。 |
+
+出现 `RECONCILE_DOCKER` 时，`resume` 仍可执行已授权的重新连接。`restart_intents` 列出已记录的尝试，可能包括尚未确认的结果。收到 `RECONNECT_UNCERTAIN` 后须保留预留并检查引擎、原始 ID、启动时间、套接字及路由。同一计划不会再次提交该重启。首次决定重新连接后，若主机重启或引擎再次更换，必须人工审核。
+
+```bash
+bin/solo-vps maintenance resume docker --approve-plan "${DOCKER_PLAN:?}" \
+  --exclusive --restore-tested --json
+```
+
+即使在记录 `INSTALLING` 后、调用 dpkg 前崩溃，也可能显示 `BEFORE`。请勿手动解除锁。`VERIFIED_AFTER_INTERRUPTION` 保留未知的安装结果。`VERIFIED_AFTER_INSTALLER_ERROR` 即使版本匹配仍保留失败结果并返回非零退出码。继续之前保存最新记录并检查日志。该流程不提供软件包降级。
+
+## 由管理员选择 Solo VPS 源码
+
+使用原管理员账号和已固定 SSH 主机密钥的普通 `state/cli` 注册。配置、清单及 Ansible 依赖须放在两个源码目录之外。将目标正式标签准备在同一父目录下的干净仓库中。选择器检查 GitHub、已注册主机及双方清单。两次观察均由当前维护工具执行。完整审计需单独进行。
+
+```bash
+bin/solo-vps maintenance status solo
+bin/solo-vps maintenance plan solo --checkout "${STAGED:?}" --tag v1.5.0
+bin/solo-vps maintenance apply solo --checkout "$STAGED" --tag v1.5.0 \
+  --approve-plan "${SOLO_PLAN:?}" --exclusive --restore-tested
+"$STAGED/bin/solo-vps" status --json
+```
+
+`SOURCE_SELECTED` 只更改注册中的源码路径和版本。已安装的启动器、root 仓库、SSH 身份和主机服务保持原样。若响应丢失或返回 `SELECTED_RECHECK`，运行 `maintenance status solo`。要返回，请为旧版同级目录重新制定计划并批准。此版本接受匹配的 v1.2.0 至 v1.5.0 注册和清单。切换前须完成所有任务。[现有观察模式](existing.md)仍采用独立的读取程序选择流程。

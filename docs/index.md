@@ -12,6 +12,8 @@ Need more capacity? [Prepare a dedicated worker](workers.md) on a private networ
 
 If both hosts are ready, [move a compatible service](portable.md) in a maintenance window. Compare the database and uploads before choosing which instance may write.
 
+Before changing the panel, Docker or Ubuntu, [review one maintenance step](maintenance.md). The administrator can separately select a compatible staged release.
+
 ## Start here
 
 For your first Solo VPS installation, use a fresh VPS running **Ubuntu 26.04 LTS** (recommended) or **24.04 LTS**. Keep the provider console open until you have verified the new SSH login.

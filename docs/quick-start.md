@@ -52,23 +52,23 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
 The first command refreshes package indexes; the second installs the tools needed to obtain and configure the project.
 
-Use [Solo VPS v1.4.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.4.0) on either Ubuntu release. Choose Git or ZIP.
+Use [Solo VPS v1.5.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.5.0) on either Ubuntu release. Choose Git or ZIP.
 
 === "Git"
 
     **On the VPS as root:**
 
     ```bash
-    git clone --branch v1.4.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
+    git clone --branch v1.5.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
     cd solo-vps &&
     git rev-parse HEAD
     ```
 
-    Compare all 40 characters on the last line with the commit SHA in the [release notes](https://github.com/paracosm17/solo-vps/releases/tag/v1.4.0). Stop if they differ. A detached HEAD notice is expected for a tag.
+    Compare all 40 characters on the last line with the commit SHA in the [release notes](https://github.com/paracosm17/solo-vps/releases/tag/v1.5.0). Stop if they differ. A detached HEAD notice is expected for a tag.
 
 === "ZIP"
 
-    On the workstation save the [v1.4.0 source archive](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.4.0.zip) as `solo-vps.zip`. It contains a `solo-vps-1.2.0` directory. The separate `solo-vps-setup.zip` contains only the agent skill.
+    On the workstation save the [v1.5.0 source archive](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.5.0.zip) as `solo-vps.zip`. It contains a `solo-vps-1.2.0` directory. The separate `solo-vps-setup.zip` contains only the agent skill.
 
     **On the VPS as root:**
 

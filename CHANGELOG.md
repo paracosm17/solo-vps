@@ -6,6 +6,14 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-27
+
+- [Review one maintenance step](docs/maintenance.md) for a compatible Solo VPS checkout, a Coolify Stable patch, Docker or selected Ubuntu security packages.
+- Inspect the running engine, panel and container checks. See package versions, scope, blocked candidates and outstanding work outside the supported profile.
+- Resume verification after an interruption without repeating a completed package install. Keep an unknown or failed installer result visible separately.
+- Use the existing administrator registration to select a compatible staged release or return to a retained one. The launcher and root checkout stay in place.
+- See [the release scope](releases/v1.5.0.md) and [the rehearsal](reviews/v1.5-acceptance.md).
+
 ## [1.4.0] - 2026-12-27
 
 - [Move a compatible Coolify service](docs/portable.md) between two existing application hosts. Stage PostgreSQL and uploads together and compare the restored copy before assigning the writer.
