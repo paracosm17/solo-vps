@@ -274,10 +274,21 @@ test -z "$units" """, check=False).returncode == 0:
     else:
         raise RuntimeError("check transient service before continuing")
     root(f"test -f {ZONE}/entry && test -f {ZONE}/completed || exit 1")
-    status = command("status", actor=True, expect=("ADMITTED", "CHECKED", "DONE"))
-    need(status["operation"] == permit["operation"], "changed operation")
-    result = command("run", actor=True, expect=("REPEAT", "RECONCILED"))
-    need(result["changes"] == 0 and result["installer"] == "SUCCESS", "connection loss caused new effect")
+    # The transient process may have exited while the original caller still
+    # holds the lease in end(). Retry only this documented contention case.
+    deadline = time.monotonic() + 40
+    while time.monotonic() < deadline:
+        status = command("status", actor=True, expect=("ADMITTED", "CHECKED", "DONE", "OPERATION_ACTIVE"))
+        if status["reason_code"] != "OPERATION_ACTIVE":
+            need(status["operation"] == permit["operation"], "changed operation")
+            result = command("run", actor=True, expect=("REPEAT", "RECONCILED", "OPERATION_ACTIVE"))
+            if result["reason_code"] != "OPERATION_ACTIVE":
+                break
+        time.sleep(1)
+    else:
+        raise RuntimeError("inspect original caller and lease before continuing")
+    need(result["operation"] == permit["operation"] and result["phase"] == "DONE" and
+         result["changes"] == 0 and result["installer"] == "SUCCESS", "connection loss caused new effect")
     print("PASS disconnected SSH client after admission, reconciled via a new connection", status["phase"])
     return result
 
