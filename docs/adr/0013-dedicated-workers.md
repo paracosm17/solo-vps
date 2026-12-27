@@ -18,4 +18,4 @@ Registration remains a separate approved operation. The owner drains and backs u
 
 ## Consequences
 
-This boundary allows independent host and panel recovery. A healthy host alone proves neither panel membership nor a usable backup. A privileged controller could alter the worker or create additional credentials. Retirement assumes uncompromised machines and owner-controlled credentials. Rebuild after a compromise. Single, Mini, observation, DNS, ingress policy and provider resources remain under their existing owners.
+This boundary allows independent host and panel recovery. A healthy host alone proves neither panel membership nor a usable backup. A privileged controller could alter the worker or create additional credentials. Retirement assumes uncompromised machines and sole custody of the credentials. Rebuild after a compromise. Single, Mini, observation, DNS, ingress policy and provider resources remain under their existing owners.
