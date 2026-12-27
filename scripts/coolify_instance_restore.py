@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+import secrets
 import shutil
 import stat
 import subprocess
@@ -352,6 +353,108 @@ def resolve_localhost_private_key_uuid(
     return rows[0]
 
 
+def _authorize(admin: Path, owner: int, group: int, public: str) -> None:
+    """Keep the existing login file intact until the replacement is durable."""
+    folder = admin.parent
+    if folder.resolve(strict=True) != folder or "\n" in public or "\r" in public:
+        raise CoolifyInstanceRestoreError("unsafe path or public key")
+    fd = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
+    tmp = ".solo-key-" + secrets.token_hex(16)
+    try:
+        parent = os.fstat(fd)
+        if parent.st_uid != owner or parent.st_mode & 0o022:
+            raise CoolifyInstanceRestoreError("unsafe administrator SSH directory")
+
+        def snapshot():
+            try:
+                handle = os.open(admin.name, os.O_NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK, dir_fd=fd)
+            except FileNotFoundError:
+                return None, b""
+            with os.fdopen(handle, "rb") as f:
+                info = os.fstat(handle)
+                if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 1 << 20
+                        or info.st_uid not in (0, owner) or info.st_mode & 0o022):
+                    raise CoolifyInstanceRestoreError("unsafe authorized keys")
+                data = f.read((1 << 20) + 1)
+                if info.st_ctime_ns != os.fstat(handle).st_ctime_ns or len(data) != info.st_size:
+                    raise CoolifyInstanceRestoreError("authorized keys changed")
+                return (info.st_ino, info.st_ctime_ns), data
+
+        before, raw = snapshot()
+        if public.encode() in raw.splitlines():
+            return
+        body = raw + (b"\n" if raw and not raw.endswith(b"\n") else b"") + public.encode() + b"\n"
+        out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+        try:
+            with os.fdopen(out, "wb") as stream:
+                stream.write(body)
+                stream.flush()
+                os.fchown(out, owner, group)
+                os.fchmod(out, 0o600)
+                os.fsync(out)
+            if snapshot() != (before, raw) or not os.path.samestat(parent, folder.lstat()):
+                raise CoolifyInstanceRestoreError("administrator access changed")
+            if before is None:
+                os.link(tmp, admin.name, src_dir_fd=fd, dst_dir_fd=fd)
+                os.unlink(tmp, dir_fd=fd)
+            else:
+                os.replace(tmp, admin.name, src_dir_fd=fd, dst_dir_fd=fd)
+            os.fsync(fd)
+            if snapshot()[1] != body:
+                raise CoolifyInstanceRestoreError("administrator access not verified")
+        finally:
+            try:
+                os.unlink(tmp, dir_fd=fd)
+            except FileNotFoundError:
+                pass
+    finally:
+        os.close(fd)
+
+
+def _control_id(name, runner):
+    line = _run(["/usr/bin/docker", "inspect", "--format", "{{.Id}} {{.Name}} {{.State.Status}}", name],
+                runner=runner, timeout=45).stdout.strip().split()
+    if len(line) != 3 or not re.fullmatch("[0-9a-f]{64}", line[0]) or line[1] != "/" + name:
+        raise CoolifyInstanceRestoreError("unknown control container")
+    return line[0], line[2]
+
+
+def _stop_control(plan, runner):
+    """Stop required services by ID. An absent optional realtime service is valid."""
+    docker = "/usr/bin/docker"
+    names = _run([docker, "ps", "-a", "--format", "{{.Names}}"], runner=runner, timeout=45).stdout.splitlines()
+    stopped = {}
+    database, state = _control_id("coolify-db", runner)
+    if state != "running":
+        raise CoolifyInstanceRestoreError("control database unavailable")
+    for name in ("coolify", "coolify-redis", "coolify-realtime", "coolify-proxy"):
+        if name in ("coolify-realtime", "coolify-proxy") and name not in names:
+            continue
+        identifier, state = _control_id(name, runner)
+        if state == "running":
+            _run([docker, "stop", identifier], runner=runner, timeout=120)
+        stopped[name] = identifier
+    for name, identifier in stopped.items():
+        if _control_id(name, runner) != (identifier, "exited"):
+            raise CoolifyInstanceRestoreError("control plane did not stop")
+    if _control_id("coolify-db", runner) != (database, "running"):
+        raise CoolifyInstanceRestoreError("control database changed")
+    output = _run([docker, "exec", database, "psql", "-XAtqw", "-h", "/var/run/postgresql", "-p", "5432",
+                   "-v", "ON_ERROR_STOP=1", "-U", plan.db_user, "-d", plan.db_name, "-c", QUIET],
+                  runner=runner, timeout=45)
+    if output.stdout.strip() != "t":
+        raise CoolifyInstanceRestoreError("control database still has clients or prepared transactions")
+    if _control_id("coolify", runner) != (stopped["coolify"], "exited"):
+        raise CoolifyInstanceRestoreError("control plane restarted")
+    return database
+
+
+QUIET = """SELECT inet_server_addr() IS NULL AND NOT EXISTS(
+    SELECT FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()
+    AND backend_type='client backend') AND NOT EXISTS(
+    SELECT FROM pg_prepared_xacts WHERE database=current_database())"""
+
+
 def restore_keys(
     recovery_root: Path,
     live_keys: Path,
@@ -373,6 +476,8 @@ def restore_keys(
     user = pwd.getpwnam(admin_user)
     ssh_dir = Path(user.pw_dir) / ".ssh"
     auth = ssh_dir / "authorized_keys"
+    if ssh_dir.is_symlink() or user.pw_dir != str(Path(user.pw_dir).resolve(strict=True)):
+        raise CoolifyInstanceRestoreError("unsafe administrator home or SSH directory")
     ssh_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chown(ssh_dir, user.pw_uid, user.pw_gid)
     os.chmod(ssh_dir, 0o700)
@@ -402,12 +507,7 @@ def restore_keys(
     if result.returncode != 0 or not (result.stdout or "").strip().startswith("ssh-"):
         raise CoolifyInstanceRestoreError("could not derive public key from the restored Coolify localhost key")
     public = (result.stdout or "").strip()
-    authorized = auth.read_text(encoding="utf-8").splitlines() if auth.exists() else []
-    if public not in authorized:
-        authorized.append(public)
-    auth.write_text("\n".join(authorized) + "\n", encoding="utf-8")
-    os.chown(auth, user.pw_uid, user.pw_gid)
-    os.chmod(auth, 0o600)
+    _authorize(auth, user.pw_uid, user.pw_gid, public)
     return len(old_keys)
 
 
@@ -485,20 +585,18 @@ def apply_restore(
     for compose in COMPOSE_FILES:
         compose_command.extend(["-f", str(compose)])
     _verify_replacement_image(compose_command, parse_env(live_env), expected_version, runner)
-    _run([docker, "inspect", "coolify-db"], runner=runner, timeout=60)
-    # Stop only front/control containers; the database must stay available for pg_restore.
-    for container in ("coolify", "coolify-redis", "coolify-realtime", "coolify-proxy"):
-        result = runner([docker, "stop", container], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=120)
-        if result.returncode not in (0, 1):
-            raise CoolifyInstanceRestoreError(f"could not stop {container}: {_bounded(result.stderr or '')}")
+    database = _stop_control(plan, runner)
     with archive.open("rb") as handle:
         _run(
             [
                 docker,
                 "exec",
                 "-i",
-                "coolify-db",
+                database,
                 "pg_restore",
+                "--host=/var/run/postgresql",
+                "--port=5432",
+                "--no-password",
                 "--exit-on-error",
                 "--clean",
                 "--if-exists",

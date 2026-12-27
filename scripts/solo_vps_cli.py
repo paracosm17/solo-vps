@@ -301,7 +301,7 @@ def main(argv=None):
         def error(self, message):
             if "--issue" in argv:
                 self.exit(2, "Invalid draft arguments. Choose one read-only query and check its --help.\n")
-            if argv and argv[0] in ("maintenance", "migrate", "worker", "nodes", "custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
+            if argv and argv[0] in ("rebuild", "maintenance", "migrate", "worker", "nodes", "custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management"):
                 self.exit(2, "Invalid operator arguments. Check the command help.\n")
             if argv and argv[0] == "move":
                 self.exit(2, "Invalid move arguments. Quote each file path and check solo-vps move --help.\n")
@@ -309,6 +309,15 @@ def main(argv=None):
 
     parser = OperatorParser(prog="solo-vps")
     commands = parser.add_subparsers(dest="command", required=True)
+    if argv[:1] == ["rebuild"]:
+        if not all((ROOT / p).is_file() for p in ("scripts/operator_rebuild.py", "scripts/rebuild_host.py",
+                                                 "scripts/rebuild_restore.py", "templates/portable/runner.py")):
+            print('{"schema":"solo-vps.rebuild.v1","request_ok":false,"reason_code":"FULL_SOURCE","exit_code":2}')
+            return 2
+        from scripts import operator_rebuild
+        operator_rebuild.parser(commands)
+        return operator_rebuild.command(parser.parse_args(argv))
+    commands.add_parser("rebuild", help="capture or recover a guided Portable host (full source checkout only)")
     if argv[:1] == ["maintenance"]:
         if not all((ROOT / p).is_file() for p in ("scripts/operator_maintenance.py", "scripts/maintenance_host.py",
                                                   "scripts/maintenance_packages.py", "scripts/maintenance_source.py")):

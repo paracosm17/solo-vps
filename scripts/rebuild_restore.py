@@ -1,0 +1,316 @@
+"""Arm a fresh host, recheck on a distinct boot, and only then restore trusted bytes."""
+import os
+from types import SimpleNamespace
+
+from scripts import rebuild_compose as compose
+from scripts import portable_init as slots, rebuild_fence as fence, rebuild_journal as ledger
+from scripts import rebuild_model as m, rebuild_panel as panel, stable_host as host
+from scripts.existing_common import decode, digest, require
+
+
+def empty(book, info):
+    m.distinct(info["source"], book.identity)
+    panel.inventory([], present=set())
+    empty_db, key = panel.database([], empty=True)
+    require(not os.path.lexists(panel.instance.DEFAULT_TARGET_MARKER), "TARGET_MARKER_PRESENT")
+    require(not os.path.lexists(host.PENDING), "OTHER_WRITER_OR_PROFILE")
+    base = host.identify(book.session)
+    require(base["version"] == m.VERSION and panel.images() == info["platform"], "IMAGE_DRIFT")
+    require(host.private(host.MARKER, 0) == host.marker(book.session["admin"], m.VERSION), "MARKER_DRIFT")
+    components = host.components(book.session, base)
+    require(components["sentinel"] == "1.1.5", "SENTINEL_PROFILE")
+    panel.container()
+    panel.panel_tls(book.session["domain"])
+    for item in info["inventory"]["services"]:
+        for kind in ("image", "postgres"):
+            require(host.docker("image", "inspect", "--format", "{{.Id}}", item[kind]) == item[kind],
+                    "PRELOAD_IMAGES")
+    return dict(empty=empty_db, key=digest(key.encode()), env=digest(host.ENV.read_bytes()),
+                panel=panel.container(), agent=host.docker("inspect", "-f", "{{.Id}}", "coolify-sentinel"))
+
+
+def isolated(book):
+    fence.verify()
+    require(book.phase != "FENCING" and book.current, "ISOLATION_NOT_CONFIRMED")
+    require(ledger.boot() != book.log["plan"]["boot"], "REBOOT_REQUIRED")
+
+
+def isolation(book, request):
+    info = m.validate_report(request["info"])
+    archive = request["sha256"]
+    require(m.HEX.fullmatch(archive), "ARCHIVE_MISMATCH")
+    key = request.get("key")
+    if book.log:
+        require(book.log["plan"]["kind"] == "restore" and book.log["plan"]["archive"] == archive
+                and book.log["plan"]["generation"] == m.fingerprint(info), "DIFFERENT_RECOVERY")
+        plan = book.log["plan"]
+        if book.phase != "FENCING":
+            fence.verify()
+            if key:
+                m.approve(plan, key)
+            return dict(reason_code="NO_OP", plan_id=book.key, changes=0, phase=book.phase)
+    else:
+        fence.clear()
+        plan = dict(book.common("restore"), archive=archive, generation=m.fingerprint(info), target=empty(book, info))
+    if request["action"] == "isolate-plan":
+        require(not book.log, "CHECK_ISOLATION")
+        return dict(reason_code="ISOLATE_PLAN", changes=1, plan_id=m.fingerprint(plan),
+                    reboot_required=True, incoming="SSH_ONLY", outgoing="QUARANTINE")
+    m.approve(plan, key)
+    ledger.require_unit(key)
+    require(ledger.boot() == plan["boot"] and empty(book, info) == plan["target"], "TARGET_CHANGED")
+    if not book.current:
+        book.begin(plan)
+    book.checked()
+    fence.install()
+    fence.verify()
+    book.advance("ISOLATED", evidence=info)
+    return dict(reason_code="ISOLATED", changes=1, plan_id=key, phase=book.phase, next_action="REBOOT_AND_RECHECK")
+
+
+def restore_plan(book, request):
+    info = m.validate_report(request["info"])
+    require(book.current and book.log and book.log["plan"]["kind"] == "restore", "ISOLATION_REQUIRED")
+    plan = book.log["plan"]
+    require(request["sha256"] == plan["archive"] and m.fingerprint(info) == plan["generation"]
+            and ledger.code() == plan["code"], "DIFFERENT_RECOVERY")
+    isolated(book)
+    detail = book.log["detail"]
+    if book.phase == "ISOLATED":
+        require(empty(book, info) == plan["target"], "TARGET_CHANGED")
+    require(book.phase != "IMPORTING_PANEL", "INSPECT_PARTIAL_IMPORT")
+    action = m.fingerprint(dict(action="restore", reservation=book.key, boot=ledger.boot(),
+                                archive=plan["archive"], source_fenced=True))
+    if book.phase != "PRIVATE_VERIFIED":
+        require(not detail.get("approval") or detail["approval"] == action, "REVIEW_REBOOT")
+    return dict(reason_code="RESTORE_PLAN" if book.phase != "PRIVATE_VERIFIED" else "RECHECK_REQUIRED",
+                operation=book.key, plan_id=action, changes=int(book.phase != "PRIVATE_VERIFIED"), phase=book.phase,
+                services=len(info["data"]), private_only=True, public_handoff=False)
+
+
+def init_slot(name, generation):
+    args = SimpleNamespace(slot=name, mode="target", action="init-plan")
+    args.approve_plan = slots.initialize(args)["plan_id"]
+    args.action = "init"
+    slots.initialize(args, generation=generation)
+
+
+def verify_slot(name, generation):
+    folder = slots.BASE / name
+    gate = folder / "gate"
+    files = folder / "files"
+    slots.protected(gate)
+    slots.protected(files)
+    row = panel.portable_target.durable_gate(gate / "state.json")
+    templates = slots.templates(False)
+    require(set(os.listdir(gate)) == {*templates, "state.json"}
+            and all(panel.portable_target.root_file(gate / key) == value for key, value in templates.items())
+            and set(os.listdir(folder)) == {"gate", "files"}
+            and (row["phase"] != "EMPTY" or not os.listdir(files)), "GATE_DRIFT")
+    require(row["generation"] == generation, "SLOT_CHANGED")
+    return row
+
+
+def approved_compose(row, info, *, running):
+    expected = info["data"][row["slot"]]
+    require(compose.witness(row, running=running) ==
+            {k: expected[k] for k in ("command", "config")}, "SERVICE_CONFIG_CHANGED")
+
+
+def open_services(book, doc):
+    info = doc["info"]
+    rows = info["inventory"]["services"]
+    generations = book.log["detail"]["slots"]
+    panel.inventory(rows, present=set(generations))
+    for row in rows:
+        name = row["slot"]
+        approved_compose(row, info, running=True)
+        current = verify_slot(name, generations[name])
+        require(current["phase"] in ("STAGED", "OPENING", "ACTIVE") and current["operation"] == book.key
+                and current["proof"] == info["data"][name]["proof"], "HISTORY_CHANGED")
+        app = panel.service(row, "target")
+        require(app.command == info["data"][name]["command"], "SERVICE_CHANGED")
+        app.inspect_state(delay=40)
+    if book.phase == "STAGED":
+        book.advance("OPENING")
+    for row in rows:
+        book.checked()
+        isolated(book)
+        app = panel.service(row, "target")
+        name = row["slot"]
+        require(app.row["generation"] == generations[name] and app.row["operation"] == book.key
+                and app.row["proof"] == info["data"][name]["proof"]
+                and app.command == info["data"][name]["command"], "SERVICE_CHANGED")
+        state = app.inspect_state(delay=40)
+        if app.row["phase"] == "STAGED":
+            app.act(dict(action="accept", expected=state, operation=book.key))
+        if app.row["phase"] == "OPENING":
+            app.open(book.key, True)
+        require(app.inspect_state(delay=55)["ticket"]["phase"] == "ACTIVE", "APPLICATION_HEALTH")
+
+
+def prepare_slots(book, doc):
+    # Prepare every empty gate before asking the panel to deploy any service.
+    entries = dict(book.log["detail"].get("slots", {}))
+    for row in doc["info"]["inventory"]["services"]:
+        name = row["slot"]
+        if name not in entries:
+            isolated(book)
+            book.checked()
+            generation = m.fingerprint(["replacement-slot", name, book.key])
+            if not os.path.lexists(slots.BASE / name):
+                init_slot(name, generation)
+            # The generation is bound to this operation before slot publication.
+            require(verify_slot(name, generation)["phase"] == "EMPTY", "TARGET_OCCUPIED")
+            entries[name] = generation
+            book.advance("PREPARING_SERVICES", slots=dict(entries))
+        require(verify_slot(name, entries[name])["phase"] == "EMPTY", "TARGET_OCCUPIED")
+    panel.inventory(doc["info"]["inventory"]["services"], present=set())
+    # Validate and render every saved service before launching the first.
+    for row in doc["info"]["inventory"]["services"]:
+        isolated(book)
+        book.checked()
+        compose.saved(row)
+        panel.service_action(row, render=True)
+        approved_compose(row, doc["info"], running=False)
+    book.advance("STARTING_SERVICE", deployed=[], starting=None)
+
+
+def start_services(book, doc):
+    rows = doc["info"]["inventory"]["services"]
+    for row in rows:
+        name = row["slot"]
+        detail = book.log["detail"]
+        if name in detail["deployed"]:
+            continue
+        require(verify_slot(name, detail["slots"][name])["phase"] == "EMPTY", "TARGET_OCCUPIED")
+        isolated(book)
+        if detail["starting"] is None:
+            panel.inventory(rows, present=set(detail["deployed"]))
+            approved_compose(row, doc["info"], running=False)
+            require(verify_slot(name, detail["slots"][name])["phase"] == "EMPTY", "TARGET_OCCUPIED")
+            book.advance("STARTING_SERVICE", starting=name)
+            # No second deploy after a lost reply. The panel owns its job.
+            panel.service_action(row, start=True)
+        else:
+            require(detail["starting"] == name, "UNRESOLVED_DEPLOYMENT")
+        panel.wait(lambda: panel.service_ready(row), "CHECK_PANEL_DEPLOYMENT")
+        approved_compose(row, doc["info"], running=True)
+        app = panel.service(row, "target")
+        require(app.command == doc["info"]["data"][name]["command"], "SERVICE_CHANGED")
+        book.advance("STARTING_SERVICE", deployed=[*detail["deployed"], name], starting=None)
+    book.advance("IMPORTING_DATA")
+
+
+def stage_services(book, doc):
+    rows = doc["info"]["inventory"]["services"]
+    detail = book.log["detail"]
+    panel.inventory(rows, present=set(detail["deployed"]))
+    for row in rows:
+        name = row["slot"]
+        service = panel.service(row, "target")
+        require(service.command == doc["info"]["data"][name]["command"]
+                and service.row["generation"] == detail["slots"][name], "SERVICE_CHANGED")
+        isolated(book)
+        book.checked()
+        if service.row["phase"] == "EMPTY":
+            service.act(dict(action="reserve", expected=service.inspect_state(), operation=book.key))
+        require(service.row["operation"] == book.key, "HISTORY_CHANGED")
+        if service.row["phase"] == "RESERVED":
+            service.act(dict(action="restore", expected=service.inspect_state(), operation=book.key,
+                             proof=doc["info"]["data"][name]["proof"], data=doc["services"][name]))
+        require(service.inspect_state()["ticket"]["phase"] == "STAGED"
+                and service.row["proof"] == doc["info"]["data"][name]["proof"], "DATA_MISMATCH")
+    book.advance("STAGED")
+
+
+def live_check(book, info, records):
+    isolated(book)
+    rows = info["inventory"]["services"]
+    panel.check_restored(book.session, {"info": info, "panel": records})
+    panel.inventory(rows, present=set(book.log["detail"]["slots"]))
+    for item in rows:
+        name = item["slot"]
+        approved_compose(item, info, running=True)
+        app = panel.service(item, "target")
+        current = app.inspect_state(delay=15)["ticket"]
+        require(app.command == info["data"][name]["command"] and current["phase"] == "ACTIVE"
+                and current["generation"] == book.log["detail"]["slots"][name]
+                and current["operation"] == book.key and current["proof"] == info["data"][name]["proof"],
+                "CHECK_WRITER")
+    host.check_queue(host.docker("inspect", "-f", "{{.State.StartedAt}}", "coolify-sentinel"))
+    isolated(book)
+
+
+def apply(book, request, doc):
+    args = restore_plan(book, request)
+    require(args["plan_id"] == request["key"] and request["info"] == doc["info"], "PLAN_CHANGED")
+    ledger.require_unit(book.key)
+    book.checked()
+    if book.phase == "ISOLATED":
+        def recheck():
+            book.checked()
+            require(restore_plan(book, request) == args, "PLAN_CHANGED")
+        panel.install_panel(doc, book.key, lambda phase: book.advance(phase, approval=args["plan_id"]), recheck)
+    if book.phase == "PANEL_IMPORTED":
+        isolated(book)
+        panel.start_proxy()
+        panel.wait(lambda: panel.check_restored(book.session, doc), "CHECK_RESTORED_PANEL", attempts=30)
+        book.advance("BINDING_SENSOR")
+        panel.php(r"App\Actions\Server\StartSentinel::run($server, true, '1.1.5');")
+    if book.phase == "BINDING_SENSOR":
+        isolated(book)
+        old = book.log["plan"]["target"]["agent"]
+        ref = host.docker("inspect", "-f", "{{.Id}}", "coolify-sentinel")
+        require(ref != old and m.HEX.fullmatch(ref) and panel.images() == doc["info"]["platform"], "CHECK_SENSOR")
+        bind_sensor(book, ref)
+        book.advance("SENSOR_STARTED")
+    if book.phase == "SENSOR_STARTED":
+        prior = host.docker("inspect", "-f", "{{.State.StartedAt}}", "coolify-sentinel")
+        panel.wait(lambda: active_sensor(prior), "CHECK_PRIVATE_HEARTBEAT", attempts=75)
+        book.advance("PREPARING_SERVICES")
+    isolated(book)
+    panel.check_restored(book.session, doc)
+    if book.phase == "PREPARING_SERVICES":
+        prepare_slots(book, doc)
+    if book.phase == "STARTING_SERVICE":
+        start_services(book, doc)
+    if book.phase == "IMPORTING_DATA":
+        stage_services(book, doc)
+    if book.phase in ("STAGED", "OPENING"):
+        open_services(book, doc)
+    require(book.phase in ("OPENING", "PRIVATE_VERIFIED"), "CHECK_PHASE")
+    records = {name: doc["panel"][name] for name in ("records", "uuid")}
+    live_check(book, doc["info"], records)
+    if book.phase == "OPENING":
+        book.advance("PRIVATE_VERIFIED", evidence=doc["info"], records=records)
+    return verified(book, args["changes"])
+
+
+def verified(book, changes=0):
+    return dict(reason_code="PRIVATE_VERIFIED", changes=changes, quarantine=True, public_handoff=False,
+                source_fencing="OWNER_ATTESTED", phase=book.phase, operation=book.key, rollback=False,
+                services=len(book.log["detail"]["slots"]), next_action="REVIEW_EXTERNAL_HANDOFF")
+
+
+def active_sensor(start):
+    host.check_queue(start)
+    return True
+
+
+def bind_sensor(book, ref):
+    """Give the fresh Sentinel a private way to reach the pinned dashboard."""
+    name = "solo-rebuild-" + book.key[:16]
+    domain = book.session["domain"]
+    if name not in host.docker("network", "ls", "--format", "{{.Name}}").splitlines():
+        host.docker("network", "create", "--internal", "--label", "solo.rebuild=" + book.key, name)
+    members = [host.docker("inspect", "-f", "{{.Id}}", "coolify-proxy"), ref]
+    for index, container in enumerate(members):
+        net, = decode(host.docker("network", "inspect", name))
+        require(net["Internal"] and net["Driver"] == "bridge" and net["Labels"] == {"solo.rebuild": book.key}
+                and set(net["Containers"]) <= set(members), "SENSOR_NETWORK")
+        if container not in net["Containers"]:
+            args = ["--alias", domain] if index == 0 else []
+            host.docker("network", "connect", *args, name, container)
+    net, = decode(host.docker("network", "inspect", name))
+    require(net["Internal"] and set(net["Containers"]) == set(members), "SENSOR_NETWORK")

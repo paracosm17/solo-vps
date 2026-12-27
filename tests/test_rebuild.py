@@ -1,0 +1,359 @@
+"""Independent, network-free tests for protected generations and cold replacement."""
+from copy import deepcopy
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace as Box
+import unittest
+from unittest.mock import patch
+
+from scripts import coolify_instance_restore as instance
+from scripts import operator_rebuild as cli, portable_files
+from scripts import rebuild_capture as capture, rebuild_compose as compose, rebuild_fence as fence
+from scripts import rebuild_host as host, rebuild_journal as ledger, rebuild_model as model
+from scripts import rebuild_restore as restore
+from scripts.existing_common import Stop, digest, encode
+
+A, B, C, D = [c * 64 for c in "abcd"]
+
+
+def generation():
+    image, postgres = "sha256:" + A, "sha256:" + B
+    control = dict(dump=model.pack(b"PGDMP-control"), environment=model.pack(b"source"),
+                   marker=model.pack(b"fixture"), key=model.pack(b"local"), uuid=A[:20], records=D)
+    files = {"file": [0o600, model.pack(b"text")]}
+    dataset = dict(size=4, files=files, proof=portable_files.proof(A, files), db=A, dump=model.pack(b"PGDMP-db"))
+    host = dict(machine=A, installation=B, pin=C, domain=D)
+    platform = dict(version=model.VERSION, images=dict.fromkeys(model.PLATFORM, image))
+    spec = dict(schema=model.FORMAT, recipient="age1" + "a" * 58,
+                services=[dict(slot=slot, service=sid, image=image, postgres=postgres)
+                          for slot, sid in [("notes", "a" * 20), ("photos", "b" * 20)]])
+    info = dict(schema=model.GENERATION, source=host, captured=1, operation=D, platform=platform,
+                panel=model.fingerprint(control), inventory=spec,
+                data={r["slot"]: dict(command=D, proof=dataset["proof"], dump=digest(b"PGDMP-db"), config=A)
+                      for r in spec["services"]})
+    return dict(info=info, services={k: deepcopy(dataset) for k in info["data"]}, panel=control)
+
+
+class GenerationTests(unittest.TestCase):
+    def test_all_members_are_required(self):
+        doc = generation()
+        self.assertEqual(model.validate(encode(doc)), doc)
+        for part, key in ((doc, "services"), (doc["services"], "notes"),
+                          (doc["info"]["data"], "photos"), (doc["panel"], "key"),
+                          (doc["info"]["platform"]["images"], "coolify-sentinel")):
+            previous = part.pop(key)
+            with self.assertRaises(Stop):
+                model.validate(encode(doc))
+            part[key] = previous
+
+    def test_tampering(self):
+        doc = generation()
+        for part, key, bad in ((doc["services"]["notes"], "dump", model.pack(b"PGDMP-other")),
+                               (doc["services"]["photos"], "files", {"file": [0o600, model.pack(b"test")]}),
+                               (doc["panel"], "dump", model.pack(b"PGDMP-other")),
+                               (doc["info"], "captured", 10**12)):
+            before, part[key] = part[key], bad
+            with self.assertRaises(Stop):
+                model.validate(encode(doc))
+            part[key] = before
+        with self.assertRaises(Stop):
+            model.validate(b'{"info":{},' + encode(doc)[1:])
+
+    def test_total_size_is_checked_across_slots(self):
+        with patch.object(model, "APP_LIMIT", 19), self.assertRaisesRegex(Stop, "GENERATION_LIMIT"):
+            model.validate(encode(generation()))
+
+    def test_no_substitution(self):
+        orig = generation()["info"]["source"]
+        other = dict(machine=B, installation=C, pin=D, domain=D)
+        model.distinct(orig, other)
+        for key in ("installation", "machine", "pin", "domain"):
+            with self.assertRaises(Stop):
+                model.distinct(orig, dict(other, **{key: orig[key] if key != "domain" else A}))
+
+    def test_declaration_cannot_repeat_a_service(self):
+        spec = generation()["info"]["inventory"]
+        spec["services"][1]["service"] = spec["services"][0]["service"]
+        with self.assertRaisesRegex(Stop, "DUPLICATE"):
+            model.owner(spec)
+
+    def test_archive_pin_before_identity_or_decrypt(self):
+        args = Box(sha256=A, archive=Path("/unused"))
+        with patch.object(cli, "read", return_value=b"other") as read, \
+                patch.object(cli.subprocess, "run") as run, self.assertRaisesRegex(Stop, "ARCHIVE_MISMATCH"):
+            cli.decrypt(args)
+        read.assert_called_once()
+        run.assert_not_called()
+
+    def test_current_service_not_arbitrary_saved_compose(self):
+        row = {"slot": "notes"}
+        raw = compose.TEMPLATE.read_text().replace("/blog/", "/notes/")
+        command, refs = compose.profile(row, raw)
+        self.assertEqual(command, model.fingerprint(["python3", "-IB", "/app/server.py"]))
+        self.assertEqual(set(refs), {"web", "database"})
+        for original, bad in (("/notes/gate", "/other/gate"), ("runner.py", "start.py"),
+                              ("web:", "web:\n    privileged: true"), ("web:", "web: {}\n  web:"),
+                              ("web:", "web:\n    ports: ['8080:8080']"),
+                              ("web:", "web:\n    build: ."), ("web:", "web:\n    pull_policy: always")):
+            with self.assertRaises(Stop):
+                compose.profile(row, raw.replace(original, bad, 1))
+
+    def test_loaded_not_different_image(self):
+        refs = {"web": "app:1", "database": "pg:1"}
+        with patch.object(compose.host, "docker", return_value="sha256:" + A), \
+                self.assertRaisesRegex(Stop, "SERVICE_IMAGE"):
+            compose.image_ids(generation()["info"]["inventory"]["services"][0], refs)
+
+    def test_claim_is_scoped_to_one_plan(self):
+        record = ledger.ticket(dict(installation_id=C[:32]), A)
+        for patch_fields in ({"operation_id": B}, {"scope_id": ledger.unit(B)}, {"operation_kind": "maintenance"},
+                             {"request_sha256": "sha256:" + C}, {"generation": 2, "predecessor_sha256": "sha256:" + B}):
+            with self.assertRaises(ledger.guard.GuardError):
+                ledger.guard.validate_reservation(dict(record, **patch_fields))
+
+
+class GateTests(unittest.TestCase):
+    def test_fence_does_not_accept_partial_controls(self):
+        fence.verify_text(fence.NUMERIC)
+        for change in ("hook output", "hook forward", "hook prerouting", "ct direction 1", "tcp dport 22", "policy drop"):
+            with self.assertRaisesRegex(Stop, "QUARANTINE_DRIFT"):
+                fence.verify_text(fence.NUMERIC.replace(change, "", 1))
+        for change in ("docker.service", "docker.socket", "containerd.service"):
+            self.assertIn(change, fence.CONFIG.split("RequiredBy=")[1].split())
+        self.assertIn("ExecStartPost=", fence.CONFIG)
+
+    def test_readiness_handshake_has_an_absolute_timeout(self):
+        left, right = os.pipe()
+        with os.fdopen(left, "rb") as response, os.fdopen(right, "wb", buffering=0) as sender:
+            sender.write(b"{")
+            with self.assertRaisesRegex(Stop, "RETRY_STATUS"):
+                cli.handshake(response, seconds=.02)
+
+    def test_refusal_never_sends_payload(self):
+        child = """import os, sys,json
+first=sys.stdin.buffer.readline()
+print('{"reason_code":"QUARANTINE_DRIFT","exit_code":2}',flush=True)
+data=sys.stdin.buffer.read()
+sys.exit(90 if data else 2)"""
+        answer = cli.exchange([sys.executable, "-IBc", child], dict(action="restore"),
+                              data=b"private", expected={"ready": A})
+        self.assertEqual(answer["reason_code"], "QUARANTINE_DRIFT")
+
+    def test_control_confirmation_and_payload_are_distinct(self):
+        child = """import sys,json
+first=sys.stdin.buffer.readline()
+print('{"ready":true}',flush=True)
+data=sys.stdin.buffer.read()
+print('{"reason_code":"PRIVATE_VERIFIED"}')
+sys.exit(0 if data==b"private" else 2)"""
+        result = cli.exchange([sys.executable, "-IBc", child], {}, data=b"private", expected={"ready": True})
+        self.assertEqual(result, {"reason_code": "PRIVATE_VERIFIED"})
+
+    def test_fresh_boot_and_live_reservation(self):
+        book = Box(phase="ISOLATED", current=True, log=dict(plan=dict(boot=A)))
+        with patch.object(fence, "verify"), patch.object(ledger, "boot", return_value=A), \
+                self.assertRaisesRegex(Stop, "REBOOT_REQUIRED"):
+            restore.isolated(book)
+        book.current = None
+        with patch.object(fence, "verify"), self.assertRaisesRegex(Stop, "ISOLATION_NOT_CONFIRMED"):
+            restore.isolated(book)
+
+    def test_no_sql_replay_after_ambiguous_import(self):
+        info = generation()["info"]
+        book = Box(current=True, phase="IMPORTING_PANEL", log={
+            "plan": dict(kind="restore", archive=A, generation=model.fingerprint(info), code=ledger.code()),
+            "detail": {}})
+        with patch.object(restore, "isolated"), self.assertRaisesRegex(Stop, "INSPECT_PARTIAL"):
+            restore.restore_plan(book, {"info": info, "sha256": A})
+
+    def test_partial_writers_are_visible_or_unknown(self):
+        info = generation()["info"]
+        def app(phase, login, uid):
+            return Box(row=dict(operation=A, generation=B, phase=phase), inspect_state=lambda: {
+                "grants": {"database_login": login, "application_owns_files": uid}})
+        book = Box(key=A, log=dict(plan=dict(generation=model.fingerprint(info)),
+                   detail=dict(evidence=info, slots=dict(notes=B, photos=B))))
+        with patch.object(restore.panel, "service", side_effect=[app("ACTIVE", True, True),
+                                                                app("OPENING", True, False)]):
+            self.assertEqual(host.access(book), ["ACTIVE", "DB_LOGIN"])
+        with patch.object(restore.panel, "service", side_effect=[app("STAGED", False, False), OSError()]):
+            self.assertEqual(host.access(book), ["CLOSED", "UNKNOWN"])
+
+    def test_slot_publication_and_interrupted_commit(self):
+        for count in (2, 4):
+            for fault in (True, False):
+                with self.subTest(count=count, fault=fault), tempfile.TemporaryDirectory() as tmp:
+                    records = {}
+                    slots = [dict(slot=s) for s in ("a", "b", "c", "d")[:count]]
+                    staged = dict(info=dict(inventory=dict(services=slots)))
+                    book = Box(key=A, log=dict(detail={}))
+                    synced = [encode(book.log)]
+                    interrupted = []
+
+                    def matches():
+                        self.assertEqual(encode(book.log), synced[-1])
+
+                    def advance(phase, **fields):
+                        matches()
+                        if fault and not interrupted and len(records) == 2:
+                            interrupted.append(True)
+                            raise InterruptedError
+                        book.log["detail"].update(fields)
+                        synced.append(encode(book.log))
+
+                    def create(name, seed):
+                        self.assertNotIn(name, records)
+                        (Path(tmp) / name).mkdir()
+                        records[name] = seed
+
+                    def verify(name, seed):
+                        self.assertEqual(records[name], seed)
+                        return dict(phase="EMPTY")
+
+                    book.checked = matches
+                    book.advance = advance
+                    with patch.object(restore, "isolated"), patch.object(restore, "approved_compose"), \
+                            patch.object(restore.compose, "saved"), patch.object(restore.panel, "service_action"), \
+                            patch.object(restore.panel, "inventory"), patch.object(restore.slots, "BASE", Path(tmp)), \
+                            patch.object(restore, "init_slot", create), patch.object(restore, "verify_slot", verify):
+                        if fault:
+                            with self.assertRaises(InterruptedError):
+                                restore.prepare_slots(book, staged)
+                            matches()
+                        restore.prepare_slots(book, staged)
+                    self.assertEqual(book.log["detail"]["slots"], records)
+                    self.assertEqual(len(records), count)
+
+
+class ControlTests(unittest.TestCase):
+    def test_atomic_ssh_access(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "authorized_keys"
+            path.write_bytes(b"prior\nanother")
+            path.chmod(0o600)
+            with patch.object(instance.os, "replace", side_effect=OSError), self.assertRaises(OSError):
+                instance._authorize(path, os.getuid(), os.getgid(), "ssh-ed25519 next")
+            self.assertEqual(path.read_bytes(), b"prior\nanother")
+            self.assertEqual(list(path.parent.iterdir()), [path])
+            for _ in range(2):
+                instance._authorize(path, os.getuid(), os.getgid(), "ssh-ed25519 next")
+            self.assertEqual(path.read_bytes(), b"prior\nanother\nssh-ed25519 next\n")
+            path.rename(path.parent / "original")
+            path.symlink_to(path.parent / "original")
+            with self.assertRaises(OSError):
+                instance._authorize(path, os.getuid(), os.getgid(), "ssh-ed25519 unrelated")
+
+    def test_failed_stop_changed_identity_active_database_or_restart(self):
+        for fault in ("failed", "alive", "busy", "different", "late", "none"):
+            stopped = set()
+            after_query = []
+
+            def command(argv, **kwargs):
+                code, out = 0, ""
+                if argv[1] == "ps":
+                    out = "coolify\ncoolify-db\ncoolify-redis\n"
+                elif argv[1] == "inspect":
+                    name = argv[-1]
+                    ident = {"coolify": A, "coolify-redis": B, "coolify-db": C}[name]
+                    status = "exited" if ident in stopped else "running"
+                    if name == "coolify" and ident in stopped:
+                        if fault == "different":
+                            ident = D
+                        if fault == "alive" or fault == "late" and after_query:
+                            status = "running"
+                    out = f"{ident} /{name} {status}"
+                elif argv[1] == "stop":
+                    stopped.add(argv[-1])
+                    code = int(fault == "failed")
+                else:
+                    self.assertEqual(argv[1:4], ["exec", C, "psql"])
+                    self.assertIn("pg_prepared_xacts", argv[-1])
+                    after_query.append(True)
+                    out = "f" if fault == "busy" else "t"
+                return subprocess.CompletedProcess(argv, code, stdout=out, stderr="")
+
+            plan = Box(db_name="panel", db_user="owner")
+            if fault == "none":
+                self.assertEqual(instance._stop_control(plan, command), C)
+            else:
+                with self.subTest(fault=fault), self.assertRaises(instance.CoolifyInstanceRestoreError):
+                    instance._stop_control(plan, command)
+
+    def test_export_does_not_start_with_an_active_control_writer(self):
+        for state, idle in (("running", "t"), ("exited", "f")):
+            with patch.object(capture, "check_panel"), patch.object(capture.host, "docker", return_value=state), \
+                    patch.object(capture.panel.clients, "database", return_value=idle), \
+                    patch.object(capture.panel, "control_copy") as snapshot, self.assertRaises(Stop):
+                capture.generation(None, {"observed": {"panel": A}})
+            snapshot.assert_not_called()
+
+    def test_source_return_requires_fresh_approval(self):
+        spec = generation()["info"]["inventory"]
+        first = dict(kind="capture", inventory=spec, boot=B, code=ledger.code(), observed=dict(panel=A),
+                     apps={v["slot"]: dict(boot=B) for v in spec["services"]})
+        book = Box(key=C, current=True, log=dict(plan=first), phase="SNAPSHOT", checked=lambda: None)
+        app = Box(inspect_state=lambda **_: dict(boot=A))
+        req = dict(inventory=spec, action="return-source-plan")
+        with patch.object(capture, "app", return_value=app), patch.object(capture, "check_panel"), \
+                patch.object(ledger, "boot", return_value=A), patch.object(capture.host, "docker", return_value="exited"), \
+                patch.object(ledger, "require_unit"), patch.object(capture, "reopen") as reopen:
+            plan = capture.return_after_boot(book, req)
+            self.assertNotEqual(plan["plan_id"], C)
+            with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                capture.return_after_boot(book, dict(req, action="return-source", key=C))
+            reopen.assert_not_called()
+            book.advance = lambda state: setattr(book, "phase", state)
+            capture.return_after_boot(book, dict(req, action="return-source", key=plan["plan_id"]))
+            self.assertTrue(reopen.call_args.kwargs["abort"])
+
+    def test_no_remote_or_shared_storage(self):
+        name = "test-pg"
+        base = dict(Name=name, Driver="local", Scope="local", Options=None,
+                    Mountpoint="/var/lib/docker/volumes/test-pg/_data")
+        for extra in ({}, {"Driver": "alternate"}, {"Options": {"type": "nfs"}},
+                      {"Options": {"o": "bind"}}, {"Mountpoint": "/data/elsewhere"}):
+            with patch.object(capture.host, "docker", return_value=encode([dict(base, **extra)])), \
+                    patch.object(capture.panel, "local_path") as path:
+                if extra:
+                    with self.assertRaisesRegex(Stop, "EXTERNAL_STORAGE"):
+                        capture.panel.local_volume(name)
+                    path.assert_not_called()
+                else:
+                    capture.panel.local_volume(name)
+                    path.assert_called_once()
+
+    def test_complete_owner_and_each_service(self):
+        info = generation()["info"]
+        rows = info["inventory"]["services"]
+        current = dict(keys=1, local=True, scope=True, key=A, migrations=["001"],
+                       accounts=[1], members=[1], owner=True, teams=1, registration=False, projects=[1],
+                       topology=True, services=[r["service"] for r in rows], parts=4)
+        for flag, reason in (("owner", "OWNER_REQUIRED"), ("topology", "INVENTORY_DISAGREES")):
+            with patch.object(capture.panel.clients, "database", return_value=encode(dict(current, **{flag: False}))) as sql:
+                with self.assertRaisesRegex(Stop, reason):
+                    capture.panel.database(rows)
+                self.assertIn("tu.role='owner'", sql.call_args.args[0])
+                self.assertIn("a.service_id=s.id", sql.call_args.args[0])
+                self.assertIn("d.service_id=s.id", sql.call_args.args[0])
+
+    def test_abandon_lost_generation_before_reopening(self):
+        for phase in ("STORED", "REOPENING"):
+            spec = generation()["info"]["inventory"]
+            plan = dict(kind="capture", inventory=spec, boot=B, code=ledger.code(), observed=dict(panel=A),
+                        apps={item["slot"]: dict(boot=B) for item in spec["services"]})
+            book = Box(key=C, current=True, log=dict(plan=plan), phase=phase, checked=lambda: None)
+            app = Box(inspect_state=lambda **_: dict(boot=B))
+            req = dict(inventory=spec, action="return-source-plan")
+            with patch.object(capture, "app", return_value=app), patch.object(capture, "check_panel"), \
+                    patch.object(ledger, "boot", return_value=B), patch.object(capture.host, "docker", return_value="exited"), \
+                    patch.object(capture, "export", side_effect=OSError), patch.object(ledger, "require_unit"), \
+                    patch.object(capture, "reopen") as reopen:
+                decision = capture.return_after_boot(book, req)
+                self.assertEqual(decision["next_action"], "ABANDON_GENERATION")
+                book.advance = lambda state: setattr(book, "phase", state)
+                capture.return_after_boot(book, dict(req, action="return-source", key=decision["plan_id"]))
+                self.assertTrue(reopen.call_args.kwargs["abort"])
+                self.assertEqual(book.phase, "ABORTING")

@@ -36,7 +36,7 @@ def sync(folder):
         os.close(fd)
 
 
-def initialize(args):
+def initialize(args, *, generation=None):
     require(os.geteuid() == 0 and ID.fullmatch(args.slot), "LOCAL_ROOT_REQUIRED")
     protected(BASE.parent)
     if os.path.lexists(BASE):
@@ -44,6 +44,9 @@ def initialize(args):
     dest = BASE / args.slot
     require(not os.path.lexists(dest), "SLOT_OCCUPIED")
     primary = args.mode == "source"
+    if generation is not None:
+        require(not primary and len(generation) == 64 and int(generation, 16) > 0
+                and all(c in "0123456789abcdef" for c in generation), "INVALID_GENERATION")
     files = templates(primary)
     machine = Path("/etc/machine-id").read_bytes().strip()
     require(len(machine) == 32 and int(machine, 16), "HOST_IDENTITY")
@@ -60,7 +63,7 @@ def initialize(args):
     stage = Path(tempfile.mkdtemp(prefix=".slot-", dir=BASE))
     try:
         gate = stage / "gate"
-        files["state.json"] = encode(ticket("PRIMARY" if primary else "EMPTY", secrets.token_hex(32)))
+        files["state.json"] = encode(ticket("PRIMARY" if primary else "EMPTY", generation or secrets.token_hex(32)))
         gate.mkdir()
         for key, value in files.items():
             with (gate / key).open("xb") as out:

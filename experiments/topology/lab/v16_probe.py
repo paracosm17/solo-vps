@@ -1,0 +1,76 @@
+"""Disposable guest-only adapter for private addresses, test CA and lost replies."""
+import json
+import os
+from pathlib import Path
+import sys
+import traceback
+from unittest.mock import patch
+
+HERE = Path("/root/solo-rebuild")
+TOOL = Path("/opt/solo-lab/tests/v16_probe.py")
+
+
+def main():
+    if os.geteuid() or not sys.flags.isolated or Path(__file__).resolve() != TOOL:
+        return 91
+    sys.path.insert(0, str(TOOL.parent))
+    import lab_guest as test
+    token, interrupt = sys.argv[1:]
+    test.check_guest(token)
+    sys.path.insert(0, str(HERE))
+    from scripts import rebuild_host as handler, setup_host
+    from scripts import rebuild_restore as target, rebuild_journal as journal
+    test.need(journal.m.ROOT == HERE and not setup_host.usable_addresses(), "guest or address")
+    test.need(interrupt in {"NONE", "FIRST_WRITER", "DEPLOYED", *journal.RESTORE, *journal.CAPTURE}, "fault")
+    run = handler.handle
+    bind = target.bind_sensor
+    change = journal.Ledger.advance
+    opened = target.panel.portable_target.Host.open
+
+    def addresses():
+        test.check_guest(token)
+        return [ip for ip in map(str, setup_host.local_addresses()) if ip == test.GUEST]
+
+    def trust(book, ref):
+        bind(book, ref)
+        test.wait_for("new sensor", lambda: test.docker(
+            "inspect", "-f", "{{.State.Health.Status}}", ref) == "healthy")
+        ca = test.CA.read_text()
+        if ca.strip() not in test.docker("exec", ref, "cat", "/etc/ssl/certs/ca-certificates.crt"):
+            test.docker("exec", "-u", "0", "-i", ref, "sh", "-ec",
+                        "cat >> /etc/ssl/certs/ca-certificates.crt", data="\n" + ca)
+            test.docker("restart", ref)
+
+    def stop(book, phase, **fields):
+        change(book, phase, **fields)
+        if interrupt == phase or (interrupt == "DEPLOYED" and phase == "STARTING_SERVICE"
+                                  and fields.get("deployed") and not fields.get("starting")):
+            journal.require_unit(book.key)
+            os._exit(77)
+
+    def writer(app, op, destination):
+        opened(app, op, destination)
+        if interrupt == "FIRST_WRITER" and destination:
+            journal.require_unit(op)
+            os._exit(77)
+
+    def checked(request):
+        try:
+            return run(request)
+        except Exception as error:
+            # Only a local, private call trace, no message, values, stack or source.
+            frames = [(Path(f.filename).name, f.lineno, f.name)
+                      for f in traceback.extract_tb(error.__traceback__)[-8:]]
+            proof = TOOL.parent / "rebuild-trace"
+            if not proof.is_symlink():
+                proof.write_text(json.dumps([type(error).__name__, frames]))
+            raise
+
+    with patch.object(setup_host, "usable_addresses", addresses), patch.object(handler, "handle", checked), \
+            patch.object(target, "bind_sensor", trust), patch.object(journal.Ledger, "advance", stop), \
+            patch.object(target.panel.portable_target.Host, "open", writer):
+        return handler.main()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
