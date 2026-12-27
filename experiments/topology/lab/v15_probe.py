@@ -18,7 +18,7 @@ def main():
     token, feed, fault, action, *args = sys.argv[1:]
     check_guest(token)
     need(feed in ("4.7.11", "4.7.13"), "historical Stable replies")
-    need(fault in ("clean", "before", "after", "journal", "verified", "stable", "pause"), "injection")
+    need(fault in ("clean", "before", "after", "journal", "armed", "verified", "stable", "pause"), "injection")
     sys.path.insert(0, str(HERE))
     from scripts import setup_host, stable_release, operator_stable, maintenance_host as h
     need(h.ROOT == HERE and not setup_host.usable_addresses(), "guest code or address")
@@ -77,6 +77,15 @@ def main():
                 return code
 
             apt.Cache.install_archives = interrupted
+        elif fault == "armed":
+            sync = h.sync_claim
+
+            def interrupted_claim(fd, job):
+                sync(fd, job)
+                if job["state"] == "ARMED":
+                    os._exit(77)
+
+            h.sync_claim = interrupted_claim
         elif fault in ("journal", "verified"):
             save = h.write
 
