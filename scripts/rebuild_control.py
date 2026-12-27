@@ -84,6 +84,14 @@ def database(statement):
     return LocalDatabase().sql(statement)
 
 
+def sensor_clock(db):
+    """Read both clocks in one local query. Zero denotes no prior report."""
+    reported, now = db.sql("""SELECT coalesce((extract(epoch FROM sentinel_updated_at)*1000000)::bigint,0),
+             (extract(epoch FROM statement_timestamp())*1000000)::bigint FROM servers WHERE id=0""").split("|")
+    require(re.fullmatch("[0-9]{1,18}", reported) and re.fullmatch("[1-9][0-9]{1,17}", now), "SENSOR_CLOCK")
+    return int(reported), int(now)
+
+
 def public_id(uuid):
     require(m.UUID.fullmatch(uuid), "KEY_HISTORY")
     path = instance.DEFAULT_LIVE_KEYS / ("ssh_key@" + uuid)
@@ -261,6 +269,7 @@ def activate(doc, previous, local, start, recheck):
     stopped = instance._stop_control(args, instance._replacement_runner(subprocess.run))
     require(stopped == db.ref and binding(db, original["key"])[0] == expected, "CONTROL_DATABASE_CHANGED")
     db.import_data(raw)
+    imported, _ = sensor_clock(db)
     bind_fresh(db, row, original, expected)
     keys = dict(APP_KEY=local["current"], APP_PREVIOUS_KEYS=digest(previous.encode()))
     instance.update_previous_keys(instance.DEFAULT_LIVE_ENV, previous)
@@ -270,4 +279,4 @@ def activate(doc, previous, local, start, recheck):
     pg.run(*compose_command(), "-f", "-", "up", "-d", "--pull", "never", "--no-build", "--no-deps",
            "--force-recreate", *CONTAINERS, data=override, timeout=480, failure="PANEL_START")
     history(keys)
-    start("PANEL_IMPORTED")
+    start("PANEL_IMPORTED", sensor_imported=imported)

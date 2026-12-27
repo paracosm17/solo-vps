@@ -349,8 +349,8 @@ def apply(book, request, doc):
         def recheck():
             book.checked()
             require(restore_plan(book, request) == args, "PLAN_CHANGED")
-        def checkpoint(phase):
-            book.advance(phase, approval=args["plan_id"], previous_key=previous)
+        def checkpoint(phase, **observed):
+            book.advance(phase, approval=args["plan_id"], previous_key=previous, **observed)
         panel.install_panel(doc, local, checkpoint, recheck)
     require(book.log["detail"]["previous_key"] == previous, "KEY_HISTORY")
     panel.control.history(dict(APP_KEY=local["current"], APP_PREVIOUS_KEYS=previous))
@@ -365,7 +365,8 @@ def apply(book, request, doc):
         ref = changed_sensor(book, doc["info"])
         bind_sensor(book, ref)
         require(running_sensor(doc["info"]) == ref, "CHECK_SENSOR")
-        book.advance("SENSOR_STARTED", sensor_after=ref)
+        _, instant = panel.control.sensor_clock(panel.control.LocalDatabase())
+        book.advance("SENSOR_STARTED", sensor_after=ref, sensor_bound=instant)
     if book.phase == "SENSOR_STARTED":
         panel.wait(lambda: verify_sensor(book, doc["info"]), "CHECK_PRIVATE_HEARTBEAT", attempts=75)
         book.advance("PREPARING_SERVICES")
@@ -416,6 +417,12 @@ def sensor_witness(book, info):
 def verify_sensor(book, info):
     before = sensor_witness(book, info)
     host.check_queue(before[1])
+    # A dump from a machine with a fast clock must not count as a fresh report.
+    detail = book.log["detail"]
+    imported, bound = detail.get("sensor_imported"), detail.get("sensor_bound")
+    require(type(imported) is int and type(bound) is int and imported >= 0 and bound > 0, "SENSOR_CLOCK")
+    reported, now = panel.control.sensor_clock(panel.control.LocalDatabase())
+    require(max(imported, bound) < reported <= now, "SENTINEL_STALE")
     require(before == sensor_witness(book, info), "CHECK_SENSOR")
     return True
 

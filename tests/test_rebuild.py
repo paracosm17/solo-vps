@@ -387,7 +387,8 @@ class ControlTests(unittest.TestCase):
 
     def test_heartbeat_rechecks_the_private_members_and_the_running_process(self):
         info = generation()["info"]
-        book = Box(key=C, session=dict(domain="panel.example.org"), log=dict(detail=dict(sensor_after=B)))
+        detail = dict(sensor_after=B, sensor_imported=12, sensor_bound=14)
+        book = Box(key=C, session=dict(domain="panel.example.org"), log=dict(detail=detail))
         net = dict(Name="solo-rebuild-" + C[:16], Id=D, Driver="bridge", Internal=True,
                    Labels={"solo.rebuild": C}, Containers={A: {}, B: {}})
 
@@ -396,7 +397,10 @@ class ControlTests(unittest.TestCase):
                      for name in ([alias], None)]
             return [f"{ref} sha256:{A} true", start, A, encode([network]), *links]
 
-        with patch.object(restore.host, "check_queue") as queue, patch.object(restore.host, "docker") as docker:
+        with patch.object(restore.host, "check_queue") as queue, patch.object(restore.host, "docker") as docker, \
+                patch.object(control, "LocalDatabase") as database:
+            db = database.return_value
+            db.sql.return_value = "15|15"
             docker.side_effect = observation() + observation()
             self.assertTrue(restore.verify_sensor(book, info))
             queue.assert_called_once_with("first")
@@ -410,6 +414,13 @@ class ControlTests(unittest.TestCase):
             docker.side_effect = observation(start="new boot") * 2
             self.assertTrue(restore.verify_sensor(book, info))
             queue.assert_called_with("new boot")
+            for reading, imported in (
+                    ("17|16", 12), ("14|17", 10), ("18|19", 18), ("19|20", 27), ("0|20", 0)):
+                db.sql.return_value = reading
+                detail["sensor_imported"] = imported
+                docker.side_effect = observation() * 2
+                with self.assertRaisesRegex(Stop, "SENTINEL_STALE"):
+                    restore.verify_sensor(book, info)
 
     def test_compose_pins_each_image(self):
         for name, ref in (("coolify-db", "postgres:15-alpine"), ("coolify-redis", "redis:7-alpine"),
