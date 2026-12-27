@@ -84,10 +84,19 @@ def database(statement):
     return LocalDatabase().sql(statement)
 
 
-def sensor_clock(db):
+def sensor_clock(db, *, started=None):
     """Read both clocks in one local query. Zero denotes no prior report."""
-    reported, now = db.sql("""SELECT coalesce((extract(epoch FROM sentinel_updated_at)*1000000)::bigint,0),
-             (extract(epoch FROM statement_timestamp())*1000000)::bigint FROM servers WHERE id=0""").split("|")
+    constraint = ""
+    if started is not None:
+        require(isinstance(started, str) and re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z", started),
+            "START_TIME_UNKNOWN")
+        constraint = f""" AND sentinel_updated_at > '{started}'::timestamptz
+             AND sentinel_updated_at > statement_timestamp() - interval '5 minutes'"""
+    row = db.sql("""SELECT coalesce((extract(epoch FROM sentinel_updated_at)*1000000)::bigint,0),
+             (extract(epoch FROM statement_timestamp())*1000000)::bigint FROM servers WHERE id=0""" + constraint)
+    require(row, "SENTINEL_STALE")
+    reported, now = row.split("|")
     require(re.fullmatch("[0-9]{1,18}", reported) and re.fullmatch("[1-9][0-9]{1,17}", now), "SENSOR_CLOCK")
     return int(reported), int(now)
 

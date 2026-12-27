@@ -365,8 +365,8 @@ def apply(book, request, doc):
         ref = changed_sensor(book, doc["info"])
         bind_sensor(book, ref)
         require(running_sensor(doc["info"]) == ref, "CHECK_SENSOR")
-        _, instant = panel.control.sensor_clock(panel.control.LocalDatabase())
-        book.advance("SENSOR_STARTED", sensor_after=ref, sensor_bound=instant)
+        bound = max(panel.control.sensor_clock(panel.control.LocalDatabase()))
+        book.advance("SENSOR_STARTED", sensor_after=ref, sensor_bound=bound)
     if book.phase == "SENSOR_STARTED":
         panel.wait(lambda: verify_sensor(book, doc["info"]), "CHECK_PRIVATE_HEARTBEAT", attempts=75)
         book.advance("PREPARING_SERVICES")
@@ -421,7 +421,7 @@ def verify_sensor(book, info):
     detail = book.log["detail"]
     imported, bound = detail.get("sensor_imported"), detail.get("sensor_bound")
     require(type(imported) is int and type(bound) is int and imported >= 0 and bound > 0, "SENSOR_CLOCK")
-    reported, now = panel.control.sensor_clock(panel.control.LocalDatabase())
+    reported, now = panel.control.sensor_clock(panel.control.LocalDatabase(), started=before[1])
     require(max(imported, bound) < reported <= now, "SENTINEL_STALE")
     require(before == sensor_witness(book, info), "CHECK_SENSOR")
     return True

@@ -389,10 +389,12 @@ class ControlTests(unittest.TestCase):
         info = generation()["info"]
         detail = dict(sensor_after=B, sensor_imported=12, sensor_bound=14)
         book = Box(key=C, session=dict(domain="panel.example.org"), log=dict(detail=detail))
+        first = "2026-01-01T00:00:00.111111111Z"
+        second = "2026-01-01T00:00:02Z"
         net = dict(Name="solo-rebuild-" + C[:16], Id=D, Driver="bridge", Internal=True,
                    Labels={"solo.rebuild": C}, Containers={A: {}, B: {}})
 
-        def observation(ref=B, start="first", network=net, alias="panel.example.org"):
+        def observation(ref=B, start=first, network=net, alias="panel.example.org"):
             links = [encode({net["Name"]: dict(NetworkID=network["Id"], Aliases=name)})
                      for name in ([alias], None)]
             return [f"{ref} sha256:{A} true", start, A, encode([network]), *links]
@@ -403,17 +405,19 @@ class ControlTests(unittest.TestCase):
             db.sql.return_value = "15|15"
             docker.side_effect = observation() + observation()
             self.assertTrue(restore.verify_sensor(book, info))
-            queue.assert_called_once_with("first")
-            for changed in (observation(ref=D), observation(start="second"), observation(alias="other.example.org"),
+            queue.assert_called_once_with(first)
+            self.assertIn(first, db.sql.call_args.args[0])
+            self.assertIn("interval '5 minutes'", db.sql.call_args.args[0])
+            for changed in (observation(ref=D), observation(start=second), observation(alias="other.example.org"),
                             observation(network=dict(net, Internal=False)),
                             observation(network=dict(net, Id=A)),
                             observation(network=dict(net, Containers={A: {}, B: {}, C: {}}))):
                 docker.side_effect = observation() + changed
                 with self.assertRaisesRegex(Stop, "CHECK_SENSOR|SENSOR_NETWORK"):
                     restore.verify_sensor(book, info)
-            docker.side_effect = observation(start="new boot") * 2
+            docker.side_effect = observation(start=second) * 2
             self.assertTrue(restore.verify_sensor(book, info))
-            queue.assert_called_with("new boot")
+            queue.assert_called_with(second)
             for reading, imported in (
                     ("17|16", 12), ("14|17", 10), ("18|19", 18), ("19|20", 27), ("0|20", 0)):
                 db.sql.return_value = reading
@@ -421,6 +425,17 @@ class ControlTests(unittest.TestCase):
                 docker.side_effect = observation() * 2
                 with self.assertRaisesRegex(Stop, "SENTINEL_STALE"):
                     restore.verify_sensor(book, info)
+            db.sql.return_value = "22|15"
+            detail.update(sensor_imported=13, sensor_bound=max(control.sensor_clock(db)))
+            db.sql.return_value = "22|27"
+            docker.side_effect = observation() * 2
+            with self.assertRaisesRegex(Stop, "SENTINEL_STALE"):
+                restore.verify_sensor(book, info)
+            db.sql.return_value = ""
+            with self.assertRaisesRegex(Stop, "SENTINEL_STALE"):
+                control.sensor_clock(db, started=second)
+            with self.assertRaisesRegex(Stop, "START_TIME_UNKNOWN"):
+                control.sensor_clock(db, started=second + " garbage")
 
     def test_compose_pins_each_image(self):
         for name, ref in (("coolify-db", "postgres:15-alpine"), ("coolify-redis", "redis:7-alpine"),
