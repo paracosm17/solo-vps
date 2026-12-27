@@ -40,11 +40,13 @@ def coolify(args):
         key = args.approve_plan
         if args.action == "cancel":
             result = stable.safe(lambda: stable.cancel(key))
+        elif args.action == "apply":
+            result = stable.safe(stable.preview)
+            if result["request_ok"]:
+                require(result["reason_code"] == "STABLE_PATCH" and result["plan_id"] == key, "PLAN_CHANGED")
+                result = stable.safe(lambda: stable.dispatch(key, False))
         else:
-            if args.action == "apply":
-                plan = stable.safe(stable.preview)
-                require(plan.get("reason_code") == "STABLE_PATCH" and plan["plan_id"] == key, "PLAN_CHANGED")
-            result = stable.safe(lambda: stable.dispatch(key, args.action == "resume"))
+            result = stable.safe(lambda: stable.dispatch(key, True))
     doc = {k: v for k, v in result.items() if k not in ("schema", "request_ok")}
     return dict(doc, component="coolify", live_probe=True,
                 changes=int(doc["reason_code"] in ("STABLE_PATCH", "UPDATED")))

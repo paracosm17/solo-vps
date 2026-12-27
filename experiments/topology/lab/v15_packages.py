@@ -1,6 +1,7 @@
 """Operator decisions, interruptions and package effects on one disposable guest."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import re
 import sys
 import time
 
@@ -152,13 +153,55 @@ def claims():
     print("PASS isolated unpaired and paired claim cancellation")
 
 
+def foreign():
+    # An inert, unprivileged process must still block the maintenance plan.
+    checked()
+    previous = containers()
+    command = """set -eu
+image=$(sudo -n docker inspect -f '{{.Image}}' coolify-db)
+sudo -n docker run -d --rm --pull never --network none --read-only --user 65534:65534 \\
+    --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sleep \\
+    --mount type=bind,source=/var/run/docker.sock,target=/other.sock,readonly "$image" 180"""
+    ref = invoke(command).stdout.decode().strip()
+    need(re.fullmatch("[0-9a-f]{64}", ref), "fixture container")
+    try:
+        cli("plan", "docker", expected="UNSUPPORTED_SOCKET_CLIENT")
+    finally:
+        invoke("sudo -n docker rm -f " + ref)
+    need(containers() == previous, "other consumer changed the host")
+    print("PASS rejected an additional socket consumer at a non-standard target")
+
+
+def lost_replies(key):
+    # The two stale bind mounts in this Ubuntu/Docker combination must require
+    # exactly two automatic attempts. A host with no stale mounts is a different test.
+    proxy, sensor = "coolify-proxy", "coolify-sentinel"
+    first = containers()
+    execute("resume", "docker", key, fault="lost", expected="CHECK_MAINTENANCE")
+    info = cli("status", expected="MAINTENANCE_PENDING")
+    need(info["restart_intents"] == [proxy], "missing proxy attempt")
+    second = containers()
+    need(len(set(second) - set(first)) == 1, "expected single proxy reconnect")
+    execute("resume", "docker", key, fault="stop", expected="TEST_ROUTE_UNAVAILABLE")
+    need(containers() == second, "unavailable route changed other services")
+    execute("resume", "docker", key, fault="lost", expected="CHECK_MAINTENANCE")
+    info = cli("status", expected="MAINTENANCE_PENDING")
+    need(info["restart_intents"] == [proxy, sensor], "missing Sentinel attempt")
+    third = containers()
+    need(len(set(third) - set(second)) == 1, "expected single Sentinel reconnect")
+    return third
+
+
 def docker(failed=False):
     key, old, workloads, plan = before("docker")
     installer = "FAILED" if failed else "UNKNOWN"
     if failed:
         execute("apply", "docker", key, fault="drift", expected="PLAN_CHANGED")
         need(cli("plan", "docker") == plan and package_inventory() == old, "hook drift")
+        invoke("sudo -n test ! -e /opt/solo-lab/tests/v15-result")
         execute("apply", "docker", key, fault="failed", expected="INSTALLER_FAILED")
+        result = invoke("sudo -n cat /opt/solo-lab/tests/v15-result")
+        need(result.stdout == ("RESULT_COMPLETED " + key).encode(), "no successful installer witness")
     else:
         execute("apply", "docker", key, fault="after", expected="CHECK_MAINTENANCE")
     state = cli("status", expected="MAINTENANCE_PENDING")
@@ -166,6 +209,7 @@ def docker(failed=False):
     execute("cancel", "docker", key, expected="VERIFY_REQUIRED")
     execute("apply", "docker", key, expected="MAINTENANCE_PENDING")
     before_resume = package_inventory()
+    final_services = lost_replies(key) if failed else None
     result = execute("resume", "docker", key,
                      expected="VERIFIED_AFTER_INSTALLER_ERROR" if failed else "VERIFIED_AFTER_INTERRUPTION")
     need(result["exit_code"] == (2 if failed else 0) and
@@ -173,6 +217,12 @@ def docker(failed=False):
                                    "REVIEW_REBOOT" if result["reboot_pending"] else "VERIFY_APPLICATION"),
          "installer outcome suppressed")
     need(before_resume == package_inventory(), "changed packages on verify")
+    if failed:
+        need(final_services == containers(), "duplicate restart")
+        need(invoke("sudo -n docker exec coolify-sentinel curl -fsS --unix-socket "
+                    "/var/run/docker.sock http://localhost/_ping").stdout.strip() == b"OK", "socket")
+        p.fixture("heartbeat", "probe")
+        print("PASS successful dpkg, injected failure retained, both ACKs lost and one route refused")
     assert_after("docker", old, workloads, plan, result, installer)
 
 
@@ -199,4 +249,4 @@ def ubuntu():
 if __name__ == "__main__":
     for step in sys.argv[1:]:
         {"branch": branch, "discard": discard, "attempt": attempt, "claims": claims,
-         "docker": docker, "ubuntu": ubuntu, "failed": lambda: docker(True)}[step]()
+         "docker": docker, "ubuntu": ubuntu, "failed": lambda: docker(True), "foreign": foreign}[step]()

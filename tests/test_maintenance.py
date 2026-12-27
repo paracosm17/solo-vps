@@ -41,10 +41,15 @@ class Cli(unittest.TestCase):
     def test_stable_plan_must_match_and_reported_failure_keeps_its_code(self):
         args = NS(component="coolify", action="apply", approve_plan=KEY)
         with patch.object(op.os, "geteuid", return_value=0), patch.object(host, "no_move"), \
-                patch.object(op.stable, "preview", return_value=dict(reason_code="STABLE_PATCH", plan_id="b"*64)), \
+                patch.object(op.stable, "preview", return_value=op.stable.result("STABLE_PATCH", True, plan_id="b"*64)), \
                 patch.object(op.stable, "dispatch") as dispatch:
             with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
                 op.coolify(args)
+            dispatch.assert_not_called()
+        with patch.object(op.os, "geteuid", return_value=0), patch.object(host, "no_move"), \
+                patch.object(op.stable, "preview", return_value=op.stable.result("SENTINEL_STALE")), \
+                patch.object(op.stable, "dispatch") as dispatch:
+            self.assertEqual(op.coolify(args)["reason_code"], "SENTINEL_STALE")
             dispatch.assert_not_called()
         args.action = "plan"
         with patch.object(op.os, "geteuid", return_value=0), patch.object(host, "no_move"), \

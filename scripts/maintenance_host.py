@@ -11,7 +11,7 @@ import time
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts import maintenance_packages as packages, operator_stable as stable
+from scripts import maintenance_clients as clients, maintenance_packages as packages, operator_stable as stable
 from scripts import portable_init, portable_model, portable_target
 from scripts.existing_common import HEX, Stop, decode, digest, encode, private_dir, read, require, save
 
@@ -32,7 +32,8 @@ def unit(key):
 
 def implementation():
     return digest(encode([stable.controller(), *[digest((ROOT / "scripts" / name).read_bytes())
-                        for name in ("maintenance_host.py", "maintenance_packages.py", "operator_maintenance.py",
+                        for name in ("maintenance_host.py", "maintenance_packages.py", "maintenance_clients.py",
+                                     "operator_maintenance.py",
                                      "portable_init.py", "portable_model.py", "portable_target.py",
                                      "existing_common.py")]]))
 
@@ -47,10 +48,14 @@ def receipt():
     doc = decode(raw)
     outcomes = {"ARMED": ("NOT_STARTED",), "CANCELLED": ("NOT_STARTED",),
                 "INSTALLING": ("UNKNOWN", "FAILED", "SUCCESS"), "VERIFIED": ("UNKNOWN", "FAILED", "SUCCESS")}
-    require(isinstance(doc, dict) and set(doc) == {"schema", "plan", "key", "state", "installer"}
+    fields = {"schema", "plan", "key", "state", "installer"}
+    require(isinstance(doc, dict) and set(doc) in (fields, fields | {"reconnect"})
             and type(doc["schema"]) is int and doc["schema"] == 1
             and doc["installer"] in outcomes.get(doc["state"], ())
             and digest(encode(doc["plan"])) == doc["key"] and raw == encode(doc), "JOURNAL_INVALID")
+    if "reconnect" in doc:
+        require(doc["state"] in ("INSTALLING", "VERIFIED") and doc["plan"].get("sockets"), "JOURNAL_INVALID")
+        clients.check_state(doc["reconnect"])
     return doc
 
 
@@ -195,16 +200,20 @@ def snapshot(session, active, cache, api, component):
     match_runtime(installed)
     if component == "docker":
         require(host.docker("info", "--format", "{{.LiveRestoreEnabled}}") == "true", "LIVE_RESTORE_REQUIRED")
+    sockets = clients.aligned(clients.observe()) if component == "docker" else None
     changes = packages.select(cache, api, component)
     return dict(component=component, installation=session["installation_id"], session=digest(encode(session)),
                 machine=session["identity"]["machine"], boot=BOOT.read_text().strip(), code=implementation(),
                 runtime=facts, installed=installed, changes=changes, apt=packages.apt_configuration(api),
+                sockets=sockets,
                 reboot_pending=reboot())
 
 
 def report(doc):
     plan = doc["plan"]
     return dict(plan_id=doc["key"], component=plan["component"], packages=plan["changes"],
+                reconnect_if_stale=list(clients.SERVICES) if plan.get("sockets") and plan["changes"] else [],
+                restart_intents=sorted(doc.get("reconnect", {}).get("attempts", {})),
                 affected_containers=plan["runtime"]["services"]["count"],
                 impact="ENGINE_RESTART_POSSIBLE" if plan["component"] == "docker" else "SYSTEM_LIBRARIES",
                 reboot_pending=reboot(), changes=len(plan["changes"]), live_probe=True, index_freshness="UNKNOWN")
@@ -242,7 +251,7 @@ def describe(component=None):
             if prior["state"] == "CANCELLED" and paired:
                 suggested = "FINISH_CANCELLATION"
             if outcome == "AFTER" and paired and prior["state"] in ("INSTALLING", "VERIFIED"):
-                suggested = "VERIFY_INSTALLED"
+                suggested = ("RECONCILE_DOCKER" if prior["plan"].get("sockets") else "VERIFY_INSTALLED")
             return dict(info, reason_code="MAINTENANCE_PENDING" if paired else "INCOMPLETE_CLAIM",
                         package_state=outcome, phase=prior["state"], installer=prior["installer"],
                         unit_active=not stable.scope_empty(unit(prior["key"])), changes=0,
@@ -253,6 +262,7 @@ def describe(component=None):
                 inventory = packages.inspect(cache, api)
                 facts = runtime(session, active)
                 versions = match_runtime(packages.versions(cache))
+                clients.aligned(clients.observe())
                 return dict(reason_code="HOST_INSPECTED", live_probe=True, changes=0,
                             coolify=facts["coolify"], channel="stable" if active else "reviewed",
                             services=facts["services"]["count"], packages=inventory, runtime=versions,
@@ -265,7 +275,7 @@ def describe(component=None):
             return dict(info, reason_code="PACKAGE_PLAN" if info["changes"] else "NO_OP")
 
 
-def verify(plan, session, active):
+def verify(plan, session, active, reconnect=None):
     # Docker may still be handing live workloads back to the new daemon.
     # Repeat reads only. Never call the installer to repair a health check.
     deadline = time.monotonic() + 60
@@ -277,6 +287,8 @@ def verify(plan, session, active):
             facts = runtime(session, active)
             require(facts == plan["runtime"], "WORKLOAD_DRIFT")
             match_runtime(now)
+            if plan.get("sockets"):
+                clients.validate(plan["sockets"], reconnect, clients.aligned(clients.observe()))
             return
         except (OSError, ValueError, subprocess.SubprocessError, stable.Blocked, host.setup_host.Stop) as exc:
             if (plan["component"] != "docker" or attempt == 12 or time.monotonic() + 5 > deadline
@@ -315,6 +327,8 @@ def transact(mode, component, key):
                             and plan["runtime"] == runtime(session, active)
                             and plan["code"] == implementation(), "PLAN_CHANGED")
                     no_move()
+                    if plan["sockets"]:
+                        require(clients.observe() == plan["sockets"], "WORKLOAD_DRIFT")
                     require(guard.read_reservation(fd, PATH.name, 0) == current and receipt() == previous,
                             "STATE_CHANGED")
                     if not retry:
@@ -340,7 +354,23 @@ def transact(mode, component, key):
             else:
                 require(previous["state"] in ("INSTALLING", "VERIFIED"), "CHECK_PACKAGE_STATE")
                 job = previous
-        verify(job["plan"], session, active)
+        if job["plan"].get("sockets") and job["state"] == "INSTALLING":
+            with packages.database(False) as (cache, _):
+                current_versions = packages.versions(cache)
+                require(compare(job["plan"], current_versions) == "AFTER", "CHECK_PACKAGE_STATE")
+            match_runtime(current_versions)
+            no_move()
+            sync_claim(fd, job)
+
+            def persist(state):
+                nonlocal job
+                updated = dict(job, reconnect=state)
+                write(updated, job)
+                job = updated
+                sync_claim(fd, job)
+
+            clients.reconcile(session, job["plan"]["sockets"], job.get("reconnect"), persist)
+        verify(job["plan"], session, active, job.get("reconnect"))
         require(guard.read_reservation(fd, PATH.name, 0) == ticket(job), "CLAIM_FAILED")
         verified = dict(job, state="VERIFIED")
         write(verified, job)
@@ -371,7 +401,7 @@ def end(component, key, cancel=False):
                 job = dict(job, state="CANCELLED")
         if job["state"] != "CANCELLED":
             require(job["state"] == "VERIFIED", "VERIFY_REQUIRED")
-            verify(job["plan"], session, active)
+            verify(job["plan"], session, active, job.get("reconnect"))
         if current:
             sync_claim(fd, job)
             release(fd, job)
@@ -430,6 +460,8 @@ def worker():
         code = str(problem)
     except guard.GuardBusy:
         code = "OPERATION_ACTIVE"
+    except (stable.Blocked, host.setup_host.Stop) as exc:
+        code = str(exc) if re.fullmatch(r"[A-Z_]{1,48}", str(exc)) else "CHECK_MAINTENANCE"
     except Exception:
         code = "CHECK_MAINTENANCE"
     os.write(result, encode(dict(reason_code=code)))

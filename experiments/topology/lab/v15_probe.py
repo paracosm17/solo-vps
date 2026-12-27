@@ -18,7 +18,7 @@ def main():
     token, feed, fault, action, *args = sys.argv[1:]
     check_guest(token)
     need(feed in ("4.7.11", "4.7.13"), "historical Stable replies")
-    need(fault in ("clean", "before", "after", "journal", "armed", "verified", "stable", "pause", "failed", "drift"), "injection")
+    need(fault in ("clean", "before", "after", "journal", "armed", "verified", "stable", "pause", "failed", "drift", "lost", "stop"), "injection")
     sys.path.insert(0, str(HERE))
     from scripts import setup_host, stable_release, operator_stable, maintenance_host as h
     need(h.ROOT == HERE and not setup_host.usable_addresses(), "guest code or address")
@@ -61,6 +61,19 @@ def main():
             print(json.dumps(result))
             return result["exit_code"]
         need(action == "maintenance_host", "wrong worker")
+        if fault == "lost":
+            restart = h.clients.restart
+
+            def lost(identifier):
+                restart(identifier)
+                os._exit(77)
+
+            h.clients.restart = lost
+        elif fault == "stop":
+            def stop(_session):
+                raise h.Stop("TEST_ROUTE_UNAVAILABLE")
+
+            h.clients.confirm_proxy = stop
         if fault == "drift":
             # Change only the effective hook in memory, with no installation.
             # Refuse even a hypothetical attempt to write a new reservation.
@@ -83,6 +96,10 @@ def main():
                     os._exit(77)
                 if fault == "failed":
                     need(code == a[0].RESULT_COMPLETED, "fixture installer did not finish")
+                    with (TOOL.parent / "v15-result").open("x") as marker:
+                        marker.write("RESULT_COMPLETED " + args[-1])
+                        marker.flush()
+                        os.fsync(marker.fileno())
                     return a[0].RESULT_FAILED
                 return code
 
