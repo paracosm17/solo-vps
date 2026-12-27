@@ -219,6 +219,7 @@ def open_services(book, doc):
     for row in rows:
         book.checked()
         isolated(book)
+        verify_sensor(book, info)
         app = panel.service(row, "target")
         name = row["slot"]
         require(app.row["generation"] == generations[name] and app.row["operation"] == book.key
@@ -326,7 +327,7 @@ def live_check(book, info, records):
                 and current["generation"] == book.log["detail"]["slots"][name]
                 and current["operation"] == book.key and current["proof"] == info["data"][name]["proof"],
                 "CHECK_WRITER")
-    host.check_queue(host.docker("inspect", "-f", "{{.State.StartedAt}}", "coolify-sentinel"))
+    verify_sensor(book, info)
     isolated(book)
 
 
@@ -366,12 +367,7 @@ def apply(book, request, doc):
         require(running_sensor(doc["info"]) == ref, "CHECK_SENSOR")
         book.advance("SENSOR_STARTED", sensor_after=ref)
     if book.phase == "SENSOR_STARTED":
-        ref = book.log["detail"].get("sensor_after")
-        require(ref == running_sensor(doc["info"]), "CHECK_SENSOR")
-        prior = host.docker("inspect", "-f", "{{.State.StartedAt}}", ref)
-        panel.wait(lambda: active_sensor(prior), "CHECK_PRIVATE_HEARTBEAT", attempts=75)
-        require(ref == running_sensor(doc["info"])
-                and prior == host.docker("inspect", "-f", "{{.State.StartedAt}}", ref), "CHECK_SENSOR")
+        panel.wait(lambda: verify_sensor(book, doc["info"]), "CHECK_PRIVATE_HEARTBEAT", attempts=75)
         book.advance("PREPARING_SERVICES")
     isolated(book)
     verified_panel(book, doc)
@@ -397,8 +393,30 @@ def verified(book, changes=0):
                 services=len(book.log["detail"]["slots"]), next_action="REVIEW_EXTERNAL_HANDOFF")
 
 
-def active_sensor(start):
-    host.check_queue(start)
+def sensor_witness(book, info):
+    """Keep the approved container across boots and the same process across each check."""
+    ref = running_sensor(info)
+    require(ref == book.log["detail"].get("sensor_after"), "CHECK_SENSOR")
+    started = host.docker("inspect", "-f", "{{.State.StartedAt}}", ref)
+    proxy = host.docker("inspect", "-f", "{{.Id}}", "coolify-proxy")
+    name = "solo-rebuild-" + book.key[:16]
+    net, = decode(host.docker("network", "inspect", name))
+    require(m.HEX.fullmatch(proxy) and proxy != ref and net["Name"] == name
+            and net["Internal"] and net["Driver"] == "bridge" and net["Labels"] == {"solo.rebuild": book.key}
+            and set(net["Containers"]) == {proxy, ref}, "SENSOR_NETWORK")
+    for member in (proxy, ref):
+        links = decode(host.docker("inspect", "-f", "{{json .NetworkSettings.Networks}}", member))
+        link = links.get(name, {})
+        require(link.get("NetworkID") == net["Id"]
+                and (book.session["domain"] in (link.get("Aliases") or [])) == (member == proxy),
+                "SENSOR_NETWORK")
+    return ref, started, proxy, net["Id"]
+
+
+def verify_sensor(book, info):
+    before = sensor_witness(book, info)
+    host.check_queue(before[1])
+    require(before == sensor_witness(book, info), "CHECK_SENSOR")
     return True
 
 

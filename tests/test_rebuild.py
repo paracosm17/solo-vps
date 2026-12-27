@@ -378,6 +378,38 @@ class ControlTests(unittest.TestCase):
             with self.assertRaisesRegex(Stop, "CHECK_SENSOR"):
                 restore.start_sensor(book, info)
             php.assert_called_once()
+            # An independent replacement after the intent can be reconciled.
+            # Its presence does not establish who launched it.
+            docker.side_effect = None
+            docker.return_value = sensor(C)
+            self.assertEqual(restore.changed_sensor(book, info), C)
+            php.assert_called_once()
+
+    def test_heartbeat_rechecks_the_private_members_and_the_running_process(self):
+        info = generation()["info"]
+        book = Box(key=C, session=dict(domain="panel.example.org"), log=dict(detail=dict(sensor_after=B)))
+        net = dict(Name="solo-rebuild-" + C[:16], Id=D, Driver="bridge", Internal=True,
+                   Labels={"solo.rebuild": C}, Containers={A: {}, B: {}})
+
+        def observation(ref=B, start="first", network=net, alias="panel.example.org"):
+            links = [encode({net["Name"]: dict(NetworkID=network["Id"], Aliases=name)})
+                     for name in ([alias], None)]
+            return [f"{ref} sha256:{A} true", start, A, encode([network]), *links]
+
+        with patch.object(restore.host, "check_queue") as queue, patch.object(restore.host, "docker") as docker:
+            docker.side_effect = observation() + observation()
+            self.assertTrue(restore.verify_sensor(book, info))
+            queue.assert_called_once_with("first")
+            for changed in (observation(ref=D), observation(start="second"), observation(alias="other.example.org"),
+                            observation(network=dict(net, Internal=False)),
+                            observation(network=dict(net, Id=A)),
+                            observation(network=dict(net, Containers={A: {}, B: {}, C: {}}))):
+                docker.side_effect = observation() + changed
+                with self.assertRaisesRegex(Stop, "CHECK_SENSOR|SENSOR_NETWORK"):
+                    restore.verify_sensor(book, info)
+            docker.side_effect = observation(start="new boot") * 2
+            self.assertTrue(restore.verify_sensor(book, info))
+            queue.assert_called_with("new boot")
 
     def test_compose_pins_each_image(self):
         for name, ref in (("coolify-db", "postgres:15-alpine"), ("coolify-redis", "redis:7-alpine"),
