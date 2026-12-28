@@ -36,6 +36,24 @@ du -sh "$LAB"
 
 The marked QEMU VM called `prod` uses a synthetic owner and test CA. A local bundle supplies the guided installation. The private address adapter stays in the test harness. QEMU user networking permits outbound downloads. Incoming forwards bind only to loopback. Two private Unix sockets link separate guest interfaces to the panel. There is no host bridge, route or firewall change. Do not infer an air gap or public reachability from this setup.
 
+If the empty-panel fixture reports an error specifically in native proxy setup after creating the owner, inspect the private diagnostic. Do not rerun owner creation or issue a second proxy start. Only for the reviewed 3.7.16 image on this disposable lab, use `python3 -Bu v20_proxy.py inspect` before configuring TLS. It checks the saved and on-disk configurations, exact image and ports twice. It requires the same healthy process, the original lab owner, no deployments or services and no previous test route or grant. A confirmed result shows what is running. It does not explain why the earlier request failed. If any condition is missing, stop and review the private guest before disposal. Otherwise resume **once** with the same revision, in place of the failed step.
+
+```bash
+python3 -Bu - "$revision" <<'PY'
+import sys
+import v17_agent as job
+job.p.BASE = sys.argv[1]
+job.real_guest()
+job.p.fixture("route", "sentinel")
+job.p.setup("verify", "DASHBOARD_READY")
+job.p.fixture("application", "probe")
+job.copy_data.backup()
+job.install()
+PY
+```
+
+This recovery is only for the initial three-guest exercise. Do not install the delegated job on the separate post-release guest.
+
 The driver checks a private encrypted copy and restores the test dumps into network-disabled containers inside the guest. A disposable issuer outside the VM can authorize one package plan. Use the [signed job procedure](DELEGATION.md) for the ownership boundaries. Do not create test access on a real machine. Require an eligible plan and a fresh heartbeat before starting. If there is no eligible plan, record the lack of coverage.
 
 ```bash

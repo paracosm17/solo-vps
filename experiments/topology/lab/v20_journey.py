@@ -113,7 +113,9 @@ def run():
     status = "sudo -n " + advisor.CLI + " nodes status --state " + advisor.REGISTRY
     nodes = json.loads(p.invoke("prod", status, timeout=120).stdout)
     need(nodes["reason_code"] == "OBSERVED" and nodes["live_probe"] is True, "panel status required")
-    count = supplied(nodes, "nodes", "CHECK_SERVER_ROLES")["inventory"]
+    saved = supplied(nodes, "nodes", "CHECK_SERVER_ROLES")
+    need(saved["simulated"] is None, "nodes supplies no environment proof")
+    count = saved["inventory"]
     need(count == dict(groups=2, controller=1, worker=1, planned=1, ingress=1,
                        registered_workers=1, absent_workers=0, pending=False, panel_unavailable=0), "inventory mismatch")
     need(advisor.witness() == initial and grant == grants.command("status"), "witness changed")

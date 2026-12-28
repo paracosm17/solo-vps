@@ -286,7 +286,7 @@ docker inspect -f '{{.Id}} {{.Image}} {{.State.StartedAt}} {{.RestartCount}}' $i
 def panel_status():
     result = trio.link.panel("sudo -n " + trio.advisor.CLI + " nodes status --state " + trio.advisor.REGISTRY)
     reply = trio.journey.supplied(json.loads(result.stdout), "nodes", "CHECK_SERVER_ROLES")
-    need(reply["runtime"] == "UNKNOWN" and reply["inventory"]["panel_unavailable"] == 0 and
+    need(reply["runtime"] == "UNKNOWN" and reply["simulated"] is None and reply["inventory"]["panel_unavailable"] == 0 and
          reply["inventory"]["registered_workers"] == 2, "registration does not prove monitoring")
 
 
