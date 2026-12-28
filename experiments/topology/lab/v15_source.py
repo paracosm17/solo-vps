@@ -14,7 +14,8 @@ STATE = "$HOME/.local/share/solo-vps/state/cli/installation.json"
 def stage():
     original = next(iter(RELEASE))
     for tag, commit in RELEASE.items():
-        need(re.fullmatch(r"v1[.][0-9][.]0", tag) and re.fullmatch("[a-f0-9]{40}", commit), "release identity")
+        need(re.fullmatch(r"v(?:1[.][0-9]|2[.]0)[.]0", tag) and re.fullmatch("[a-f0-9]{40}", commit),
+             "release identity")
     p.login("prod")
     for tag, expected in RELEASE.items():
         invoke(f"""
@@ -67,8 +68,9 @@ def witness():
     return invoke('cat "' + STATE + '"').stdout
 
 
-def probe(tag):
-    for name in (*RELEASE, "admin-candidate"):
+def probe(tag, executor="admin-candidate"):
+    need(executor == "admin-candidate" or executor in RELEASE, "untrusted reader")
+    for name in dict.fromkeys((*RELEASE, executor)):
         result = invoke('"$HOME/' + name + '/bin/solo-vps" status --json', check=False)
         doc = json.loads(result.stdout)
         print("read registration with", name, doc["reason_code"])
@@ -77,8 +79,9 @@ def probe(tag):
              and not doc["drift"] and doc["checks"]["skipped"] == ["audit"], "registered status")
 
 
-def run(action, version=None, key=None, expected=None):
-    cmd = '"$HOME/admin-candidate/bin/solo-vps" maintenance ' + action + " solo"
+def run(action, version=None, key=None, expected=None, *, executor="admin-candidate"):
+    need(executor == "admin-candidate" or executor in RELEASE, "untrusted selector")
+    cmd = f'"$HOME/{executor}/bin/solo-vps" maintenance ' + action + " solo"
     if version:
         need(version in RELEASE, "unverified release")
         cmd += ' --tag ' + version + ' --checkout "$HOME/' + version + '"'
@@ -92,27 +95,29 @@ def run(action, version=None, key=None, expected=None):
     return doc
 
 
-def exercise():
+def exercise(*, executor="admin-candidate"):
+    from functools import partial
+    select = partial(run, executor=executor)
     old, new = RELEASE
     original = witness()
     workload = containers()
-    run("status", expected="SOURCE_OK")
-    probe(old)
+    select("status", expected="SOURCE_OK")
+    probe(old, executor)
     for tag in (new, old):
         previous = witness()
-        planned = run("plan", tag, expected="SELECT_SOURCE")
-        run("apply", tag, "0"*64, "PLAN_CHANGED")
+        planned = select("plan", tag, expected="SELECT_SOURCE")
+        select("apply", tag, "0"*64, "PLAN_CHANGED")
         need(witness() == previous, "unapproved selection")
         # Ignore most of the reply. Reconstruct the outcome independently.
-        run("apply", tag, planned["plan_id"], "SOURCE_SELECTED")
+        select("apply", tag, planned["plan_id"], "SOURCE_SELECTED")
         expected = json.loads(original)
         expected["source"] = str(Path(expected["source"]).with_name(tag))
         expected["release"].update(tag=tag, commit=RELEASE[tag])
         current = witness()
         need(json.loads(current) == expected, "unrelated registration change")
-        probe(tag)
-        same = run("plan", tag, expected="NO_OP")
-        run("apply", tag, same["plan_id"], "NO_OP")
+        probe(tag, executor)
+        same = select("plan", tag, expected="NO_OP")
+        select("apply", tag, same["plan_id"], "NO_OP")
         need(witness() == current, "non-idempotent selection")
     need(witness() == original and containers() == workload, "rollback witness")
     p.fixture("probe")

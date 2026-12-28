@@ -1,7 +1,9 @@
 """Check a real administrator's single-host registration on an isolated guest."""
 import json
+import re
 import sys
 
+import copy_data
 import pair as p
 import v15_source as selector
 import v17_agent as grants
@@ -45,8 +47,30 @@ test ! -e /var/lib/solo-vps/operation-guard/stable-job.json""")
     need(grants.command("status", expect="DONE")["installer"] == "SUCCESS", "unfinished job")
 
 
+def published(revision):
+    """Run once on a fresh guided host after a real release, without a delegated job."""
+    need(re.fullmatch("[a-f0-9]{40}", revision) and
+         revision == p.lab.output("git", "rev-parse", "HEAD", cwd=p.ROOT), "check the public release id")
+    grants.real_guest()
+    grants.root("""for path in /etc/sudoers.d/solo-agent-lab /var/lib/solo-vps-agent/permission.json \\
+/var/lib/solo-vps/operation-guard/{reservation,stable-job,ansible-writer}.json; do
+ test ! -e "$path" && test ! -L "$path" || exit 1
+done""")
+    p.fixture("probe", "heartbeat")
+    copy_data.restore()
+    selector.RELEASE = {"v1.9.0": selector.RELEASE["v1.9.0"], "v2.0.0": revision}
+    selector.stage()
+    selector.exercise(executor="v2.0.0")
+    p.fixture("probe", "heartbeat")
+    print("PASS published 1.9 to 2.0 and back with the released 2.0 selector", revision)
+
+
 if __name__ == "__main__":
     need(len(sys.argv) > 1 and not sys.flags.optimize, "missing stage")
+    if sys.argv[1] == "published":
+        need(len(sys.argv) == 3, "published revision required")
+        published(sys.argv[2])
+        raise SystemExit(0)
     for action in sys.argv[1:]:
         preflight()
         if action in ("reviewed", "stable"):

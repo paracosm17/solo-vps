@@ -122,7 +122,7 @@ Before changing the monitoring fixture, run once on the original trio with both 
 python3 -Bu v20_cycle.py reboot-extra
 ```
 
-The controller canary and the first worker's internal nginx page get separate probes. Each aims to start once a second. Require successful controls on both sides, at least three complete reads of each path during the reboot procedure and at most seven seconds between completed successes. The interval includes SSH and the check for READY. It cannot establish the other worker’s downtime or continuous availability. Check the new boot, original application container ID and image with a new start time, the first worker’s unchanged application, both registrations, two worker claims, panel processes and the private SSH boundary. The command leaves the applications in place. Continue with the separate monitoring check.
+The controller canary and the first worker's internal nginx page get separate probes. Each aims to start once a second. Require successful controls on both sides, at least three complete reads of each path during the reboot procedure and at most seven seconds between completed successes. The interval includes SSH and the check for READY. It cannot establish the other worker’s downtime or continuous availability. Check the new boot, original application container ID and image with a new start time, the first worker’s unchanged application, both registrations, two worker claims, panel processes and the private SSH boundary. Check the start time and restart count of the second application again after the registration checks. The two observations cannot rule out extra restarts earlier in the boot. The command leaves the applications in place. Continue with the separate monitoring check.
 
 ## Prove that the panel receives monitoring data
 
@@ -148,6 +148,23 @@ python3 -Bu v20_client.py --old "$OLD" --new "$NEW" --published
 ```
 
 The first run substitutes the unreleased tag lookup. The second uses the previous installed client to fetch the public v2.0.0 bundle and the new client to fetch v1.9.0. In each case, verify the installation manifest, launcher, saved-response behavior, registration, report files and SSH pin. There is no connection to the synthetic registered address.
+
+## Verify the registered source after publication
+
+Use a **new**, empty marked lab as in the first section, from the verified public 2.0.0 commit. Set `NEW` to that commit. Stop after creating `controller.bundle` and checking its commit. Instead of the three-host scenario, boot one private Ubuntu 24.04 VM. Keep all test credentials in the marked directory. Reserve sufficient public API quota for the release checks. Do not repeat registration or remove receipts to bypass a refusal.
+
+```bash
+test "$(git rev-parse HEAD)" = "$NEW"
+python3 -Bu - "$NEW" <<'PY'
+import sys
+import v17_agent as job
+job.BASE = sys.argv[1]
+job.prepare()
+PY
+python3 -Bu v20_upgrade.py published "$NEW"
+```
+
+The test requires a verified backup and two real GitHub checkouts in the synthetic administrator’s home. It registers 1.9.0 and uses the published 2.0.0 selector for both changes. At each step, check both readers, reject an incorrect approval, repeat the applied selection with zero changes and compare the final registration bytes with the initial bytes. The test does not upgrade the operating system or the Coolify image. Dispose of this guest using the same ownership checks as below.
 
 ## Release the guests
 

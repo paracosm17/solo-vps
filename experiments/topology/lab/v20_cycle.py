@@ -86,6 +86,11 @@ def run():
                 marker.write("extra\n")
                 marker.flush()
                 os.fsync(marker.fileno())
+            folder = os.open(pair.HOME, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                os.fsync(folder)
+            finally:
+                os.close(folder)
             opening = now()
             fleet.worker.reboot("extra", enroll=True)
             closed = now()
@@ -94,11 +99,14 @@ def run():
         for name, future in pending.items():
             print("PASS probes", name, summarize(future.result(), opening, closed))
     print("Worker reboot command through READY in ms", closed - opening)
+    online = fleet.workload("extra")
     fleet.authenticate()
     fleet.link.unauthorized("extra")
     fleet.guest("verify")
     fleet.workloads()
-    compare(before, reports.guards())
+    after = reports.guards()
+    compare(before, after)
+    require(online == after[1][1], "restarted worker changed during recheck")
     require(witnesses == [fleet.worker.witness(node) for node in fleet.LINK], "worker receipt change")
     print("PASS both worker receipts, second application restart, first application and controller unchanged")
 
