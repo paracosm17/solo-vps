@@ -13,7 +13,7 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 - Команда `solo-vps agent` находит задачи и памятки, а также разбирает сохранённые ответы без сети. Работает в компактном клиенте и полной копии исходников.
 - Справка `solo-vps agent --help` по умолчанию на русском. Язык выбирается через `SOLO_VPS_LANG`. Поля JSON и коды причин сохраняются на всех трёх языках.
 - Для установленной системы есть отдельный навык `solo-vps-operator`. Первоначальная установка по-прежнему поставляется отдельным архивом со своими требованиями.
-- В [руководстве оператора](docs/orientation.ru.md) и [отчёте о совместимости](reviews/v2.0-acceptance.md) описаны один контроллер Coolify, два дополнительных сервера приложений, проверка и откат.
+- В [руководстве оператора](docs/orientation.ru.md) и [отчёте о совместимости](reviews/v2.0-acceptance.ru.md) описаны один контроллер Coolify, два дополнительных сервера приложений, проверка и откат.
 
 #### Совместимость
 
@@ -35,7 +35,7 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 - 在精简客户端或完整源码中运行 `solo-vps agent`，离线查找任务、读取本机指南并解读已保存的响应。
 - 运行 `SOLO_VPS_LANG=zh-CN solo-vps agent --help` 查看简体中文帮助。默认语言为俄语，三种语言使用相同的 JSON 字段和原因代码。
 - 现有系统可使用独立的 `solo-vps-operator` 技能。首次安装的技能仍有单独的归档和前置条件。
-- [操作指南](docs/orientation.zh.md)和[兼容性记录](reviews/v2.0-acceptance.md)涵盖一个 Coolify 控制器、两台部署工作节点、验证和回退。
+- [操作指南](docs/orientation.zh.md)和[兼容性记录](reviews/v2.0-acceptance.zh.md)涵盖一个 Coolify 控制器、两台部署工作节点、验证和回退。
 
 #### 兼容性
 

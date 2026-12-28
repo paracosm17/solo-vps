@@ -195,4 +195,4 @@ df -h "$LAB"
 free -h
 ```
 
-Confirm all six loopback ports are free, all three QEMU processes are gone and no guest lock remains. Remove only your marked lab directory, its synthetic keys, issuer, bundles, data and private logs. Never purge shared Docker resources or caches. Run a separate [single-host wizard and replay](NODES.md) on a fresh Ubuntu 26.04 guest after this lab. Keep its evidence separate.
+Confirm all six loopback ports are free, all three QEMU processes are gone and no guest lock remains. Remove only your marked lab directory, its synthetic keys, issuer, bundles, data and private logs. Never purge shared Docker resources or caches. Run a separate [single-host wizard and replay](NODES.md) on a fresh Ubuntu 26.04 guest after this lab. For the 2.0 order, use `python3 -Bu v13_single.py boot source prepare secure platform onboard verify baseline replay` with its own clean lab and bundle. Keep its evidence separate.
