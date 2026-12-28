@@ -177,6 +177,17 @@ def exercise(root):
     request = local("prepare", "--registry", inventory, want="INPUT_REQUIRED")["request"]
     key = request["round"]
     args = ("--registry", inventory, "--state", state, "--round", key)
+    # Do not start the projection in a whole second preceding the new round
+    # on either guest. Preserve every timestamp from the actual observations.
+    for node in NODES.values():
+        deadline = time.monotonic() + 12
+        while True:
+            stamp = int(p.invoke(node, "date +%s", timeout=5).stdout)
+            need(time.monotonic() < deadline and stamp <= int(time.time()) + 5, "guest clock drift")
+            if stamp >= request["created"]:
+                break
+            time.sleep(0.5)
+    print("PASS both guest clocks reached the original round start")
     panel = trusted(key)
     ready_at = {}
     p.fixture("probe")

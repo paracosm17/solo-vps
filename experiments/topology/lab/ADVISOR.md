@@ -39,6 +39,8 @@ python3 -Bu v13_accept.py test
 python3 -Bu v18_advisor.py
 ```
 
+After creating a round the driver waits up to 12 seconds per guest for its clock to reach the start of that round. It leaves the original timestamps intact. If a reading is too old or in the future, check clock synchronization and start a fresh round. Do not reuse earlier samples.
+
 The driver checks every tracked file under `scripts/` and the launcher against the copy used by the panel reader before and after the comparison. Guest samples use an archive of the same controller checkout. The previous bootstrap and maintenance executors remain separate. The timing budget covers TLS, sending and receiving together after delivery of the test certificate. This does not time initial TCP, SSH or DNS setup.
 
 The supplier of each host sample and the consumer of the report must agree on the round and the observed host. The test confirms the real single-controller status and the one separately enrolled worker. It measures one declared filesystem per guest at the Docker and containerd data directories. It checks refusal for a symlink and the volatile `/run` mount. It times requests to a synthetic TLS responder over an established pinned SSH channel. The certificate is supplied through that channel. SSH setup and certificate delivery precede timing. It checks a common interval for both series, then changes synthetic budgets, availability and inputs. The tariffs, workload requirements, future capacity and owner readiness are artificial. This does not measure a production route or the response time of a real end user. A successful estimate does not authorize a transfer.
