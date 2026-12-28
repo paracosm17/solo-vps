@@ -1,5 +1,6 @@
 """Read each published GitHub identity. Exercise compact selection on a synthetic controller only."""
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -31,6 +32,21 @@ if not install(Path(source), tag, pin).is_file():
 """
 
 
+def offline(home, binary):
+    sample = dict(schema="solo-vps.rebuild.v1", operation="a" * 64, changes=0, exit_code=0, live_probe=True,
+                  phase="PRIVATE_VERIFIED", reason_code="PRIVATE_VERIFIED", quarantine=True, services=2,
+                  rollback=False, source_fencing="OWNER_ATTESTED", public_handoff=False,
+                  next_action="REVIEW_EXTERNAL_HANDOFF", request_ok=True)
+    output = run(home, "/usr/bin/python3", "-IBS", binary, "diagnose", "--brief", "--result", "-",
+                 data=json.dumps(sample).encode())
+    doc = json.loads(output)
+    need(doc["schema"] == "solo-vps.receipt.v1" and doc["reason_code"] == "SNAPSHOT_ONLY"
+         and doc["authority"] == "NONE" and doc["read_argv"] is None and doc["live_probe"] is False
+         and doc["public_handoff"] is False and doc["next_action"] == "VERIFY_PRIVATE_DATA",
+         "installed reader incorrectly classified private recovery")
+    print("PASS installed offline v1.9.0 reader without site packages")
+
+
 def exercise(home):
     (home / "tmp").mkdir()
     first, *rest = PUBLISHED
@@ -43,7 +59,9 @@ def exercise(home):
         run(home, "/usr/bin/python3", "-IB", "-c", INSTALL, binary.resolve().parents[1], tree, tag, pin)
         binary = verify_layout(home, tree, pin, baseline)
         need(b"status" in run(home, binary, "--help"), "installed launcher cannot start")
-        need(witness(home) == baseline, "help changed control state")
+        if tag == "v1.9.0":
+            offline(home, binary)
+        need(witness(home) == baseline, "read changed control state")
         print("PASS selected", tag, pin, "unchanged registration, reports, inventory and pin")
         if previous.name != first:
             shutil.rmtree(previous)

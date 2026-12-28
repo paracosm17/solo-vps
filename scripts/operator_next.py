@@ -244,7 +244,8 @@ class Receipt:
         # A result can be copied, forged or stale. Never treat the writer's
         # exit code as authorization or copy a free-form reason into argv.
         actor = "HOST_ADMIN" if purpose in ("MAINTENANCE", "DELEGATION") else "CONTROLLER_OWNER"
-        if purpose == "DELEGATION" and step in ("RECHECK_PERMISSION", "CHECK_EXPIRED_PERMISSION"):
+        # REQUESTED can expire before the owner has signed anything.
+        if purpose == "DELEGATION" and self.phase == "READY":
             actor = "LOCAL_AGENT"
         return dict(schema="solo-vps.receipt.v1", reason_code="SNAPSHOT_ONLY", request_ok=True, exit_code=0,
                     source_request_ok=self.doc["request_ok"], live_probe=False, changes=0, authority="NONE",

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 from unittest.mock import patch
 import unittest
 
@@ -143,10 +144,14 @@ class ReceiptTests(unittest.TestCase):
             self.assertEqual(self.result(doc, reason)["reader"],
                              "LOCAL_AGENT" if phase == "READY" else "HOST_ADMIN")
             self.result(dict(doc, next_action="PRIVATE_VALUE"))
-            if phase == "READY":
-                with patch.object(delegation, "live", side_effect=existing_common.Stop("PERMIT_EXPIRED")):
-                    expired = message("delegation", delegation.summary(row))
-                self.assertEqual(self.result(expired, "CHECK_EXPIRED_PERMISSION")["reader"], "LOCAL_AGENT")
+            if phase in ("REQUESTED", "READY"):
+                for failure in ("PERMIT_EXPIRED", "NEW_BOOT"):
+                    with self.subTest(phase=phase, failure=failure), \
+                            patch.object(delegation, "live", side_effect=existing_common.Stop(failure)):
+                        expired = message("delegation", delegation.summary(row))
+                        result = self.result(expired, "CHECK_EXPIRED_PERMISSION")
+                        self.assertEqual(result["reader"], "LOCAL_AGENT" if phase == "READY" else "HOST_ADMIN")
+                        self.assertFalse(result["source_request_ok"])
 
     def test_restore(self):
         out = self.result(PANEL, "VERIFY_PRIVATE_DATA")
@@ -307,15 +312,25 @@ class ReceiptTests(unittest.TestCase):
                 self.assertEqual(json.loads(buf.getvalue())["exit_code"], code)
                 self.assertEqual(buf.getvalue().count("\n"), 1)
 
-
-
-    def test_no_site_packages_or_registration(self):
-        root = Path(__file__).resolve().parents[1]
-        proc = subprocess.run(["/usr/bin/python3", "-IBS", root / "bin/solo-vps", "diagnose", "--brief",
-                               "--result", "-"], input=json.dumps(PANEL).encode(), capture_output=True, cwd="/",
+    def offline_process(self, binary):
+        proc = subprocess.run(["/usr/bin/python3", "-IBS", binary, "diagnose", "--brief", "--result", "-"],
+                              input=json.dumps(PANEL).encode(), capture_output=True, cwd="/",
                               env={"HOME": "/nonexistent", "PATH": "/usr/bin:/bin", "LANG": "C"}, timeout=15)
         self.assertEqual((proc.returncode, proc.stderr, proc.stdout.count(b"\n")), (0, b"", 1))
-        self.assertEqual(json.loads(proc.stdout)["next_action"], "VERIFY_PRIVATE_DATA")
+        self.assertEqual(json.loads(proc.stdout), self.result(PANEL, "VERIFY_PRIVATE_DATA"))
+
+    def test_no_site_packages_or_registration(self):
+        self.offline_process(Path(__file__).resolve().parents[1] / "bin/solo-vps")
+
+    def test_compact_file_set_without_site_packages_or_registration(self):
+        from scripts import operator_bootstrap as bootstrap
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as folder:
+            for name in bootstrap.BUNDLE + bootstrap.STABLE_FILES + bootstrap.MINI_FILES + bootstrap.EXISTING_FILES:
+                path = Path(folder) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes((root / name).read_bytes())
+            self.offline_process(Path(folder) / "bin/solo-vps")
 
     def test_no_site_packages_cannot_approve_a_release_or_parse_host_config(self):
         root = Path(__file__).resolve().parents[1]
