@@ -89,8 +89,14 @@ def confirm_dispatch(state, fd, spec, record, journal):
     same_directory(state, fd)
 
 
-def examine(api, spec, nodes, records, target):
-    rows = observe(api, spec)
+def readiness(rows):
+    """Capture membership plus both flags before any per-worker detail queries."""
+    return snapshot(rows), sorted((r["uuid"], r["is_usable"], r["is_reachable"]) for r in rows)
+
+
+def examine(api, spec, nodes, records, target, *, rows=None):
+    if rows is None:
+        rows = observe(api, spec)
     local = next(r for r in rows if r["uuid"] == spec["controller_uuid"])
     expected = {local["uuid"]}
     view = describe(nodes)
@@ -206,17 +212,24 @@ def execute(args):
         api = Panel(state)
         if args.action in ("absence-plan", "resolve-absent"):
             return absence(args, state, fd, path, api, spec, nodes, records, old)
-        view, uuid, proof = examine(api, spec, nodes, records, target)
+        rows = None
+        if key is not None:
+            observed = int(time.time())
+            rows = observe(api, spec)
+            original = readiness(rows)
+        view, uuid, proof = examine(api, spec, nodes, records, target, rows=rows)
         if target is None:
             pending = any(not r["uuid"] for r in records.values())
             result = dict(reason_code="RECEIPT_PENDING" if pending else "OBSERVED", nodes=view,
                           live_probe=True, exit_code=2 if pending else 0)
             if key is not None and not pending:
                 require_strict_mode(spec, api)
+                require(readiness(observe(api, spec)) == original, "PANEL_CHANGED")
                 same_directory(state, fd)
                 require(decode(read(state / "registry.json")) == spec and receipt(path, spec, nodes)[1] == old,
                         "STATE_CHANGED")
-                result["advisor"] = advisor_schema.projection(spec, nodes, view, key, int(time.time()))
+                require(observed <= int(time.time()) < observed + advisor_schema.LIFETIME, "STALE_READING")
+                result["advisor"] = advisor_schema.projection(spec, nodes, view, key, observed)
             return result
         record = records.get(args.node)
         if record:

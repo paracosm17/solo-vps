@@ -113,6 +113,34 @@ class Nodes(unittest.TestCase):
         self.api_cls.assert_not_called()
         self.assertEqual(self.api.posts, 1)
 
+    def test_projection_requires_consistent_membership_and_health_through_policy_check(self):
+        self.apply()
+        args = Namespace(state=self.state, action="status", advisor_round="c" * 64)
+        worker = self.api.servers[-1]
+        worker.update(is_reachable=True, is_usable=True)
+        before = {f: f.read_bytes() for f in self.state.iterdir()}
+        for row in (self.api.controller, worker):
+            for field in ("is_reachable", "is_usable", "port"):
+                with self.subTest(role=row["name"], changed=field):
+                    old = row[field]
+                    def change(*_):
+                        row[field] = 2222 if field == "port" else False
+                    with patch.object(cli, "require_strict_mode", side_effect=change):
+                        with self.assertRaisesRegex(Stop, "PANEL_CHANGED"):
+                            cli.execute(args)
+                    row[field] = old
+        with patch.object(cli.time, "time", side_effect=[1000, 1010]):
+            stable = cli.execute(args)["advisor"]
+        self.assertEqual(stable["states"]["apps"], "REGISTERED")
+        self.assertEqual(stable["observed"], 1000)
+        for after in (999, 1900):
+            with patch.object(cli.time, "time", side_effect=[1000, after]):
+                with self.assertRaisesRegex(Stop, "STALE_READING"):
+                    cli.execute(args)
+        self.assertEqual(before, {f: f.read_bytes() for f in self.state.iterdir()})
+        self.assertEqual(self.api.posts, 1)
+        self.assertEqual(self.api.validations, 0)
+
     def test_multiple_clusters_no_access_to_edge(self):
         other = dict(self.worker, name="sibling", cluster="green", ip="10.23.0.8", private_key_uuid="examplekey02")
         other["ssh_host_key"] = other["ssh_host_key"][:-8] + "eXl5eXl5"

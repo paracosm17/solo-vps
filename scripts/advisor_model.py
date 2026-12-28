@@ -56,9 +56,15 @@ def timing(data, name, p, start, now, key):
 
 
 def margin(p, current, profile):
-    required = {k: p["growth"][k] + p["reserve"][k] +
-                   (0 if current else p["workload"][k]) for k in DIM}
-    remaining = {k: profile["available"][k] - required[k] for k in DIM}
+    # During an idle interval a resident service may be using less than its
+    # declared footprint. Bound its room by both the reading and the machine.
+    def room(k):
+        available = profile["available"][k]
+        demand = p["workload"][k]
+        free = min(available, profile["total"][k] - demand) if current else available - demand
+        return free - p["growth"][k] - p["reserve"][k]
+
+    remaining = {k: room(k) for k in DIM}
     missed = [code for k, code in zip(DIM, EXHAUSTED) if remaining[k] < 0]
     slack = min(remaining[k] * 10000 // profile["total"][k] for k in DIM)
     require(abs(slack) < (1 << 53), "CAPACITY_RANGE")
@@ -181,6 +187,9 @@ def compare(spec, request, readings, key, now):
         if name in readings:
             cap = capacity(readings[name], nodes[name], key, start, now)
             measured.add(name)
+            if current and any(p["workload"][k] > cap["total"][k] for k in DIM):
+                reasons.append("SOURCE_CAPACITY_CONFLICT")
+                blockers.append("SOURCE_CAPACITY_CONFLICT")
             space, missed = margin(p, current, cap)
             row.update(space)
             reasons.extend(missed)

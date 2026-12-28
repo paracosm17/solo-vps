@@ -105,6 +105,36 @@ class Compare(unittest.TestCase):
         self.assertEqual(report["reason_code"], "REVIEW_PLACEMENT")
         self.assertEqual(self.result(report, "primary")["remaining"]["cpu_m"], 600)
 
+    def test_resident_demand_cannot_exceed_the_measured_machine(self):
+        for field, reason in zip(schema.DIM, model.EXHAUSTED):
+            with self.subTest(resource=field):
+                prior = self.p["workload"][field]
+                total = self.data["primary"]["total"][field]
+                self.p["workload"][field] = total + 1
+                report = self.evaluate()
+                self.assertEqual(report["reason_code"], "REVIEW_EVIDENCE")
+                self.assertIn("SOURCE_CAPACITY_CONFLICT", report["issues"])
+                self.assertIn(reason, self.result(report, "primary")["reasons"])
+                self.assertIsNone(report["recommended"])
+                self.assertIsNone(report["possible_saving"])
+                self.p["workload"][field] = prior
+
+    def test_idle_source_still_needs_room_for_the_declared_peak(self):
+        total = self.data["primary"]["total"]["ram_mib"]
+        self.p["workload"]["ram_mib"] = total - self.p["reserve"]["ram_mib"] - self.p["growth"]["ram_mib"]
+        before = self.result(self.evaluate(), "primary")
+        self.assertTrue(before["eligible"])
+        self.assertEqual(before["remaining"]["ram_mib"], 0)
+        self.p["growth"]["ram_mib"] += 1
+        report = self.evaluate()
+        self.assertIn("RAM_MARGIN", self.result(report, "primary")["reasons"])
+        self.assertEqual(report["reason_code"], "NO_FIT")
+        self.data["apps"]["total"]["ram_mib"] = total * 2
+        self.data["apps"]["available"]["ram_mib"] = total + 1
+        report = self.evaluate()
+        self.assertEqual(report["reason_code"], "REVIEW_MOVE")
+        self.assertEqual(report["recommended"], "apps")
+
     def test_one_unit_over_and_exact_boundaries(self):
         for field, code in zip(schema.DIM, model.EXHAUSTED):
             free = self.data["apps"]["available"]
