@@ -105,6 +105,7 @@ plugins:
             Move one service: Перенос сервиса
             Maintenance window: Окно обслуживания
             Rebuild a host: Восстановление сервера
+            Delegate a security update: Обновления через агента
             Mini and Autopilot: Mini и Autopilot
             Files and state: Файлы и состояние
             Architecture: Архитектура
@@ -178,6 +179,7 @@ plugins:
             Move one service: 迁移单个服务
             Maintenance window: 维护窗口
             Rebuild a host: 重建主机
+            Delegate a security update: 委托安全更新
             Mini and Autopilot: Mini 与 Autopilot
             Files and state: 文件与状态
             Architecture: 系统架构
@@ -227,7 +229,7 @@ validation:
     anchors: warn
 
 extra:
-  version: v1.6.0
+  version: v1.7.0
   icons:
     index: BookOpen
     quick-start: Rocket
@@ -325,6 +327,7 @@ nav:
       - Move one service: portable.md
       - Maintenance window: maintenance.md
       - Rebuild a host: rebuild.md
+      - Delegate a security update: delegation.md
       - Mini and Autopilot: mini.md
       - Files and state: state-layout.md
       - Architecture: architecture.md

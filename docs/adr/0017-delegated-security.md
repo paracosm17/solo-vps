@@ -1,8 +1,8 @@
 # ADR-0017: One signed Ubuntu security transaction
 
-Status: Proposed
+Status: Accepted
 
-Proposed for 1.7.
+Accepted for the optional, single-transaction profile in 1.7. See [the private rehearsal](../../reviews/v1.7-acceptance.md).
 
 ## Context
 
@@ -14,7 +14,7 @@ Keep the existing Mini workflow. Add an independent, opt-in maintenance executor
 
 - The administrator owns a protected full checkout, the pinned owner verification key and the local journal. The signing key stays off-host. The unprivileged agent gets two exact invocations through sudo with a fixed interpreter, script and verb. No user-selected paths, keys, environment, plan IDs or command arguments enter those invocations. The administrator keeps control of the sudo rule. No user, token, timer or SSH key is installed by delegation.
 - A privileged plan shows the candidate packages and the checks outside this window. Preparing a request binds the exact maintenance plan, installation, boot, owner key, trusted code, one random operation and an increasing generation. The request includes explicit owner assurances of an exclusive window and a tested recovery copy. Require a signature in a separate OpenSSH namespace, matching request bytes and two clocks. The interval cannot exceed 15 minutes and never renews itself.
-- The maintenance worker retains the usual host lease and APT lock. Recheck authorization during admission under a separate short lock. Revocation never waits for the package manager to finish. A completed revoke before admission blocks installation. Once admitted, let dpkg finish. A late revoke, clock change or disconnected client must not interrupt an installer.
+- The maintenance worker retains the usual host lease and APT lock. Recheck authorization during admission under a separate short lock. Revocation never waits for the package manager to finish. A completed revoke before admission blocks installation. After the host records admission, dpkg may start or finish after expiry. A late revoke, clock change or disconnected client must not interrupt an installer.
 - Bind the local grant to its exact package journal before the installer can run. Only this pair can be reconciled. Never credit a manual operation to an agent. If the response disappears, compare installed versions and use the original installer result. Keep unknown and failed attempts visible. A partial installation, missing claim or ambiguous admission requires the administrator.
 - Repeated requests and power loss must not cause a second install. Carry a verified terminal receipt across lease release. Report the earlier result separately from a fresh plan. If a reboot occurs after release but before the terminal receipt, a host administrator can close only the matching signed, verified receipt. No package command is run in this case. A successful package check does not prove application health from the public internet.
 

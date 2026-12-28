@@ -19,6 +19,8 @@ The default remains one operator workstation and one Ubuntu VPS. The [v1 profile
 
 Owners can opt into [dedicated workers](docs/adr/0013-dedicated-workers.md) under one existing Coolify team. Named groups express placement. Each worker has separate host and panel credentials, an independent guard and a private deployment path. Registration never grants deployment access to the gateway. Application traffic, recovery, resource allocation and moving state require separate decisions.
 
+An owner can delegate one security package transaction to a separate local user under [ADR-0017](docs/adr/0017-delegated-security.md). The host checks the offline signature, agent, code, boot, package snapshot and expiry at admission. The agent cannot schedule general updates or request a new signature through this interface.
+
 The opt-in recovery profile protects one guided host and its declared Portable services as a single encrypted generation. The trusted controller holds the backup identity and an independently authenticated digest. A distinct empty installation must prove quarantine on a new boot before import. A private recovery retains its reservation. The owner remains responsible for fencing the retired source and authorizing any future public handoff.
 
 The opt-in maintenance workflow uses a full checkout. A separate administrator can select a staged, compatible source for the ordinary CLI registration. The guided host grants one action per plan under the host reservation. Coolify stays under Stable. A narrowly scoped APT transaction covers Docker or a reviewed set of Ubuntu packages. An interrupted installer with ambiguous effects requires operator review.

@@ -52,23 +52,23 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
 Первая команда обновляет список пакетов. Вторая устанавливает инструменты для загрузки и настройки проекта.
 
-Для обоих выпусков Ubuntu используйте [Solo VPS v1.6.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.6.0). Выберите Git или ZIP.
+Для обоих выпусков Ubuntu используйте [Solo VPS v1.7.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.7.0). Выберите Git или ZIP.
 
 === "Git"
 
     **На VPS под root:**
 
     ```bash
-    git clone --branch v1.6.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
+    git clone --branch v1.7.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
     cd solo-vps &&
     git rev-parse HEAD
     ```
 
-    Сверьте все 40 символов последней строки с SHA коммита в [описании выпуска](https://github.com/paracosm17/solo-vps/releases/tag/v1.6.0). При несовпадении остановитесь. Сообщение о detached HEAD при выборе тега ожидаемо.
+    Сверьте все 40 символов последней строки с SHA коммита в [описании выпуска](https://github.com/paracosm17/solo-vps/releases/tag/v1.7.0). При несовпадении остановитесь. Сообщение о detached HEAD при выборе тега ожидаемо.
 
 === "ZIP"
 
-    На рабочем компьютере сохраните [архив исходников v1.6.0](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.6.0.zip) как `solo-vps.zip`. В нём есть каталог `solo-vps-1.2.0`. Отдельный архив `solo-vps-setup.zip` содержит только навык агента.
+    На рабочем компьютере сохраните [архив исходников v1.7.0](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.7.0.zip) как `solo-vps.zip`. В нём есть каталог `solo-vps-1.2.0`. Отдельный архив `solo-vps-setup.zip` содержит только навык агента.
 
     **На VPS под root:**
 

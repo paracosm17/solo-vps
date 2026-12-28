@@ -98,6 +98,20 @@ V16_CONTRACT = {
     "scripts/rebuild_panel.py": ("PANEL_SCOPE", "INVENTORY_DISAGREES", "TARGET_OCCUPIED"),
     "scripts/operator_rebuild.py": ("GENERATION_CHECKED", "ARCHIVE_MISMATCH", "VERIFY_EXTERNAL_COPY"),
 }
+V17_CONTRACT = {
+    **V16_CONTRACT,
+    "releases/v1.7.0.md": ("4.7.13", "4.7.10", "FULL_SOURCE", "24.04", "26.04"),
+    "reviews/v1.7-acceptance.md": ("V3", "V2", "4.7.13"),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v1.7.0"',),
+    "skills/solo-vps-setup/SKILL.md": ("v1.7.0", "FULL_SOURCE", "worker status"),
+    **{"docs/delegation" + suffix + ".md": ("autopilot maintenance plan", "autopilot maintenance request",
+        "autopilot maintenance authorize", "autopilot maintenance revoke", "autopilot maintenance status",
+        "autopilot maintenance run", "UNKNOWN", "FULL_SOURCE", "ssh-keygen -Y sign", "solo-vps-ubuntu-v1")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/maintenance_permission.py": ("solo-vps-ubuntu-v1", "PERMIT_EXPIRED", "ALREADY_ADMITTED"),
+    "scripts/maintenance_agent.py": ("AGENT_USER", "PERMIT_MISMATCH", "REVIEW_INSTALLER"),
+    "scripts/operator_delegation.py": ("--signature-stdin", "RUN_AS_AGENT", "CONFIRMATION_REQUIRED"),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
@@ -106,6 +120,7 @@ CONTRACTS = {
     "v1.4.0": V14_CONTRACT,
     "v1.5.0": V15_CONTRACT,
     "v1.6.0": V16_CONTRACT,
+    "v1.7.0": V17_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"

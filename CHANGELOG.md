@@ -6,6 +6,13 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-28
+
+- [Authorize one Ubuntu security update](docs/delegation.md) with a separate signing key and a dedicated agent account. Limit each request to one package plan, host, boot and time window.
+- Recheck permission after download and refuse expired, revoked or changed instructions. Serialize admission with owner revocation.
+- Read the installer outcome separately from the verified package versions. Reconcile a lost reply without starting a second installation.
+- See [the release scope](releases/v1.7.0.md) and [the approval and interruption tests](reviews/v1.7-acceptance.md).
+
 ## [1.6.0] - 2026-12-27
 
 - [Rebuild a small guided Coolify host](docs/rebuild.md) from an encrypted generation that covers the panel and every declared Portable PostgreSQL service and upload.

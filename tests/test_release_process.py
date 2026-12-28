@@ -57,6 +57,9 @@ class ReleaseProcessContractTests(unittest.TestCase):
         self.assertEqual(validate_version("v1.4.0"), "1.4.0")
         self.assertEqual(validate_version("v1.5.0"), "1.5.0")
         self.assertEqual(validate_version("v1.6.0"), "1.6.0")
+        self.assertEqual(validate_version("v1.7.0"), "1.7.0")
+        with self.assertRaisesRegex(ReleaseCheckError, "incomplete v1 release contract"):
+            run_checks(self._fixture_repo(), "v1.7.0")
         with self.assertRaisesRegex(ReleaseCheckError, "incomplete v1 release contract"):
             run_checks(self._fixture_repo(), "v1.6.0")
         with self.assertRaisesRegex(ReleaseCheckError, "incomplete v1 release contract"):
