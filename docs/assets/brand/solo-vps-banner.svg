@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 288" width="1200" height="288" role="img" aria-labelledby="title desc">
+  <title id="title">Solo VPS</title>
+  <desc id="desc">Ubuntu and Coolify. A terminal and two server layers connected to a private network.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="0.25">
+      <stop stop-color="#0d162b"/>
+      <stop offset=".66" stop-color="#112344"/>
+      <stop offset="1" stop-color="#101a34"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2=".85" y2=".95">
+      <stop stop-color="#60bcff"/>
+      <stop offset=".53" stop-color="#2164ef"/>
+      <stop offset="1" stop-color="#1446bc"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1.6" fill="#6fa3e8" opacity=".35"/>
+    </pattern>
+    <g id="layer" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M-156 0v22q0 7 11 12L-14 91q14 6 28 0l131-57q11-5 11-12V0" fill="#173b86" stroke="#5495ff"/>
+      <path d="M0 72v21l14-3 131-57q10-4 10-11V1" fill="#0d2b67"/>
+      <path d="m-144-10 130-56q14-6 28 0l130 56q24 10 0 20L14 67q-14 6-28 0l-130-57q-24-10 0-20Z" fill="url(#top)" stroke="#91caff"/>
+      <path d="m-128 30 50 22" stroke="#99cdff" stroke-width="5" stroke-linecap="round"/>
+      <g fill="#64f0c8">
+        <circle cx="99" cy="40" r="4.5"/><circle cx="115" cy="33" r="4.5"/><circle cx="131" cy="26" r="4.5"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="1200" height="288" rx="25" fill="url(#sky)"/>
+  <rect x="680" width="510" y="11" height="266" rx="16" fill="url(#grid)"/>
+  <g fill="none" stroke="#497eca" stroke-width="3.5" stroke-linejoin="round">
+    <path d="M706 143h24l62 59h71M711 73h49l60 59h40M1030 93h49l47-47h39M1020 177h80l50 52h28"/>
+    <path d="M718 252h43l66-63M1060 133h89" stroke="#365888"/>
+  </g>
+  <g fill="#8ac7ff" stroke="#193660" stroke-width="4">
+    <circle cx="706" cy="143" r="8"/><circle cx="711" cy="73" r="8"/>
+    <circle cx="718" cy="252" r="8"/><circle cx="1165" cy="46" r="8"/>
+    <circle cx="1149" cy="133" r="8"/><circle cx="1178" cy="229" r="8"/>
+  </g>
+  <g transform="translate(932 97)">
+    <use href="#layer" y="76"/>
+    <use href="#layer" y="38"/>
+    <use href="#layer"/>
+    <path d="m-57-18 44 18-44 18M9 18h49" stroke="#fff" fill="none" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(50 83) scale(3.4)">
+    <rect width="36" height="36" rx="10" fill="#2164ef"/>
+    <g stroke="#fff" fill="none" stroke-width="2" stroke-linejoin="round">
+      <rect x="7.8" y="8.5" width="20.4" height="7.3" rx="2.4"/>
+      <rect x="7.8" y="20.2" width="20.4" height="7.3" rx="2.4"/>
+      <path d="M12.2 12.15h.3m-.3 11.7h.3" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g font-family="Inter, Arial, sans-serif">
+    <text x="202" y="151" font-size="98" font-weight="750" letter-spacing="-4.2" fill="#fafcff">Solo VPS</text>
+    <text x="208" y="216" font-size="44" font-weight="500" letter-spacing="-.8" fill="#bad7ff">Ubuntu + Coolify</text>
+  </g>
+</svg>

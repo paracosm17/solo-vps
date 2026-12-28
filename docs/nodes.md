@@ -2,7 +2,7 @@
 
 For a clean dedicated host, follow [Prepare a deployment worker](workers.md). Use the private listener port from that profile when entering the worker below. Continue with this page if your host already meets the prerequisites.
 
-Use the **full v1.8.0 source** on Linux. The installed launcher returns `FULL_SOURCE`. This experiment adds prepared application servers to one Coolify 4.7.13 team. A single controller runs the panel. Each group describes placement. The operator owns isolation, scheduling and availability. Keep [observation](existing.md) separate.
+Use the **full v1.9.0 source** on Linux. The installed launcher returns `FULL_SOURCE`. This experiment adds prepared application servers to one Coolify 4.7.13 team. A single controller runs the panel. Each group describes placement. The operator owns isolation, scheduling and availability. Keep [observation](existing.md) separate.
 
 ## Inspect groups offline
 

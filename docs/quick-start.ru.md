@@ -52,23 +52,23 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
 Первая команда обновляет список пакетов. Вторая устанавливает инструменты для загрузки и настройки проекта.
 
-Для обоих выпусков Ubuntu используйте [Solo VPS v1.8.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.8.0). Выберите Git или ZIP.
+Для обоих выпусков Ubuntu используйте [Solo VPS v1.9.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.9.0). Выберите Git или ZIP.
 
 === "Git"
 
     **На VPS под root:**
 
     ```bash
-    git clone --branch v1.8.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
+    git clone --branch v1.9.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
     cd solo-vps &&
     git rev-parse HEAD
     ```
 
-    Сверьте все 40 символов последней строки с SHA коммита в [описании выпуска](https://github.com/paracosm17/solo-vps/releases/tag/v1.8.0). При несовпадении остановитесь. Сообщение о detached HEAD при выборе тега ожидаемо.
+    Сверьте все 40 символов последней строки с SHA коммита в [описании выпуска](https://github.com/paracosm17/solo-vps/releases/tag/v1.9.0). При несовпадении остановитесь. Сообщение о detached HEAD при выборе тега ожидаемо.
 
 === "ZIP"
 
-    На рабочем компьютере сохраните [архив исходников v1.8.0](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.8.0.zip) как `solo-vps.zip`. В нём есть каталог `solo-vps-1.8.0`. Отдельный архив `solo-vps-setup.zip` содержит навык агента, тексты лицензий и ссылку на исходники.
+    На рабочем компьютере сохраните [архив исходников v1.9.0](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.9.0.zip) как `solo-vps.zip`. В нём есть каталог `solo-vps-1.9.0`. Отдельный архив `solo-vps-setup.zip` содержит навык агента, тексты лицензий и ссылку на исходники.
 
     **На VPS под root:**
 
@@ -99,9 +99,9 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
     ```bash
     test ! -e /root/solo-vps && test ! -L /root/solo-vps &&
-    test ! -e /root/solo-vps-1.8.0 && test ! -L /root/solo-vps-1.8.0 &&
+    test ! -e /root/solo-vps-1.9.0 && test ! -L /root/solo-vps-1.9.0 &&
     unzip -q /root/solo-vps-upload/solo-vps.zip -d /root &&
-    mv -T /root/solo-vps-1.8.0 /root/solo-vps &&
+    mv -T /root/solo-vps-1.9.0 /root/solo-vps &&
     cd /root/solo-vps && ls Makefile scripts ansible &&
     rm -- /root/solo-vps-upload/solo-vps.zip && rmdir /root/solo-vps-upload
     ```

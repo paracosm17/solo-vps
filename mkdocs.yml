@@ -107,6 +107,7 @@ plugins:
             Rebuild a host: Восстановление сервера
             Delegate a security update: Обновления через агента
             Compare application hosts: Сравнение серверов
+            Read a result offline: Разбор ответа без подключения
             Mini and Autopilot: Mini и Autopilot
             Files and state: Файлы и состояние
             Architecture: Архитектура
@@ -182,6 +183,7 @@ plugins:
             Rebuild a host: 重建主机
             Delegate a security update: 委托安全更新
             Compare application hosts: 比较应用主机
+            Read a result offline: 离线阅读结果
             Mini and Autopilot: Mini 与 Autopilot
             Files and state: 文件与状态
             Architecture: 系统架构
@@ -231,7 +233,7 @@ validation:
     anchors: warn
 
 extra:
-  version: v1.8.0
+  version: v1.9.0
   icons:
     index: BookOpen
     quick-start: Rocket
@@ -331,6 +333,7 @@ nav:
       - Rebuild a host: rebuild.md
       - Delegate a security update: delegation.md
       - Compare application hosts: advisor.md
+      - Read a result offline: receipts.md
       - Mini and Autopilot: mini.md
       - Files and state: state-layout.md
       - Architecture: architecture.md

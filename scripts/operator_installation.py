@@ -18,7 +18,6 @@ import stat
 import tempfile
 import uuid
 
-import yaml
 
 from scripts.validate_config import ConfigError, validate_config
 from scripts.operation_record import OperationRecordStore, registration_result
@@ -106,6 +105,10 @@ def target_settings(paths: dict, *, ssh_host_pin: dict | None = None) -> TargetS
 
 def target_bytes(config_bytes, inventory_bytes, *, ssh_host_pin=None) -> TargetSettings:
     """Validate static configuration without following any embedded paths."""
+    try:
+        import yaml
+    except ModuleNotFoundError as exc:
+        raise InstallationError("PyYAML is required for host configuration") from exc
     try:
         config = yaml.safe_load(config_bytes.decode())
         inventory = yaml.safe_load(inventory_bytes.decode())

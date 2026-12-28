@@ -6,6 +6,17 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-28
+
+### Added
+
+- Explain one saved maintenance, delegated job, migration or rebuild status offline with [receipt diagnostics](docs/receipts.md). Keep existing live diagnosis separate.
+- Record individual results and resource checks for [a timed two-guest exercise](reviews/v1.9-acceptance.md), including the interruption and return of a deployment worker.
+
+### Changed
+
+- Load YAML support only when a manifest or host configuration needs it. Receipt diagnostics work without site packages. Verification still requires PyYAML.
+
 ## [1.8.0] - 2026-12-28
 
 - Compare private placement options using passive CPU, memory and disk readings, comparable path timings and an owner-supplied monthly budget.

@@ -19,6 +19,8 @@ The default remains one operator workstation and one Ubuntu VPS. The [v1 profile
 
 Owners can opt into [dedicated workers](docs/adr/0013-dedicated-workers.md) under one existing Coolify team. Named groups express placement. Each worker has separate host and panel credentials, an independent guard and a private deployment path. Registration never grants deployment access to the gateway. Application traffic, recovery, resource allocation and moving state require separate decisions.
 
+A saved status can be interpreted by an agent with no host credentials. The interpreter projects a fixed vocabulary, preserves an unknown or failed installer result and never authorizes another attempt. A fresh observation remains a separate owner task.
+
 [ADR-0018](docs/adr/0018-placement.md) keeps placement advice separate from host management. An owner can compare existing destinations and forecasts using measured resources, path observations and a monthly scenario. Local reports cannot grant access or move a workload.
 
 An owner can delegate one security package transaction to a separate local user under [ADR-0017](docs/adr/0017-delegated-security.md). The host checks the offline signature, agent, code, boot, package snapshot and expiry at admission. The agent cannot schedule general updates or request a new signature through this interface.

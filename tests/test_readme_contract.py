@@ -143,9 +143,15 @@ class ReadmeContractTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             validate_readme(root)
 
+    def test_banner_requires_accessible_project_title(self) -> None:
+        root = self.make_fixture()
+        self.mutate(root, "README.md", 'alt="Solo VPS · Ubuntu and Coolify"', 'alt=""')
+        with self.assertRaisesRegex(ContractError, "accessible title"):
+            validate_readme(root)
+
     def test_missing_header_asset_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "docs/assets/brand/solo-vps-mark.svg", "docs/assets/brand/missing.svg")
+        (root / "docs/assets/brand/solo-vps-banner.svg").unlink()
         with self.assertRaises(ContractError):
             validate_readme(root)
 

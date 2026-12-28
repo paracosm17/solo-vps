@@ -65,7 +65,7 @@ jobs:
         run: |
           npm --prefix docs-ui ci
           npm --prefix docs-ui run build
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -127,4 +127,4 @@ jobs:
         run: curl --fail --silent --show-error --max-time 20 https://docs.solo-vps.smisla.net/revision.txt | cmp - published/revision.txt
       - name: Forward old GitHub Pages bookmarks
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

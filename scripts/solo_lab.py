@@ -119,7 +119,7 @@ def seed(work, token):
     run("cloud-localds", "--network-config=network-config", "seed.iso", "user-data", "meta-data", cwd=work)
 
 
-def monitor(work, command):
+def monitor(work, command, *, before_command=None):
     """Check the guest name over the private QMP socket before sending any command."""
     token = (private(work) / "owner").read_text()
     require(ID.fullmatch(token), "Unknown lab owner.")
@@ -138,6 +138,8 @@ def monitor(work, command):
 
             request("qmp_capabilities")
             require(request("query-name").get("name") == token, "Wrong VM owner.")
+            if before_command is not None:
+                before_command()
             return request(command)
 
 

@@ -126,6 +126,18 @@ V18_CONTRACT = {
     "scripts/advisor_model.py": ("REVIEW_EVIDENCE", "INGRESS_ONLY", "REVIEW_MOVE", "NOT_PROVISIONED"),
     "scripts/advisor_sample.py": ("SAMPLE_GAP", "CLOCK_BOOTTIME", "MemAvailable"),
 }
+V19_CONTRACT = {
+    **V18_CONTRACT,
+    "releases/v1.9.0.md": ("4.7.13", "4.7.10", "FULL_SOURCE", "24.04", "26.04"),
+    "reviews/v1.9-acceptance.md": ("V3", "V2", "4.7.13"),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v1.9.0"',),
+    "skills/solo-vps-setup/SKILL.md": ("v1.9.0", "FULL_SOURCE", "worker status"),
+    **{"docs/receipts" + suffix + ".md": ("diagnose --brief --result -", "solo-vps.receipt.v1", "CHECK_RECEIPT",
+        "SNAPSHOT_ONLY", "PRIVATE_VERIFIED", "REVIEW_INSTALLER", "source_request_ok")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/operator_next.py": ("solo-vps.receipt.v1", "read_receipt", "NEVER_REPEAT_IMPORT"),
+    "experiments/topology/lab/v19_report.py": ("interval_ms", "worker_stop_to_first_success_ms", "max_success_gap_ms"),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
@@ -136,6 +148,7 @@ CONTRACTS = {
     "v1.6.0": V16_CONTRACT,
     "v1.7.0": V17_CONTRACT,
     "v1.8.0": V18_CONTRACT,
+    "v1.9.0": V19_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"

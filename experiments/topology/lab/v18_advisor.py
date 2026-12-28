@@ -27,7 +27,7 @@ def local(mode, *args, want):
     return doc
 
 
-def code_proof():
+def code_proof(reader="/opt/solo-lab/nodes"):
     """The panel reader, guest probes and comparison must use the same tracked sources."""
     def git(*args):
         return sp.check_output(["git", *args], cwd=p.ROOT, timeout=20)
@@ -37,8 +37,8 @@ def code_proof():
     paths = git("ls-tree", "-r", "--name-only", revision, "--", "scripts", "bin/solo-vps").decode().splitlines()
     need("scripts/operator_nodes.py" in paths and "scripts/operator_advisor.py" in paths, "missing sources")
     checks = "".join(f"{hashlib.sha256((p.ROOT / name).read_bytes()).hexdigest()}  {name}\n" for name in paths)
-    p.invoke("prod", "sudo -n sh -ec 'cd /opt/solo-lab/nodes && sha256sum --check --quiet --strict -'",
-             checks.encode(), timeout=20)
+    verify = "cd " + shlex.quote(reader) + " && sha256sum --check --quiet --strict -"
+    p.invoke("prod", "sudo -n sh -ec " + shlex.quote(verify), checks.encode(), timeout=20)
     return revision, len(paths)
 
 
@@ -67,8 +67,8 @@ sha256sum setup.json stable.json'
     return rows
 
 
-def trusted(key):
-    result = p.invoke("prod", "sudo -n " + CLI + " nodes status --state " + REGISTRY +
+def trusted(key, cli=CLI):
+    result = p.invoke("prod", "sudo -n " + shlex.quote(cli) + " nodes status --state " + REGISTRY +
                       " --advisor-round " + shlex.quote(key), check=False, timeout=120)
     answer = json.loads(result.stdout)
     need(result.returncode == 0 and answer["reason_code"] == "OBSERVED", "panel " + answer["reason_code"])

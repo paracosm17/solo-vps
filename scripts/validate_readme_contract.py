@@ -13,6 +13,7 @@ REQUIRED_HEADINGS = (
     "## How it works",
     "## Quick Start",
     "## Documentation",
+    "## Repository map",
     "## Contributing and support",
     "## License",
 )
@@ -80,8 +81,12 @@ def validate_readme(root: Path) -> None:
     command_reference = command_reference_path.read_text(encoding="utf-8")
     makefile = makefile_path.read_text(encoding="utf-8")
 
-    if not re.search(r"(?m)^# Solo VPS$|<h1(?:\s[^>]*)?>Solo VPS</h1>", readme):
-        raise ContractError("README must contain the Solo VPS title")
+    banner = re.match(
+        r'<h1(?:\s[^>]*)?>\s*<img src="docs/assets/brand/solo-vps-banner\.svg" '
+        r'width="100%" alt="Solo VPS · [^"<>]+">\s*</h1>', readme
+    )
+    if not banner:
+        raise ContractError("README must open with the local Solo VPS banner and accessible title")
 
     positions = []
     for heading in REQUIRED_HEADINGS:

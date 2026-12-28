@@ -10,16 +10,6 @@ import sys
 from typing import Any
 from urllib.parse import urlsplit
 
-try:
-    import yaml
-except ModuleNotFoundError:
-    print(
-        "ERROR config contract: PyYAML is required (Python module 'yaml').",
-        file=sys.stderr,
-    )
-    raise SystemExit(127)
-
-
 ADMIN_USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 HOSTNAME_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 TIMEZONE_RE = re.compile(r"^[A-Za-z0-9_+.-]+(?:/[A-Za-z0-9_+.-]+)*$")
@@ -205,6 +195,14 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    try:
+        import yaml
+    except ModuleNotFoundError:
+        print(
+            "ERROR config contract: PyYAML is required (Python module 'yaml').",
+            file=sys.stderr,
+        )
+        raise SystemExit(127)
     args = parse_args()
 
     try:
