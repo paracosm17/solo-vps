@@ -15,7 +15,7 @@ class ContractError(RuntimeError):
     pass
 
 
-NARRATIVE_FILES = ("README.md", "CHANGELOG.md", "ROADMAP.md")
+NARRATIVE_FILES = ("README.md", "README.en.md", "README.zh-CN.md", "CHANGELOG.md", "ROADMAP.md")
 NARRATIVE_DIRS = ("docs",)
 
 # Public integration docs should describe invariants with placeholders, not preserve

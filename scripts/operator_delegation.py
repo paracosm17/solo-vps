@@ -7,27 +7,6 @@ from scripts import maintenance_agent as agent, maintenance_permission as auth, 
 from scripts.existing_common import HEX, decode, digest, encode, reply, require
 
 
-def parser(commands):
-    auto = commands.add_parser("autopilot", allow_abbrev=False)
-    modes = auto.add_subparsers(dest="mode", required=True)
-    maintenance = modes.add_parser("maintenance", allow_abbrev=False, help="one signed Ubuntu security plan")
-    actions = maintenance.add_subparsers(dest="action", required=True)
-    for name in ("plan", "request", "authorize", "revoke", "finish-receipt", "status", "run"):
-        cmd = actions.add_parser(name, allow_abbrev=False)
-        if name == "request":
-            cmd.add_argument("--agent", required=True, help="dedicated unprivileged local user")
-            cmd.add_argument("--lifetime", type=int, default=900, help="seconds, maximum 900")
-            cmd.add_argument("--approve-plan", required=True)
-            cmd.add_argument("--exclusive", action="store_true", required=True)
-            cmd.add_argument("--restore-tested", action="store_true", required=True)
-        if name in ("authorize", "revoke", "finish-receipt"):
-            cmd.add_argument("--operation", required=True, help="operation in the reviewed request")
-        if name == "authorize":
-            cmd.add_argument("--signature-stdin", action="store_true", required=True,
-                             help="read only an OpenSSH detached signature")
-        cmd.add_argument("--json", action="store_true", help="always one JSON document")
-
-
 def client(verb):
     require(verb in ("run", "status"), "ACTION_NOT_ALLOWED")
     cmd = ["/usr/bin/sudo", "-n", "--", "/usr/bin/python3", "-IB",

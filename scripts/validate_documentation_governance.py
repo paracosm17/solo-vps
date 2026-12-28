@@ -14,7 +14,7 @@ class ContractError(ValueError):
 
 
 MAX_LINES = {
-    "README.md": 240,
+    "README.en.md": 240,
     "PROJECT_PASSPORT.md": 450,
     "ROADMAP.md": 300,
     "docs/index.md": 100,
@@ -74,10 +74,10 @@ def validate_passport(passport: str) -> None:
 
 
 def validate_readme(readme: str) -> None:
-    require(readme, "one application VPS", "README.md")
-    require(readme, "Backups and monitoring are optional", "README.md")
-    require(readme, "PROJECT_PASSPORT.md", "README.md")
-    require(readme, "ROADMAP.md", "README.md")
+    require(readme, "one application VPS", "README.en.md")
+    require(readme, "Backups and monitoring are optional", "README.en.md")
+    require(readme, "PROJECT_PASSPORT.md", "README.en.md")
+    require(readme, "ROADMAP.md", "README.en.md")
 
     try:
         quick = readme.split("## Quick Start", 1)[1].split("## Documentation", 1)[0]
@@ -169,7 +169,7 @@ def validate(root: Path) -> None:
     validate_line_budget(root)
     passport = read(root, "PROJECT_PASSPORT.md")
     roadmap = read(root, "ROADMAP.md")
-    readme = read(root, "README.md")
+    readme = read(root, "README.en.md")
     index = read(root, "docs/index.md")
 
     validate_passport(passport)

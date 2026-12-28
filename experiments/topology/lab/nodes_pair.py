@@ -9,7 +9,7 @@ BASE = "/opt/solo-lab/nodes"
 
 
 def copy():
-    files = subprocess.check_output(["tar", "-cf", "-", "scripts", "bin/solo-vps"], cwd=p.ROOT)
+    files = subprocess.check_output(["git", "archive", "HEAD", "scripts", "bin/solo-vps"], cwd=p.ROOT)
     p.invoke("prod", f"sudo -n install -d -m700 {BASE} && sudo -n tar -xf - -C {BASE}", files)
     for name in ("nodes_guest.py", "resource.py"):
         p.invoke("prod", f"sudo -n tee {BASE}/{name} >/dev/null", (p.HERE / name).read_bytes())

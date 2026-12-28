@@ -13,12 +13,60 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReadmeContractTests(unittest.TestCase):
+    def test_legacy_maintenance_bookmarks(self):
+        for source, target, title in (
+            ("README.md", "README.en.md", "Maintenance and experimental features"),
+            ("README.ru.md", "README.md", "Обслуживание и экспериментальные функции"),
+            ("README.zh.md", "README.zh-CN.md", "维护与实验性功能"),
+        ):
+            with self.subTest(source=source):
+                anchor = title.lower().replace(" ", "-")
+                original = (ROOT / source).read_text(encoding="utf-8")
+                self.assertIn(f'<a id="{anchor}"></a>', original)
+                self.assertIn(f"### {title}\n", (ROOT / target).read_text(encoding="utf-8"))
+                if source != "README.md":
+                    self.assertIn(f"]({target}#{anchor})", original)
+
+    def test_legacy_pages_preserve_language_and_fragments(self):
+        from scripts import docs_redirects
+
+        routes = {"": "ru", "en/": "en", "ru/": "ru", "zh/": "zh", "quick-start/": "en"}
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder) / "site"
+            output = Path(folder) / "redirects"
+            urls = []
+            for route, lang in routes.items():
+                url = docs_redirects.ROOT + route
+                urls.append(f"<url><loc>{url}</loc></url>")
+                page = site / route / "index.html"
+                page.parent.mkdir(parents=True, exist_ok=True)
+                page.write_text(
+                    f'<html lang="{lang}"><link rel="canonical" href="{url}">'
+                    '<a href="https://smisla.net/">Studio</a></html>', encoding="utf-8",
+                )
+            (site / "sitemap.xml").write_text("<urlset>" + "".join(urls) + "</urlset>", encoding="utf-8")
+            (site / "search").mkdir()
+            (site / "search/search_index.json").write_bytes(b"{}")
+            docs_redirects.build(site, output)
+            for route, lang in routes.items():
+                with self.subTest(route=route):
+                    original = (site / route / "index.html").read_text(encoding="utf-8")
+                    self.assertIn(f'<html lang="{lang}">', original)
+                    page = (output / route / "index.html").read_text(encoding="utf-8")
+                    destination = docs_redirects.ROOT + (route or "en/")
+                    self.assertIn(f'<html lang="{lang if route else "en"}">', page)
+                    self.assertIn(f'location.replace("{destination}"+location.hash)', page)
+                    self.assertIn(f'content="0;url={destination}"', page)
+                    self.assertIn(f'<a href="{destination}">', page)
+
     def make_fixture(self) -> Path:
         temp = Path(tempfile.mkdtemp(prefix="solo-vps-readme-test-"))
         self.addCleanup(shutil.rmtree, temp, ignore_errors=True)
 
         seed_paths = (
             "README.md",
+            "README.en.md",
+            "README.zh-CN.md",
             "Makefile",
             "docs/quick-start.md",
             "docs/command-reference.md",
@@ -29,9 +77,11 @@ class ReadmeContractTests(unittest.TestCase):
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
 
-        # Copy the direct local link targets used by the three documents that the
+        # Copy the direct local link targets used by the documents that the
         # validator checks. The fixture stays representative as navigation evolves.
-        for relative in seed_paths[:1] + seed_paths[2:]:
+        for relative in seed_paths:
+            if relative == "Makefile":
+                continue
             source_path = ROOT / relative
             for target in link_targets(source_path.read_text(encoding="utf-8")):
                 if target.startswith(("http://", "https://", "mailto:", "#")):
@@ -59,9 +109,27 @@ class ReadmeContractTests(unittest.TestCase):
 
     def test_current_contract_passes(self) -> None:
         validate_readme(ROOT)
+        validate_readme(self.make_fixture())
+
+    def test_localized_contract(self) -> None:
+        changes = (
+            ("README.md", "Проект студии смысла.нет", "Solo VPS"),
+            ("README.en.md", "](README.zh-CN.md)", "](README.zh.md)"),
+            ("README.zh-CN.md", "验证管理员登录", "跳过登录验证"),
+            ("README.zh-CN.md", "](docs/rebuild.zh.md)", "](docs/missing.md)"),
+            ("README.md", "make platform", "make other"),
+            ("README.zh-CN.md", "bin/solo-vps agent --task worker", "bin/solo-vps agent"),
+            ("docs/assets/brand/solo-vps-banner.zh-CN.svg", ">smisla.net 工作室出品</text>", ">Solo VPS</text>"),
+        )
+        for name, old, new in changes:
+            with self.subTest(name=name, old=old):
+                root = self.make_fixture()
+                self.mutate(root, name, old, new)
+                with self.assertRaises(ContractError):
+                    validate_readme(root)
 
     def test_supported_ubuntu_releases_prioritize_2604(self) -> None:
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "README.en.md").read_text(encoding="utf-8")
         quick_start = (ROOT / "docs/quick-start.md").read_text(encoding="utf-8")
         self.assertIn("Ubuntu 26.04 LTS", readme)
         self.assertIn("Ubuntu 24.04 LTS", readme)
@@ -72,7 +140,7 @@ class ReadmeContractTests(unittest.TestCase):
 
     def test_missing_minimum_resources_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "2 vCPU, 2 GiB RAM and 30 GiB free disk", "any resources")
+        self.mutate(root, "README.en.md", "2 vCPU, 2 GiB RAM and 30 GiB free disk", "any resources")
         with self.assertRaises(ContractError):
             validate_readme(root)
 
@@ -86,7 +154,7 @@ class ReadmeContractTests(unittest.TestCase):
         root = self.make_fixture()
         self.mutate(
             root,
-            "README.md",
+            "README.en.md",
             "setup skill and Coolify Stable require Ubuntu 24.04 amd64",
             "setup skill and Coolify Stable support both releases",
         )
@@ -101,25 +169,25 @@ class ReadmeContractTests(unittest.TestCase):
 
     def test_missing_automated_setup_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "make setup", "make help")
+        self.mutate(root, "README.en.md", "make setup", "make help")
         with self.assertRaises(ContractError):
             validate_readme(root)
 
     def test_missing_apply_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "make apply", "make help", all_matches=True)
+        self.mutate(root, "README.en.md", "make apply", "make help", all_matches=True)
         with self.assertRaises(ContractError):
             validate_readme(root)
 
     def test_missing_canonical_quick_start_link_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "https://docs.solo-vps.smisla.net/quick-start/", "https://docs.solo-vps.smisla.net/preflight/", all_matches=True)
+        self.mutate(root, "README.en.md", "https://docs.solo-vps.smisla.net/quick-start/", "https://docs.solo-vps.smisla.net/preflight/", all_matches=True)
         with self.assertRaises(ContractError):
             validate_readme(root)
 
     def test_primary_lifecycle_order_is_enforced(self) -> None:
         root = self.make_fixture()
-        path = root / "README.md"
+        path = root / "README.en.md"
         text = path.read_text(encoding="utf-8")
         start = text.index("## Quick Start")
         end = text.index("## Documentation")
@@ -139,13 +207,13 @@ class ReadmeContractTests(unittest.TestCase):
 
     def test_missing_data_rollback_boundary_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "does not undo database migrations or data changes", "undoes all changes")
+        self.mutate(root, "README.en.md", "does not undo database migrations or data changes", "undoes all changes")
         with self.assertRaises(ContractError):
             validate_readme(root)
 
     def test_banner_requires_accessible_project_title(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", 'alt="Solo VPS · Ubuntu and Coolify"', 'alt=""')
+        self.mutate(root, "README.en.md", 'alt="Solo VPS · Ubuntu and Coolify"', 'alt=""')
         with self.assertRaisesRegex(ContractError, "accessible title"):
             validate_readme(root)
 

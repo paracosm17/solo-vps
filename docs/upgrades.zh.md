@@ -81,11 +81,11 @@ make audit
 
 保留现有配置和主机清单。在新目录中执行 `make setup` 和 `make doctor`，然后仅执行发行说明指定的操作。最后运行 `make verify`、`make audit` 并检查应用健康状态。
 
-如果 VPS 上的自动化脚本依赖固定路径（如 `~/solo-vps`），先检查控制端注册信息。将旧源码移到尚未占用的目录，再把核实过的新源码放在固定路径下。在验证完成前保留两个目录。配置和主机清单仍留在原有的外部数据目录中。
+只要注册或任务仍引用 `~/solo-vps` 等固定路径，请保留原目录。更改自动化路径之前先核对全部引用。保留两份源码、原配置和主机清单。[启动器](command-reference.md#refresh-launcher)和[注册源码](maintenance.md#select-source)各有独立的切换和回退流程。
 
 ## Docker Engine 和 Compose
 
-v1.9.0 支持在 Ubuntu 26.04 和 24.04 上使用 **Docker 29.x**。如果软件源仅提供尚未审核的 **Docker 30**，Ansible 角色必须在安装前停止。
+v2.0.0 支持在 Ubuntu 26.04 和 24.04 上使用 **Docker 29.x**。如果软件源仅提供尚未审核的 **Docker 30**，Ansible 角色必须在安装前停止。
 
 Docker 角色将软件包状态设为 `present`。因此，即使出现更新的软件包，**`make docker` 也不会自动升级已安装的 Docker Engine**。
 
@@ -280,7 +280,7 @@ make verify-backup-tooling
 ## 当前限制
 
 - 源码更新使用已发布的标签和独立目录，安装状态保留在外部数据目录。
-- v1.9.0 在 Ubuntu 26.04 和 24.04 上支持 Docker 29.x，不自动升级主版本。
+- v2.0.0 在 Ubuntu 26.04 和 24.04 上支持 Docker 29.x，不自动升级主版本。
 - 当前生命周期流程仅支持清单指定的 Coolify 版本组合。
 - 各可选模块独立维护自己的升级和恢复流程。
 

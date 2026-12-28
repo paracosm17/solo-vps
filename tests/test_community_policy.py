@@ -18,7 +18,7 @@ class CommunityPolicyTests(unittest.TestCase):
         for path in (
             "SECURITY.md",
             "CONTRIBUTING.md",
-            "README.md",
+            "README.en.md",
             "PROJECT_PASSPORT.md",
             "ROADMAP.md",
             "LICENSE",
@@ -104,7 +104,7 @@ class CommunityPolicyTests(unittest.TestCase):
 
     def test_readme_without_security_link_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "[`SECURITY.md`](SECURITY.md)", "[`security policy`](SECURITY-POLICY.md)")
+        self.mutate(root, "README.en.md", "[`SECURITY.md`](SECURITY.md)", "[`security policy`](SECURITY-POLICY.md)")
         with self.assertRaises(ContractError):
             validate_community_policy(root)
 

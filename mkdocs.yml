@@ -5,6 +5,7 @@ site_description: Set up Ubuntu and Coolify on one VPS, deploy applications and 
 docs_dir: docs
 hooks:
   - docs/hooks/coolify_release.py
+  - docs/hooks/home.py
 site_dir: site
 
 # Release evidence stays in the repository, not in the user-facing site.
@@ -108,6 +109,7 @@ plugins:
             Delegate a security update: Обновления через агента
             Compare application hosts: Сравнение серверов
             Read a result offline: Разбор ответа без подключения
+            Start as an operator: Первое подключение агента
             Mini and Autopilot: Mini и Autopilot
             Files and state: Файлы и состояние
             Architecture: Архитектура
@@ -184,6 +186,7 @@ plugins:
             Delegate a security update: 委托安全更新
             Compare application hosts: 比较应用主机
             Read a result offline: 离线阅读结果
+            Start as an operator: 运维代理入门
             Mini and Autopilot: Mini 与 Autopilot
             Files and state: 文件与状态
             Architecture: 系统架构
@@ -233,7 +236,7 @@ validation:
     anchors: warn
 
 extra:
-  version: v1.9.0
+  version: v2.0.0
   icons:
     index: BookOpen
     quick-start: Rocket
@@ -334,6 +337,7 @@ nav:
       - Delegate a security update: delegation.md
       - Compare application hosts: advisor.md
       - Read a result offline: receipts.md
+      - Start as an operator: orientation.md
       - Mini and Autopilot: mini.md
       - Files and state: state-layout.md
       - Architecture: architecture.md

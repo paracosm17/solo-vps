@@ -25,7 +25,7 @@ def validate(root: Path) -> None:
     handoff = (root / "scripts/handoff_admin_workspace.py").read_text(encoding="utf-8")
     human_key = (root / "scripts/configure_human_admin_key.py").read_text(encoding="utf-8")
     config = (root / "config/config.example.yml").read_text(encoding="utf-8")
-    readme = (root / "README.md").read_text(encoding="utf-8")
+    readme = (root / "README.en.md").read_text(encoding="utf-8")
     quick_starts = [
         (root / path).read_text(encoding="utf-8")
         for path in ("docs/quick-start.md", "docs/quick-start.ru.md", "docs/quick-start.zh.md")

@@ -28,12 +28,12 @@ def real_guest():
     invoke("""sudo -n python3 -IB -c 'import sys; sys.path.insert(0,"/opt/solo-lab/tests"); import lab_guest; lab_guest.check_guest(sys.argv[1])' """ + p.token("prod"))
 
 
-def prepare():
+def prepare(*, expansion=False):
     p.BASE = BASE
     disk, checksum = p.lab.image(p.HOME, "24.04")
     need(not p.work("prod").exists(), "expected empty lab")
     print("lab image", checksum)
-    p.start("prod", disk)
+    p.start("prod", disk, expansion=expansion)
     p.pin("prod")
     p.provision(bundle=p.HOME / "controller.bundle")
     p.fixture("probe")

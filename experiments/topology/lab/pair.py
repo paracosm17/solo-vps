@@ -34,7 +34,9 @@ def port(node, tls=False):
     return (28440 if tls else 28220) + NODES.index(node)
 
 
-def start(node, base, *, routing=False):
+def start(node, base, *, routing=False, expansion=False):
+    lab.require(not expansion or (node in ("prod", "extra") and not routing), "worker lab network")
+    lab.require(node != "extra" or expansion, "extra worker needs a dedicated link")
     root = work(node)
     root.mkdir(mode=0o700)
     w = root / "current"
@@ -44,28 +46,45 @@ def start(node, base, *, routing=False):
     (root / ".guest").write_text(f"{w.stat().st_dev}:{w.stat().st_ino}:{name}")
     lab.seed(w, name)
     lab.proof.generate_key(w / "admin", "disposable-admin")
-    edge = node == "edge"
-    if edge:
+    if node == "edge" or expansion:
         cfg = w / "network-config"
-        cfg.write_text(cfg.read_text().replace("192.168.247.2/", "192.168.247.1/")
-                       .replace("57:11:", "57:12:"))
+        net = json.loads(cfg.read_text())
+        links = net["ethernets"]
+        if node == "prod":
+            links["extra"] = {"match": {"macaddress": "52:54:00:57:13:02"}, "optional": True,
+                              "addresses": ["192.168.246.2/30"]}
+        else:
+            mac = "52:54:00:57:14:" if node == "extra" else "52:54:00:57:12:"
+            links["wan"]["match"]["macaddress"] = mac + "01"
+            links["lab"]["match"]["macaddress"] = mac + "02"
+            links["lab"]["addresses"] = [("192.168.246.1" if node == "extra" else "192.168.247.1") + "/30"]
+        cfg.write_text(json.dumps(net))
         (w / "seed.iso").unlink()
         lab.run("cloud-localds", "--network-config=network-config", "seed.iso", "user-data", "meta-data", cwd=w)
     lab.run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", base, "os.qcow2", "50G", cwd=w)
-    launch(node, routing=routing)
+    launch(node, routing=routing, expansion=expansion)
 
 
-def launch(node, *, routing=False, before_start=None):
+def launch(node, *, routing=False, before_start=None, expansion=False):
+    lab.require(not expansion or (node in ("prod", "extra") and not routing), "unexpected links")
+    lab.require(node != "extra" or expansion, "missing extra link")
     w = lab.owned(work(node))
     name = token(node)
     edge = node == "edge"
     lab.require(lab.stopped(w), "guest already running")
     mac = "52:54:00:57:12:" if edge else "52:54:00:57:11:"
+    if node == "extra":
+        mac = "52:54:00:57:14:"
     links = []
-    if node != "probe":
+    if node not in ("probe", "extra"):
         links.extend(["-netdev", "stream,id=lab,addr.type=unix,addr.path=" + str(HOME / "pair.sock")
                       + (",server=off" if edge else ",server=on"),
                       "-device", "virtio-net-pci,netdev=lab,mac=" + mac + "02"])
+    if expansion:
+        endpoint = "server=on" if node == "prod" else "server=off"
+        prefix = "13" if node == "prod" else "14"
+        links.extend(["-netdev", f"stream,id=extra,addr.type=unix,addr.path={HOME}/extra.sock,{endpoint}",
+                      "-device", f"virtio-net-pci,netdev=extra,mac=52:54:00:57:{prefix}:02"])
     if routing:
         for i, peer in enumerate(("edge", "prod")):
             if node in (peer, "probe"):
@@ -73,10 +92,11 @@ def launch(node, *, routing=False, before_start=None):
                 suffix = "01" if node == peer else "02"
                 links.extend(["-netdev", f"stream,id={peer},addr.type=unix,addr.path={HOME}/{peer}.sock,{endpoint}",
                               "-device", f"virtio-net-pci,netdev={peer},mac=52:54:00:57:2{i}:{suffix}"])
+    memory = {"prod": "4096" if expansion else "6144", "edge": "2304", "extra": "2304", "probe": "1536"}
     if before_start is not None:
         before_start()
     lab.run("qemu-system-x86_64", "-name", name, "-machine", "q35,accel=kvm", "-cpu", "host",
-            "-smp", "4" if node == "prod" else "2", "-m", {"prod":"6144","edge":"2304","probe":"1536"}[node],
+            "-smp", "4" if node == "prod" else "2", "-m", memory[node],
             "-display", "none", "-monitor", "none", "-nodefaults",
             "-drive", "file=os.qcow2,if=virtio,format=qcow2",
             "-drive", "file=seed.iso,if=virtio,format=raw,readonly=on",

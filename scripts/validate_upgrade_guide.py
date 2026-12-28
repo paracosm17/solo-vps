@@ -115,7 +115,7 @@ def validate_local_links(root: Path, path: Path, markdown: str) -> None:
 def validate_upgrade_guide(root: Path) -> None:
     guide_path = root / "docs" / "upgrades.md"
     guide = read(guide_path)
-    readme = read(root / "README.md")
+    readme = read(root / "README.en.md")
     docs_index = read(root / "docs" / "index.md")
     roadmap = read(root / "ROADMAP.md")
 

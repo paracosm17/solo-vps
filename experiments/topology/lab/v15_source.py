@@ -12,6 +12,10 @@ STATE = "$HOME/.local/share/solo-vps/state/cli/installation.json"
 
 
 def stage():
+    original = next(iter(RELEASE))
+    for tag, commit in RELEASE.items():
+        need(re.fullmatch(r"v(?:1[.][0-9]|2[.]0)[.]0", tag) and re.fullmatch("[a-f0-9]{40}", commit),
+             "release identity")
     p.login("prod")
     for tag, expected in RELEASE.items():
         invoke(f"""
@@ -19,14 +23,15 @@ if ! test -e "$HOME/{tag}"; then
     git clone -q --depth 1 --branch {tag} -- {REMOTE} "$HOME/{tag}"
 fi
 test "$(git -C "$HOME/{tag}" rev-parse HEAD)" = {expected}
-test -z "$(git -C "$HOME/{tag}" status --porcelain --ignored)"
+dirty=$(git -C "$HOME/{tag}" status --porcelain --ignored)
+test -z "$dirty"
 """)
     pin = p.lab.output("ssh-keygen", "-lf", p.lab.owned(p.work("prod")) / "pins").split()[1]
     need(re.fullmatch("SHA256:[A-Za-z0-9+/]{43}", pin), "pin")
     invoke(f"""
 test ! -e "{STATE}"
 test -f "$HOME/.ssh/id_ed25519"
-"$HOME/v1.3.0/bin/solo-vps" register --source "$HOME/v1.3.0" --tag v1.3.0 --commit {RELEASE['v1.3.0']} \
+"$HOME/{original}/bin/solo-vps" register --source "$HOME/{original}" --tag {original} --commit {RELEASE[original]} \
 --host-public-key /etc/ssh/ssh_host_ed25519_key.pub --confirm-host-key {pin} \
 --connect-host 127.0.0.1 --connect-port 22
 """)
@@ -48,11 +53,13 @@ if ! test -e "$HOME/admin-candidate"; then
     git -C "$HOME/admin-candidate" remote add origin """ + REMOTE + """
 fi
 cd "$HOME/admin-candidate"
-test -z "$(git status --porcelain --ignored)"
+dirty=$(git status --porcelain --ignored)
+test -z "$dirty"
 git fetch -q --no-tags "$HOME/admin.bundle" HEAD
 test "$(git rev-parse FETCH_HEAD)" = """ + revision + """
 git checkout -q --detach FETCH_HEAD
-test -z "$(git status --porcelain --ignored)"
+dirty=$(git status --porcelain --ignored)
+test -z "$dirty"
 """, bundle.read_bytes())
     print("PASS separate administrator tool", revision)
 
@@ -61,8 +68,9 @@ def witness():
     return invoke('cat "' + STATE + '"').stdout
 
 
-def probe(tag):
-    for name in (*RELEASE, "admin-candidate"):
+def probe(tag, executor="admin-candidate"):
+    need(executor == "admin-candidate" or executor in RELEASE, "untrusted reader")
+    for name in dict.fromkeys((*RELEASE, executor)):
         result = invoke('"$HOME/' + name + '/bin/solo-vps" status --json', check=False)
         doc = json.loads(result.stdout)
         print("read registration with", name, doc["reason_code"])
@@ -71,8 +79,9 @@ def probe(tag):
              and not doc["drift"] and doc["checks"]["skipped"] == ["audit"], "registered status")
 
 
-def run(action, version=None, key=None, expected=None):
-    cmd = '"$HOME/admin-candidate/bin/solo-vps" maintenance ' + action + " solo"
+def run(action, version=None, key=None, expected=None, *, executor="admin-candidate"):
+    need(executor == "admin-candidate" or executor in RELEASE, "untrusted selector")
+    cmd = f'"$HOME/{executor}/bin/solo-vps" maintenance ' + action + " solo"
     if version:
         need(version in RELEASE, "unverified release")
         cmd += ' --tag ' + version + ' --checkout "$HOME/' + version + '"'
@@ -86,28 +95,47 @@ def run(action, version=None, key=None, expected=None):
     return doc
 
 
-def exercise():
+def exercise(*, executor="admin-candidate", check_guidance=False):
+    from functools import partial
+    select = partial(run, executor=executor)
     old, new = RELEASE
     original = witness()
     workload = containers()
-    run("status", expected="SOURCE_OK")
-    probe(old)
+    tool = '"$HOME/' + executor + '/bin/solo-vps" '
+    if check_guidance:
+        history = invoke(tool + "logs --json").stdout
+        initial = json.loads(history)["latest_completed"]
+        need(initial["operation_id"] == json.loads(original)["registration_operation_id"]
+             and initial["phase"]["last_completed"] == "registration"
+             and initial["source"]["active_commit"] == RELEASE[old], "expected original registration report")
+    select("status", expected="SOURCE_OK")
+    probe(old, executor)
     for tag in (new, old):
         previous = witness()
-        planned = run("plan", tag, expected="SELECT_SOURCE")
-        run("apply", tag, "0"*64, "PLAN_CHANGED")
+        planned = select("plan", tag, expected="SELECT_SOURCE")
+        select("apply", tag, "0"*64, "PLAN_CHANGED")
         need(witness() == previous, "unapproved selection")
         # Ignore most of the reply. Reconstruct the outcome independently.
-        run("apply", tag, planned["plan_id"], "SOURCE_SELECTED")
+        select("apply", tag, planned["plan_id"], "SOURCE_SELECTED")
         expected = json.loads(original)
         expected["source"] = str(Path(expected["source"]).with_name(tag))
         expected["release"].update(tag=tag, commit=RELEASE[tag])
         current = witness()
         need(json.loads(current) == expected, "unrelated registration change")
-        probe(tag)
-        same = run("plan", tag, expected="NO_OP")
-        run("apply", tag, same["plan_id"], "NO_OP")
+        if check_guidance:
+            for command in ("next --json", "diagnose --brief"):
+                result = invoke(tool + command, check=False)
+                doc = json.loads(result.stdout)
+                need(result.returncode == 0 and doc["reason_code"] == "OK" and doc["request_ok"] is True
+                     and doc["executable"] is False, "guidance after source selection")
+            need(invoke(tool + "logs --json").stdout == history and witness() == current, "changed selection history")
+            print("PASS selector next and brief with original registration history", tag)
+        probe(tag, executor)
+        same = select("plan", tag, expected="NO_OP")
+        select("apply", tag, same["plan_id"], "NO_OP")
         need(witness() == current, "non-idempotent selection")
+        if check_guidance:
+            need(invoke(tool + "logs --json").stdout == history, "selection repeat changed the report")
     need(witness() == original and containers() == workload, "rollback witness")
     p.fixture("probe")
     print("PASS both tag readers, unchanged workloads and byte-exact registration after rollback")

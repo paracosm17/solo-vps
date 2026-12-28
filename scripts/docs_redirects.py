@@ -45,11 +45,12 @@ def verify(site: Path, paths: set[str]) -> None:
 
 def build(site: Path, output: Path, revision=None, live=False) -> None:
     paths = {page.relative_to(site).as_posix() for page in site.rglob("index.html")}
-    expected = {"index.html", "ru/index.html", "zh/index.html", "quick-start/index.html"}
+    expected = {"index.html", "en/index.html", "ru/index.html", "zh/index.html", "quick-start/index.html"}
     if not expected <= paths or not (site / "search/search_index.json").is_file():
         raise ValueError("Incomplete documentation build")
     sitemap = ElementTree.parse(site / "sitemap.xml")
     urls = {node.text for node in sitemap.findall(".//{*}loc")}
+    languages = {"ru": "Документация Solo VPS", "en": "Solo VPS documentation", "zh": "Solo VPS 文档"}
     pages = {}
     for path in sorted(paths):
         if not re.fullmatch(r"(?:[a-zA-Z0-9_-]+/)*index\.html", path):
@@ -58,7 +59,11 @@ def build(site: Path, output: Path, revision=None, live=False) -> None:
         url = ROOT + path.removesuffix("index.html")
         if url not in urls or f'<link rel="canonical" href="{url}">' not in page:
             raise ValueError(f"Wrong public origin or missing sitemap entry for {path}")
-        pages[path] = url
+        lang = "ru" if path == "index.html" else path.partition("/")[0]
+        lang = lang if lang in languages else "en"
+        if f'<html lang="{lang}">' not in page or 'href="https://smisla.net/"' not in page:
+            raise ValueError(f"Wrong language or missing studio credit for {path}")
+        pages[path] = (url, lang)
     files = paths | {"search/search_index.json", "assets/ui/main.css", "assets/ui/docs.js",
                      "javascripts/operator-values.js", "javascripts/planners.js", "assets/ui/icons.svg",
                      "assets/brand/solo-vps-mark.svg", "sitemap.xml"}
@@ -82,16 +87,19 @@ def build(site: Path, output: Path, revision=None, live=False) -> None:
     elif live:
         raise ValueError("Live verification needs a revision")
     output.mkdir()
-    for path, url in pages.items():
+    # The original Pages root was the English entry point. Keep that bookmark
+    # and its fragments in English while the studio domain opens in Russian.
+    pages["index.html"] = pages["en/index.html"]
+    for path, (url, lang) in pages.items():
         target = output / path
         target.parent.mkdir(exist_ok=True, parents=True)
         target.write_text(
-            '<!doctype html><html lang="en"><meta charset="utf-8">'
+            f'<!doctype html><html lang="{lang}"><meta charset="utf-8">'
             '<meta name="referrer" content="no-referrer"><title>Solo VPS</title>'
             f'<link rel="canonical" href="{url}">'
             f'<script>location.replace("{url}"+location.hash)</script>'
             f'<meta http-equiv="refresh" content="0;url={url}">'
-            f'<a href="{url}">Solo VPS documentation</a></html>\n',
+            f'<a href="{url}">{languages[lang]}</a></html>\n',
             encoding="utf-8",
         )
     print(f"Verified {len(pages)} canonical articles and prepared legacy redirects")

@@ -67,14 +67,14 @@ sha256sum setup.json stable.json'
     return rows
 
 
-def trusted(key, cli=CLI):
+def trusted(key, cli=CLI, *, hosts=NODES):
     result = p.invoke("prod", "sudo -n " + shlex.quote(cli) + " nodes status --state " + REGISTRY +
                       " --advisor-round " + shlex.quote(key), check=False, timeout=120)
     answer = json.loads(result.stdout)
     need(result.returncode == 0 and answer["reason_code"] == "OBSERVED", "panel " + answer["reason_code"])
     view = answer["advisor"]
-    need(view["source"] == "COOLIFY" and view["states"] == {"primary": "CONTROLLER", "apps": "REGISTERED"},
-         "unavailable or incomplete pair")
+    expected = {name: "CONTROLLER" if node == "prod" else "REGISTERED" for name, node in hosts.items()}
+    need(view["source"] == "COOLIFY" and view["states"] == expected, "unavailable or incomplete inventory")
     return view
 
 
@@ -129,16 +129,16 @@ resource
     return value
 
 
-def times(key):
+def times(key, hosts=NODES):
     data = {name: dict(node=name, round=key, vantage="controller", probe="https", timeout_ms=path.TIMEOUT_MS,
-                       values=[]) for name in NODES}
+                       values=[]) for name in hosts}
     start = time.monotonic()
     for _ in range(20):
-        for alias, node in NODES.items():
+        for alias, node in hosts.items():
             data[alias].setdefault("started", int(time.time()))
             data[alias]["values"].append(path.exchange(node))
             data[alias]["observed"] = int(time.time())
-    for alias, node in NODES.items():
+    for alias, node in hosts.items():
         for fault in ("unknown-pin", "wrong-name", "wrong-body"):
             path.exchange(node, negative=fault)
         row = data[alias]["values"]
@@ -156,9 +156,13 @@ def policy(request, by_host, ratings):
                         included_gib=200 if name == "apps" else 50,
                         timing=by_host[name], review="READY", reviewed=ratings[name])
     request["hosts"]["front"]["fixed"] = 400
-    request["hosts"]["future"].update(fixed=800, overage=2, included_gib=100,
-        forecast=dict(p95_ms=25, total=dict(cpu_m=2000, ram_mib=4096, disk_mib=40960),
-                      available=dict(cpu_m=1500, ram_mib=3072, disk_mib=32000)))
+    future = request["hosts"]["future"]
+    future.update(fixed=800, overage=2, included_gib=100)
+    if future["role"] == "planned":
+        future["forecast"] = dict(p95_ms=25, total=dict(cpu_m=2000, ram_mib=4096, disk_mib=40960),
+                                  available=dict(cpu_m=1500, ram_mib=3072, disk_mib=32000))
+    else:
+        future.update(timing=by_host["future"], review="READY", reviewed=ratings["future"])
     request["policy"].update(current="primary", currency="EUR", budget=5000, minimum_saving=100,
         transfer_gib=200, workload=dict(cpu_m=100, ram_mib=128, disk_mib=64),
         growth=dict(cpu_m=50, ram_mib=64, disk_mib=64), reserve=dict(cpu_m=100, ram_mib=128, disk_mib=128),
@@ -169,7 +173,8 @@ def readback(root):
     return {f: (f.read_bytes(), f.stat().st_ctime_ns) for f in root.iterdir()}
 
 
-def exercise(root):
+def exercise(root, *, extra=False):
+    hosts = dict(NODES, future="extra") if extra else NODES
     state = root / "solo-advisor"
     state.mkdir()
     inventory = root / "registry.json"
@@ -179,26 +184,32 @@ def exercise(root):
     args = ("--registry", inventory, "--state", state, "--round", key)
     # Do not start the projection in a whole second preceding the new round
     # on either guest. Preserve every timestamp from the actual observations.
-    for node in NODES.values():
+    for node in hosts.values():
         deadline = time.monotonic() + 12
         while True:
-            stamp = int(p.invoke(node, "date +%s", timeout=5).stdout)
+            remaining = deadline - time.monotonic()
+            need(remaining > 0, "guest clock check timed out")
+            stamp = int(p.invoke(node, "date +%s", timeout=min(5, remaining)).stdout)
             need(time.monotonic() < deadline and stamp <= int(time.time()) + 5, "guest clock drift")
             if stamp >= request["created"]:
                 break
             time.sleep(0.5)
-    print("PASS both guest clocks reached the original round start")
-    panel = trusted(key)
+    print("PASS guest clocks reached the original round start", len(hosts))
+    panel = trusted(key, hosts=hosts)
     ready_at = {}
     p.fixture("probe")
     ready_at["primary"] = int(time.time())
-    need(worker.call("status")["phase"] == "READY", "worker not ready")
-    ready_at["apps"] = int(time.time())
-    for alias, node in NODES.items():
+    for alias, node in hosts.items():
+        if node == "prod":
+            continue
+        row = worker.call("status", node=node)
+        need(row["phase"] == "READY" and row["node"] == alias, "unexpected deployment host")
+        ready_at[alias] = int(time.time())
+    for alias, node in hosts.items():
         measure = sample(node, key)
         (state / ("sample-" + alias + ".json")).write_text(json.dumps(measure))
     request["panel"] = panel
-    policy(request, times(key), ready_at)
+    policy(request, times(key, hosts), ready_at)
     record = state / "request.json"
 
     def decision(req, code):
@@ -211,6 +222,27 @@ def exercise(root):
         return result
 
     best = decision(request, "REVIEW_MOVE")
+    if extra:
+        need(best["source"] == "COOLIFY" and best["measured"] == best["compared"] == 3
+             and best["fixed_monthly"] == 4000 and best["possible_saving"] == 600
+             and best["shortlist"] == ["apps", "future", "primary"] and best["recommended"] == "apps",
+             "three live candidates required")
+        green = deepcopy(request)
+        green["policy"]["clusters"] = ["green"]
+        constrained = decision(green, "REVIEW_MOVE")
+        need(constrained["shortlist"] == ["future"] and constrained["recommended"] == "future"
+             and constrained["possible_saving"] is None, "group policy ignored")
+        timeout = deepcopy(request)
+        trace = timeout["hosts"]["apps"]["timing"]
+        trace["values"].append(path.exchange("edge", blocked=True))
+        trace["observed"] = int(time.time())
+        fallback = decision(timeout, "REVIEW_MOVE")
+        candidate, = [row for row in fallback["nodes"] if row["name"] == "apps"]
+        need(fallback["recommended"] == "future" and fallback["possible_saving"] == 400
+             and "PATH_FAILURE" in candidate["reasons"] and candidate["errors"] == 1,
+             "timeout did not exclude original worker")
+        print("PASS three-way comparison, green-only policy and 1/21 failure on blue, no writes")
+        return best, constrained, fallback
     need(best["recommended"] == "apps" and best["source"] == "COOLIFY" and best["possible_saving"] == 600
          and best["measured"] == 2 and best["fixed_monthly"] == 3200, "unexpected forecast")
     rows = {v["name"]: v for v in best["nodes"]}

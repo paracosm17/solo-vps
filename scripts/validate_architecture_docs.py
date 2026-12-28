@@ -68,7 +68,7 @@ def validate_local_links(root: Path, path: Path, markdown: str) -> None:
 def validate_architecture(root: Path) -> None:
     architecture_path = root / "docs" / "architecture.md"
     docs_index_path = root / "docs" / "index.md"
-    readme_path = root / "README.md"
+    readme_path = root / "README.en.md"
     passport_path = root / "PROJECT_PASSPORT.md"
     roadmap_path = root / "ROADMAP.md"
     adr_dir = root / "docs" / "adr"

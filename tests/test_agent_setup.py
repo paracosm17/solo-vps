@@ -147,9 +147,10 @@ class ConfigTests(unittest.TestCase):
         self.assertIn(f"## [{tag.removeprefix('v')}] - ", (root / "CHANGELOG.md").read_text())
         self.assertIn(f"Solo VPS {tag} ", (SKILL / "SKILL.md").read_text())
         url = f"{transport.UPSTREAM.removesuffix('.git')}/releases/download/{tag}/{SKILL.name}.zip"
-        for suffix in (".md", ".ru.md", ".zh.md"):
+        editions = {".ru.md": "README.md", ".md": "README.en.md", ".zh.md": "README.zh-CN.md"}
+        for suffix, readme in editions.items():
             with self.subTest(language=suffix):
-                self.assertIn(f"]({url})", (root / f"README{suffix}").read_text())
+                self.assertIn(f"]({url})", (root / readme).read_text())
                 guide = (root / "docs" / f"agents{suffix}").read_text()
                 self.assertIn(f"]({url})", guide)
                 self.assertIn(f"]({url}.sha256)", guide)

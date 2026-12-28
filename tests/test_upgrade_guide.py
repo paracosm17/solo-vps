@@ -17,7 +17,7 @@ class UpgradeGuideTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, temp, ignore_errors=True)
         for path in (
             "config/coolify-release.yml",
-            "README.md",
+            "README.en.md",
             "ROADMAP.md",
             "docs/upgrades.md",
             "docs/index.md",
@@ -110,7 +110,7 @@ class UpgradeGuideTests(unittest.TestCase):
 
     def test_missing_readme_navigation_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "https://docs.solo-vps.smisla.net/upgrades/", "https://docs.solo-vps.smisla.net/update/")
+        self.mutate(root, "README.en.md", "https://docs.solo-vps.smisla.net/upgrades/", "https://docs.solo-vps.smisla.net/update/")
         with self.assertRaises(ContractError):
             validate_upgrade_guide(root)
 

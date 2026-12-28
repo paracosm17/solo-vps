@@ -16,7 +16,7 @@ bin/solo-vps maintenance plan docker --json
 The package workflow reads the system's authenticated APT indexes. It does not refresh them. `index_freshness` stays `UNKNOWN`. Manage index refresh separately, before making a plan. Use the system Python with `python3-apt` and the guided Deb822 Ubuntu and Docker sources. Check `blocked`, `ubuntu_security_outside_profile`, the proposed versions and `reboot_pending`.
 
 - `docker` covers already installed Docker CE 29, its CLI and rootless extras, containerd 2, Compose 2 or 5 and Buildx 0. Changes stay in the same major series. A daemon restart can affect all workloads.
-- `ubuntu` covers [listed utilities and libraries](https://github.com/paracosm17/solo-vps/blob/v1.9.0/scripts/maintenance_packages.py) with a `noble-security` candidate. New dependencies, removals, holds and version conflicts need a separate review. Arrange kernel updates and any reboot yourself.
+- `ubuntu` covers [listed utilities and libraries](https://github.com/paracosm17/solo-vps/blob/v2.0.0/scripts/maintenance_packages.py) with a `noble-security` candidate. New dependencies, removals, holds and version conflicts need a separate review. Arrange kernel updates and any reboot yourself.
 - `coolify` uses [Stable](upgrades.md). Review migrations and release compatibility. A pending Stable job must finish with its original checkout.
 
 **Check `reconnect_if_stale` before approving Docker.** A daemon update can leave the running proxy and Sentinel attached to a retired socket. Approval includes at most one conditional restart of each of these two containers, by exact ID, proxy first. This may interrupt HTTPS. The terminal check compares active sockets, tests the dashboard over TLS and waits for a new Sentinel report. Test your own application routes separately. Another direct socket client, an unsupported mount or an altered workload requires operator review.
@@ -62,18 +62,20 @@ bin/solo-vps maintenance resume docker --approve-plan "${DOCKER_PLAN:?}" \
 
 Even a crash between recording `INSTALLING` and invoking dpkg can leave `BEFORE`. Never clear a lock by hand. `VERIFIED_AFTER_INTERRUPTION` leaves the installer outcome unknown. `VERIFIED_AFTER_INSTALLER_ERROR` retains the failure and exits nonzero despite matching versions. Preserve the latest receipt and investigate the logs before continuing. A package downgrade is outside this workflow.
 
-## Select the Solo VPS source as administrator
+## Select the Solo VPS source as administrator {#select-source}
 
 Use the administrator's original account and ordinary `state/cli` registration with a verified SSH pin. Keep the configuration, inventory and Ansible dependencies outside both source directories. Prepare a clean sibling checkout of the desired official tag. The selector checks GitHub, the registered host and both manifests. The current maintenance tool performs both observations. A full audit is separate.
 
-Run the selector below from a verified full checkout of v1.9.0. It must recognize both the current and requested tags. Older selectors may reject the new tag with `SELECT_RELEASE`. Use the same selector to plan a return to the prior checkout.
+Run the selector below from a verified full checkout of v2.0.0. It must recognize both the current and requested tags. Older selectors may reject the new tag with `SELECT_RELEASE`. Use the same selector to plan a return to the prior checkout.
 
 ```bash
 bin/solo-vps maintenance status solo
-bin/solo-vps maintenance plan solo --checkout "${STAGED:?}" --tag v1.9.0
-bin/solo-vps maintenance apply solo --checkout "$STAGED" --tag v1.9.0 \
+bin/solo-vps maintenance plan solo --checkout "${STAGED:?}" --tag v2.0.0
+bin/solo-vps maintenance apply solo --checkout "$STAGED" --tag v2.0.0 \
   --approve-plan "${SOLO_PLAN:?}" --exclusive --restore-tested
 "$STAGED/bin/solo-vps" status --json
 ```
 
-`SOURCE_SELECTED` changes only the source and release in the registration. The installed launcher, root checkout, SSH identity and host services are unchanged. Use `maintenance status solo` after a lost reply or `SELECTED_RECHECK`. To return, plan and approve the prior sibling tag. This release accepts matching v1.2.0 through v1.9.0 registrations and manifests. Finish active work before switching. [Existing observers](existing.md) keep their own reader procedure.
+`SOURCE_SELECTED` changes only the source and release in the registration. The installed launcher, root checkout, SSH identity and host services are unchanged. Use `maintenance status solo` after a lost reply or `SELECTED_RECHECK`. To return, plan and approve the prior sibling tag. This release accepts matching v1.2.0 through v2.0.0 registrations and manifests. Finish active work before switching. [Existing observers](existing.md) keep their own reader procedure.
+
+After each selection, including a return to the original checkout, check `status --json`, `next --json` and `diagnose --brief` from the full v2.0.0 checkout. The last two combine a current host observation with private history. A successful initial registration may still refer to the earlier commit. The v2.0.0 reader recognizes it by the original operation, time and exact registration fields. These fields show local consistency. The report alone cannot establish the historical commit or who selected a version. The reader checks the current source independently. Older readers may report `REPORT_UNCLEAR` here. If the v2.0.0 reader also stops, preserve the report, check `logs --json` privately and resolve the discrepancy before any further change.

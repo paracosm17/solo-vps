@@ -15,7 +15,7 @@ class ContractError(ValueError):
 CONTRACT = "docs/contracts/external-uptime-policy.yml"
 GUIDE = "docs/operations/external-uptime.md"
 MAKEFILE = "Makefile"
-README = "README.md"
+README = "README.en.md"
 MKDOCS = "mkdocs.yml"
 RUNTIME = "scripts/external_uptime.py"
 

@@ -104,7 +104,7 @@ def validate(root: Path) -> None:
             if language == "zh" and not re.search(r"[\u4e00-\u9fff]", path.read_text(encoding="utf-8")):
                 raise ContractError(f"missing Chinese content: {path.relative_to(docs)}")
 
-    readmes = {f"README{suffix}.md" for suffix in locales.values()}
+    readmes = {"README.md", "README.en.md", "README.zh-CN.md"}
     for name in sorted(readmes):
         text = (root / name).read_text(encoding="utf-8")
         for other in readmes - {name}:

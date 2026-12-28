@@ -6,7 +6,7 @@
 
 ## 选择更新渠道
 
-**Reviewed** 默认安装 Coolify 4.7.10。v1.9.0 可以主动选择实验性的 **Stable** 渠道，用于检查同一小版本分支内兼容的补丁。升级 Solo VPS 命令行工具本身不会更新 Coolify。
+**Reviewed** 默认安装 Coolify 4.7.10。v2.0.0 可以主动选择实验性的 **Stable** 渠道，用于检查同一小版本分支内兼容的补丁。升级 Solo VPS 命令行工具本身不会更新 Coolify。
 
 ### Reviewed 更新步骤
 
@@ -26,9 +26,9 @@
 
 ## 1. 查找经过审核的更新
 
-### 使用 v1.9.0 命令行工具比较版本
+### 使用 v2.0.0 命令行工具比较版本
 
-在 Linux 或 WSL 上从已核验的 v1.9.0 源码目录选择以下一条命令。此时保留原来注册的源码。
+在 Linux 或 WSL 上从已核验的 v2.0.0 源码目录选择以下一条命令。此时保留原来注册的源码。
 
 | 要解决的问题 | 命令 | 读取范围 |
 | --- | --- | --- |
@@ -40,7 +40,7 @@
 
 **以 v0.2.9 为示例目标。** 从 v0.2.7 出发，已经发布的清单给出 Coolify 4.7.3 → 4.7.8（v0.2.8）→ 4.7.10（v0.2.9）的路径。Coolify 发布 4.7.11 后，路径不会自动添加一步。从 v0.2.6 出发，路径会在 v0.2.7 之前中断，因为它要求 4.6.0，而更早的发行版提供 4.5.3。请保留可用的安装，先调查缺失的升级路径。不要用上游安装脚本跳过这一步。
 
-联机报告返回 `ROUTE_FOUND` 时，**只预览第一步**。对上面的示例，运行 `bin/solo-vps update --plan --tag v0.2.8`。阅读对应的发布说明并完成下文的恢复准备。实际修改仍按 对应版本的手动流程执行。每次更新后核对应用、HTTPS、面板和 Sentinel，再确认实际版本。手动更新可能导致命令行的注册记录落后于实际状态。发现不一致时停止，并保留注册和日志。此版本无法激活新登记的源码。
+联机报告返回 `ROUTE_FOUND` 时，**只预览第一步**。对上面的示例，运行 `bin/solo-vps update --plan --tag v0.2.8`。阅读对应的发布说明并完成下文的恢复准备。实际修改仍按对应版本的手动流程执行。每次更新后核对应用、HTTPS、面板和 Sentinel，再确认实际版本。手动更新可能导致命令行的注册记录落后于实际状态。发现不一致时停止，并保留注册和日志。版本规划保留原有注册。对于兼容的普通注册，请使用[独立的源码选择流程](../maintenance.md#select-source)。
 
 主机不可用、观测结果过期、有尚未完成的操作、标签未经核验、代理镜像不同或缺少 Sentinel 记录时，请停止。Traefik 变更需单独审核。容器检查使用经过核验的 x86_64 镜像标识。在 ARM64 上，报告会显示观察到的版本，但不会生成针对该主机的预览。主机就绪须按镜像身份和运行状态共同验证。 [代理指南中的 JSON 和适用范围](../agents.md)
 
@@ -82,7 +82,7 @@ Coolify 的通知只表明官方发布了新版本。通过 **Reviewed** 更新�
 
 ```bash
 make paths
-printf '%s' 'Solo VPS tag from GitHub Releases (v1.9.0): '; read -r RELEASE_VERSION
+printf '%s' 'Solo VPS tag from GitHub Releases (v2.0.0): '; read -r RELEASE_VERSION
 make source-update-prepare RELEASE_VERSION="$RELEASE_VERSION" && cd "../solo-vps-$RELEASE_VERSION"
 ```
 
@@ -98,7 +98,7 @@ make updates-plan
 
 所有命令均成功后再继续。新旧目录的配置和清单路径应一致。准备过程会保留旧源码目录，也不会更新 VPS。旧目录中如有本地改动，或目标目录已经存在，请先另行检查。
 
-后续命令在新目录中执行。如果控制端在 VPS 上运行，可将旧的 `~/solo-vps` 单独保存，再将新源码放到此标准路径。 [目录切换步骤](../upgrades.md#retest-an-existing-vps-after-a-source-fix)
+在原路径保留两份源码。仅准备新目录不会改变启动器或控制端注册。要更新客户端，请使用 [`install --fetch`](../command-reference.md#refresh-launcher)。要切换兼容注册的源码或回退，请按 [`maintenance plan solo` 和 `maintenance apply solo`](../maintenance.md#select-source) 操作。现有观察模式使用[单独的读取器流程](../existing.md)。
 
 ## 4. 如果所选版本有要求，更新 Coolify
 
@@ -201,7 +201,7 @@ make audit
 
 ### 在 VPS 上试用 Stable {#try-stable-on-the-vps}
 
-在**由向导配置的 Ubuntu 24.04 amd64 VPS 上**打开可信且独立核验过的 v1.9.0 源码。保留原来的向导目录，以该主机管理员身份运行。Stable 直接读取主机上受保护的安装历史，无需在工作电脑注册。向导须已成功安装集成版 Coolify 4.7.10，并达到 **Dashboard ready**。
+在**由向导配置的 Ubuntu 24.04 amd64 VPS 上**打开可信且独立核验过的 v2.0.0 源码。保留原来的向导目录，以该主机管理员身份运行。Stable 直接读取主机上受保护的安装历史，无需在工作电脑注册。向导须已成功安装集成版 Coolify 4.7.10，并达到 **Dashboard ready**。
 
 ```bash
 sudo bin/solo-vps update --channel stable --plan
@@ -237,7 +237,7 @@ sudo bin/solo-vps update --channel stable --cancel-plan PLAN_ID
 
 如果冷迁移后面板还能使用，但 Stable 返回 `RECOVERY_REQUIRED`，请按[恢复管理记录的指南](../move.md#recover-management)操作。恢复并验证后的安装仍用原有计划和执行命令。在通过向导配置的 amd64 主机上，Stable 状态检查以及另行批准的补丁更新可以接受匹配的 Docker Hub Traefik 3.8.3 镜像。代理更新和首次安装的固定版本仍由各自流程决定。
 
-对于 v1.9.0，在已注册控制端运行 [`solo-vps status --json`](status-and-logs.md)，如果主机正常且补丁已验证，会返回 `"channel":"stable"`。例如，Coolify 4.7.11 可与已识别的 Traefik 3.8.2 和 Sentinel 1.1.10 一起运行。默认的 `versions` 命令会将主机与 Reviewed 比较，仍可能返回 `VERSION_DRIFT`。如需检查其他补丁，请在 VPS 上运行 `sudo bin/solo-vps update --channel stable --plan`，并保留原注册记录和向导目录。
+对于 v2.0.0，在已注册控制端运行 [`solo-vps status --json`](status-and-logs.md)，如果主机正常且补丁已验证，会返回 `"channel":"stable"`。例如，Coolify 4.7.11 可与已识别的 Traefik 3.8.2 和 Sentinel 1.1.10 一起运行。默认的 `versions` 命令会将主机与 Reviewed 比较，仍可能返回 `VERSION_DRIFT`。如需检查其他补丁，请在 VPS 上运行 `sudo bin/solo-vps update --channel stable --plan`，并保留原注册记录和向导目录。
 
 ## 新主机上的 Traefik 3.8.2 或 3.8.3
 
@@ -251,7 +251,7 @@ sudo bin/solo-vps update --channel stable --cancel-plan PLAN_ID
 
 在工作电脑上每次轮询运行一次 `bin/solo-vps versions --watch --json`，无需注册。它比较最新发布的 Solo VPS 清单中已验证的版本与 Coolify、Traefik 和 Sentinel 的已发布版本。`MAJOR`、`MINOR` 和 `PATCH` 只表示版本号哪一部分发生变化。等待兼容性审核期间，保留现有固定版本。上游信息不完整或更旧时，命令返回 2。命令不会安装定时器。
 
-v1.9.0 命令行工具可以在所有者审核后准备**一个源码副本**。从能访问 VPS 的已注册控制端运行 `bin/solo-vps versions`。只有报告给出更新步骤时，才将 `TAG` 设为第一步建议的标签。遇到警告时停止并检查恢复路径。分开运行下列命令。
+v2.0.0 命令行工具可以在所有者审核后准备**一个源码副本**。从能访问 VPS 的已注册控制端运行 `bin/solo-vps versions`。只有报告给出更新步骤时，才将 `TAG` 设为第一步建议的标签。遇到警告时停止并检查恢复路径。分开运行下列命令。
 
 ```bash
 read -r -p 'First tag from the reviewed route: ' TAG

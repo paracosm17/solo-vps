@@ -14,7 +14,7 @@ FILES = (
     "docs/operations/external-uptime.md",
     "scripts/external_uptime.py",
     "Makefile",
-    "README.md",
+    "README.en.md",
     "docs/index.md",
 )
 

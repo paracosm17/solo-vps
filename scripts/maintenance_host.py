@@ -33,7 +33,7 @@ def unit(key):
 def implementation():
     return digest(encode([stable.controller(), *[digest((ROOT / "scripts" / name).read_bytes())
                         for name in ("maintenance_host.py", "maintenance_packages.py", "maintenance_clients.py",
-                                     "operator_maintenance.py",
+                                     "operator_maintenance.py", "maintenance_arguments.py",
                                      "portable_init.py", "portable_model.py", "portable_target.py",
                                      "existing_common.py")]]))
 

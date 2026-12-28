@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 288" width="1200" height="288" role="img" aria-labelledby="title desc">
-  <title id="title">Solo VPS</title>
-  <desc id="desc">Ubuntu and Coolify. A terminal and two server layers connected to a private network.</desc>
+<svg lang="ru" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 288" width="1200" height="288" role="img" aria-labelledby="title desc">
+  <title id="title">Solo VPS · Ubuntu и Coolify</title>
+  <desc id="desc">Терминал и серверы в частной сети. Проект студии смысла.нет</desc>
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="1" y2="0.25">
       <stop stop-color="#0d162b"/>
@@ -42,7 +42,7 @@
     <use href="#layer"/>
     <path d="m-57-18 44 18-44 18M9 18h49" stroke="#fff" fill="none" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
-  <g transform="translate(50 83) scale(3.4)">
+  <g transform="translate(50 53) scale(3.4)">
     <rect width="36" height="36" rx="10" fill="#2164ef"/>
     <g stroke="#fff" fill="none" stroke-width="2" stroke-linejoin="round">
       <rect x="7.8" y="8.5" width="20.4" height="7.3" rx="2.4"/>
@@ -51,7 +51,10 @@
     </g>
   </g>
   <g font-family="Inter, Arial, sans-serif">
-    <text x="202" y="151" font-size="98" font-weight="750" letter-spacing="-4.2" fill="#fafcff">Solo VPS</text>
-    <text x="208" y="216" font-size="44" font-weight="500" letter-spacing="-.8" fill="#bad7ff">Ubuntu + Coolify</text>
+    <text x="202" y="121" font-size="98" font-weight="750" letter-spacing="-4.2" fill="#fafcff">Solo VPS</text>
+    <text x="208" y="186" font-size="44" font-weight="500" letter-spacing="-.8" fill="#bad7ff">Ubuntu и Coolify</text>
+    <a href="https://smisla.net/">
+      <text x="50" y="251" font-size="38" font-weight="500" fill="#79efd2">Проект студии смысла.нет</text>
+    </a>
   </g>
 </svg>

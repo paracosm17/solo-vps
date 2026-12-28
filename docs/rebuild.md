@@ -4,7 +4,7 @@ Protect one small Coolify installation against loss of the machine and its local
 
 ## Check the scope first
 
-The installed launcher reports `FULL_SOURCE`. Use the full **v1.9.0** checkout on a trusted Linux controller and a separate root-owned copy at `/root/solo-rebuild` on each host. Use `umask 077` before checkout. The controller needs Python, OpenSSH, age and PyYAML available to `/usr/bin/python3 -I` (Ubuntu package `python3-yaml`). Both hosts need the same reviewed images, Docker Compose, PyYAML and a guided Ubuntu 24.04 amd64 installation with `ops` and guest SSH port 22. Install `age` on the source.
+The installed launcher reports `FULL_SOURCE`. Use the full **v2.0.0** checkout on a trusted Linux controller and a separate root-owned copy at `/root/solo-rebuild` on each host. Use `umask 077` before checkout. The controller needs Python, OpenSSH, age and PyYAML available to `/usr/bin/python3 -I` (Ubuntu package `python3-yaml`). Both hosts need the same reviewed images, Docker Compose, PyYAML and a guided Ubuntu 24.04 amd64 installation with `ops` and guest SSH port 22. Install `age` on the source.
 
 This experimental profile covers a single Reviewed 4.7.10 host, Sentinel 1.1.5, one local panel server and one to four [Portable services](portable.md). Each service must match the template on disk and in Coolify. Use local volumes on the system filesystem. One control dump may occupy up to 24 MiB. Application dumps and uploads together may occupy up to 64 MiB. The serialized generation has a separate 128 MiB limit.
 
@@ -62,7 +62,7 @@ bin/solo-vps rebuild inspect "${copy_args[@]}" --json
 
 ## 3. Isolate an empty replacement
 
-**A specially prepared empty host is an external prerequisite.** The normal [setup walkthrough](setup.md) asks you to register an owner. That path produces an occupied panel. Stop before registration. Never delete accounts, edit setup records or expose an unclaimed panel to satisfy a check. This release provides no automatic preparation of an ownerless replacement. The tested procedure is the [isolated KVM rehearsal](https://github.com/paracosm17/solo-vps/blob/v1.9.0/experiments/topology/lab/REBUILD.md).
+**A specially prepared empty host is an external prerequisite.** The normal [setup walkthrough](setup.md) asks you to register an owner. That path produces an occupied panel. Stop before registration. Never delete accounts, edit setup records or expose an unclaimed panel to satisfy a check. This release provides no automatic preparation of an ownerless replacement. The tested procedure is the [isolated KVM rehearsal](https://github.com/paracosm17/solo-vps/blob/v2.0.0/experiments/topology/lab/REBUILD.md).
 
 Before platform setup, isolate the replacement at the provider or lab boundary. Keep independent console access and a second verified SSH session with sudo. The replacement needs its own machine ID, host and administrator keys, panel SSH key, and guided Solo VPS registration with the platform step complete and a successful verification. The ordinary host checks require the registered public IPv4 address on a local interface. The panel must have zero users, projects, deployments and services. Use the same panel name, private resolution to this machine, an independent TLS key, the pinned proxy and a certificate chain trusted by the host and every new Sentinel. Do not move public traffic. Supply the same platform images and preload the exact application and PostgreSQL images. Set `TARGET` to the separate workspace from step 1.
 

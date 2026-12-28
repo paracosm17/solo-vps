@@ -1,26 +1,23 @@
 # Solo VPS
 
-<p data-solo-home>Solo VPS 可在一台 Ubuntu 服务器上配置 Docker 和 Coolify。通过 Coolify 控制面板，你可以部署应用、创建数据库、绑定域名并启用 HTTPS。</p>
+<p data-solo-home>先在一台 Ubuntu VPS 上安装 Coolify。需要更多资源时，可在同一面板下添加部署工作节点。AI 代理可以先确认每台机器的职责和负责人。</p>
 
 <div class="intro-actions" markdown="span">[快速入门](quick-start.md) [命令参考](command-reference.md)</div>
 
-**[Mini](mini.md)** 在 Ubuntu 24.04 amd64 上为一台应用服务器增加一个独立 HTTPS 入口。可信执行器可以运行已签署的计划。默认仍为单机安装。
+## 选择任务
 
-已有入口和备份？先用离线示例[检查现有基础设施](existing.md)。
-
-需要更多容量？在私有网络中[准备专用部署节点](workers.md)，再用实验性的[服务器清单](nodes.md)将其注册到 Coolify 4.7.13。入口主机维持原有角色。
-
-两台主机就绪后，在维护窗口中[迁移符合条件的服务](portable.md)。核对数据库和上传文件后，再决定哪一侧可以写入。
-
-更新面板、Docker 或 Ubuntu 之前，先[检查单项维护计划](maintenance.md)。管理员可另行选择已准备的兼容版本。
-
-在预先准备好且未注册用户的隔离主机上[演练恢复](rebuild.md)。核验 Coolify、可迁移服务的数据库和上传文件，再单独决定何时切换流量。
-
-需要安装已审查的安全更新？可以[委托一次安装](delegation.md)。所有者在离线工作站签署软件包计划，智能体只需两条受限命令即可启动任务并查看结果。
-
-迁移应用前先[比较主机](advisor.md)。运行 `bin/solo-vps advisor demo` 查看旧服务器仍然在用时，流量费用会如何变化。
-
-连接中断？[离线阅读已保存的结果](receipts.md)，无需向代理提供服务器权限。
+- **了解现有主机**<br>
+  [查找本机指南](orientation.md)，[离线阅读已保存的结果](receipts.md)。
+- **向 Coolify 添加服务器**<br>
+  查看[节点清单](nodes.md)并[准备专用工作节点](workers.md)。流量入口保留原有职责。
+- **分离流量入口和应用**<br>
+  新环境请查看 [Mini](mini.md)，现有网络可用[观察模式](existing.md)保留原有责任划分。
+- **确定应用部署位置**<br>
+  [比较容量、延迟和费用](advisor.md)，然后检查是否支持[迁移](portable.md)。
+- **更新一个组件**<br>
+  [规划单项维护](maintenance.md)。单次安全更新可单独[签名授权](delegation.md)。
+- **演练整机丢失**<br>
+  [选择恢复流程](disaster-recovery.md)。[隔离重建](rebuild.md)需要专门准备的空白主机。
 
 ## 从哪里开始
 

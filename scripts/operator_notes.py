@@ -14,7 +14,7 @@ from scripts.existing_common import digest, encode, publish, require
 RELEASE = "v1.1.0"
 ROLES = {"edge": "External ingress. Keep Docker and the panel off this host.",
          "origin": "External application node. Keep the only Coolify controller and application databases here."}
-OWNER = ".fleet-guide-v1"
+OWNER = guide.EXTERNAL_MARKER
 
 
 def documents(role):
@@ -63,18 +63,13 @@ def match(fd, role):
 
 
 def inspect():
-    result = guide.inspect()
-    if result["reason_code"] != "GUIDE_CONFLICT":
-        return result
-    try:
-        with guide.directory(guide.DIRECTORY) as fd:
-            for role in ROLES:
-                if match(fd, role):
-                    return dict(result, reason_code="GUIDE_OK", request_ok=True, exit_code=0,
-                                guide_release=RELEASE, role="external-" + role, runtime="UNKNOWN")
-    except (guide.Conflict, OSError):
-        pass
-    return result
+    def external(fd):
+        for role in ROLES:
+            if match(fd, role):
+                return "external-" + role, RELEASE
+        raise guide.Conflict()
+
+    return guide.inspect(external=external)
 
 
 def pointers(admin):

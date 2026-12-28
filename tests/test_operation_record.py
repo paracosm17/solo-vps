@@ -96,6 +96,41 @@ class OperationRecordTests(unittest.TestCase):
             store.publish(oversized_json)
         self.assertFalse(self.root.exists())
 
+    def test_duplicate_metadata_fields_are_refused_even_if_last_value_matches(self):
+        store = operation_record.OperationRecordStore(self.root)
+        path = store.publish(result("op-real"))
+        sidecar = store.metadata / (path.name + ".json")
+        for item in (store.pointer, sidecar):
+            original = item.read_bytes()
+            item.write_bytes(b'{"operation_id":"other",' + original[1:])
+            with self.assertRaises(operation_record.OperationRecordError):
+                store.latest_entry()
+            item.write_bytes(original)
+            self.assertEqual(store.latest_id(), "op-real")
+
+    def test_republishing_malformed_older_record_does_not_replace_latest(self):
+        store = operation_record.OperationRecordStore(self.root)
+        first = store.publish(result("op-a"))
+        store.publish(result("op-b"))
+        sidecar = store.metadata / (first.name + ".json")
+        marker = json.loads(sidecar.read_bytes())
+        before = (store.pointer.read_bytes(), store.pointer.stat().st_ino, first.stat().st_mtime_ns)
+        for key, invalid in (("exit_code", 0.0), ("exit_code", False), ("schema_version", 1.0),
+                             ("schema_version", True)):
+            with self.subTest(field=key, value=invalid):
+                malformed = dict(marker, result=dict(marker["result"], **{key: invalid}))
+                raw = json.dumps(malformed).encode()
+                sidecar.write_bytes(raw)
+                with self.assertRaises(operation_record.OperationRecordError):
+                    store.publish(result("op-a"))
+                self.assertEqual(sidecar.read_bytes(), raw)
+                self.assertEqual((store.pointer.read_bytes(), store.pointer.stat().st_ino,
+                                  first.stat().st_mtime_ns), before)
+                self.assertEqual(store.latest_result()["operation_id"], "op-b")
+        sidecar.write_text(json.dumps(marker))
+        store.publish(result("op-a"))
+        self.assertEqual(store.latest_id(), "op-a")
+
     def test_legacy_markdown_only_sidecar_remains_readable(self) -> None:
         store = operation_record.OperationRecordStore(self.root)
         store.publish(result("op-2026-0001"))

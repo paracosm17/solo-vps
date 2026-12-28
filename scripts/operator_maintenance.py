@@ -1,33 +1,9 @@
 """A single explicit maintenance decision, with execution owned by each subsystem."""
 import os
-from pathlib import Path
 import re
 
 from scripts.existing_common import HEX, Stop, reply, require
 from scripts import operator_stable as stable
-
-
-def parser(commands):
-    task = commands.add_parser("maintenance", allow_abbrev=False,
-                               help="inspect software or review one compatible action on a guided host")
-    actions = task.add_subparsers(dest="action", required=True)
-    for name in ("status", "plan", "apply", "resume", "cancel"):
-        step = actions.add_parser(name, allow_abbrev=False)
-        if name == "status":
-            step.add_argument("component", choices=("host", "solo"), nargs="?", default="host")
-        else:
-            choices = ("solo", "coolify", "docker", "ubuntu") if name in ("plan", "apply") else (
-                "coolify", "docker", "ubuntu")
-            step.add_argument("component", choices=choices)
-        if name in ("plan", "apply"):
-            step.add_argument("--checkout", type=Path, help="verified sibling checkout for solo")
-            step.add_argument("--tag", help="exact published tag for solo")
-        if name in ("apply", "resume", "cancel"):
-            step.add_argument("--approve-plan", required=True)
-            step.add_argument("--exclusive", action="store_true", required=True, help="other writers are paused")
-            step.add_argument("--restore-tested", action="store_true", required=True,
-                              help="a separate recovery copy has been restored and checked")
-        step.add_argument("--json", action="store_true", help="always returns one JSON document")
 
 
 def coolify(args):

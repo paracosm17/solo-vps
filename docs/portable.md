@@ -4,7 +4,7 @@ Move a portable Coolify application with its PostgreSQL database and uploads bet
 
 ## Check compatibility
 
-This experimental workflow requires an application designed for the [portable service template](https://github.com/paracosm17/solo-vps/blob/v1.9.0/templates/portable/compose.yaml). For an existing service with its own layout, use the [move inventory](move.md) first. Importing an arbitrary deployment, including its environment, routes and jobs, needs a separate procedure.
+This experimental workflow requires an application designed for the [portable service template](https://github.com/paracosm17/solo-vps/blob/v2.0.0/templates/portable/compose.yaml). For an existing service with its own layout, use the [move inventory](move.md) first. Importing an arbitrary deployment, including its environment, routes and jobs, needs a separate procedure.
 
 - The tested pair is a guided Ubuntu 24.04 amd64 host on Stable Coolify 4.7.13 and a [worker](workers.md) already [enrolled](nodes.md) with that panel. Keep Mini, ingress hosts and other host profiles out of this procedure. Check the worker and panel separately. No host operation may be pending.
 - Use one trusted web process in the foreground as UID and GID `10001`, Python 3, `/usr/bin/psql`, a read-only root filesystem and only the two web mounts in the template. `GET http://127.0.0.1:8080/health` must return HTTP 200 with exactly `ready`. No other writers, public ports, independent jobs, automatic migrations or schema changes during the move.
@@ -15,7 +15,7 @@ This experimental workflow requires an application designed for the [portable se
 
 ## Prepare two services
 
-Use the verified full v1.9.0 checkout on each machine. The installed launcher returns `FULL_SOURCE`. For the **first** deployment, run the following from a root-owned checkout on the source. On the other machine use `target` in both commands. Each plan returns a `plan_id`. Review it, then set `PLAN` to that value for the matching action. Never initialize an existing directory.
+Use the verified full v2.0.0 checkout on each machine. The installed launcher returns `FULL_SOURCE`. For the **first** deployment, run the following from a root-owned checkout on the source. On the other machine use `target` in both commands. Each plan returns a `plan_id`. Review it, then set `PLAN` to that value for the matching action. Never initialize an existing directory.
 
 ```bash
 sudo bin/solo-vps migrate init-plan --slot blog --mode source

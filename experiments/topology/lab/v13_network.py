@@ -1,5 +1,6 @@
 """Private guest-to-guest controls. No host interfaces or production routing."""
 import json
+import re
 import subprocess
 import sys
 
@@ -11,8 +12,8 @@ SHARE = "/opt/solo-lab/v13"
 PEER = "192.168.247.1"
 
 
-def worker(cmd, check=True):
-    return p.invoke("edge", "sudo -n /bin/bash -seu", cmd.encode(), check=check)
+def worker(cmd, check=True, *, node="edge"):
+    return p.invoke(node, "sudo -n /bin/bash -seu", cmd.encode(), check=check)
 
 
 def panel(cmd, data=b"", check=True):
@@ -71,29 +72,49 @@ def active():
     print("PASS active connection prevented both plans, preserved receipt and session")
 
 
-def unauthorized():
-    # Pair-only alias. Require a positive pin on port 22 from this alias first.
-    alt = "192.168.247.9"
-    route, = json.loads(panel("ip -j route get " + PEER).stdout)
+def unauthorized(node="edge"):
+    # Prove access on port 22 from a second source before checking the blocked port.
+    peer, alt, share = {"edge": (PEER, "192.168.247.9", SHARE),
+                        "extra": ("192.168.246.1", "192.168.246.9", "/opt/solo-lab/extra")}[node]
+    need(node in p.NODES, "worker")
+    route, = json.loads(panel("ip -j route get " + peer).stdout)
     nic = route["dev"]
-    other = json.loads((w.state() / "worker.json").read_text())["interface"]
+    other = json.loads((w.state(node) / "worker.json").read_text())["interface"]
+    need(all(re.fullmatch("[a-zA-Z0-9_.-]{1,15}", n) for n in (nic, other)), "invalid interface")
     panel(f"sudo -n ip addr add {alt}/32 dev {nic}")
     try:
-        worker(f"ip route add {alt}/32 dev {other}")
+        worker(f"ip route add {alt}/32 dev {other}", node=node)
         try:
             base = (f"sudo -n ssh -F /dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -o BatchMode=yes "
-                    f"-o UserKnownHostsFile={SHARE}/pin -o GlobalKnownHostsFile=/dev/null "
+                    f"-o UserKnownHostsFile={share}/pin -o GlobalKnownHostsFile=/dev/null "
                     f"-o StrictHostKeyChecking=yes -o HostKeyAlias=worker -o ConnectTimeout=4 "
-                    f"-i {SHARE}/deploy -b {alt} ")
-            control = panel(base + f"root@{PEER} true", check=False)
+                    f"-i {share}/deploy ")
+            control = panel(base + f"-b {alt} root@{peer} true", check=False)
             need(control.returncode == 255 and b"Permission denied" in control.stderr, "wrong source control")
-            refusal = panel(base + f"-p 2222 root@{PEER} true", check=False)
-            need(refusal.returncode == 255 and b"timed out" in refusal.stderr.lower(), "wrong source allowed")
+            # Distinguish a transport timeout from a stalled SSH banner
+            # after a successful connection. Address control is on this link only.
+            probe = b"""import socket, sys
+source, peer = sys.argv[1:]
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    s.settimeout(4)
+    s.bind((source, 0))
+    try:
+        s.connect((peer, 2222))
+    except TimeoutError:
+        print('TCP_TIMEOUT')
+    else:
+        raise SystemExit('deployment listener was reachable')
+"""
+            denied = panel(f"/usr/bin/python3 -IB - {alt} {peer}", probe)
+            need(denied.stdout == b"TCP_TIMEOUT\n", "wrong source allowed")
+            # A matching connection should still authenticate immediately.
+            allowed = panel(base + f"-p 2222 root@{peer} id -u")
+            need(allowed.stdout.strip() == b"0", "deployment unavailable")
         finally:
-            worker(f"ip route del {alt}/32 dev {other}")
+            worker(f"ip route del {alt}/32 dev {other}", node=node)
     finally:
         panel(f"sudo -n ip addr del {alt}/32 dev {nic}")
-    print("PASS other source reaches SSH but cannot reach deployment listener")
+    print("PASS other source reaches SSH but cannot reach deployment listener", node)
 
 
 def deny(ip, port):

@@ -279,3 +279,108 @@ class Driver(unittest.TestCase):
         sent, rows = self.exercise(stalled=True)
         self.assertEqual(sent, [])
         self.assertEqual(rows[-1]["slot"], report.STOP)
+
+
+class Reports(unittest.TestCase):
+    def test_three_independent_new_reports(self):
+        from experiments.topology.lab.v20_reports import bounds
+        start, sampled = 500_000_000, 660_000_000
+        previous, current = [start-10] * 3, [sampled-1] * 3
+        self.assertTrue(bounds(start, previous, sampled, current))
+        for index in range(3):
+            for value in (0, previous[index], start, sampled-120_000_000):
+                rows = current.copy()
+                rows[index] = value
+                self.assertFalse(bounds(start, previous, sampled, rows))
+            rows = current.copy()
+            rows[index] = sampled+1
+            with self.assertRaises(ValueError):
+                bounds(start, previous, sampled, rows)
+        with self.assertRaises(ValueError):
+            bounds(start, previous, sampled, current[:-1])
+        with self.assertRaises(ValueError):
+            bounds(start, previous, start-1, previous)
+        self.assertFalse(bounds(start, current, sampled, current))
+
+    def test_one_distinct_sensor_per_server(self):
+        from experiments.topology.lab.v20_reports import matched
+        rows = [[0, "a"*64], [15, "b"*64], [3, "c"*64]]
+        seen = [value for _, value in rows]
+        keys = [0, 15, 3]
+        matched(rows, seen, keys)
+        with self.assertRaises(ValueError):
+            matched([[0, "a"*64], [3, "b"*64], [15, "c"*64]], seen, keys)
+        for invalid in (seen[::-1], [seen[0], seen[2], seen[1]], seen[:-1], [seen[0]]*3):
+            with self.assertRaises(ValueError):
+                matched(rows, invalid, keys)
+        with self.assertRaises(ValueError):
+            matched(rows, seen, [0, 3, 16])
+
+    def test_sensor_role_map_and_end_sample(self):
+        from experiments.topology.lab.v20_reports import by_role, final_sample
+        rows = [(0, 0, 800, 760), (1, 15, 800, 790), (2, 3, 800, 756)]
+        before = by_role(rows)
+        self.assertEqual(before, ([0, 15, 3], 800, [760, 790, 756]))
+        for malformed in (rows[1:], rows[::-1], [*rows[:2], (1, 3, 800, 756)],
+                          [*rows[:2], (2, 15, 800, 756)], [*rows[:2], (2, 3, 840, 756)]):
+            with self.assertRaises(ValueError):
+                by_role(malformed)
+        final_sample(*before, before)
+        for after in (([0, 3, 15], 810, before[2]), (before[0], 120000800, before[2]),
+                      (before[0], 850, [760, 851, 756]), (before[0], 810, [760, 789, 756])):
+            with self.assertRaises(ValueError):
+                final_sample(*before, after)
+
+    def test_sensor_rechecks_same_process_around_endpoint(self):
+        from experiments.topology.lab.v20_reports import sensor
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        def read(after):
+            first = b"a"*64 + b" sha256:" + b"b"*64 + b" 2026-12-28T10:06:08Z 52 0 healthy true\n"
+            rows = [first, b"https://panel.solo.test\n", after(first)]
+            probe = Mock(side_effect=[SimpleNamespace(returncode=0, stdout=value) for value in rows])
+            result = sensor("edge", invoke=probe)
+            self.assertEqual(probe.call_count, 3)
+            self.assertEqual(probe.call_args_list[0], probe.call_args_list[-1])
+            return result
+
+        self.assertTrue(read(lambda value: value))
+        for old, new in ((b" 52 ", b" 56 "), (b"08Z", b"09Z"), (b" 0 ", b" 1 "), (b"a"*64, b"c"*64)):
+            self.assertIsNone(read(lambda value: value.replace(old, new)))
+
+    def test_protect_test_guest_mounts(self):
+        from experiments.topology.lab.v20_reports import plain_paths
+        cid = "1" * 64
+        own = f"/var/lib/docker/containers/{cid}/hosts"
+        plain_paths(cid, own, [{"Destination": "/var/run/docker.sock"}, {"Destination": "/app/db"}])
+        with self.assertRaises(ValueError):
+            plain_paths(cid, "/etc/hosts", [])
+        for dest in ("/", "/etc", "/etc/ssl", "/etc/hosts", "/etc/ssl/certs",
+                     "/etc/ssl/certs/ca-certificates.crt", "/tmp/../etc", "//etc/hosts"):
+            with self.assertRaises(ValueError):
+                plain_paths(cid, own, [{"Destination": dest}])
+
+
+class DeployedWorker(unittest.TestCase):
+    def test_samples_on_both_sides_and_inside_restart(self):
+        from experiments.topology.lab.v20_cycle import summarize
+        seq = [(i, i + 100, "OK") for i in range(1, 6000, 1000)]
+        self.assertEqual(summarize(seq, 500, 4500), dict(samples=6, during=4, errors=0, max_gap_ms=1000))
+        for bad in (seq[1:], seq[:-1], seq[:3] + seq[4:5] + [(12202, 12302, "OK")],
+                    seq[:3] + [(3001, 3101, "IDENTITY")] + seq[4:], [*seq[:2], seq[1], *seq[2:]]):
+            with self.assertRaises(ValueError):
+                summarize(bad, 500, 4500)
+        with self.assertRaisesRegex(ValueError, "controls"):
+            summarize(seq, 1800, 3900)
+
+    def test_reboot_is_distinct_from_redeployment(self):
+        from experiments.topology.lab.v20_cycle import compare
+        def snapshot(panel="controller", peer="first", identity="id", started="before", receipt="receipt"):
+            return panel, (peer, [f"{identity} name image {started} 0", receipt])
+
+        compare(snapshot(), snapshot(started="after"))
+        for change in (dict(identity="other"), dict(panel="changed"), dict(peer="changed"),
+                       dict(receipt="different"), dict(started="before")):
+            with self.assertRaises(ValueError):
+                compare(snapshot(), snapshot(**{"started": "after", **change}))
