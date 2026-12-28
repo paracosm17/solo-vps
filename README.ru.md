@@ -21,7 +21,7 @@
 
 Solo VPS помогает пройти путь от чистого сервера Ubuntu до работающей панели Coolify с HTTPS. В панели можно запустить готовый сервис, развернуть образ или подключить своё приложение к GitHub Actions.
 
-**[Новое в v1.7.0](releases/v1.7.0.md) · Обновление по поручению владельца.** [Проверьте пакеты Ubuntu](docs/delegation.ru.md), подпишите заявку и поручите агенту установку. При обрыве связи агент сверит результат на сервере.
+**[Новое в v1.8.0](releases/v1.8.0.md) · Где запустить приложение?** [Сравните узлы](docs/advisor.ru.md) по запасу CPU, памяти и диска, времени ответа и стоимости. Для `bin/solo-vps advisor demo` доступ к серверам не нужен.
 
 Для пробы запустите демо из каталога проекта в Linux. Данные вымышленные, сервер и ключи не нужны.
 
@@ -53,7 +53,7 @@ bin/solo-vps nodes demo
 | Компьютер | Windows PowerShell или Linux/WSL с SSH и SCP |
 | Домен | Возможность редактировать записи DNS |
 
-Выберите **один** путь установки. В [v1.7.0](releases/v1.7.0.md) ручная установка и мастер поддерживают оба выпуска Ubuntu.
+Выберите **один** путь установки. В [v1.8.0](releases/v1.8.0.md) ручная установка и мастер поддерживают оба выпуска Ubuntu.
 
 - **[Настройте VPS и Coolify вручную](https://docs.solo-vps.smisla.net/ru/quick-start/)**, если хотите контролировать каждый шаг. В инструкции указано, когда заполнить конфигурацию и проверить вход администратора.
 - **[Запустите мастер](docs/setup.ru.md)**, если удобнее отвечать на вопросы в терминале. Понадобятся два сеанса SSH и доступ к консоли провайдера. Первого владельца зарегистрируйте в браузере.
@@ -68,11 +68,11 @@ make setup → make apply → make secure → make platform → make verify
 
 ### Обслуживание и экспериментальные функции
 
-На зарегистрированном контроллере Linux из проверенной копии v1.7.0 запустите `bin/solo-vps next`. Команда проверит текущее состояние и последний отчёт. Если операция прервалась, сохраните журнал и [выясните причину](docs/agents.ru.md) перед повтором.
+На зарегистрированном контроллере Linux из проверенной копии v1.8.0 запустите `bin/solo-vps next`. Команда проверит текущее состояние и последний отчёт. Если операция прервалась, сохраните журнал и [выясните причину](docs/agents.ru.md) перед повтором.
 
 По умолчанию канал **Reviewed** устанавливает [Coolify 4.7.10](config/coolify-release.yml). Экспериментальные **навык установки и Coolify Stable требуют Ubuntu 24.04 amd64**. Применяйте Stable только на одноразовых серверах. Переход 4.7.10 → 4.7.11 проверяли [на частных виртуальных машинах](reviews/2026-12-17-solo-vps-test-lab.md). Если действующую панель 4.7.11 уже перенесли, проверьте [условия восстановления управления](https://docs.solo-vps.smisla.net/ru/move/#recover-management).
 
-Для нового тестового VPS можно [скачать навык v1.7.0](https://github.com/paracosm17/solo-vps/releases/download/v1.7.0/solo-vps-setup.zip), [проверить его и подготовить приватный файл](docs/agents.ru.md). Передайте агенту только путь к файлу. Полную установку с `--apply` и публичным DNS ещё предстоит проверить.
+Для нового тестового VPS можно [скачать навык v1.8.0](https://github.com/paracosm17/solo-vps/releases/download/v1.8.0/solo-vps-setup.zip), [проверить его и подготовить приватный файл](docs/agents.ru.md). Передайте агенту только путь к файлу. Полную установку с `--apply` и публичным DNS ещё предстоит проверить.
 
 Попробуйте [офлайн-демо](experiments/topology/README.md) на вымышленных данных. Для действующей установки сначала проверьте [условия Mini](https://docs.solo-vps.smisla.net/ru/mini/).
 
@@ -85,7 +85,7 @@ make setup → make apply → make secure → make platform → make verify
 | Сделать копию базы или сервера | [PostgreSQL](https://docs.solo-vps.smisla.net/ru/operations/postgresql-backups/) · [Внешние копии](https://docs.solo-vps.smisla.net/ru/operations/offsite-backups/) |
 | Проверить, что сохранится при переезде | [Опись для переезда](docs/move.ru.md) (предварительная версия) |
 | Проверить существующую инфраструктуру | [Режим наблюдения](docs/existing.ru.md) |
-| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v1.7.0) |
+| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v1.8.0) |
 | Добавить уведомления, историю логов или метрики | [Uptime](https://docs.solo-vps.smisla.net/ru/operations/external-uptime/) · [Логи](https://docs.solo-vps.smisla.net/ru/operations/observability/) · [Метрики](https://docs.solo-vps.smisla.net/ru/operations/metrics/) |
 | Обновить или восстановить установку | [Как обновиться](https://docs.solo-vps.smisla.net/ru/operations/updates/) · [Восстановление VPS](https://docs.solo-vps.smisla.net/ru/disaster-recovery/) |
 | Найти нужную команду | [Справочник команд](https://docs.solo-vps.smisla.net/ru/command-reference/) |

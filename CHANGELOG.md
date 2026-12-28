@@ -6,6 +6,12 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-28
+
+- Compare private placement options using passive CPU, memory and disk readings, comparable path timings and an owner-supplied monthly budget.
+- Combine one round of role, price and workload evidence with a declared panel snapshot or a separate read-only `nodes status` projection.
+- Explain exclusions and separate a proposed server's forecast from measured options. Keep automatic changes out of the Advisor workflow.
+
 ## [1.7.0] - 2026-12-28
 
 - Ship the [personal use terms](LICENSE) for new contributions alongside the [earlier Apache terms](LICENSES/Apache-2.0.txt). The baseline is v1.6.0.
