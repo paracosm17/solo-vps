@@ -49,7 +49,7 @@ class Coverage(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     report.qualify(events, REVISION, 203)
         with self.assertRaises(ValueError):
-            report.qualify(list(series()), "2" * 40)
+            report.qualify(list(series()), "2" * 40, 203)
 
         altered = list(series())
         altered[0]["reader_files"] = altered[-1]["reader_files"] = 1
