@@ -68,7 +68,7 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
 === "ZIP"
 
-    在本地电脑上将 [v1.7.0 源码归档](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.7.0.zip)保存为 `solo-vps.zip`。其中包含 `solo-vps-1.2.0` 目录。另一个归档 `solo-vps-setup.zip` 只包含智能体技能。
+    在本地电脑上将 [v1.7.0 源码归档](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.7.0.zip)保存为 `solo-vps.zip`。其中包含 `solo-vps-1.7.0` 目录。另一个归档 `solo-vps-setup.zip` 包含智能体技能、许可证文本和源码链接。
 
     **在 VPS 上以 root 身份运行：**
 
@@ -95,9 +95,10 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
     **回到 VPS 上的 root 终端：**
 
     ```bash
-    test ! -e /root/solo-vps && test ! -e /root/solo-vps-1.2.0 &&
+    test ! -e /root/solo-vps && test ! -L /root/solo-vps &&
+    test ! -e /root/solo-vps-1.7.0 && test ! -L /root/solo-vps-1.7.0 &&
     unzip -q /root/solo-vps.zip -d /root &&
-    mv -T /root/solo-vps-1.2.0 /root/solo-vps &&
+    mv -T /root/solo-vps-1.7.0 /root/solo-vps &&
     cd /root/solo-vps && ls Makefile scripts ansible
     ```
 

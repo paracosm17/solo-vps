@@ -68,7 +68,7 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
 === "ZIP"
 
-    На рабочем компьютере сохраните [архив исходников v1.7.0](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.7.0.zip) как `solo-vps.zip`. В нём есть каталог `solo-vps-1.2.0`. Отдельный архив `solo-vps-setup.zip` содержит только навык агента.
+    На рабочем компьютере сохраните [архив исходников v1.7.0](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.7.0.zip) как `solo-vps.zip`. В нём есть каталог `solo-vps-1.7.0`. Отдельный архив `solo-vps-setup.zip` содержит навык агента, тексты лицензий и ссылку на исходники.
 
     **На VPS под root:**
 
@@ -95,9 +95,10 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
     **Вернитесь в терминал VPS под root:**
 
     ```bash
-    test ! -e /root/solo-vps && test ! -e /root/solo-vps-1.2.0 &&
+    test ! -e /root/solo-vps && test ! -L /root/solo-vps &&
+    test ! -e /root/solo-vps-1.7.0 && test ! -L /root/solo-vps-1.7.0 &&
     unzip -q /root/solo-vps.zip -d /root &&
-    mv -T /root/solo-vps-1.2.0 /root/solo-vps &&
+    mv -T /root/solo-vps-1.7.0 /root/solo-vps &&
     cd /root/solo-vps && ls Makefile scripts ansible
     ```
 

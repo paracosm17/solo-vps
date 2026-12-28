@@ -68,7 +68,7 @@ Use [Solo VPS v1.7.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.7.0
 
 === "ZIP"
 
-    On the workstation save the [v1.7.0 source archive](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.7.0.zip) as `solo-vps.zip`. It contains a `solo-vps-1.2.0` directory. The separate `solo-vps-setup.zip` contains only the agent skill.
+    On the workstation save the [v1.7.0 source archive](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.7.0.zip) as `solo-vps.zip`. It contains a `solo-vps-1.7.0` directory. The separate `solo-vps-setup.zip` contains the agent skill, license texts and a source reference.
 
     **On the VPS as root:**
 
@@ -95,9 +95,10 @@ Use [Solo VPS v1.7.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.7.0
     **Return to the VPS terminal as root:**
 
     ```bash
-    test ! -e /root/solo-vps && test ! -e /root/solo-vps-1.2.0 &&
+    test ! -e /root/solo-vps && test ! -L /root/solo-vps &&
+    test ! -e /root/solo-vps-1.7.0 && test ! -L /root/solo-vps-1.7.0 &&
     unzip -q /root/solo-vps.zip -d /root &&
-    mv -T /root/solo-vps-1.2.0 /root/solo-vps &&
+    mv -T /root/solo-vps-1.7.0 /root/solo-vps &&
     cd /root/solo-vps && ls Makefile scripts ansible
     ```
 

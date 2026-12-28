@@ -1,6 +1,7 @@
 """Archives use the selected tree. Private inputs and existing outputs never join a release."""
 from io import BytesIO
 from pathlib import Path
+import re
 import tarfile
 import tempfile
 import unittest
@@ -17,6 +18,19 @@ class ReleaseAssets(unittest.TestCase):
         self.base = Path(folder.name)
         self.stamp = "b" * 40
         self.common = {name: f"test {name}".encode() for name in assets.NOTICES}
+
+    def test_source_archive_folder_matches_release_in_each_locale(self):
+        root = Path(__file__).resolve().parents[1]
+        config = (root / "mkdocs.yml").read_text(encoding="utf-8")
+        version, = re.findall(r"^  version: v(\d+\.\d+\.\d+)$", config, re.MULTILINE)
+        folder = f"solo-vps-{version}"
+        for suffix in ("", ".ru", ".zh"):
+            with self.subTest(suffix=suffix):
+                body = (root / "docs" / f"quick-start{suffix}.md").read_text(encoding="utf-8")
+                self.assertIn(f"/archive/refs/tags/v{version}.zip", body)
+                self.assertEqual(set(re.findall(r"solo-vps-\d+\.\d+\.\d+", body)), {folder})
+                self.assertIn(f"test ! -e /root/{folder} && test ! -L /root/{folder} &&", body)
+                self.assertIn(f"mv -T /root/{folder} /root/solo-vps &&", body)
 
     def contents(self, kind, extra, *, link=None, omit=None):
         stream = BytesIO()
