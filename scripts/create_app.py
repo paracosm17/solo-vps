@@ -24,6 +24,8 @@ def create_app(destination: Path, *, root: Path = ROOT) -> Path:
         **{f"examples/hello-app/{name}": name for name in (
             "app.py", "test_app.py", "migration_preflight.py", "Dockerfile", ".dockerignore", "requirements-dev.txt", "ruff.toml",
         )},
+        "LICENSE": "LICENSE",
+        "LICENSES/Apache-2.0.txt": "LICENSES/Apache-2.0.txt",
         "templates/github-actions/app-README.md": "README.md",
         "templates/github-actions/app-gitignore": ".gitignore",
         "templates/github-actions/hello-app-ci.yml": ".github/workflows/app.yml",
@@ -40,6 +42,14 @@ def create_app(destination: Path, *, root: Path = ROOT) -> Path:
             path = staging / target
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / source, path)
+        dockerfile = staging / "Dockerfile"
+        base = dockerfile.read_text(encoding="utf-8")
+        anchor = "WORKDIR /app\n"
+        if base.count(anchor) != 1:
+            raise ValueError("unexpected starter Dockerfile")
+        dockerfile.write_text(base.replace(anchor, anchor +
+            "COPY --chmod=0444 LICENSE /app/LICENSE\n"
+            "COPY --chmod=0444 LICENSES/Apache-2.0.txt /app/LICENSES/Apache-2.0.txt\n"), encoding="utf-8")
         workflow = staging / ".github/workflows/app.yml"
         workflow.write_text(workflow.read_text(encoding="utf-8").replace("APP_DIR: examples/hello-app", "APP_DIR: ."), encoding="utf-8")
         (staging / "scripts/__init__.py").touch()

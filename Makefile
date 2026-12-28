@@ -666,7 +666,7 @@ validate-community-policy: ## Validate M28 security/contribution policy and pers
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(COMMUNITY_POLICY_VALIDATOR) .
 
 test-community-policy: ## Run local M28 community-policy positive/negative tests
-	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_community_policy
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_community_policy tests.test_release_assets
 
 validate-upgrade-guide: ## Validate M29 upgrade/recovery guidance against current project sources
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(UPGRADE_GUIDE_VALIDATOR) .

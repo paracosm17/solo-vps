@@ -16,6 +16,10 @@ class AppStarterTests(unittest.TestCase):
             self.assertIn("APP_DIR: .", (app / ".github/workflows/app.yml").read_text())
             self.assertFalse((app / ".git").exists())
             self.assertFalse((app / "config").exists())
+            for path in ("LICENSE", "LICENSES/Apache-2.0.txt"):
+                self.assertEqual((app / path).read_bytes(), (ROOT / path).read_bytes())
+                self.assertIn(f"COPY --chmod=0444 {path} /app/{path}", (app / "Dockerfile").read_text())
+                self.assertIn(f"]({path})", (app / "README.md").read_text())
             result = subprocess.run(
                 [sys.executable, "-B", "-m", "unittest", "discover", "-s", ".", "-p", "test_*.py"],
                 cwd=app, capture_output=True, text=True, timeout=60, check=False,

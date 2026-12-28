@@ -25,6 +25,17 @@ The first public release, when the project is actually ready to publish one, sho
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## Release archives from v1.7.0
+
+Use a clean checkout at the selected commit. Keep the source notices and the comparison with the v1.6.0 baseline inside the extracted directory. The documentation workflow adds them and the UI notice before computing the site digest. Publish that complete artifact. For the setup skill use a new private output directory outside the checkout.
+
+```bash
+revision=$(git rev-parse HEAD)
+python3 -IB scripts/release_assets.py solo-vps-setup "$OUT/solo-vps-setup.zip" --revision "$revision"
+```
+
+Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
+
 ## v1.7.0 verification
 
 Run `make release-dry-run RELEASE_VERSION=v1.7.0`. Preserve the checks below and compare the candidate with v1.6.0. Prepare a dedicated account with two exact sudo commands in a private guest. Keep the issuer outside the guest. Refuse mismatched, expired or revoked grants, including a change after archive verification. Check concurrent calls, interrupted installation, reboot, lost evidence, actual package effects, application data and the final review instruction. Confirm that a completed job cannot repeat an install. Distinguish fixture-only hooks from unmodified executor code. Verify the release archives, all three locales and published checksums at the final revision.

@@ -2,6 +2,8 @@
 
 A small application for exercising GitHub Actions → GHCR → Coolify.
 
+This personal tutorial comes from [Solo VPS](https://github.com/paracosm17/solo-vps) by paracosm17 and contributors. The starter sets the workflow's application directory to the repository root and includes both notices in the image. Keep [LICENSE](LICENSE) and [the earlier Apache terms](LICENSES/Apache-2.0.txt) with your copy. Identify your changes and their authors before publishing the example.
+
 Run locally with `python app.py`; open `http://localhost:8080`.
 Run tests with `python -m unittest discover -s . -p 'test_*.py'`.
 Install `requirements-dev.txt` in a local virtual environment to run Ruff lint and format checks.

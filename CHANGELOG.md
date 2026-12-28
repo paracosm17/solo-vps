@@ -8,6 +8,7 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [1.7.0] - 2026-12-28
 
+- Ship the [personal use terms](LICENSE) for new contributions alongside the [earlier Apache terms](LICENSES/Apache-2.0.txt). The baseline is v1.6.0.
 - [Authorize one Ubuntu security update](docs/delegation.md) with a separate signing key and a dedicated agent account. Limit each request to one package plan, host, boot and time window.
 - Recheck permission after download and refuse expired, revoked or changed instructions. Serialize admission with owner revocation.
 - Read the installer outcome separately from the verified package versions. Reconcile a lost reply without starting a second installation.
