@@ -114,6 +114,16 @@ python3 -Bu v20_extra.py promote register deploy check
 
 If a panel token expires, inspect the three guests and the operation in progress. Only the lab owner may request a fresh test token with `python3 -Bu v20_extra.py refresh`. If a create or deploy response is missing, inspect the guest receipts and task state. The marker records an attempt. Never remove it and repeat a request to get a clean run. If the state cannot be proved, stop and discard the private lab once it is safe to do so.
 
+## Reboot a deployed worker
+
+Before changing the monitoring fixture, run once on the original trio with both applications available. Keep the lab marker `deployed-reboot` until disposal. Inspect a failed check and do not replay the reboot on this trio.
+
+```bash
+python3 -Bu v20_cycle.py reboot-extra
+```
+
+The controller canary and the first worker's internal nginx page get separate probes. Each aims to start once a second. Require successful controls on both sides, at least three complete reads of each path during the reboot procedure and at most seven seconds between completed successes. The interval includes SSH and the check for READY. It cannot establish the other worker’s downtime or continuous availability. Check the new boot, original application container ID and image with a new start time, the first worker’s unchanged application, both registrations, two worker claims, panel processes and the private SSH boundary. The command leaves the applications in place. Continue with the separate monitoring check.
+
 ## Prove that the panel receives monitoring data
 
 The three registry entries and their panel flags alone cannot prove this. Run a separate exercise after verifying both applications. The panel and both workers must have Sentinel enabled. Confirm that no setup, change, deployment or delegated job is pending. Use only the three marked disposable machines. Do not reuse these fixtures on a live installation.

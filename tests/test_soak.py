@@ -343,3 +343,27 @@ class Reports(unittest.TestCase):
                      "/etc/ssl/certs/ca-certificates.crt", "/tmp/../etc", "//etc/hosts"):
             with self.assertRaises(ValueError):
                 plain_paths(cid, own, [{"Destination": dest}])
+
+
+class DeployedWorker(unittest.TestCase):
+    def test_samples_on_both_sides_and_inside_restart(self):
+        from experiments.topology.lab.v20_cycle import summarize
+        seq = [(i, i + 100, "OK") for i in range(1, 6000, 1000)]
+        self.assertEqual(summarize(seq, 500, 4500), dict(samples=6, during=4, errors=0, max_gap_ms=1000))
+        for bad in (seq[1:], seq[:-1], seq[:3] + seq[4:5] + [(12202, 12302, "OK")],
+                    seq[:3] + [(3001, 3101, "IDENTITY")] + seq[4:], [*seq[:2], seq[1], *seq[2:]]):
+            with self.assertRaises(ValueError):
+                summarize(bad, 500, 4500)
+        with self.assertRaisesRegex(ValueError, "controls"):
+            summarize(seq, 1800, 3900)
+
+    def test_reboot_is_distinct_from_redeployment(self):
+        from experiments.topology.lab.v20_cycle import compare
+        def snapshot(panel="controller", peer="first", identity="id", started="before", receipt="receipt"):
+            return panel, (peer, [f"{identity} name image {started} 0", receipt])
+
+        compare(snapshot(), snapshot(started="after"))
+        for change in (dict(identity="other"), dict(panel="changed"), dict(peer="changed"),
+                       dict(receipt="different"), dict(started="before")):
+            with self.assertRaises(ValueError):
+                compare(snapshot(), snapshot(**{"started": "after", **change}))
