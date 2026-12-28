@@ -20,7 +20,7 @@ bin/solo-vps advisor demo --json | jq '{reason_code, outcome, recommended, possi
 }
 ```
 
-In this example, the owner pays €32 per month for the existing servers. The application will transfer 200 GiB. The current host has 50 GiB left in its allowance and charges €0.04 for each extra GiB. Moving to the worker could save €6 per month in transfer charges. Both existing hosts would still be billed. A proposed new host fits the model at €40 but has no measured availability.
+In this example, the owner pays €32 per month for the existing servers. The application will transfer 200 GiB. The current host has 50 GiB left in its allowance and charges €0.04 for each extra GiB. Moving to the worker could save €6 per month in transfer charges. The gateway (€4), controller (€16) and worker (€12) all stay on the bill. A proposed new host fits the model at €40 but has no measured availability.
 
 ## 1. Start a private round
 
@@ -86,6 +86,7 @@ Here is the demo's `policy`. Adapt the names to your registry. Keep the outer re
 {
   "current": "primary", "clusters": ["blue", "green"], "allow_controller": false,
   "workload": {"cpu_m": 400, "ram_mib": 768, "disk_mib": 4096},
+  "resident_in_sample": {"cpu_m": 0, "ram_mib": 0, "disk_mib": 0},
   "growth": {"cpu_m": 100, "ram_mib": 256, "disk_mib": 512},
   "reserve": {"cpu_m": 200, "ram_mib": 512, "disk_mib": 1024},
   "probe": "https", "vantage": "client", "timeout_ms": 1500, "limit_ms": 180,
@@ -93,7 +94,9 @@ Here is the demo's `policy`. Adapt the names to your registry. Keep the outer re
 }
 ```
 
-- `current` is where this service runs. Use `null` for a new application. The current host needs room for `growth` and `reserve`. Other hosts also need the full `workload`. Use positive integers in millicores and MiB. Growth can be zero. `allow_controller` is required to put a new workload on the controller. Even during an idle period, the total must cover demand, growth and reserves. When the current workload alone exceeds the machine's capacity, `SOURCE_CAPACITY_CONFLICT` requires you to check the figures.
+- Set `current` to this application's host or `null` for a new application. Put the demand at your reference peak in `workload`, then add projected `growth` and a separate `reserve` for uncertainty and concurrent activity. Use integer millicores and MiB. Workload and reserve values must be positive. New placements on the controller require `allow_controller`.
+- Keep `resident_in_sample` at zero unless you have independent evidence of how much of **this** workload was already consuming each resource throughout the same sample. Give a conservative lower bound. This credit applies only on the current host and cannot exceed demand. The local sampler measures the whole host. It cannot attribute usage to an application. Contradictory figures return `SOURCE_CAPACITY_CONFLICT`.
+- For example, with 400 millicores free, a peak of 450 and 100 already in use by the app, allow 350 more. Growth of 10 and a reserve of 100 would leave a deficit of 60. With no proof of existing usage, allow the full 450. Use representative readings. `STAY` cannot guarantee capacity when neighbours and the application peak at the same time.
 - Use a single currency and integer minor units for a month. In each host row, set `fixed` to the cost independent of this application, including other known charges. For each possible destination, supply `included_gib` still available after other traffic and `overage` per extra GiB. Subtract background usage only, even for the current host. If the quota is 1000 GiB, other services use 700 and this application uses 200, enter 300. Entering 100 charges the 200 twice. Monthly totals at or above 2^53 minor units fail with `COST_RANGE`. A zero price means free. Use `null` for unknown. The simple rate model excludes tiers and currency conversion.
 - Enter estimates by hand and verify each alias, currency and period. Advisor cannot detect two prices entered against the wrong aliases. If other services already exceed their allowance, set `included_gib` to 0 and include the existing overage in `fixed`. Account separately for changes in gateway traffic, taxes and cross-region charges. A missing rate on a ready candidate can stop the comparison even if it also lacks space.
 - Fill each measured host's `timing` with `round`, `node` (alias), `started`, `observed`, `vantage`, `probe`, `timeout_ms` and `values`. Record the first start and final completion in Unix seconds. All reported series need a common time within this round. Collect 20 to 1000 comparable fresh HTTPS requests from the same vantage point within this round. Verify TLS, status and body. Use integer milliseconds, rounded up, and `null` for every failure or timeout. Advisor calculates the nearest-rank 95th percentile of successes. Any failure or a p95 above `limit_ms` excludes that path.

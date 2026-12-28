@@ -6,7 +6,7 @@ from scripts.advisor_schema import (CURRENT, DIM, LIFETIME, MONEY, REQUEST, VIEW
 from scripts.existing_common import digest, encode, require
 from scripts.node_inventory import ID, inventory
 
-FIELDS = ("current", "clusters", "allow_controller", "workload", "growth", "reserve", "probe",
+FIELDS = ("current", "clusters", "allow_controller", "workload", "resident_in_sample", "growth", "reserve", "probe",
           "vantage", "timeout_ms", "limit_ms", "currency", "budget", "transfer_gib", "minimum_saving")
 EXHAUSTED = ("CPU_MARGIN", "RAM_MARGIN", "DISK_MARGIN")
 REVIEWS = ("READY", "PENDING", "PAUSED", "RETIRED", "DRIFT", "UNKNOWN", "UNAVAILABLE")
@@ -25,6 +25,9 @@ def validate_policy(p, nodes):
     require(type(p["allow_controller"]) is bool and p["probe"] == "https"
             and type(p["vantage"]) is str and ID.fullmatch(p["vantage"]), "PATH_POLICY")
     resources(p["workload"], positive=True)
+    resident = resources(p["resident_in_sample"])
+    require(all(resident[k] <= p["workload"][k] for k in DIM)
+            and (p["current"] is not None or not any(resident.values())), "RESIDENT_DEMAND")
     resources(p["reserve"], positive=True)
     resources(p["growth"])
     number(p["limit_ms"], number(p["timeout_ms"], 120000, 1), 1)
@@ -56,13 +59,12 @@ def timing(data, name, p, start, now, key):
 
 
 def margin(p, current, profile):
-    # During an idle interval a resident service may be using less than its
-    # declared footprint. Bound its room by both the reading and the machine.
+    # Credit only an explicit lower bound for this service throughout the
+    # source sample. Zero (the default) assumes no confirmed overlap.
     def room(k):
         available = profile["available"][k]
-        demand = p["workload"][k]
-        free = min(available, profile["total"][k] - demand) if current else available - demand
-        return free - p["growth"][k] - p["reserve"][k]
+        overlap = p["resident_in_sample"][k] if current else 0
+        return available - (p["workload"][k] - overlap) - p["growth"][k] - p["reserve"][k]
 
     remaining = {k: room(k) for k in DIM}
     missed = [code for k, code in zip(DIM, EXHAUSTED) if remaining[k] < 0]
@@ -187,7 +189,9 @@ def compare(spec, request, readings, key, now):
         if name in readings:
             cap = capacity(readings[name], nodes[name], key, start, now)
             measured.add(name)
-            if current and any(p["workload"][k] > cap["total"][k] for k in DIM):
+            if current and any(p["workload"][k] > cap["total"][k] or
+                               p["resident_in_sample"][k] > cap["total"][k] - cap["available"][k]
+                               for k in DIM):
                 reasons.append("SOURCE_CAPACITY_CONFLICT")
                 blockers.append("SOURCE_CAPACITY_CONFLICT")
             space, missed = margin(p, current, cap)

@@ -120,7 +120,7 @@ V18_CONTRACT = {
     "skills/solo-vps-setup/SKILL.md": ("v1.8.0", "FULL_SOURCE", "worker status"),
     **{"docs/advisor" + suffix + ".md": ("advisor demo", "advisor prepare", "advisor sample", "advisor compare",
         "FULL_SOURCE", "REVIEW_MOVE", "REVIEW_EVIDENCE", "NO_FIT", "STAY", "NOT_PROVISIONED",
-        "nodes status --advisor-round", "authority", "NONE")
+        "nodes status --advisor-round", "authority", "NONE", "resident_in_sample", "SOURCE_CAPACITY_CONFLICT")
        for suffix in ("", ".ru", ".zh")},
     "scripts/advisor_schema.py": ("solo-vps.placement.v1", "STALE_READING", "WRONG_HOST"),
     "scripts/advisor_model.py": ("REVIEW_EVIDENCE", "INGRESS_ONLY", "REVIEW_MOVE", "NOT_PROVISIONED"),

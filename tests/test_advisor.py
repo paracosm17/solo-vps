@@ -96,14 +96,42 @@ class Compare(unittest.TestCase):
             self.assertNotIn(value, json.dumps(report))
 
     def test_existing_demand_is_not_charged_twice(self):
+        self.assertEqual(self.p["resident_in_sample"], schema.zero())
+        self.assertEqual(self.result(self.evaluate(), "primary")["remaining"]["cpu_m"], 600)
+        self.p["resident_in_sample"] = self.p["workload"].copy()
         report = self.evaluate()
         self.assertEqual(self.result(report, "primary")["remaining"]["cpu_m"], 1000)
         self.assertEqual(self.result(report)["remaining"]["cpu_m"], 600)
         self.p["current"] = None
+        with self.assertRaisesRegex(Stop, "RESIDENT_DEMAND"):
+            self.evaluate()
+        self.p["resident_in_sample"] = schema.zero()
         self.p["allow_controller"] = True
         report = self.evaluate()
         self.assertEqual(report["reason_code"], "REVIEW_PLACEMENT")
         self.assertEqual(self.result(report, "primary")["remaining"]["cpu_m"], 600)
+
+    def test_peak_and_background_must_fit_together(self):
+        primary = self.data["primary"]
+        primary["total"]["cpu_m"] = 1000
+        primary["available"]["cpu_m"] = 400  # 500 used elsewhere, 100 by this service
+        self.p["workload"]["cpu_m"] = 450
+        self.p["growth"]["cpu_m"] = 10
+        self.p["reserve"]["cpu_m"] = 100
+        self.p["resident_in_sample"]["cpu_m"] = 100
+        self.hosts["primary"]["overage"] = 0
+        report = self.evaluate()
+        self.assertEqual(self.result(report, "primary")["remaining"]["cpu_m"], -60)
+        self.assertEqual(self.result(report)["remaining"]["cpu_m"], 740)
+        self.assertEqual(report["reason_code"], "REVIEW_MOVE")
+        self.p["resident_in_sample"]["cpu_m"] = 451
+        with self.assertRaisesRegex(Stop, "RESIDENT_DEMAND"):
+            self.evaluate()
+        self.p["resident_in_sample"]["cpu_m"] = 100
+        primary["available"]["cpu_m"] = 901
+        report = self.evaluate()
+        self.assertIn("SOURCE_CAPACITY_CONFLICT", report["issues"])
+        self.assertIsNone(report["recommended"])
 
     def test_resident_demand_cannot_exceed_the_measured_machine(self):
         for field, reason in zip(schema.DIM, model.EXHAUSTED):
@@ -122,6 +150,8 @@ class Compare(unittest.TestCase):
     def test_idle_source_still_needs_room_for_the_declared_peak(self):
         total = self.data["primary"]["total"]["ram_mib"]
         self.p["workload"]["ram_mib"] = total - self.p["reserve"]["ram_mib"] - self.p["growth"]["ram_mib"]
+        self.p["resident_in_sample"]["ram_mib"] = self.p["workload"]["ram_mib"]
+        self.data["primary"]["available"]["ram_mib"] = total - self.p["workload"]["ram_mib"]
         before = self.result(self.evaluate(), "primary")
         self.assertTrue(before["eligible"])
         self.assertEqual(before["remaining"]["ram_mib"], 0)

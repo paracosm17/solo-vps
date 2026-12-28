@@ -756,6 +756,11 @@ class OperatorCliTests(unittest.TestCase):
                 run = subprocess.run([str(installed), "fleet", "demo"], cwd=home, capture_output=True)
                 self.assertEqual(json.loads(run.stdout)["reason_code"], code)
                 self.assertNotIn(b"Traceback", run.stderr)
+            run = subprocess.run([str(installed), "advisor", "demo"], cwd=home, capture_output=True)
+            self.assertEqual(run.returncode, 2)
+            self.assertEqual(json.loads(run.stdout)["reason_code"], "FULL_SOURCE")
+            self.assertNotIn(b"Traceback", run.stderr)
+
             run = subprocess.run([str(installed), "nodes", "demo"], cwd=home, capture_output=True)
             self.assertEqual(run.returncode, 2)
             self.assertEqual(json.loads(run.stdout)["reason_code"], "FULL_SOURCE")

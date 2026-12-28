@@ -20,7 +20,7 @@ bin/solo-vps advisor demo --json | jq '{reason_code, outcome, recommended, possi
 }
 ```
 
-示例中现有服务器的月费共 32 欧元。应用每月传输 200 GiB，当前主机的套餐仅剩 50 GiB，超出部分每 GiB 收费 0.04 欧元。使用已连接的工作节点每月可节约 6 欧元流量费。原有两台服务器仍按原价计费。再买一台主机时预计总月费为 40 欧元，符合预算，但还没有实测可用性。
+示例中现有服务器的月费共 32 欧元。应用每月传输 200 GiB，当前主机的套餐仅剩 50 GiB，超出部分每 GiB 收费 0.04 欧元。使用已连接的工作节点每月可节约 6 欧元流量费。入口（4 欧元）、控制器（16 欧元）和工作节点（12 欧元）这三台服务器仍全部计费。再买一台主机时预计总月费为 40 欧元，符合预算，但还没有实测可用性。
 
 ## 1. 开始一轮评估
 
@@ -86,6 +86,7 @@ bin/solo-vps nodes status --advisor-round "$ROUND" --state "$HOME/.local/share/s
 {
   "current": "primary", "clusters": ["blue", "green"], "allow_controller": false,
   "workload": {"cpu_m": 400, "ram_mib": 768, "disk_mib": 4096},
+  "resident_in_sample": {"cpu_m": 0, "ram_mib": 0, "disk_mib": 0},
   "growth": {"cpu_m": 100, "ram_mib": 256, "disk_mib": 512},
   "reserve": {"cpu_m": 200, "ram_mib": 512, "disk_mib": 1024},
   "probe": "https", "vantage": "client", "timeout_ms": 1500, "limit_ms": 180,
@@ -93,7 +94,9 @@ bin/solo-vps nodes status --advisor-round "$ROUND" --state "$HOME/.local/share/s
 }
 ```
 
-- `current` 是现有应用所在的主机。新应用使用 `null`。当前主机已计入应用负载，只需扣除预计增长 `growth` 和预留量 `reserve`。其他节点还需扣除完整负载 `workload`。资源使用正整数，以毫核和 MiB 为单位。增长可为零。将新负载放在控制器上需要 `allow_controller`。 即使在空闲时段，总容量也必须容纳负载、增长和预留量。如果当前负载本身超过主机总容量，报告会返回 `SOURCE_CAPACITY_CONFLICT`。请核实数据。
+- `current` 是应用所在主机的别名，新应用填 `null`。在 `workload` 中填写参考峰值需求，在 `growth` 中填写预计增长，在 `reserve` 中填写误差及并发负载的预留量。以毫核和 MiB 为单位填入整数。负载和预留量必须为正。将新负载放在控制器上需要 `allow_controller`。
+- 如果没有同期的独立应用用量数据，请将 `resident_in_sample` 保持为零。仅填入**此应用**在整个采样期间每种资源占用量的可靠下界。只有当前主机可以抵扣这部分用量，抵扣量不得超过 `workload`。采样器只测量整台主机，无法判断每个应用的用量。与主机容量矛盾时将返回 `SOURCE_CAPACITY_CONFLICT`。
+- 例如，主机空闲 400 毫核，应用峰值需要 450 毫核，采样时已占用至少 100 毫核，因此还需 350 毫核。加上增长 10 毫核及预留 100 毫核后，仍缺 60 毫核。没有占用证明时，应按全部 450 毫核计算。请选择有代表性的负载进行采样。`STAY` 无法保证多个应用同时达到峰值时容量依然充足。
 - 所有月费只用一种货币，以最小单位的整数表示。每台主机的 `fixed` 包括与该应用位置无关的固定支出及其他已知费用。各候选节点需填写扣除其他流量后剩余的套餐流量 `included_gib` 和每额外 GiB 的价格 `overage`。即使是当前主机，也只扣除其他服务的用量。若套餐为 1000 GiB，其他服务已用 700，应用用量为 200，应填 300。填 100 将重复计算该应用的用量。月费达到 2^53 个最小单位时会返回 `COST_RANGE`。零表示免费，`null` 表示未知。简单计费模型不含阶梯价格或汇率换算。
 - 请手动输入价格，逐一核对别名、币种和周期。程序无法识别填错主机的价格。如果其他服务已超出流量配额，请将 `included_gib` 设为 0，并将已有的超额费用计入 `fixed`。网关流量变化、税费和跨区域费用需另行考虑。已就绪节点缺少费率时，即使其空间不足，比较仍可能停止。
 - 每个已测节点的 `timing` 包括 `round`、`node`（别名）、`started`、`observed`、`vantage`、`probe`、`timeout_ms` 和 `values`。记录首次开始和最后结束的 Unix 秒数。所有序列必须具有共同的时间区间。在本轮内从相同位置使用新的 HTTPS 连接测量 20 到 1000 次同类请求，核验 TLS、状态码和响应内容。毫秒数向上取整。每次失败或超时均填 `null`。按最近秩法计算成功请求的第 95 百分位。发生任何失败或 p95 超过 `limit_ms` 时均排除该路径。

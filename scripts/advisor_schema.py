@@ -83,7 +83,7 @@ def create(spec, key, now):
     nodes = inventory(spec)
     key = generation(key)
     policy = dict(current=None, clusters=sorted({n["cluster"] for n in nodes.values()}),
-                  allow_controller=False, workload=zero(), growth=zero(), reserve=zero(),
+                  allow_controller=False, workload=zero(), resident_in_sample=zero(), growth=zero(), reserve=zero(),
                   probe="https", vantage=None, timeout_ms=None, limit_ms=None,
                   currency=None, budget=None, transfer_gib=None, minimum_saving=None)
     states, hosts = {}, {}
