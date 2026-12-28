@@ -13,6 +13,52 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReadmeContractTests(unittest.TestCase):
+    def test_legacy_maintenance_bookmarks(self):
+        for source, target, title in (
+            ("README.md", "README.en.md", "Maintenance and experimental features"),
+            ("README.ru.md", "README.md", "Обслуживание и экспериментальные функции"),
+            ("README.zh.md", "README.zh-CN.md", "维护与实验性功能"),
+        ):
+            with self.subTest(source=source):
+                anchor = title.lower().replace(" ", "-")
+                original = (ROOT / source).read_text(encoding="utf-8")
+                self.assertIn(f'<a id="{anchor}"></a>', original)
+                self.assertIn(f"### {title}\n", (ROOT / target).read_text(encoding="utf-8"))
+                if source != "README.md":
+                    self.assertIn(f"]({target}#{anchor})", original)
+
+    def test_legacy_pages_preserve_language_and_fragments(self):
+        from scripts import docs_redirects
+
+        routes = {"": "ru", "en/": "en", "ru/": "ru", "zh/": "zh", "quick-start/": "en"}
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder) / "site"
+            output = Path(folder) / "redirects"
+            urls = []
+            for route, lang in routes.items():
+                url = docs_redirects.ROOT + route
+                urls.append(f"<url><loc>{url}</loc></url>")
+                page = site / route / "index.html"
+                page.parent.mkdir(parents=True, exist_ok=True)
+                page.write_text(
+                    f'<html lang="{lang}"><link rel="canonical" href="{url}">'
+                    '<a href="https://smisla.net/">Studio</a></html>', encoding="utf-8",
+                )
+            (site / "sitemap.xml").write_text("<urlset>" + "".join(urls) + "</urlset>", encoding="utf-8")
+            (site / "search").mkdir()
+            (site / "search/search_index.json").write_bytes(b"{}")
+            docs_redirects.build(site, output)
+            for route, lang in routes.items():
+                with self.subTest(route=route):
+                    original = (site / route / "index.html").read_text(encoding="utf-8")
+                    self.assertIn(f'<html lang="{lang}">', original)
+                    page = (output / route / "index.html").read_text(encoding="utf-8")
+                    destination = docs_redirects.ROOT + (route or "en/")
+                    self.assertIn(f'<html lang="{lang if route else "en"}">', page)
+                    self.assertIn(f'location.replace("{destination}"+location.hash)', page)
+                    self.assertIn(f'content="0;url={destination}"', page)
+                    self.assertIn(f'<a href="{destination}">', page)
+
     def make_fixture(self) -> Path:
         temp = Path(tempfile.mkdtemp(prefix="solo-vps-readme-test-"))
         self.addCleanup(shutil.rmtree, temp, ignore_errors=True)

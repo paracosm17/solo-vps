@@ -87,6 +87,9 @@ def build(site: Path, output: Path, revision=None, live=False) -> None:
     elif live:
         raise ValueError("Live verification needs a revision")
     output.mkdir()
+    # The original Pages root was the English entry point. Keep that bookmark
+    # and its fragments in English while the studio domain opens in Russian.
+    pages["index.html"] = pages["en/index.html"]
     for path, (url, lang) in pages.items():
         target = output / path
         target.parent.mkdir(exist_ok=True, parents=True)
