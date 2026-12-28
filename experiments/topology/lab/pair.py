@@ -55,7 +55,7 @@ def start(node, base, *, routing=False):
     launch(node, routing=routing)
 
 
-def launch(node, *, routing=False):
+def launch(node, *, routing=False, before_start=None):
     w = lab.owned(work(node))
     name = token(node)
     edge = node == "edge"
@@ -73,6 +73,8 @@ def launch(node, *, routing=False):
                 suffix = "01" if node == peer else "02"
                 links.extend(["-netdev", f"stream,id={peer},addr.type=unix,addr.path={HOME}/{peer}.sock,{endpoint}",
                               "-device", f"virtio-net-pci,netdev={peer},mac=52:54:00:57:2{i}:{suffix}"])
+    if before_start is not None:
+        before_start()
     lab.run("qemu-system-x86_64", "-name", name, "-machine", "q35,accel=kvm", "-cpu", "host",
             "-smp", "4" if node == "prod" else "2", "-m", {"prod":"6144","edge":"2304","probe":"1536"}[node],
             "-display", "none", "-monitor", "none", "-nodefaults",
@@ -82,6 +84,8 @@ def launch(node, *, routing=False):
             f"hostfwd=tcp:127.0.0.1:{port(node, True)}-:443",
             "-device", "virtio-net-pci,netdev=wan,mac=" + mac + "01",
             *links,
+            *(["-device", "virtio-balloon-pci,free-page-reporting=on"]
+              if os.environ.get("SOLO_LAB_PAGE_REPORTING") == "1" else []),
             "-chardev", "socket,id=console,path=console,server=on,wait=off,logfile=serial.log",
             "-serial", "chardev:console", "-qmp", "unix:qmp,server=on,wait=off",
             "-pidfile", "qemu.pid", "-daemonize", cwd=w)

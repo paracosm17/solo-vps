@@ -5,7 +5,6 @@ from pathlib import Path
 import hashlib
 import json
 import re
-import yaml
 
 DEFAULT_MANIFEST = Path(__file__).resolve().parents[1] / "config/coolify-release.yml"
 SEMVER = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
@@ -77,6 +76,7 @@ def validate_manifest(data: object) -> dict:
     return data
 
 def load_release(path: Path = DEFAULT_MANIFEST) -> dict:
+    import yaml
     return validate_manifest(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 def variables(data: dict) -> dict:
@@ -96,6 +96,7 @@ def variables(data: dict) -> dict:
     }
 
 def load_defaults(path: Path) -> dict:
+    import yaml
     defaults = yaml.safe_load(path.read_text(encoding="utf-8"))
     aliases = {
         'solo_vps_coolify_version': '{{ solo_vps_coolify_release.version }}',

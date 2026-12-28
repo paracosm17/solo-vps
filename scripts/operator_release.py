@@ -20,7 +20,6 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, Request, build_opener
 
-import yaml
 
 if TYPE_CHECKING or __package__:
     from scripts.coolify_release import release_fingerprint, validate_manifest
@@ -42,6 +41,14 @@ class _RejectRedirects(HTTPRedirectHandler):
 
     def redirect_request(self, request, response, code, message, headers, new_url):
         raise HTTPError(request.full_url, code, "redirect refused", headers, None)
+
+
+def manifest_parser():
+    try:
+        import yaml
+    except ModuleNotFoundError as exc:
+        raise ReleaseError("PyYAML is required to validate a release manifest") from exc
+    return yaml
 
 
 class ReleaseError(ValueError):
@@ -473,6 +480,7 @@ def verify_release(
     GitHub HTTPS API is used as the release identity source. Local Git operations
     inspect metadata only. No source-controlled command, hook, or filter is run.
     """
+    yaml = manifest_parser()
     if not isinstance(tag, str) or not TAG_PATTERN.fullmatch(tag):
         raise ReleaseError("release tag must be an exact stable semantic version")
     if expected_commit is not None and (
@@ -528,6 +536,7 @@ def verify_release(
 
 def registered_manifest(source: Path, release: dict) -> dict:
     """Read the registered release manifest from its immutable, verified blob."""
+    yaml = manifest_parser()
     if not isinstance(release, dict):
         raise ReleaseError("registered release identity is invalid")
     commit = release.get("commit")
@@ -601,6 +610,7 @@ def target_release(tag: str | None = None, *, opener: Callable | None = None) ->
     The manifest bytes are fetched by immutable commit through the official
     GitHub Contents API. No target source checkout or repository code is used.
     """
+    yaml = manifest_parser()
     if tag is None:
         latest = _request_json(f"{API_ROOT}/releases/latest", opener)
         tag = _published_version(latest, REPOSITORY)

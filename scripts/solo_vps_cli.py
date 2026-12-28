@@ -454,6 +454,7 @@ def main(argv=None):
     explain = commands.add_parser("diagnose", help="explain one blocker with evidence and a safe follow-up")
     explain.add_argument("--json", action="store_true", help="emit one structured explanation")
     explain.add_argument("--brief", action="store_true", help="emit a bounded agent decision as JSON")
+    explain.add_argument("--result", choices=["-"], help="read one supported JSON receipt on stdin, no live probe")
     versions_parser = commands.add_parser("versions", help="compare the host, reviewed releases and Coolify upstream")
     versions_parser.add_argument("--channel", choices=("reviewed", "stable"), default="reviewed",
                                  help="stable checks the guided installation locally on the VPS")
@@ -557,6 +558,11 @@ def main(argv=None):
         print(query_output(doc, issue=False) if args.json else watch_text(doc))
         return doc["exit_code"]
     if args.command == "diagnose":
+        if args.result:
+            from scripts.operator_next import read_receipt
+            doc = read_receipt(sys.stdin.buffer)
+            print(query_output(doc, issue=False))
+            return doc["exit_code"]
         doc = read_json(args)
         if doc["schema"] == "solo-vps.next.v1":
             doc = diagnosis(doc)

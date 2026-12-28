@@ -1,0 +1,255 @@
+"""The four-hour gate reads every result. A header or one final success is insufficient."""
+from io import BytesIO
+import unittest
+from experiments.topology.lab import v19_report as report
+
+
+def series():
+    yield dict(type="start", schema=report.SCHEMA, interval_ms=report.INTERVAL,
+               slots=report.SLOTS, stop=report.STOP, power=report.POWER)
+    for index in range(report.SLOTS + 1):
+        due = report.INTERVAL*index
+        result = "REFUSED" if report.STOP < index <= report.POWER else "OK"
+        yield dict(type="sample", slot=index, controller=dict(start=due+1, end=due+54, result="OK"),
+                   worker=dict(start=due+1, end=due+430, result=result))
+        if index % report.AUDIT == 0:
+            yield dict(type="audit", slot=index, start=due+2, end=due+3000, heartbeat_age=40,
+                       usage=5500, charged=8200, available=7000, disk=8000, free=100000, oom=0, leases=True, runtime=True)
+        if index in (report.STOP, report.POWER):
+            yield dict(type="stop" if index == report.STOP else "power", at=due+540, end=due+590)
+    yield dict(type="complete", at=due+12000, verified=True)
+
+
+class Coverage(unittest.TestCase):
+    def test_metrics(self):
+        events = list(series())
+        result = report.qualify(events)
+        self.assertEqual((result["elapsed_ms"], result["audits"]), (14400000, 49))
+        self.assertEqual(result["controller"]["successful"], 961)
+        route = result["worker"]
+        self.assertEqual((route["attempted"], route["successful"], route["categories"]), (961, 956, {"REFUSED": 5}))
+        self.assertEqual((route["max_success_gap_ms"], route["consecutive"]), (90000, 5))
+
+    def test_truncated_or_duplicated_run(self):
+        events = list(series())
+        for altered in [events[:-1], events[:14]+events[15:], events[:14]+events[13:],
+                        [e for e in events if e["type"] != "stop"],
+                        [e for e in events if e.get("slot") != report.POWER],
+                        [e for e in events if e.get("slot") != report.STOP-1],
+                        [e for e in events if e.get("type") != "audit"]]:
+            with self.assertRaises(ValueError):
+                report.qualify(altered)
+        for value in (b"{}", b'{"a":1,"a":2}\n', b"\xff\n"):
+            with self.assertRaises(ValueError):
+                report.read(BytesIO(value))
+
+    def test_bad_witness(self):
+        for data in (dict(heartbeat_age=300), dict(runtime=False), dict(disk=25000), dict(oom=1),
+                     dict(usage=10400, charged=10400), dict(charged=4000), dict(available=250), dict(leases=False), dict(slot=True), dict(end=130000)):
+            events = list(series())
+            events[2].update(data)
+            with self.assertRaises(ValueError):
+                report.qualify(events)
+
+    def test_actual_interruption_and_bounded_recovery_required(self):
+        for slot, path, data in ((report.POWER, "worker", {"result": "OK"}),
+                                  (report.STOP+1, "worker", {"result": "BODY"}),
+                                  (report.STOP+1, "worker", {"result": "AUTH"}),
+                                  (report.POWER+1, "worker", {"result": "PIN"}),
+                                  (report.STOP-1, "worker", {"result": "TIMEOUT"}),
+                                  (report.STOP+2, "controller", {"result": "SSH"}),
+                                  (report.POWER+2, "worker", {"result": "DOCKER"}),
+                                  (report.SLOTS, "controller", {"result": "SKIPPED"}),
+                                  (33, "controller", {"start": 0}), (66, "worker", {"end": True})):
+            events = list(series())
+            row = next(e for e in events if e["type"] == "sample" and e["slot"] == slot)
+            row[path].update(data)
+            with self.assertRaises(ValueError):
+                report.qualify(events)
+        events = list(series())
+        for row in events:
+            if row["type"] == "sample" and report.POWER < row["slot"] <= report.STOP + 20:
+                row["worker"]["result"] = "BOOT"
+        with self.assertRaises(ValueError):
+            report.qualify(events)
+
+
+    def test_effect_must_start_in_its_own_slot(self):
+        start = report.STOP * report.INTERVAL
+        report.effect(report.STOP, start+1, start+2, start)
+        late = start + report.INTERVAL
+        for a, b in ((late, late), (start, late), (start-1, start)):
+            with self.assertRaises(ValueError):
+                report.effect(report.STOP, a, b, start)
+
+
+class Transport(unittest.TestCase):
+    def test_ssh(self):
+        from experiments.topology.lab.v19_wire import ssh_failure
+        for code, error, result in [
+            (255, b"Connection reset by peer", "SSH"),
+            (255, b"Permission denied (publickey)", "AUTH"),
+            (255, b"Host key verification failed. Connection closed.", "PIN"),
+            (255, b"WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!", "PIN"),
+            (255, b"", "PROBE"), (91, b"", "IDENTITY"), (70, b"", "DOCKER"),
+        ]:
+            self.assertEqual(ssh_failure(code, error), result)
+
+    def test_framing(self):
+        import http.client
+        import socket
+        from experiments.topology.lab import v19_wire as wire
+        for length, content, result in [
+            (b"3", b"abc", "OK"), (b"4", b"abc", "BODY"), (b"3", b"xyz", "BODY"),
+            (b"3\r\nContent-Length: 3", b"abc", "BODY"),
+            (b"3\r\nTransfer-Encoding: chunked", b"abc", "BODY"),
+            (b"3", b"ab", None),
+        ]:
+            first, second = socket.socketpair()
+            with first, second:
+                first.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: " + length + b"\r\n\r\n" + content)
+                first.shutdown(socket.SHUT_WR)
+                if result is None:
+                    with self.assertRaises(http.client.IncompleteRead):
+                        wire.body(second, b"abc", wire.milliseconds()+500)
+                else:
+                    self.assertEqual(wire.body(second, b"abc", wire.milliseconds()+500), result)
+
+    def test_deadline_survives_each_read(self):
+        from unittest.mock import Mock, patch
+        from experiments.topology.lab import v19_wire as wire
+        stream = Mock()
+        stream.recv_into.return_value = 1
+        reader = wire.Reader(stream, 1000)
+        with patch.object(wire, "milliseconds", side_effect=[900, 990, 1000]):
+            self.assertEqual(reader.readinto(bytearray(1)), 1)
+            stream.settimeout.assert_called_with(.1)
+            self.assertEqual(reader.readinto(bytearray(1)), 1)
+            stream.settimeout.assert_called_with(.01)
+            with self.assertRaises(TimeoutError):
+                reader.readinto(bytearray(1))
+        self.assertEqual(stream.recv_into.call_count, 2)
+
+
+class ShutdownTiming(unittest.TestCase):
+    def test_late_handshake_never_sends_power_command(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from scripts import solo_lab
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(solo_lab.socket, "socket") as factory:
+            work = Path(folder).resolve()
+            name = "svlab-0123456789abcdef"
+            (work / "owner").write_text(name)
+            client = factory.return_value.__enter__.return_value
+            stream = client.makefile.return_value.__enter__.return_value
+            stream.readline.side_effect = [b'{"QMP":{}}', b'{"return":{}}',
+                                           b'{"return":{"name":"svlab-0123456789abcdef"}}']
+
+            def miss_slot():
+                begin = report.STOP * report.INTERVAL
+                report.effect(report.STOP, begin, begin + report.INTERVAL, begin)
+
+            with self.assertRaisesRegex(ValueError, "interruption timing"):
+                solo_lab.monitor(work, "system_powerdown", before_command=miss_slot)
+            self.assertEqual([call.args[0] for call in client.sendall.call_args_list],
+                             [b'{"execute": "qmp_capabilities"}\n', b'{"execute": "query-name"}\n'])
+
+
+class Driver(unittest.TestCase):
+    """Use the actual series, worker checks, action ordering and log format. No guest or wall clock."""
+    def exercise(self, *, drift=False, stalled=False):
+        from concurrent.futures import Future
+        import contextlib
+        from io import StringIO
+        import sys
+        from pathlib import Path
+        from types import SimpleNamespace as Fake
+        from unittest.mock import patch
+        import runpy
+        from experiments.topology.lab import v19_wire
+
+        class Inline(contextlib.AbstractContextManager):
+            def __init__(self, size):
+                self.size = size
+
+            def submit(self, call, *args):
+                future = Future()
+                future.set_result(call(*args))
+                return future
+
+            def __exit__(self, *args):
+                pass
+
+        sent = []
+        now = [0]
+
+        def step(at):
+            now[0] = at
+
+        def monitor(_work, command, *, before_command=None):
+            if command == "query-status":
+                return dict(running=True)
+            if stalled:
+                step(now[0] + report.INTERVAL)
+            before_command()
+            sent.append(command)
+
+        def launch(node, *, before_start):
+            before_start()
+            sent.append("start " + node)
+
+        def read_worker():
+            if len(sent) == 1:
+                return "REFUSED", None
+            boot = b"new" if sent else b"old"
+            body = b"incorrect" if sent and drift else b"ok"
+            return "OK", ([b"id", b"image", boot, b"0"], boot, b"lease", body)
+
+        pair = Fake(work=lambda who: who, launch=launch,
+                    lab=Fake(stopped=lambda _: True, owned=lambda work: work, monitor=monitor))
+        fake = dict(pair=pair, v13_worker=Fake(witness=lambda: b"lease"), v13_network=Fake(),
+                    v18_advisor=Fake(), v19_report=report, v19_wire=v19_wire)
+        with patch.dict(sys.modules, fake):
+            run = runpy.run_path(str(Path(report.__file__).with_name("v19_soak.py")))
+        driver = run["run_series"]
+        stream = StringIO()
+        stream.fileno = lambda: 1
+        worker = run["Worker"]
+
+        def start():
+            return ("hosts", dict(worker=worker(), controller=Fake(probe=lambda _: "OK")), b"ledger", b"lease")
+
+        with patch.dict(driver.__globals__, preflight=start, identities=lambda: "hosts", exclusive=lambda: "hosts",
+                        worker_read=read_worker, controller_witness=lambda: (b"ledger", 5),
+                        live=lambda: None, capability=lambda _: None,
+                        relative=lambda: now[0], snooze=step, ThreadPoolExecutor=Inline,
+                        health=lambda: dict(usage=3800, available=5000, charged=4700, disk=7000, free=18000, oom=0),
+                        os=Fake(fsync=lambda _: None)), contextlib.redirect_stdout(StringIO()):
+            if stalled or drift:
+                with self.assertRaisesRegex(ValueError, "interruption timing" if stalled else "unexpected failure"):
+                    driver(stream)
+                self.assertNotIn('"complete"', stream.getvalue())
+            else:
+                driver(stream)
+        return sent, report.read(BytesIO(stream.getvalue().encode()))
+
+    def test_driver_and_replay_use_same_events(self):
+        sent, rows = self.exercise()
+        self.assertEqual(sent, ["system_powerdown", "start edge"])
+        result = report.qualify(rows)
+        self.assertEqual(result["audits"], 49)
+        self.assertEqual((result["controller"]["successful"], result["worker"]["errors"]), (961, 5))
+        self.assertEqual(result["worker"]["categories"], {"REFUSED": 5})
+
+    def test_unexpected_worker_body_blocks_completion(self):
+        sent, rows = self.exercise(drift=True)
+        self.assertEqual(rows[-1]["worker"]["result"], "BODY")
+        with self.assertRaises(ValueError):
+            report.qualify(rows)
+
+    def test_suspended_during_shutdown_handshake(self):
+        sent, rows = self.exercise(stalled=True)
+        self.assertEqual(sent, [])
+        self.assertEqual(rows[-1]["slot"], report.STOP)
