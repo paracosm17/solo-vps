@@ -16,7 +16,7 @@ bin/solo-vps maintenance plan docker --json
 The package workflow reads the system's authenticated APT indexes. It does not refresh them. `index_freshness` stays `UNKNOWN`. Manage index refresh separately, before making a plan. Use the system Python with `python3-apt` and the guided Deb822 Ubuntu and Docker sources. Check `blocked`, `ubuntu_security_outside_profile`, the proposed versions and `reboot_pending`.
 
 - `docker` covers already installed Docker CE 29, its CLI and rootless extras, containerd 2, Compose 2 or 5 and Buildx 0. Changes stay in the same major series. A daemon restart can affect all workloads.
-- `ubuntu` covers [listed utilities and libraries](https://github.com/paracosm17/solo-vps/blob/v1.6.0/scripts/maintenance_packages.py) with a `noble-security` candidate. New dependencies, removals, holds and version conflicts need a separate review. Arrange kernel updates and any reboot yourself.
+- `ubuntu` covers [listed utilities and libraries](https://github.com/paracosm17/solo-vps/blob/v1.7.0/scripts/maintenance_packages.py) with a `noble-security` candidate. New dependencies, removals, holds and version conflicts need a separate review. Arrange kernel updates and any reboot yourself.
 - `coolify` uses [Stable](upgrades.md). Review migrations and release compatibility. A pending Stable job must finish with its original checkout.
 
 **Check `reconnect_if_stale` before approving Docker.** A daemon update can leave the running proxy and Sentinel attached to a retired socket. Approval includes at most one conditional restart of each of these two containers, by exact ID, proxy first. This may interrupt HTTPS. The terminal check compares active sockets, tests the dashboard over TLS and waits for a new Sentinel report. Test your own application routes separately. Another direct socket client, an unsupported mount or an altered workload requires operator review.
@@ -47,7 +47,7 @@ If Stable reports `RATE_LIMIT`, pause requests until the provider quota resets. 
 
 | Package receipt | Action with the original plan |
 | --- | --- |
-| `ARMED` + `BEFORE` | With an intact reservation, review `resume` or `cancel`. With `INCOMPLETE_CLAIM`, only cancellation is available after checks. |
+| `ARMED` + `BEFORE` | An administrator can review an ordinary job for `resume` or `cancel` with an intact reservation. For a [delegated job](delegation.md), compare both receipts and use `cancel` after checks. `resume` returns `OWNER_CANCEL_REQUIRED`. `INCOMPLETE_CLAIM` also permits only cancellation after checks. |
 | `INSTALLING` + `BEFORE`, partial or unknown | `CHECK_PACKAGE_STATE`. Keep the reservation. Inspect APT, dpkg, the service unit and installed versions manually. Neither retry nor cancellation is safe. |
 | `INSTALLING` or `VERIFIED` + `AFTER` with a reservation | `resume` rechecks the host without reinstalling. |
 | `MAINTENANCE_PENDING` + `CANCELLED` | Use the original `resume` to finish releasing the reservation without invoking the installer. Repeating `cancel` returns `VERIFY_REQUIRED`. |
@@ -68,10 +68,10 @@ Use the administrator's original account and ordinary `state/cli` registration w
 
 ```bash
 bin/solo-vps maintenance status solo
-bin/solo-vps maintenance plan solo --checkout "${STAGED:?}" --tag v1.6.0
-bin/solo-vps maintenance apply solo --checkout "$STAGED" --tag v1.6.0 \
+bin/solo-vps maintenance plan solo --checkout "${STAGED:?}" --tag v1.7.0
+bin/solo-vps maintenance apply solo --checkout "$STAGED" --tag v1.7.0 \
   --approve-plan "${SOLO_PLAN:?}" --exclusive --restore-tested
 "$STAGED/bin/solo-vps" status --json
 ```
 
-`SOURCE_SELECTED` changes only the source and release in the registration. The installed launcher, root checkout, SSH identity and host services are unchanged. Use `maintenance status solo` after a lost reply or `SELECTED_RECHECK`. To return, plan and approve the prior sibling tag. This release accepts matching v1.2.0 through v1.6.0 registrations and manifests. Finish active work before switching. [Existing observers](existing.md) keep their own reader procedure.
+`SOURCE_SELECTED` changes only the source and release in the registration. The installed launcher, root checkout, SSH identity and host services are unchanged. Use `maintenance status solo` after a lost reply or `SELECTED_RECHECK`. To return, plan and approve the prior sibling tag. This release accepts matching v1.2.0 through v1.7.0 registrations and manifests. Finish active work before switching. [Existing observers](existing.md) keep their own reader procedure.

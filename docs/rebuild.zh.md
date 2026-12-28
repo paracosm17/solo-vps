@@ -4,7 +4,7 @@
 
 ## 先核对适用范围
 
-已安装的启动器会返回 `FULL_SOURCE`。在可信的 Linux 控制机上使用完整的 **v1.6.0** 仓库。在每台主机上另备一份属于 root 的完整代码，目录为 `/root/solo-rebuild`。克隆前运行 `umask 077`。控制机需要 Python、OpenSSH、age 以及 `/usr/bin/python3 -I` 可以导入的 PyYAML（Ubuntu 软件包 `python3-yaml`）。两台主机都需要相同的已审核镜像、Docker Compose、PyYAML，以及在 Ubuntu 24.04 amd64 上通过向导安装的系统。管理员为 `ops`，客户机 SSH 端口为 22。源主机还需要安装 `age`。
+已安装的启动器会返回 `FULL_SOURCE`。在可信的 Linux 控制机上使用完整的 **v1.7.0** 仓库。在每台主机上另备一份属于 root 的完整代码，目录为 `/root/solo-rebuild`。克隆前运行 `umask 077`。控制机需要 Python、OpenSSH、age 以及 `/usr/bin/python3 -I` 可以导入的 PyYAML（Ubuntu 软件包 `python3-yaml`）。两台主机都需要相同的已审核镜像、Docker Compose、PyYAML，以及在 Ubuntu 24.04 amd64 上通过向导安装的系统。管理员为 `ops`，客户机 SSH 端口为 22。源主机还需要安装 `age`。
 
 实验配置适用于一台 Reviewed 4.7.10 主机、Sentinel 1.1.5、面板内仅一台本地服务器以及一至四个[可迁移服务](portable.md)。每个服务在主机和面板中的配置都必须与模板相符。卷须位于本机的系统文件系统上。面板数据库转储上限为 24 MiB，所有应用数据库转储和上传文件合计不超过 64 MiB，序列化后的整份备份另有 128 MiB 限制。
 
@@ -62,7 +62,7 @@ bin/solo-vps rebuild inspect "${copy_args[@]}" --json
 
 ## 3. 隔离空白替代主机
 
-**需事先单独准备空白目标主机。** 常规[向导教程](setup.md)会要求注册所有者。注册后面板已被占用。请在注册前停下。不要删除账户、编辑向导记录，或把未注册的面板暴露到公网。本版本不会自动准备无所有者的替换主机。已验证的步骤见[隔离 KVM 演练](https://github.com/paracosm17/solo-vps/blob/v1.6.0/experiments/topology/lab/REBUILD.md)。
+**需事先单独准备空白目标主机。** 常规[向导教程](setup.md)会要求注册所有者。注册后面板已被占用。请在注册前停下。不要删除账户、编辑向导记录，或把未注册的面板暴露到公网。本版本不会自动准备无所有者的替换主机。已验证的步骤见[隔离 KVM 演练](https://github.com/paracosm17/solo-vps/blob/v1.7.0/experiments/topology/lab/REBUILD.md)。
 
 安装平台前，通过服务商防火墙或实验网络隔离目标。确保独立控制台和第二个带 sudo 的 SSH 会话可用。目标需要新的机器 ID 和 Solo VPS 安装 ID，独立的主机、管理员和面板 SSH 密钥，以及向导中已完成平台安装且验证成功的记录。正常主机检查要求本地接口具备登记的公网 IPv4 地址。面板中不得有用户、项目、部署或服务。使用原面板域名，在隔离网络内将其解析至新主机，使用独立的 TLS 私钥、固定版本的代理和主机及每个新 Sentinel 都信任的证书链。不要切换公网流量。准备相同的平台镜像，预载指定的应用及 PostgreSQL 镜像。将第 1 步的独立工作目录赋给 `TARGET`。
 

@@ -25,6 +25,21 @@ The first public release, when the project is actually ready to publish one, sho
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## Release archives from v1.7.0
+
+Use a clean checkout at the selected commit. Keep the source notices and the comparison with the v1.6.0 baseline inside the extracted directory. The documentation workflow adds them and the UI notice before computing the site digest. Publish that complete artifact. For the setup skill use a new private output directory outside the checkout.
+
+```bash
+revision=$(git rev-parse HEAD)
+python3 -IB scripts/release_assets.py solo-vps-setup "$OUT/solo-vps-setup.zip" --revision "$revision"
+```
+
+Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
+
+## v1.7.0 verification
+
+Run `make release-dry-run RELEASE_VERSION=v1.7.0`. Preserve the checks below and compare the candidate with v1.6.0. Prepare a dedicated account with two exact sudo commands in a private guest. Keep the issuer outside the guest. Refuse mismatched, expired or revoked grants, including a change after archive verification. Check concurrent calls, interrupted installation, reboot, lost evidence, actual package effects, application data and the final review instruction. Confirm that a completed job cannot repeat an install. Distinguish fixture-only hooks from unmodified executor code. Verify the release archives, all three locales and published checksums at the final revision.
+
 ## v1.6.0 verification
 
 Run `make release-dry-run RELEASE_VERSION=v1.6.0`. Preserve the checks below and compare the candidate with v1.5.0. Recover one small guided installation from a pinned protected copy with the source disk and registration gone. Check the old writer is fenced, require a distinct boot after isolation, test interruptions, validate the actual Coolify owner and applications and confirm data after a fresh write and reboot. Retain quarantine. Separate trusted owner attestations, provider-level recovery and any public handoff from the VM result. Verify the release archives, all three locales and published checksums at the final revision.
@@ -97,7 +112,7 @@ A public release is blocked unless all applicable checks below are true:
 10. the release notes preserve supported scope, known limitations and ROADMAP blockers;
 11. the exact set of Git refs/history intended for publication has been scanned for local state and private-key material, followed by an independent secret scanner such as Gitleaks before the first push;
 12. the requested tag does not already exist;
-13. `make release-dry-run RELEASE_VERSION=v1.6.0` passes for this release;
+13. `make release-dry-run RELEASE_VERSION=v1.7.0` passes for this release;
 14. the owner explicitly approves the actual tag/release/publish action.
 
 The v0.1.0 candidate also needs the ROADMAP gates that a source dry run cannot prove: an independent clean-host replay of the rendered public Quick Start, a successful GitHub Pages deployment with correct EN/RU links, and an enabled private vulnerability-reporting channel whose public **Report a vulnerability** entry point is visible. The [core clean-user replay](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-09-28-clean-user-replay.md) at `0fdba7f` passed: logged bootstrap, SSH hardening, `verify-coolify`, full `verify`, `audit`, and a second `make platform` with `changed=0`, plus owner-reported HTTPS application and automatic deployment. Changes through `659a5a7` affect documentation, CSS, release metadata and a documentation-validator test only; the core V4 evidence carries forward. Review later candidate diffs for operational equivalence and repeat affected clean-host evidence if operational behavior changes. Lost-VPS reconstruction and the `4.1.2` → `4.3.21` transition retain their separate V3 evidence.

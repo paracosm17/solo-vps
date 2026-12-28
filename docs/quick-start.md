@@ -52,29 +52,32 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
 The first command refreshes package indexes; the second installs the tools needed to obtain and configure the project.
 
-Use [Solo VPS v1.6.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.6.0) on either Ubuntu release. Choose Git or ZIP.
+Use [Solo VPS v1.7.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.7.0) on either Ubuntu release. Choose Git or ZIP.
 
 === "Git"
 
     **On the VPS as root:**
 
     ```bash
-    git clone --branch v1.6.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
+    git clone --branch v1.7.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
     cd solo-vps &&
     git rev-parse HEAD
     ```
 
-    Compare all 40 characters on the last line with the commit SHA in the [release notes](https://github.com/paracosm17/solo-vps/releases/tag/v1.6.0). Stop if they differ. A detached HEAD notice is expected for a tag.
+    Compare all 40 characters on the last line with the commit SHA in the [release notes](https://github.com/paracosm17/solo-vps/releases/tag/v1.7.0). Stop if they differ. A detached HEAD notice is expected for a tag.
 
 === "ZIP"
 
-    On the workstation save the [v1.6.0 source archive](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.6.0.zip) as `solo-vps.zip`. It contains a `solo-vps-1.2.0` directory. The separate `solo-vps-setup.zip` contains only the agent skill.
+    On the workstation save the [v1.7.0 source archive](https://github.com/paracosm17/solo-vps/archive/refs/tags/v1.7.0.zip) as `solo-vps.zip`. It contains a `solo-vps-1.7.0` directory. The separate `solo-vps-setup.zip` contains the agent skill, license texts and a source reference.
 
     **On the VPS as root:**
 
     ```bash
-    apt-get install -y --no-install-recommends unzip
+    apt-get install -y --no-install-recommends unzip &&
+    mkdir -m 700 /root/solo-vps-upload
     ```
+
+    Continue only if a new private upload directory was created. If it already exists, stop and review its contents. Transfer the archive once.
 
     **On your workstation, in the archive directory:**
 
@@ -82,23 +85,25 @@ Use [Solo VPS v1.6.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.6.0
 
         ```powershell
         $ServerIp = Read-Host 'VPS IPv4 address'
-        scp solo-vps.zip "root@${ServerIp}:/root/solo-vps.zip"
+        scp solo-vps.zip "root@${ServerIp}:/root/solo-vps-upload/solo-vps.zip"
         ```
 
     === "Linux"
 
         ```bash
         printf '%s' 'VPS IPv4 address: '; read -r SERVER_IP
-        scp solo-vps.zip "root@${SERVER_IP}:/root/solo-vps.zip"
+        scp solo-vps.zip "root@${SERVER_IP}:/root/solo-vps-upload/solo-vps.zip"
         ```
 
     **Return to the VPS terminal as root:**
 
     ```bash
-    test ! -e /root/solo-vps && test ! -e /root/solo-vps-1.2.0 &&
-    unzip -q /root/solo-vps.zip -d /root &&
-    mv -T /root/solo-vps-1.2.0 /root/solo-vps &&
-    cd /root/solo-vps && ls Makefile scripts ansible
+    test ! -e /root/solo-vps && test ! -L /root/solo-vps &&
+    test ! -e /root/solo-vps-1.7.0 && test ! -L /root/solo-vps-1.7.0 &&
+    unzip -q /root/solo-vps-upload/solo-vps.zip -d /root &&
+    mv -T /root/solo-vps-1.7.0 /root/solo-vps &&
+    cd /root/solo-vps && ls Makefile scripts ansible &&
+    rm -- /root/solo-vps-upload/solo-vps.zip && rmdir /root/solo-vps-upload
     ```
 
     Stop on any error. Confirm you are in `/root/solo-vps` and can see `Makefile`, `scripts` and `ansible`.

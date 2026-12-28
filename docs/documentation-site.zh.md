@@ -52,4 +52,4 @@ python -m playwright install chromium
 python scripts/check_docs_routes.py site
 ```
 
-此测试通过 `/` 路径访问站点，验证桌面和移动端导航、搜索、语言切换、主题、代码选项卡及计算工具。请将严格构建的结果发布到[文档域名](https://docs.solo-vps.smisla.net/zh/)。GitHub Pages 仅保留旧书签的跳转页。请参阅[发布清单](../.github/DOCUMENTATION.md#publication)。
+此测试通过 `/` 路径访问站点，验证桌面和移动端导航、搜索、语言切换、主题、代码选项卡及计算工具。本地构建仅供预览。发布网站和发行版 ZIP 时，请使用目标提交推送到 `main` 后由成功运行的 Documentation 工作流生成的 `documentation-<commit>` 制品。该制品包含许可证、源码链接和版本标记。将制品内容发布到[文档域名](https://docs.solo-vps.smisla.net/zh/)。GitHub Pages 仅保留旧书签的跳转页。请参阅[发布清单](../.github/DOCUMENTATION.md#publication)。

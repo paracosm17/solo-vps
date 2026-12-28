@@ -111,6 +111,8 @@ def assert_after(component, previous, workloads, plan, result, installer):
     print("PASS exact set of installed versions", len(expected), component, len(plan["packages"]))
     now = containers()
     need([r.split()[:2] for r in now] == [r.split()[:2] for r in workloads], "replaced container")
+    if component == "ubuntu":
+        need(now == workloads, "workload process changed")
     print("workloads", len(now), "different process witness", sum(a != b for a, b in zip(now, workloads)))
     checked()
     state = cli("status")
