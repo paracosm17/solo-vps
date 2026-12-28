@@ -69,7 +69,7 @@ def controller_witness():
     need(re.fullmatch("[0-9a-f-]{36}", lines[-2]), "missing boot")
     files = [line[66:] for line in lines[:-2] if re.fullmatch("[0-9a-f]{64}  [^ ]+", line)]
     need(files[:4] == ["setup.json", "stable.json", "registry.json", "registrations.json"]
-         and len(files) > 4 and all(f.startswith("dispatch-") for f in files[4:]), "missing receipt")
+         and len(files) == 5 and all(f.startswith("dispatch-") for f in files[4:]), "missing receipt")
     containers = lines[len(files):-2]
     need(len(containers) >= 6 and all(re.fullmatch(r"[0-9a-f]{64} sha256:[0-9a-f]{64} true [0-9.TZ:-]+ [0-9]+",
                                                    line) for line in containers), "panel workloads")
@@ -230,8 +230,27 @@ def identities():
     return rows
 
 
+def checkout_revision():
+    def git(*args):
+        return subprocess.check_output(["git", "--no-optional-locks", *args], cwd=p.ROOT, timeout=25)
+
+    need(not git("status", "--porcelain", "--untracked-files=all", "--", "experiments/topology/lab",
+                 "scripts", "bin/solo-vps", "tests/lab_guest.py"), "modified test or product checkout")
+    value = git("rev-parse", "--verify", "HEAD").decode().strip()
+    need(re.fullmatch("[0-9a-f]{40}", value), "missing test revision")
+    return value
+
+
+def provenance():
+    revision = checkout_revision()
+    observed, count = advisor.code_proof()
+    need(revision == observed == checkout_revision(), "changed checkout")
+    return dict(revision=revision, reader_files=count)
+
+
 def preflight():
     owners = exclusive()
+    source = provenance()
     capability("preflight")
     live()
     fleet, seconds = controller_witness()
@@ -248,7 +267,7 @@ def preflight():
         print("preflight", json.dumps(result), flush=True)
         gate.audit(result, 0)
     need(exclusive() == owners, "ownership changed")
-    return owners, routes, fleet, worker.witness()
+    return owners, routes, fleet, worker.witness(), source
 
 
 def action(slot, owners, zero, last):
@@ -317,13 +336,14 @@ def guest_reboot():
 
 
 def run_series(stream):
-    owners, probes, before, lease = preflight()
+    owners, probes, before, lease, source = preflight()
     record(stream, dict(type="start", schema=gate.SCHEMA, interval_ms=gate.INTERVAL, slots=gate.SLOTS,
-                        stop=gate.STOP, power=gate.POWER))
+                        stop=gate.STOP, power=gate.POWER, **source))
     with ThreadPoolExecutor(3) as pool:
         zero = relative() + 200
         actions = []
         recovery = waiting = None
+        refused = False
         for slot in range(gate.SLOTS + 1):
             snooze(zero + gate.INTERVAL * slot)
             requests = {name: pool.submit(single, probes[name], zero, slot) for name in gate.ROUTES}
@@ -337,7 +357,7 @@ def run_series(stream):
             row = dict(type="sample", slot=slot, **{key: req.result() for key, req in requests.items()})
             record(stream, row)
             gate.sample(row, slot)
-            recovery = gate.recovery(row, actions, recovery)
+            recovery, refused = gate.recovery(row, actions, recovery, refused)
             if slot in (gate.STOP, gate.POWER):
                 last = max(row[key]["end"] for key in gate.ROUTES)
                 effect = action(slot, owners, zero, last)
@@ -348,11 +368,14 @@ def run_series(stream):
         record(stream, result)
         gate.audit(result, gate.SLOTS)
     need(owners == exclusive() and probes["worker"].after is not None, "guest identity")
+    need(source == provenance(), "changed reader before final checks")
     capability("finish")
     live()
     need(controller_witness()[0] == before and worker.witness() == lease, "unexpected change")
     need(all(probe.probe(gate.SLOTS+1) == "OK" for probe in probes.values()), "final sample")
-    record(stream, dict(type="complete", at=relative()-zero, verified=True))
+    after = provenance()
+    need(source == after, "changed reader during final checks")
+    record(stream, dict(type="complete", at=relative()-zero, verified=True, **after))
 
 
 def report(source):
@@ -361,14 +384,21 @@ def report(source):
     samples = [r for r in rows if r.get("type") == "sample"]
     for side in gate.ROUTES:
         print(side, json.dumps(gate.summary(samples, side)), flush=True)
-    print("QUALIFIED", json.dumps(gate.qualify(rows), sort_keys=True))
+    print("QUALIFIED", json.dumps(gate.qualify(rows, checkout_revision()), sort_keys=True))
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["guest-reboot"]:
         guest_reboot()
     elif sys.argv[1:] in (["prepare"], ["revoke"]):
-        exclusive()
+        if sys.argv[1] == "prepare":
+            exclusive()
+            print("verified candidate", provenance())
+        else:
+            # Revocation does not need a running worker. The controller
+            # still requires its marker, pinned admin and exact token.
+            p.lab.owned(p.work("prod"))
+            p.login("prod")
         capability(sys.argv[1])
         print("PASS", sys.argv[1], "temporary read permission")
     elif sys.argv[1:] == ["preflight"]:

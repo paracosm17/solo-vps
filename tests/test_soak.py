@@ -4,9 +4,13 @@ import unittest
 from experiments.topology.lab import v19_report as report
 
 
+REVISION = "1" * 40
+WITNESS = dict(revision=REVISION, reader_files=203)
+
+
 def series():
     yield dict(type="start", schema=report.SCHEMA, interval_ms=report.INTERVAL,
-               slots=report.SLOTS, stop=report.STOP, power=report.POWER)
+               slots=report.SLOTS, stop=report.STOP, power=report.POWER, **WITNESS)
     for index in range(report.SLOTS + 1):
         due = report.INTERVAL*index
         result = "REFUSED" if report.STOP < index <= report.POWER else "OK"
@@ -17,18 +21,35 @@ def series():
                        usage=5500, charged=8200, available=7000, disk=8000, free=100000, oom=0, leases=True, runtime=True)
         if index in (report.STOP, report.POWER):
             yield dict(type="stop" if index == report.STOP else "power", at=due+540, end=due+590)
-    yield dict(type="complete", at=due+12000, verified=True)
+    yield dict(type="complete", at=due+12000, verified=True, **WITNESS)
 
 
 class Coverage(unittest.TestCase):
     def test_metrics(self):
         events = list(series())
-        result = report.qualify(events)
+        result = report.qualify(events, REVISION)
         self.assertEqual((result["elapsed_ms"], result["audits"]), (14400000, 49))
         self.assertEqual(result["controller"]["successful"], 961)
         route = result["worker"]
         self.assertEqual((route["attempted"], route["successful"], route["categories"]), (961, 956, {"REFUSED": 5}))
         self.assertEqual((route["max_success_gap_ms"], route["consecutive"]), (90000, 5))
+
+    def test_no_return_until_power(self):
+        events = list(series())
+        row = next(e for e in events if e.get("slot") == report.STOP+2)
+        row["worker"]["result"] = "OK"
+        with self.assertRaisesRegex(ValueError, "worker still available"):
+            report.qualify(events, REVISION)
+
+    def test_revision_and_reader_must_match(self):
+        for update in ({"revision": "2" * 40}, {"reader_files": 202}, {"reader_files": True}):
+            for idx in (0, -1):
+                events = list(series())
+                events[idx].update(update)
+                with self.assertRaises(ValueError):
+                    report.qualify(events, REVISION)
+        with self.assertRaises(ValueError):
+            report.qualify(list(series()), "2" * 40)
 
     def test_truncated_or_duplicated_run(self):
         events = list(series())
@@ -38,7 +59,7 @@ class Coverage(unittest.TestCase):
                         [e for e in events if e.get("slot") != report.STOP-1],
                         [e for e in events if e.get("type") != "audit"]]:
             with self.assertRaises(ValueError):
-                report.qualify(altered)
+                report.qualify(altered, REVISION)
         for value in (b"{}", b'{"a":1,"a":2}\n', b"\xff\n"):
             with self.assertRaises(ValueError):
                 report.read(BytesIO(value))
@@ -49,7 +70,7 @@ class Coverage(unittest.TestCase):
             events = list(series())
             events[2].update(data)
             with self.assertRaises(ValueError):
-                report.qualify(events)
+                report.qualify(events, REVISION)
 
     def test_actual_interruption_and_bounded_recovery_required(self):
         for slot, path, data in ((report.POWER, "worker", {"result": "OK"}),
@@ -65,13 +86,13 @@ class Coverage(unittest.TestCase):
             row = next(e for e in events if e["type"] == "sample" and e["slot"] == slot)
             row[path].update(data)
             with self.assertRaises(ValueError):
-                report.qualify(events)
+                report.qualify(events, REVISION)
         events = list(series())
         for row in events:
             if row["type"] == "sample" and report.POWER < row["slot"] <= report.STOP + 20:
                 row["worker"]["result"] = "BOOT"
         with self.assertRaises(ValueError):
-            report.qualify(events)
+            report.qualify(events, REVISION)
 
 
     def test_effect_must_start_in_its_own_slot(self):
@@ -219,11 +240,11 @@ class Driver(unittest.TestCase):
         worker = run["Worker"]
 
         def start():
-            return ("hosts", dict(worker=worker(), controller=Fake(probe=lambda _: "OK")), b"ledger", b"lease")
+            return ("hosts", dict(worker=worker(), controller=Fake(probe=lambda _: "OK")), b"ledger", b"lease", WITNESS)
 
         with patch.dict(driver.__globals__, preflight=start, identities=lambda: "hosts", exclusive=lambda: "hosts",
                         worker_read=read_worker, controller_witness=lambda: (b"ledger", 5),
-                        live=lambda: None, capability=lambda _: None,
+                        live=lambda: None, capability=lambda _: None, provenance=lambda: WITNESS,
                         relative=lambda: now[0], snooze=step, ThreadPoolExecutor=Inline,
                         health=lambda: dict(usage=3800, available=5000, charged=4700, disk=7000, free=18000, oom=0),
                         os=Fake(fsync=lambda _: None)), contextlib.redirect_stdout(StringIO()):
@@ -238,7 +259,7 @@ class Driver(unittest.TestCase):
     def test_driver_and_replay_use_same_events(self):
         sent, rows = self.exercise()
         self.assertEqual(sent, ["system_powerdown", "start edge"])
-        result = report.qualify(rows)
+        result = report.qualify(rows, REVISION)
         self.assertEqual(result["audits"], 49)
         self.assertEqual((result["controller"]["successful"], result["worker"]["errors"]), (961, 5))
         self.assertEqual(result["worker"]["categories"], {"REFUSED": 5})
@@ -247,7 +268,7 @@ class Driver(unittest.TestCase):
         sent, rows = self.exercise(drift=True)
         self.assertEqual(rows[-1]["worker"]["result"], "BODY")
         with self.assertRaises(ValueError):
-            report.qualify(rows)
+            report.qualify(rows, REVISION)
 
     def test_suspended_during_shutdown_handshake(self):
         sent, rows = self.exercise(stalled=True)

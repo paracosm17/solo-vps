@@ -81,6 +81,20 @@ class ReceiptTests(unittest.TestCase):
         self.result(pending(reason_code="INCOMPLETE_CLAIM", phase="ARMED", installer="NOT_STARTED",
                             next_action="REVIEW_CANCEL", package_state="BEFORE"), "CHECK_BOTH_RECORDS")
 
+    def test_delegation_never_permits_a_paired_docker_cancel_hint(self):
+        job = dict(key=KEY, plan=dict(component="docker", sockets={"daemon": "fixture"},
+                                       changes=[dict(PACKAGE, name="docker-ce")],
+                                       runtime={"services": {"count": 6}}))
+        with patch.object(maintenance_host, "reboot", return_value=False):
+            info = maintenance_host.report(job)
+        info["changes"] = 0
+        docker = dict(pending(), **info, phase="ARMED", installer="NOT_STARTED",
+                      package_state="BEFORE", next_action="REVIEW_RESUME")
+        self.result(docker, "REVIEW_UNSTARTED_JOB")
+        self.result(dict(docker, next_action="REVIEW_CANCEL"))
+        self.result(dict(docker, next_action="REVIEW_CANCEL", reason_code="INCOMPLETE_CLAIM"),
+                    "CHECK_BOTH_RECORDS")
+
     def test_cancelled_fragment(self):
         from contextlib import nullcontext
         job = dict(key=KEY, state="CANCELLED", installer="NOT_STARTED",
@@ -126,12 +140,13 @@ class ReceiptTests(unittest.TestCase):
                                                  generation=1, expires=1000), installer=outcome)
             with patch.object(delegation, "live"):
                 doc = message("delegation", delegation.summary(row))
-            self.result(doc, reason)
+            self.assertEqual(self.result(doc, reason)["reader"],
+                             "LOCAL_AGENT" if phase == "READY" else "HOST_ADMIN")
             self.result(dict(doc, next_action="PRIVATE_VALUE"))
             if phase == "READY":
                 with patch.object(delegation, "live", side_effect=existing_common.Stop("PERMIT_EXPIRED")):
                     expired = message("delegation", delegation.summary(row))
-                self.result(expired, "CHECK_EXPIRED_PERMISSION")
+                self.assertEqual(self.result(expired, "CHECK_EXPIRED_PERMISSION")["reader"], "LOCAL_AGENT")
 
     def test_restore(self):
         out = self.result(PANEL, "VERIFY_PRIVATE_DATA")
@@ -148,8 +163,12 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(self.result(record, "CHECK_WRITERS")["writer_access"], ["ACTIVE", "CLOSED"])
         self.result(dict(record, writer_access=["ACTIVE", "PRIVATE_VALUE"]))
         self.result(dict(record, quarantine="UNKNOWN"))
-        self.result(dict(record, reason_code="CHECK_REPLACEMENT", quarantine="UNKNOWN"),
-                    "CHECK_ISOLATION")
+        with patch.object(rebuild_host, "access", return_value=["ACTIVE", "CLOSED"]), \
+                patch.object(rebuild_host.fence, "verify", side_effect=ValueError("PRIVATE_VALUE")):
+            failure = message("rebuild", dict(rebuild_host.status(book), live_probe=True))
+        self.assertEqual(self.result(failure, "CHECK_ISOLATION")["failed_check"], "OTHER")
+        del failure["failed_check"]
+        self.result(failure)
         failed = dict(record, reason_code="CHECK_REPLACEMENT", phase="PRIVATE_VERIFIED",
                       quarantine="UNKNOWN", failed_check="SERVICE_READ_TIMEOUT")
         self.assertEqual(self.result(failed, "CHECK_ISOLATION")["failed_check"], "SERVICE_READ_TIMEOUT")
@@ -157,6 +176,18 @@ class ReceiptTests(unittest.TestCase):
         book.phase = "IMPORTING_PANEL"
         with patch.object(rebuild_host.fence, "verify"):
             self.result(message("rebuild", dict(rebuild_host.status(book), live_probe=True)), "NEVER_REPEAT_IMPORT")
+
+    def test_pending_archive_evidence(self):
+        for phase in ("CLOSING", "FROZEN", "SUSPENDING_PANEL", "SNAPSHOT", "STORED", "REOPENING",
+                      "CAPTURED", "ABORTING", "CANCELLED"):
+            for digest in (None, KEY):
+                journal = {"plan": {"kind": "capture"}, "detail": {"sha256": digest}}
+                book = type("Book", (), {"log": journal, "phase": phase, "current": True, "key": KEY})
+                doc = message("rebuild", dict(rebuild_host.status(book), live_probe=True))
+                sealed = phase in ("STORED", "REOPENING", "CAPTURED")
+                allowed = sealed == bool(digest) or phase in ("ABORTING", "CANCELLED")
+                with self.subTest(phase=phase, sealed=bool(digest)):
+                    self.result(doc, "CHECK_SOURCE_WRITERS" if allowed else None)
 
     def test_capture_and_migration(self):
         record = dict(reason_code="CAPTURED", kind="capture", phase="CAPTURED", public_handoff=False, live_probe=True,
@@ -211,6 +242,11 @@ class ReceiptTests(unittest.TestCase):
                 self.result(dict(lost, return_authorized=True))
                 self.result(dict(lost, reason_code="PRIVATE_VALUE"))
                 self.result(dict(lost, receipts=dict(lost["receipts"], source="FROZEN")))
+                for reason in ("DATA_DRIFT", "TARGET_OCCUPIED"):
+                    current = message("migrate", controller.diagnostics(session, reason))
+                    stop = self.result(current, "CHECK_BOTH_RECORDS")
+                    self.assertEqual(stop["direction"], "FORWARD_ONLY")
+                    self.assertIs(stop["return_authorized"], False)
                 session.entries["target"]["ticket"]["operation"] = KEY
                 mismatch = message("migrate", controller.workflow(session))
                 self.assertEqual(self.result(mismatch, "CHECK_BOTH_RECORDS")["direction"], "CHECK_REQUIRED")

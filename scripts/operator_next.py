@@ -243,7 +243,9 @@ class Receipt:
         self.check(step)
         # A result can be copied, forged or stale. Never treat the writer's
         # exit code as authorization or copy a free-form reason into argv.
-        actor = {"MAINTENANCE": "HOST_ADMIN", "DELEGATION": "LOCAL_AGENT"}.get(purpose, "CONTROLLER_OWNER")
+        actor = "HOST_ADMIN" if purpose in ("MAINTENANCE", "DELEGATION") else "CONTROLLER_OWNER"
+        if purpose == "DELEGATION" and step in ("RECHECK_PERMISSION", "CHECK_EXPIRED_PERMISSION"):
+            actor = "LOCAL_AGENT"
         return dict(schema="solo-vps.receipt.v1", reason_code="SNAPSHOT_ONLY", request_ok=True, exit_code=0,
                     source_request_ok=self.doc["request_ok"], live_probe=False, changes=0, authority="NONE",
                     executable=False, requires_owner=True, source=purpose, phase=self.phase,
@@ -302,13 +304,17 @@ class Receipt:
                    and set(d["restart_intents"]) <= set(clients))
         if d["restart_intents"]:
             self.check(self.phase in ("INSTALLING", "VERIFIED"))
+
     def pending(self, paired):
         self.effect()
         d = self.doc
         docker = d["component"] == "docker"
         expected = "CHECK_PACKAGE_STATE"
         if self.phase == "ARMED" and d["package_state"] == "BEFORE":
-            expected = "REVIEW_RESUME" if paired and d["next_action"] != "REVIEW_CANCEL" else "REVIEW_CANCEL"
+            # Only the Ubuntu profile supports a delegated transaction. The
+            # response does not include the underlying permission record.
+            restricted = not docker and d["next_action"] == "REVIEW_CANCEL"
+            expected = "REVIEW_RESUME" if paired and not restricted else "REVIEW_CANCEL"
         if self.phase == "CANCELLED" and paired:
             expected = "FINISH_CANCELLATION"
         if self.phase in ("INSTALLING", "VERIFIED") and paired and d["package_state"] == "AFTER":
@@ -423,6 +429,10 @@ class Receipt:
             pending = self.reason == "CAPTURE_PENDING"
             self.shape(fields + "sha256", failed=pending)
             self.check(type(d["reservation"]) is bool and (d["sha256"] is None or self.token(d["sha256"])))
+            if phase in ("STORED", "REOPENING", "CAPTURED"):
+                self.check(self.token(d["sha256"]))
+            if phase in ("CLOSING", "FROZEN", "SUSPENDING_PANEL", "SNAPSHOT"):
+                self.check(d["sha256"] is None)
             if pending:
                 self.check(phase in ("CLOSING", "FROZEN", "SUSPENDING_PANEL", "SNAPSHOT", "STORED",
                                      "ABORTING", "REOPENING", "CAPTURED", "CANCELLED")
@@ -430,7 +440,6 @@ class Receipt:
                 return "CHECK_SOURCE_WRITERS"
             self.check(phase in ("CAPTURED", "CANCELLED") and self.reason == phase and not d["reservation"])
             if phase == "CAPTURED":
-                self.check(self.token(d["sha256"]))
                 return "VERIFY_EXTERNAL_COPY"
             return "CHECK_CANCELLATION"
         self.check(d["kind"] == "restore" and (d["reservation"] is True
@@ -446,8 +455,8 @@ class Receipt:
                        and all(v in ("ACTIVE", "BOTH_GRANTED", "DB_LOGIN", "FILE_OWNER", "CLOSED", "UNKNOWN")
                                for v in access))
             self.info.update(writer_access=access, rollback=False)
-        if "failed_check" in d:
-            self.check(self.reason == "CHECK_REPLACEMENT" and d["failed_check"] in
+        if self.reason == "CHECK_REPLACEMENT":
+            self.check(d["failed_check"] in
                        ("SERVICE_READ_TIMEOUT", "READ_TIMEOUT", "CHECK_SENSOR", "SENSOR_NETWORK",
                         "SENTINEL_STALE", "PRIVATE_TLS", "CHECK_WRITER", "EVIDENCE_CHANGED", "OTHER"))
             fields += " failed_check"
@@ -474,6 +483,7 @@ class Receipt:
             self.check(self.reason in (
                 "APPLICATION_HEALTH", "PINNED_ACCESS_FAILED", "CHECK_SERVICE", "OUTCOME_UNKNOWN",
                 "DATABASE_ENDPOINT", "APPLICATION_DATABASE", "SERVICE_UNAVAILABLE", "POSTGRES_UNAVAILABLE",
+                "DATA_DRIFT", "TARGET_OCCUPIED",
                 "INCONSISTENT_RECEIPTS", "OPERATION_DRIFT", "COMMAND_DRIFT", "GATE_NOT_DURABLE",
                 "DOCKER_FAILED", "LOGIN_DRIFT", "HOST_BUSY", "WRITER_PRESENT", "RECEIPT_INVALID"))
             rows = d["receipts"]

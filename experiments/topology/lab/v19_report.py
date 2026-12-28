@@ -2,6 +2,7 @@
 from collections import Counter
 import json
 import math
+import re
 
 SCHEMA = "solo-vps.lab.soak.v1"
 INTERVAL = 15_000
@@ -113,37 +114,43 @@ def effect(index, at, end, last):
     need(integer(at) and integer(end) and last <= at <= end < (index+1)*INTERVAL, "interruption timing")
 
 
-def recovery(row, actions, recovered):
+def recovery(row, actions, recovered, refused):
     """Online and replay checks share the same shutdown and first-response bounds."""
     slot = row["slot"]
     if slot <= STOP:
-        return None
+        return None, False
     need(len(actions) == (1 if slot <= POWER else 2), "missing effect")
     worker = row["worker"]
     stop = actions[0]["at"]
     if slot <= POWER:
-        if slot == POWER or worker["start"] >= stop + 60_000:
+        if refused or slot == POWER or worker["start"] >= stop + 60_000:
             need(worker["result"] == "REFUSED", "worker still available")
-        return None
+        return None, worker["result"] == "REFUSED"
+    need(refused, "no refusal before power")
     need(worker["start"] >= actions[1]["end"], "probe during power action")
     if recovered is None:
         need(worker["end"] <= stop+WINDOW, "recovery threshold")
         if worker["result"] == "OK":
-            return worker
+            return worker, refused
     else:
         need(worker["result"] == "OK", "unstable recovery")
-    return recovered
+    return recovered, refused
 
 
-def qualify(events):
-    need(events and events[0] == dict(type="start", schema=SCHEMA, interval_ms=INTERVAL,
-                                     slots=SLOTS, stop=STOP, power=POWER), "header")
+
+def qualify(events, revision):
+    need(events and isinstance(revision, str) and re.fullmatch("[0-9a-f]{40}", revision)
+         and isinstance(events[0], dict), "missing revision")
+    count = events[0].get("reader_files")
+    need(integer(count) and count > 0, "missing reader proof")
+    need(events[0] == dict(type="start", schema=SCHEMA, interval_ms=INTERVAL,
+                                     slots=SLOTS, stop=STOP, power=POWER, revision=revision, reader_files=count), "header")
     samples, checks, actions = [], [], []
-    recovered = None
+    recovered, refused = None, False
     for row in events[1:-1]:
         if row["type"] == "sample":
             sample(row, len(samples))
-            recovered = recovery(row, actions, recovered)
+            recovered, refused = recovery(row, actions, recovered, refused)
             samples.append(row)
         elif row["type"] == "audit":
             audit(row, len(checks)*AUDIT)
@@ -157,12 +164,14 @@ def qualify(events):
             actions.append(row)
     need(len(samples) == SLOTS+1 and len(actions) == 2 and len(checks) == SLOTS//AUDIT+1, "missing interval")
     finish = events[-1]
-    need(set(finish) == {"type", "at", "verified"} and finish["type"] == "complete"
+    need(set(finish) == {"type", "at", "verified", "revision", "reader_files"} and finish["type"] == "complete"
+         and finish["revision"] == revision and integer(finish["reader_files"]) and finish["reader_files"] == count
          and finish["verified"] is True and integer(finish["at"]) and
          max(checks[-1]["end"], *(samples[-1][side]["end"] for side in ROUTES)) <= finish["at"],
          "final check")
     need(recovered is not None, "no recovery")
-    return dict(interval_ms=INTERVAL, elapsed_ms=SLOTS*INTERVAL, audits=len(checks),
+    return dict(revision=revision, reader_files=count, interval_ms=INTERVAL, elapsed_ms=SLOTS*INTERVAL,
+                audits=len(checks),
                 worker_stop_to_first_success_ms=recovered["end"] - actions[0]["at"],
                 max_disk_mib=max(r["disk"] for r in checks), disk_growth_mib=checks[-1]["disk"]-checks[0]["disk"],
                 max_charged_mib=max(r["charged"] for r in checks),
