@@ -1,7 +1,6 @@
-<p align="center">
-  <img src="docs/assets/brand/solo-vps-mark.svg" width="72" height="72" alt="">
-</p>
-<h1 align="center">Solo VPS</h1>
+<h1 align="center">
+  <img src="docs/assets/brand/solo-vps-banner.svg" width="100%" alt="Solo VPS · Ubuntu и Coolify">
+</h1>
 <p align="center"><strong>Один VPS для ваших приложений и готовых сервисов.</strong></p>
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
@@ -30,6 +29,8 @@ Solo VPS помогает пройти путь от чистого сервер
 ```bash
 bin/solo-vps nodes demo
 ```
+
+В ответе появятся `SIMULATED` и роли четырёх вымышленных машин. Значение `live_probe` будет `false`. Команда работает без сети.
 
 ## Возможности
 
@@ -91,6 +92,12 @@ make setup → make apply → make secure → make platform → make verify
 | Найти нужную команду | [Справочник команд](https://docs.solo-vps.smisla.net/ru/command-reference/) |
 
 Проверки компонентов и границы восстановления описаны в [подробном справочнике обновлений](https://docs.solo-vps.smisla.net/ru/upgrades/).
+
+## Карта проекта
+
+[`bin/solo-vps`](bin/solo-vps) запускает CLI. В `scripts/` лежит код команд, в `ansible/` — настройки серверов, в `config/` — примеры и проверенные версии. В `docs/` собраны инструкции, в `tests/` — автоматические проверки, в `reviews/` — результаты испытаний по выпускам.
+
+В чистой копии с Make и Python запустите `make validate-readme-contract` для проверки README. Полный порядок проверки кода описан в [руководстве для участников](CONTRIBUTING.md).
 
 ## Участие и поддержка
 

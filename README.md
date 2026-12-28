@@ -1,7 +1,6 @@
-<p align="center">
-  <img src="docs/assets/brand/solo-vps-mark.svg" width="72" height="72" alt="">
-</p>
-<h1 align="center">Solo VPS</h1>
+<h1 align="center">
+  <img src="docs/assets/brand/solo-vps-banner.svg" width="100%" alt="Solo VPS · Ubuntu and Coolify">
+</h1>
 <p align="center"><strong>One VPS, ready for your apps and self-hosted services.</strong></p>
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
@@ -30,6 +29,8 @@ Use system Python 3.12 or newer with `python3-yaml` installed on Linux.
 ```bash
 bin/solo-vps nodes demo
 ```
+
+The demo prints `SIMULATED` and the roles of four example machines. `live_probe` is `false`. No connection is made.
 
 ## Features
 
@@ -91,6 +92,12 @@ For a quick tour, use the [offline demo](experiments/topology/README.md) with sa
 | Look up a command | [Command reference](https://docs.solo-vps.smisla.net/command-reference/) |
 
 The [detailed upgrade reference](https://docs.solo-vps.smisla.net/upgrades/) covers component checks and recovery boundaries.
+
+## Repository map
+
+Start in [`bin/solo-vps`](bin/solo-vps) for the CLI. `scripts/` implements the workflows, `ansible/` configures hosts and `config/` holds examples and version pins. `docs/` contains user guides, `tests/` the automated checks and `reviews/` the results from each release.
+
+To check the documentation from a clean checkout with Make and Python, run `make validate-readme-contract`. For the wider source suite, follow the [contributor instructions](CONTRIBUTING.md).
 
 ## Contributing and support
 

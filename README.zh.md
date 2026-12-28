@@ -1,7 +1,6 @@
-<p align="center">
-  <img src="docs/assets/brand/solo-vps-mark.svg" width="72" height="72" alt="">
-</p>
-<h1 align="center">Solo VPS</h1>
+<h1 align="center">
+  <img src="docs/assets/brand/solo-vps-banner.svg" width="100%" alt="Solo VPS · Ubuntu 与 Coolify">
+</h1>
 <p align="center"><strong>用一台 VPS 部署自己的应用和自托管服务。</strong></p>
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="仓库持续集成"></a>
@@ -30,6 +29,8 @@ Linux 需要系统 Python 3.12 或更高版本以及 `python3-yaml`。
 ```bash
 bin/solo-vps nodes demo
 ```
+
+输出中包含 `SIMULATED` 和四台示例主机的角色。`live_probe` 的值为 `false`，命令不会连接服务器。
 
 ## 主要功能
 
@@ -91,6 +92,12 @@ make setup → make apply → make secure → make platform → make verify
 | 查找命令 | [命令参考](https://docs.solo-vps.smisla.net/zh/command-reference/) |
 
 各组件的检查步骤和恢复限制见[组件升级指南](https://docs.solo-vps.smisla.net/zh/upgrades/)。
+
+## 项目目录
+
+[`bin/solo-vps`](bin/solo-vps) 是命令行入口。`scripts/` 实现各项操作，`ansible/` 用于配置主机，`config/` 提供示例和锁定的版本。用户指南在 `docs/`，自动化测试在 `tests/`，各版本的验证记录在 `reviews/`。
+
+在装有 Make 和 Python 的干净工作副本中运行 `make validate-readme-contract` 检查 README。其他代码检查见[贡献指南](CONTRIBUTING.md)。
 
 ## 贡献和支持
 

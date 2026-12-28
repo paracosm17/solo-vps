@@ -145,7 +145,7 @@ class ReadmeContractTests(unittest.TestCase):
 
     def test_missing_header_asset_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "docs/assets/brand/solo-vps-mark.svg", "docs/assets/brand/missing.svg")
+        self.mutate(root, "README.md", "docs/assets/brand/solo-vps-banner.svg", "docs/assets/brand/missing.svg")
         with self.assertRaises(ContractError):
             validate_readme(root)
 
