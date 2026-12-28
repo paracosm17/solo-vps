@@ -1,6 +1,8 @@
 {% set language = config.theme.language %}
 {% macro t(en, ru, zh) %}{{ {'ru': ru, 'zh': zh}.get(language, en) }}{% endmacro %}
 {% set home = page and page.url == nav.homepage.url %}
+{% set landing = 'en/' if language == 'en' else nav.homepage.url %}
+{% macro destination(alt) -%}{{ 'en/' | url if home and alt.lang == 'en' else alt.link | url }}{%- endmacro %}
 {# Manual and guided setup are alternatives. Both continue to the first app. #}
 {% set following = page.next_page if page else none %}
 {% if following and following.url.rstrip('/').endswith('setup') and page.url.rstrip('/').endswith('quick-start') %}
@@ -27,7 +29,7 @@
   <meta name="description" content="{{ (page.meta.description if page and page.meta.description else config.site_description) | e }}">
   {% if page and page.canonical_url %}<link rel="canonical" href="{{ page.canonical_url }}">{% endif %}
   {% for alt in config.extra.alternate if page %}
-  <link rel="alternate" hreflang="{{ alt.lang }}" href="{{ alt.link | url }}">
+  <link rel="alternate" hreflang="{{ alt.lang }}" href="{{ destination(alt) }}">
   {% endfor %}
   <link rel="icon" href="{{ config.theme.favicon | url }}">
   <script>
@@ -42,18 +44,18 @@
   <header class="topbar">
     <div class="brand-area">
       <button id="browse" aria-label="{{ t('Menu', 'Меню', '菜单') }}" aria-haspopup="dialog">{{ icon('Menu') }}</button>
-      <a class="brand" href="{{ nav.homepage.url | url }}">
+      <a class="brand" href="{{ landing | url }}">
         <img width="32" height="32" src="{{ config.theme.logo | url }}" alt="">Solo VPS
       </a>
       <a class="version" href="{{ config.repo_url }}/releases/tag/{{ config.extra.version }}">{{ config.extra.version }}</a>
     </div>
     <div class="crumbs">
-      <a href="{{ nav.homepage.url | url }}">{{ docs }}</a>
+      <a href="{{ landing | url }}">{{ docs }}</a>
       {{ icon('ChevronRight') }}
       <span>{{ page.title if page else '404' }}</span>
     </div>
     <div id="tools" data-repo="{{ config.repo_url }}">
-      {% for alt in config.extra.alternate if page and alt.lang != language %}<a href="{{ alt.link | url }}" hreflang="{{ alt.lang }}">{{ alt.name }}</a>{% endfor %}
+      {% for alt in config.extra.alternate if page and alt.lang != language %}<a href="{{ destination(alt) }}" hreflang="{{ alt.lang }}">{{ alt.name }}</a>{% endfor %}
     </div>
   </header>
   <aside id="rail">
@@ -62,7 +64,7 @@
       <h2>{{ section.title }}</h2>
       {% for item in section.children %}
       {% set slug = item.url.rstrip('/').split('/')[-1] %}
-      <a href="{{ item.url | url }}" {% if item.active %}aria-current="page"{% endif %}>
+      <a href="{{ landing | url if item.is_homepage else item.url | url }}" {% if item.active %}aria-current="page"{% endif %}>
         {{ icon(config.extra.icons.get('index' if item.is_homepage else slug, 'BookOpen')) }}{{ item.title }}
       </a>
       {% endfor %}
@@ -83,7 +85,7 @@
       </article>
       <nav class="pager" aria-label="{{ t('Other pages', 'Другие страницы', '其他页面') }}">
         {% if page.previous_page %}
-        <a href="{{ page.previous_page.url | url }}" rel="prev">{{ icon('ArrowLeft') }}<div><small>{{ t('Previous', 'Назад', '上一页') }}</small>{{ page.previous_page.title }}</div></a>
+        <a href="{{ landing | url if page.previous_page.is_homepage else page.previous_page.url | url }}" rel="prev">{{ icon('ArrowLeft') }}<div><small>{{ t('Previous', 'Назад', '上一页') }}</small>{{ page.previous_page.title }}</div></a>
         {% endif %}
         {% if following %}
         <a href="{{ following.url | url }}" rel="next"><div><small>{{ t('Next', 'Далее', '下一页') }}</small>{{ following.title }}</div>{{ icon('ArrowRight') }}</a>
@@ -92,11 +94,14 @@
       {% else %}
       <article>
         <h1>404</h1>
-        <p lang="en">Page not found. <a href="{{ '' | url }}" hreflang="en">Open the English documentation</a>.</p>
         <p lang="ru">Страница не найдена. <a href="{{ 'ru/' | url }}" hreflang="ru">Открыть документацию на русском</a>.</p>
+        <p lang="en">Page not found. <a href="{{ 'en/' | url }}" hreflang="en">Open the English documentation</a>.</p>
         <p lang="zh">找不到该页面。<a href="{{ 'zh/' | url }}" hreflang="zh">打开简体中文文档</a>。</p>
       </article>
       {% endif %}
+      <footer class="studio-credit">
+        <a href="https://smisla.net/">{{ t('A project by smisla.net studio', 'Проект студии смысла.нет', 'smisla.net 工作室出品') }}</a>
+      </footer>
     </main>
     {% if page %}
     <aside class="page-toc">

@@ -71,6 +71,8 @@ html { scroll-padding-top: calc(var(--bar) + 24px); -webkit-font-smoothing: anti
 body { background: var(--background); color: var(--foreground); font: 1rem/1.5 var(--font-sans) }
 button, summary { cursor: pointer }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px }
+.studio-credit { padding: 22px 0 12px; color: var(--caption); font-size: .875rem }
+.studio-credit a:hover { color: var(--link); text-decoration: underline }
 .skip { position: fixed; left: 16px; top: -80px; padding: 10px; background: var(--background); z-index: 40 }
 .skip:focus { top: 12px }
 .glyph { width: 20px; height: 20px; flex-shrink: 0 }

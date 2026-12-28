@@ -12,7 +12,9 @@ import { enhanceShellBlocks } from "./highlight";
 import "./docs.css";
 
 const tools = document.getElementById("tools")!;
-const languages = [...document.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]')];
+const localeOrder = ["ru", "en", "zh"];
+const languages = [...document.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]')]
+  .sort((a, b) => localeOrder.indexOf(a.hreflang) - localeOrder.indexOf(b.hreflang));
 const names: Record<string, string> = { en: "English", ru: "Русский", zh: "简体中文" };
 
 function LanguageMenu() {

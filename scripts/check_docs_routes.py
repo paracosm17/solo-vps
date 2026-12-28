@@ -10,7 +10,8 @@ from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
 
-LOCALES = {"en": "", "ru": "ru/", "zh": "zh/"}
+LOCALES = {"ru": "ru/", "en": "", "zh": "zh/"}
+CREDITS = {"ru": "Проект студии смысла.нет", "en": "A project by smisla.net studio", "zh": "smisla.net 工作室出品"}
 ROUTES = ("quick-start/", "setup/", "agents/", "mini/", "existing/", "nodes/", "workers/", "portable/", "maintenance/", "rebuild/", "delegation/", "advisor/", "receipts/", "orientation/", "command-reference/", "operations/status-and-logs/", "operations/updates/", "move/", "disaster-recovery/")
 
 
@@ -51,8 +52,23 @@ def exercise(browser, base, width, height, language):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(7000)
     home = base + LOCALES[language]
+    start = base + language + "/"
+    if language == "ru":
+        page.goto(base)
+        expect(page.locator("html")).to_have_attribute("lang", "ru")
+        expect(page.locator("#pick-your-starting-point")).to_have_count(1)
+        expect(page.locator(".studio-credit a")).to_have_text(CREDITS[language])
+        page.locator('.intro-actions a[href$="quick-start/"]').click()
+        expect(page).to_have_url(home + "quick-start/")
     for target in ROUTES:
-        page.goto(home)
+        page.goto(start)
+        if target == ROUTES[0]:
+            expect(page.locator(".studio-credit a")).to_have_text(CREDITS[language])
+            expect(page.locator("html")).to_have_attribute("lang", language)
+            for lang in LOCALES:
+                alternate = page.locator(f'link[rel="alternate"][hreflang="{lang}"]')
+                assert alternate.evaluate("el => el.href") == base + lang + "/"
+            assert page.locator(".brand").evaluate("el => el.href") == start
         article = page.locator("article.md-content__inner")
         expect(article.locator("[data-solo-home]")).to_be_visible()
         expect(article.locator(".tasks, [data-slot=card]")).to_have_count(0)
@@ -87,9 +103,13 @@ def exercise(browser, base, width, height, language):
     if width == 1440:
         page.goto(base + "404.html")
         page.locator(f'article a[hreflang="{language}"]').click()
-        expect(page).to_have_url(home)
+        expect(page).to_have_url(start)
     assert not errors, errors
     context.close()
+
+
+def base_for_language(home, language):
+    return home + "en/" if language == "en" else home
 
 
 def exercise_ui(page, home, language, width):
@@ -151,6 +171,7 @@ def exercise_ui(page, home, language, width):
     expect(page).to_have_url(target)
     expect(field).not_to_be_visible()
     page.goto(home + "quick-start/")
+    assert page.locator(".brand").evaluate("el => el.href") == base_for_language(home, language)
     for alternate in LOCALES:
         if alternate == language:
             continue
