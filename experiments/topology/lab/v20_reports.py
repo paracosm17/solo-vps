@@ -19,13 +19,14 @@ LINKS = {"edge": "192.168.247.2", "extra": "192.168.246.2"}
 # Keep this query entirely inside the lab panel. Report only clocks, without
 # addresses, names, tokens, URLs or push payloads. Keep the row IDs in memory.
 QUERY = r"""
-SELECT id, (extract(epoch FROM statement_timestamp())*1000000)::bigint,
+SELECT CASE WHEN id=0 THEN 0 WHEN ip='192.168.247.1' THEN 1 ELSE 2 END,
+       id, (extract(epoch FROM statement_timestamp())*1000000)::bigint,
        coalesce((extract(epoch FROM sentinel_updated_at)*1000000)::bigint, 0)
   FROM servers WHERE team_id=0
    AND ((id=0 AND ip='host.docker.internal') OR
         (name='apps' AND ip='192.168.247.1' AND port::text='2222') OR
         (name='future' AND ip='192.168.246.1' AND port::text='2222'))
- ORDER BY id
+ ORDER BY 1
 """
 
 # Use the native settings model and its events, like the owner's panel.
@@ -75,7 +76,7 @@ echo json_encode($proof, JSON_THROW_ON_ERROR);
 
 def matched(expected, seen, keys):
     import hmac
-    need(len(expected) == len(seen) == len(keys) == 3 and sorted(k for k, _ in expected) == keys
+    need(len(expected) == len(seen) == len(keys) == len(set(keys)) == 3 and [k for k, _ in expected] == keys
          and expected[0][0] == 0 and len(set(seen)) == 3, "incomplete or repeated identity")
     for (_, reference), received in zip(expected, seen):
         need(re.fullmatch("[a-f0-9]{64}", reference) and hmac.compare_digest(reference, received),
@@ -108,10 +109,14 @@ def read_times():
 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' lab """ + shlex.quote(QUERY)
     lines = p.invoke("prod", command, timeout=14).stdout.splitlines()
     values = [list(map(int, row.split(b"|"))) for row in lines]
-    need(len(values) == 3 and len({t for _, t, _ in values}) == 1, "three sensor rows")
-    keys = [k for k, _, _ in values]
-    need(keys == sorted(set(keys)) and keys[0] == 0, "changed server set")
-    return keys, values[0][1], [stamp for _, _, stamp in values]
+    return by_role(values)
+
+
+def by_role(values):
+    need([role for role, *_ in values] == [0, 1, 2] and len({t for _, _, t, _ in values}) == 1, "three sensor rows")
+    keys = [k for _, k, _, _ in values]
+    need(len(set(keys)) == 3 and keys[0] == 0 and min(keys[1:]) > 0, "changed server set")
+    return keys, values[0][2], [stamp for _, _, _, stamp in values]
 
 
 def bounds(start, previous, sampled, current):
@@ -120,6 +125,13 @@ def bounds(start, previous, sampled, current):
          all(0 <= stamp <= sampled for stamp in current), "clock or report from the future")
     return all(stamp > max(start, old) and sampled - stamp < 120_000_000
                for stamp, old in zip(current, previous))
+
+
+def final_sample(keys, start, previous, final):
+    current_keys, sampled, current = final
+    need(keys == current_keys and sampled >= start and len(current) == len(previous) == 3 and
+         all(old <= stamp <= sampled and sampled - stamp < 120_000_000
+             for old, stamp in zip(previous, current)), "final sensor drift")
 
 
 def readings():
@@ -317,7 +329,11 @@ def verify():
         start, previous = sampled, current
     trio.workloads()
     panel_status()
-    need(processes == sensors() and before == guards(), "drift after reports")
+    need(before == guards() and processes == sensors(), "drift after reports")
+    bindings(processes, keys)
+    final_sample(keys, start, previous, read_times())
+    need(processes == sensors(), "last sensor changed")
+    print("PASS final role bindings and three recent reports")
 
 
 if __name__ == "__main__":

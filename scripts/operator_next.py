@@ -615,7 +615,7 @@ def brief_source(doc):
     reason = doc["reason_code"]
     valid = reason == "OK"
     Receipt.check(isinstance(reason, str) and reason in ACTIONS
-                  and reason not in {"NO_REPORT", "MARKDOWN_ONLY", "HISTORY", "PLAN_REQUIRED", "PLAN_BLOCKED"})
+                  and reason not in {"NO_REPORT", "HISTORY", "PLAN_REQUIRED", "PLAN_BLOCKED"})
     # Recreate the response only from a known enum. Never trust supplied argv.
     translated = agent_brief(diagnosis(response("next", reason, ok=valid)))
     Receipt.check(doc == translated and doc["audit_checked"] is False and doc["executable"] is False
@@ -698,6 +698,9 @@ def status_source(doc):
                       and panel["observed"] and panel["observed"] == panel["managed"] and proxy["observed"]
                       and proxy["expected"] and doc["pending_host"] == [])
         if stable:
+            from scripts.operator_versions import OBSERVED_PROXIES
+            # Only the visible versions can be checked in a saved status.
+            Receipt.check(proxy["expected"] == "3.7.16" and proxy["observed"] in {"3.7.16", *OBSERVED_PROXIES})
             Receipt.check(panel["expected"] == "4.7.10" and re.fullmatch(r"4\.7\.[1-9][0-9]{1,5}", panel["observed"])
                           and int(panel["observed"][4:]) > 10)
         else:
@@ -884,7 +887,7 @@ def nodes_source(doc):
         check = "CHECK_WORKER_REGISTRATION"
     else:
         check = "CHECK_SERVER_ROLES"
-    return dict(task="nodes", code=reason, simulated=simulated, check=check, inventory=summary)
+    return dict(task="nodes", code=reason, simulated=True if simulated else None, check=check, inventory=summary)
 
 
 def worker_source(doc):
@@ -900,7 +903,7 @@ def worker_source(doc):
             "FILTER_DRIFT", "CONFIG_DRIFT", "SSH_DRIFT", "HOST_IDENTITY", "WORKER_HOST_CHANGED", "PROBE_FAILED",
             "DEPLOY_KEY_PRESENT", "DEPLOY_SESSION_ACTIVE", "EXISTING_FILTER", "EXTRA_LISTENER", "FOREIGN_INTERFACE",
             "INVALID_SSH_KEY", "KEY_PERMISSIONS", "ADMIN_KEY", "DOCKER_VERSION", "WORKER_BUSY", "UNSUPPORTED_HOST",
-            "UNSUPPORTED_SSH", "PRIVATE_NIC_REQUIRED", "PRIVATE_LINK_REQUIRED"))
+            "UNSUPPORTED_SSH", "ACCESS_PORT", "PRIVATE_NIC_REQUIRED", "PRIVATE_LINK_REQUIRED"))
         return dict(task="worker", code=reason, check="VERIFY_WORKER_RECEIPT", simulated=None, worker=None)
 
     phase, pending = doc["phase"], doc["pending"]

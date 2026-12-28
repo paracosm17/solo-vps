@@ -22,7 +22,8 @@ if ! test -e "$HOME/{tag}"; then
     git clone -q --depth 1 --branch {tag} -- {REMOTE} "$HOME/{tag}"
 fi
 test "$(git -C "$HOME/{tag}" rev-parse HEAD)" = {expected}
-test -z "$(git -C "$HOME/{tag}" status --porcelain --ignored)"
+dirty=$(git -C "$HOME/{tag}" status --porcelain --ignored)
+test -z "$dirty"
 """)
     pin = p.lab.output("ssh-keygen", "-lf", p.lab.owned(p.work("prod")) / "pins").split()[1]
     need(re.fullmatch("SHA256:[A-Za-z0-9+/]{43}", pin), "pin")
@@ -51,11 +52,13 @@ if ! test -e "$HOME/admin-candidate"; then
     git -C "$HOME/admin-candidate" remote add origin """ + REMOTE + """
 fi
 cd "$HOME/admin-candidate"
-test -z "$(git status --porcelain --ignored)"
+dirty=$(git status --porcelain --ignored)
+test -z "$dirty"
 git fetch -q --no-tags "$HOME/admin.bundle" HEAD
 test "$(git rev-parse FETCH_HEAD)" = """ + revision + """
 git checkout -q --detach FETCH_HEAD
-test -z "$(git status --porcelain --ignored)"
+dirty=$(git status --porcelain --ignored)
+test -z "$dirty"
 """, bundle.read_bytes())
     print("PASS separate administrator tool", revision)
 

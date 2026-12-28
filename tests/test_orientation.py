@@ -197,6 +197,8 @@ class Orientation(unittest.TestCase):
                         panel_unavailable=None)
         self.assertEqual((sample["inventory"], sample["task"], sample["check"]), (expected, "nodes", "REVIEW_SAMPLE"))
         declared = dict(example, reason_code="DECLARED", pending=True)
+        self.assertIs(sample["simulated"], True)
+        self.assertIsNone(self.offer(declared)["simulated"])
         self.assertEqual(self.offer(declared)["check"], "REVIEW_PENDING_REGISTRATION")
         self.assertIsNone(self.offer(declared)["inventory"]["registered_workers"])
         self.offer(dict(declared, pending=1), fail=True)
@@ -212,6 +214,7 @@ class Orientation(unittest.TestCase):
         self.assertEqual(self.offer(live)["check"], "CHECK_WORKER_REGISTRATION")
         worker.update(panel="REGISTERED", usable=False, reachable=True, name="private-name", cluster="private-group")
         answer = self.offer(live)
+        self.assertIsNone(answer["simulated"])
         self.assertEqual(answer["inventory"], dict(expected, groups=3, pending=False, registered_workers=1, absent_workers=0,
                                                    panel_unavailable=1))
         self.assertEqual(answer["check"], "REVIEW_UNAVAILABLE_SERVERS")
@@ -221,6 +224,7 @@ class Orientation(unittest.TestCase):
         self.offer(live, fail=True)
         pending = dict(live, reason_code="RECEIPT_PENDING", request_ok=False, exit_code=2)
         review = self.offer(pending)
+        self.assertIsNone(review["simulated"])
         self.assertEqual(review["check"], "REVIEW_PENDING_REGISTRATION")
         self.assertFalse(review["source_request_ok"])
         self.assertEqual(review["inventory"]["registered_workers"], 0)
@@ -284,6 +288,11 @@ class Orientation(unittest.TestCase):
             return json.loads(operator_queries.query_output(result, issue=False))
 
         ok = actual()
+        history = operator_queries.history_response(("legacy.md", None))
+        previous = guide.agent_brief(guide.diagnosis(guide.next_response(ok, history), ok))
+        review = self.offer(previous)
+        self.assertEqual((review["source_reason"], review["check"]), ("MARKDOWN_ONLY", "READ_MARKDOWN"))
+        self.assertFalse(review["source_request_ok"])
         answer = self.offer(ok)
         self.assertEqual((answer["check"], answer["source_reason"]), ("RECHECK_CURRENT_HOST", "OK"))
         self.assertNotIn(release["commit"], json.dumps(answer))
@@ -295,6 +304,14 @@ class Orientation(unittest.TestCase):
         stable = actual()
         self.assertEqual(stable["channel"], "stable")
         self.assertTrue(self.offer(stable)["source_request_ok"])
+        from scripts.operator_versions import OBSERVED_PROXIES
+        for version, (index, config) in OBSERVED_PROXIES.items():
+            with patch.dict(live["runtime"]["traefik"], observed_version=version, digest=index, image_id=config):
+                observed = actual()
+                self.assertEqual(observed["traefik"]["observed"], version)
+                self.assertTrue(self.offer(observed)["source_request_ok"])
+        for change in ({"expected": "3.7.15"}, {"observed": "3.9.0"}, {"observed": "1.2.3", "expected": "1.2.3"}):
+            self.offer(dict(stable, traefik=dict(stable["traefik"], **change)), fail=True)
         with patch.dict(release, tag="1.2.3"):
             self.assertTrue(self.offer(actual())["source_request_ok"])
         stale = actual(now=NOW + timedelta(days=1))
@@ -312,6 +329,7 @@ class Orientation(unittest.TestCase):
         from scripts import existing_common, worker_target
         from tests.test_worker import JournalTests
 
+        identity = worker_target.identity
         fixture = JournalTests()
         self.addCleanup(fixture.doCleanups)
         fixture.setUp()
@@ -328,6 +346,15 @@ class Orientation(unittest.TestCase):
                         backup="UNKNOWN", containers=0, reboot_required=False, pointer_warning=True)
 
         self.assertEqual(self.offer(status())["worker"]["phase"], "FRESH")
+        with patch.object(worker_target, "identity", identity), patch.object(worker_target.os, "geteuid", return_value=0), \
+                patch.object(worker_target.platform, "freedesktop_os_release", return_value={"ID": "ubuntu", "VERSION_ID": "24.04"}), \
+                patch.object(worker_target.platform, "machine", return_value="x86_64"), \
+                patch.object(Path, "read_text", side_effect=["a"*32, "b"*36, fixture.args["profile"]["ssh_host_key"]]):
+            failed = status()
+        rejected = self.offer(failed)
+        self.assertEqual(rejected["source_reason"], "ACCESS_PORT")
+        self.assertIsNone(rejected["worker"])
+        self.assertFalse(rejected["source_request_ok"])
         worker_target.managed.side_effect = managed
         for action in ("prepare", "secure", "pause", "unpause", "retire"):
             fixture.args["stage"] = action

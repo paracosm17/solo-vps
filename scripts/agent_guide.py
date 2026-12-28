@@ -11,6 +11,7 @@ import sys
 from contextlib import contextmanager
 
 DIRECTORY = Path("/etc/solo-vps")
+EXTERNAL_MARKER = ".fleet-guide-v1"
 VERSION = 1
 RELEASE = "v1.0.0"
 POINTER = b"""# Solo VPS
@@ -135,6 +136,8 @@ def create_new(fd, name, data):
 
 def reconcile(fd, role, write):
     """Only a byte-identical, root-owned single guide may be promoted."""
+    if read(fd, EXTERNAL_MARKER) is not None:
+        raise Conflict()
     desired = notes(role)
     current = {key: read(fd, key) for key in desired}
     predecessor = notes("single")
@@ -216,10 +219,16 @@ def publish(role, admin):
             "reason_code": "POINTER_CONFLICT" if "PRESERVED" in results else "GUIDE_OK"}
 
 
-def inspect():
+def inspect(*, external=None):
     result = dict(schema="solo-vps.inspect.v1", read_only=True, **reference())
     try:
         with directory(DIRECTORY) as fd:
+            if read(fd, EXTERNAL_MARKER) is not None:
+                if external is None:
+                    raise Conflict()
+                role, release = external(fd)
+                return dict(result, reason_code="GUIDE_OK", role=role, guide_release=release,
+                            request_ok=True, exit_code=0, runtime="UNKNOWN")
             actual = {name: read(fd, name) for name in notes("single")}
             if all(value is None for value in actual.values()):
                 raise FileNotFoundError()

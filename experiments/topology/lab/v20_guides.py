@@ -82,6 +82,15 @@ for role in external-edge external-origin ingress prod standby; do
     check_one "$1" 2
     mv "$stage/sample" "$stage/checked-$role"
 done
+for role in ingress prod standby; do
+    mkdir "$stage/sample"
+    cp "$stage/checked-$role/AGENTS.md" "$stage/sample/"
+    cp "$stage/original-$role" "$stage/sample/INFRA.md"
+    check_one "$1" 0
+    cp "$stage/checked-external-edge/.fleet-guide-v1" "$stage/sample/"
+    check_one "$1" 2
+    mv "$stage/sample" "$stage/mixed-$role"
+done
 """
 
 
@@ -93,7 +102,7 @@ def run():
     command = shlex.join(["sudo", "-n", "/bin/bash", "-c", CHECK, "legacy", READ, GENERATE, BUILD])
     out = p.invoke("prod", command, current + previous, timeout=75)
     lines = out.stdout.splitlines()
-    need(len(lines) == 15, "unexpected guide output")
+    need(len(lines) == 21, "unexpected guide output")
     for offset, role in enumerate(("external-edge", "external-origin", "ingress", "prod", "standby")):
         good, changed, linked = lines[3*offset:3*offset+3]
         doc = orientation(good, "LOCAL_GUIDE")
@@ -107,6 +116,13 @@ def run():
                  and stop["authority"] == "NONE" and "role" not in stop and "altered" not in line.decode(),
                  "invalid guide accepted")
         print("PASS historical role template", role, "and two refusals")
+    for offset, role in enumerate(("ingress", "prod", "standby")):
+        good, mixed = lines[15+offset*2:17+offset*2]
+        need(orientation(good, "LOCAL_GUIDE")["role"] == role, "missing positive control")
+        stop = json.loads(mixed)
+        need(stop["reason_code"] == "GUIDE_CONFLICT" and stop["request_ok"] is False and stop["exit_code"] == 2
+             and stop["authority"] == "NONE" and "role" not in stop, "mixed ownership")
+        print("PASS external marker conflicts with", role)
 
 
 if __name__ == "__main__":

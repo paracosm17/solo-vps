@@ -39,6 +39,29 @@ class GuideTests(unittest.TestCase):
         with self.assertRaises(guide.Conflict):
             guide.reconcile(self.fd, "single", True)
 
+    def test_external_marker_prevents_mixed_ownership_and_publication(self):
+        from scripts import operator_notes as external
+
+        self.root.chmod(0o755)
+        for name, data in external.files("edge").items():
+            guide.create_new(self.fd, name, data)
+        self.assertEqual(external.inspect()["role"], "external-edge")
+        self.assertEqual(guide.inspect()["reason_code"], "GUIDE_CONFLICT")
+        for role in guide.ROLES:
+            for name, data in guide.notes(role).items():
+                (self.root / name).write_bytes(data)
+            before = {p: p.read_bytes() for p in self.root.iterdir()}
+            self.assertEqual(external.inspect()["reason_code"], "GUIDE_CONFLICT")
+            for write in (False, True):
+                with self.assertRaises(guide.Conflict):
+                    guide.reconcile(self.fd, role, write)
+            self.assertEqual(before, {p: p.read_bytes() for p in self.root.iterdir()})
+        for name in guide.notes("single"):
+            (self.root / name).unlink()
+        self.assertEqual(external.inspect()["reason_code"], "GUIDE_CONFLICT")
+        with self.assertRaises(guide.Conflict):
+            guide.reconcile(self.fd, "single", True)
+
     def test_modified_note_prevents_transition(self):
         guide.reconcile(self.fd, "single", True)
         note = self.root / "AGENTS.md"

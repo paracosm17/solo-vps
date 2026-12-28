@@ -306,13 +306,30 @@ class Reports(unittest.TestCase):
         from experiments.topology.lab.v20_reports import matched
         rows = [[0, "a"*64], [15, "b"*64], [3, "c"*64]]
         seen = [value for _, value in rows]
-        keys = [0, 3, 15]
+        keys = [0, 15, 3]
         matched(rows, seen, keys)
+        with self.assertRaises(ValueError):
+            matched([[0, "a"*64], [3, "b"*64], [15, "c"*64]], seen, keys)
         for invalid in (seen[::-1], [seen[0], seen[2], seen[1]], seen[:-1], [seen[0]]*3):
             with self.assertRaises(ValueError):
                 matched(rows, invalid, keys)
         with self.assertRaises(ValueError):
             matched(rows, seen, [0, 3, 16])
+
+    def test_sensor_role_map_and_end_sample(self):
+        from experiments.topology.lab.v20_reports import by_role, final_sample
+        rows = [(0, 0, 800, 760), (1, 15, 800, 790), (2, 3, 800, 756)]
+        before = by_role(rows)
+        self.assertEqual(before, ([0, 15, 3], 800, [760, 790, 756]))
+        for malformed in (rows[1:], rows[::-1], [*rows[:2], (1, 3, 800, 756)],
+                          [*rows[:2], (2, 15, 800, 756)], [*rows[:2], (2, 3, 840, 756)]):
+            with self.assertRaises(ValueError):
+                by_role(malformed)
+        final_sample(*before, before)
+        for after in (([0, 3, 15], 810, before[2]), (before[0], 120000800, before[2]),
+                      (before[0], 850, [760, 851, 756]), (before[0], 810, [760, 789, 756])):
+            with self.assertRaises(ValueError):
+                final_sample(*before, after)
 
     def test_sensor_rechecks_same_process_around_endpoint(self):
         from experiments.topology.lab.v20_reports import sensor
