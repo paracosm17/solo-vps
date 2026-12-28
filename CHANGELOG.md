@@ -8,15 +8,38 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [2.0.0] - 2026-12-28
 
-### Added
+### Русский
+
+- Команда `solo-vps agent` находит задачи и памятки, а также разбирает сохранённые ответы без сети. Работает в компактном клиенте и полной копии исходников.
+- Справка `solo-vps agent --help` по умолчанию на русском. Язык выбирается через `SOLO_VPS_LANG`. Поля JSON и коды причин сохраняются на всех трёх языках.
+- Для установленной системы есть отдельный навык `solo-vps-operator`. Первоначальная установка по-прежнему поставляется отдельным архивом со своими требованиями.
+- В [руководстве оператора](docs/orientation.ru.md) и [отчёте о совместимости](reviews/v2.0-acceptance.md) описаны один контроллер Coolify, два дополнительных сервера приложений, проверка и откат.
+
+#### Совместимость
+
+- Базовая установка по-прежнему рассчитана на один VPS с Ubuntu. У регистрации серверов, подписанного обслуживания, переноса и закрытого восстановления свои условия. Начатые операции завершайте версией, создавшей план.
+
+### English
 
 - Start with `solo-vps agent` on the compact controller or the full checkout. Discover tasks, check local guides and interpret a saved result without contacting the network.
+- Run `SOLO_VPS_LANG=en solo-vps agent --help` to see English help. The default language is Russian. JSON fields and reason codes stay the same in all three languages.
 - Use the separate `solo-vps-operator` skill for an existing installation. The setup skill keeps its own archive and prerequisites.
 - Follow the [operator walkthrough](docs/orientation.md) and the [2.0 compatibility record](reviews/v2.0-acceptance.md) for one Coolify controller, two deployment workers, verification and rollback.
 
-### Compatibility
+#### Compatibility
 
 - The base installation still targets one Ubuntu VPS. Worker registration, signed maintenance, migration and private recovery retain their own limited profiles. Existing operations must finish with the version that created their plan.
+
+### 简体中文
+
+- 在精简客户端或完整源码中运行 `solo-vps agent`，离线查找任务、读取本机指南并解读已保存的响应。
+- 运行 `SOLO_VPS_LANG=zh-CN solo-vps agent --help` 查看简体中文帮助。默认语言为俄语，三种语言使用相同的 JSON 字段和原因代码。
+- 现有系统可使用独立的 `solo-vps-operator` 技能。首次安装的技能仍有单独的归档和前置条件。
+- [操作指南](docs/orientation.zh.md)和[兼容性记录](reviews/v2.0-acceptance.md)涵盖一个 Coolify 控制器、两台部署工作节点、验证和回退。
+
+#### 兼容性
+
+- 基础安装仍面向一台 Ubuntu VPS。节点注册、签名维护、迁移和隔离恢复各有适用条件。请用生成计划的版本完成未结束的操作。
 
 ## [1.9.0] - 2026-12-28
 

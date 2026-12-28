@@ -2,7 +2,8 @@
   <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.svg" width="100%" alt="Solo VPS · Ubuntu и Coolify"></a>
 </h1>
 
-[Проект студии смысла.нет](https://smisla.net/) · **Русский** · [English](README.en.md) · [简体中文](README.zh-CN.md)
+[Проект студии смысла.нет](https://smisla.net/)<br>
+**Русский** · [English](README.en.md) · [简体中文](README.zh-CN.md)
 
 <p align="center"><strong>Настройте VPS и запускайте приложения в Coolify. Покажите агенту, как устроена инфраструктура.</strong></p>
 <p align="center">
