@@ -334,6 +334,19 @@ def _project_result(result: Mapping[str, Any]) -> dict[str, Any]:
     return projected
 
 
+def _reusable_marker(raw: bytes, expected: dict) -> bool:
+    """Validate an existing marker and report whether it needs a legacy upgrade."""
+    marker = _read_metadata(raw)
+    if "result" in marker:
+        # Dictionary equality alone treats False and 0.0 as the integer 0.
+        # Apply the reader's type and value checks before changing latest.
+        if _project_result(marker["result"]) == marker["result"] and marker == expected:
+            return False
+    elif marker == {key: value for key, value in expected.items() if key != "result"}:
+        return True
+    raise OperationRecordError("refusing to replace a foreign or conflicting operation report marker")
+
+
 def matches_registration(entry: dict, registration: dict) -> bool:
     """Match the original, host-neutral report even after a compatible source selection."""
     try:
@@ -485,30 +498,18 @@ class OperationRecordStore:
                 "result": structured_result,
             }
             marker_payload = json.dumps(marker_data, sort_keys=True, separators=(",", ":")).encode() + b"\n"
-            for path, expected in ((report_path, report), (marker_path, marker_payload)):
-                existing = self._private_file(path, required=False)
-                if existing is not None and path == report_path and existing != expected:
-                    raise OperationRecordError("refusing to replace a foreign or conflicting operation report file")
-                if existing is not None and path == marker_path:
-                    marker = _read_metadata(existing)
-                    base_keys = {"schema_version", "store_id", "operation_id", "report", "sha256"}
-                    # Existing Markdown-only metadata remains readable and can
-                    # be upgraded in place only when it already owns this exact
-                    # report artifact.
-                    if marker != marker_data and not (
-                        set(marker) == base_keys
-                        and all(marker.get(key) == marker_data[key] for key in base_keys)
-                    ):
-                        raise OperationRecordError("refusing to replace a foreign or conflicting operation report marker")
+            existing = self._private_file(report_path, required=False)
+            if existing is not None and existing != report:
+                raise OperationRecordError("refusing to replace a foreign or conflicting operation report file")
+            existing_marker = self._private_file(marker_path, required=False)
+            if existing_marker is not None:
+                _reusable_marker(existing_marker, marker_data)
             if not report_path.exists():
                 _atomic_create(self.reports, report_path, report)
             if not marker_path.exists():
                 _atomic_create(self.metadata, marker_path, marker_payload)
-            else:
-                existing_marker = self._private_file(marker_path)
-                old_marker = _read_metadata(existing_marker)
-                if "result" not in old_marker:
-                    _atomic_write(self.metadata, marker_path, marker_payload)
+            elif _reusable_marker(self._private_file(marker_path), marker_data):
+                _atomic_write(self.metadata, marker_path, marker_payload)
             timestamp = now or datetime.now(timezone.utc)
             if timestamp.tzinfo is None:
                 raise OperationRecordError("retention time must include a timezone")
