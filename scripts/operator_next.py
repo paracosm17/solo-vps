@@ -1,5 +1,6 @@
 """One read-only recommendation. A previous operation cannot certify the current host."""
 
+from scripts.operation_record import matches_registration
 from scripts.operator_queries import response
 
 
@@ -21,7 +22,7 @@ HINTS = {
 }
 
 
-def _report_reason(entry, current):
+def _report_reason(entry, current, registration):
     phase, changes = entry["phase"], entry["changes"]
     outcome, action = entry["outcome"], entry["next_action"]
     if (phase["active"] or entry["execution_state"] != "STOPPED" or changes["host"] == "UNKNOWN"
@@ -30,6 +31,16 @@ def _report_reason(entry, current):
 
     checks, runtime, source = entry["checks"], entry["runtime"], entry["source"]
     passed, failed, skipped = (set(checks[key]) for key in ("passed", "failed", "skipped"))
+    if phase["last_completed"] == "registration" and registration is not None:
+        # This one receipt records the creation of the registration, never a
+        # host change or proof of the selected checkout. Current checks still win.
+        if (matches_registration(entry, registration)
+                and registration["release"]["commit"] == current["source"]["commit"]
+                and runtime["expected_coolify"] == current["coolify"]["expected"]
+                and (source["active_commit"] == current["source"]["commit"]
+                     or (registration.get("ssh_host_pin") and current["source"]["verified"]))):
+            return "OK"
+        return "REPORT_UNCLEAR"
     if (passed & failed or passed & skipped or failed & skipped
             or source["active_commit"] != current["source"]["commit"]):
         return "REPORT_UNCLEAR"
@@ -67,7 +78,7 @@ def _report_reason(entry, current):
     return "REPORT_UNCLEAR"
 
 
-def next_response(current, history, *, runtime_ok=False):
+def next_response(current, history, *, runtime_ok=False, registration=None):
     entry = history.get("latest_completed")
     previous = {"kind": history["reason_code"]}
     if entry:
@@ -78,7 +89,7 @@ def next_response(current, history, *, runtime_ok=False):
         )
         if entry["checks"]["failed"]:
             previous["failed_checks"] = sorted(set(entry["checks"]["failed"]))
-        prior = _report_reason(entry, current)
+        prior = _report_reason(entry, current, registration)
     else:
         prior = "OK" if previous["kind"] == "NO_REPORT" else previous["kind"]
 

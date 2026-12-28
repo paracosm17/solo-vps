@@ -226,7 +226,7 @@ def next_step(directory, record, *, explain=False):
     if phase:
         return {**response("next", "PENDING_OPERATION"), "pending_phase": phase}
     current = status_response(record["release"], manifest, result, phase, allow_stable=True)
-    decision = next_response(current, history, runtime_ok=runtime_checks_passed(result))
+    decision = next_response(current, history, runtime_ok=runtime_checks_passed(result), registration=record)
     return diagnosis(decision, current) if explain else decision
 
 

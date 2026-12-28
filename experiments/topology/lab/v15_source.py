@@ -95,12 +95,19 @@ def run(action, version=None, key=None, expected=None, *, executor="admin-candid
     return doc
 
 
-def exercise(*, executor="admin-candidate"):
+def exercise(*, executor="admin-candidate", check_guidance=False):
     from functools import partial
     select = partial(run, executor=executor)
     old, new = RELEASE
     original = witness()
     workload = containers()
+    tool = '"$HOME/' + executor + '/bin/solo-vps" '
+    if check_guidance:
+        history = invoke(tool + "logs --json").stdout
+        initial = json.loads(history)["latest_completed"]
+        need(initial["operation_id"] == json.loads(original)["registration_operation_id"]
+             and initial["phase"]["last_completed"] == "registration"
+             and initial["source"]["active_commit"] == RELEASE[old], "expected original registration report")
     select("status", expected="SOURCE_OK")
     probe(old, executor)
     for tag in (new, old):
@@ -115,6 +122,14 @@ def exercise(*, executor="admin-candidate"):
         expected["release"].update(tag=tag, commit=RELEASE[tag])
         current = witness()
         need(json.loads(current) == expected, "unrelated registration change")
+        if check_guidance:
+            for command in ("next --json", "diagnose --brief"):
+                result = invoke(tool + command, check=False)
+                doc = json.loads(result.stdout)
+                need(result.returncode == 0 and doc["reason_code"] == "OK" and doc["request_ok"] is True
+                     and doc["executable"] is False, "guidance after source selection")
+            need(invoke(tool + "logs --json").stdout == history and witness() == current, "changed selection history")
+            print("PASS selector next and brief with original registration history", tag)
         probe(tag, executor)
         same = select("plan", tag, expected="NO_OP")
         select("apply", tag, same["plan_id"], "NO_OP")

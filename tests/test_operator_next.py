@@ -64,6 +64,35 @@ class NextTests(unittest.TestCase):
         self.assertEqual(next_response(self.current, history_response(("", self.entries["FAILED"])))["reason_code"],
                          "REPORT_UNCLEAR")
 
+    def test_only_the_exact_initial_registration_can_cross_a_commit_boundary(self):
+        from scripts.operation_record import registration_result
+        reg = dict(registration_operation_id="e" * 32, registration_reported=True, ssh_host_pin={"key": "pinned"},
+                   registered_at="2026-10-12T01:02:03Z", release=self.release)
+        initial = registration_result("f" * 40, self.release["coolify_version"],
+                                      reg["registration_operation_id"], reg["registered_at"])
+        initial["source"]["previous_commit"] = None
+        self.assertNotEqual(initial["source"]["active_commit"], self.current["source"]["commit"])
+
+        def reason(report, record=reg, status=self.current):
+            return next_response(status, history_response(("test", report)), registration=record)["reason_code"]
+
+        self.assertEqual(reason(initial), "OK")
+        self.assertEqual(reason(initial, dict(reg, ssh_host_pin=None)), "REPORT_UNCLEAR")
+        self.assertEqual(reason(initial, status=dict(self.current, reason_code="STALE_OBSERVATION")), "STALE_OBSERVATION")
+        for group, key, value in (
+            ("source", "previous_commit", "a" * 40), ("source", "target_commit", "b" * 40),
+            ("runtime", "expected_coolify", "4.0.0"), ("runtime", "observed_coolify", "4.7.8"),
+            ("checks", "skipped", []), ("changes", "host", "APPLIED"),
+        ):
+            with self.subTest(key=key):
+                changed = deepcopy(initial)
+                changed[group][key] = value
+                self.assertEqual(reason(changed), "REPORT_UNCLEAR")
+        self.assertEqual(reason(dict(initial, execution_state="RUNNING")), "OPERATION_UNRESOLVED")
+        completed = deepcopy(self.entries["SUCCESS"])
+        completed["source"].update(active_commit="f" * 40, target_commit="f" * 40)
+        self.assertEqual(reason(completed), "REPORT_UNCLEAR")
+
     def test_unresolved_execution_even_if_result_claims_success(self):
         for override in ({"execution_state": "UNKNOWN"}, {"execution_state": "RUNNING"},
                          {"next_action": "WAIT_FOR_EXECUTOR"}, {"next_action": "RECONCILE_AND_RESUME"}):

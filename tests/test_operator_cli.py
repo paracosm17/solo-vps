@@ -397,6 +397,38 @@ class OperatorCliTests(unittest.TestCase):
             plan.assert_not_called()
         self.assertEqual(before, {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()})
 
+    def test_registered_history_survives_pinned_source_selection_and_rollback(self):
+        with patch.object(cli, "verify_release", return_value=RELEASE):
+            self.assertEqual(self.call(self.registration + self.pin_options())[0], 0)
+        raw = self.file.read_bytes()
+        original = json.loads(raw)
+        initial = self.read_json("logs")
+        changed = deepcopy(original)
+        changed["source"] = str(self.tmp / "verified sibling")
+        changed["release"].update(tag="v2.0.0", commit="b" * 40)
+        manifest, _, _, obs = matching_release_fixture(V028_PLAN_MANIFEST)
+        obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with patch.object(cli, "registered_manifest", return_value=manifest), \
+                patch.object(cli, "observe", return_value=obs):
+            for active in (changed, original):
+                if active is changed:
+                    self.file.write_text(json.dumps(active))
+                else:
+                    self.file.write_bytes(raw)
+                before = {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()}
+                self.assertEqual(self.read_json("status")["source"]["commit"], active["release"]["commit"])
+                self.assertEqual(self.read_json("next")["reason_code"], "OK")
+                rc, output = self.call(["diagnose", "--brief"])
+                self.assertEqual((rc, json.loads(output)["reason_code"]), (0, "OK"))
+                self.assertEqual(self.read_json("logs"), initial)
+                self.assertEqual(before, {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()})
+                for field, value in (("registration_operation_id", "0" * 32),
+                                     ("registered_at", "2000-01-01T00:00:00Z"),
+                                     ("registration_reported", False)):
+                    self.file.write_text(json.dumps(dict(active, **{field: value})))
+                    self.assertEqual(self.read_json("next", code=2)["reason_code"], "REPORT_UNCLEAR")
+                self.file.write_bytes(before[self.file])
+
     def test_next_registration_and_journal_races(self):
         record = self.registered()
         with patch.object(cli, "observe_registered") as observe, patch.object(cli, "journal_phase", return_value="audit"):

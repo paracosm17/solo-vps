@@ -317,6 +317,22 @@ def _project_result(result: Mapping[str, Any]) -> dict[str, Any]:
     return projected
 
 
+def matches_registration(entry: dict, registration: dict) -> bool:
+    """Match the original, host-neutral report even after a compatible source selection."""
+    try:
+        if registration["registration_reported"] is not True or not registration.get("registered_at"):
+            return False
+        expected = registration_result(
+            entry["source"]["active_commit"],
+            registration["release"]["coolify_version"],
+            registration["registration_operation_id"],
+            registration["registered_at"],
+        )
+        return entry == _project_result(expected)
+    except (KeyError, TypeError, OperationRecordError):
+        return False
+
+
 def registration_result(
     commit: str,
     expected_coolify: str,

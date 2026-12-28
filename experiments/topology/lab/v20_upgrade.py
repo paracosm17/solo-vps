@@ -60,7 +60,7 @@ done""")
     copy_data.restore()
     selector.RELEASE = {"v1.9.0": selector.RELEASE["v1.9.0"], "v2.0.0": revision}
     selector.stage()
-    selector.exercise(executor="v2.0.0")
+    selector.exercise(executor="v2.0.0", check_guidance=True)
     p.fixture("probe", "heartbeat")
     print("PASS published 1.9 to 2.0 and back with the released 2.0 selector", revision)
 
@@ -76,4 +76,4 @@ if __name__ == "__main__":
         if action in ("reviewed", "stable"):
             check(action)
         else:
-            {"stage": selector.stage, "candidate": selector.candidate, "switch": selector.exercise}[action]()
+            {"stage": selector.stage, "candidate": selector.candidate, "switch": lambda: selector.exercise(check_guidance=True)}[action]()
