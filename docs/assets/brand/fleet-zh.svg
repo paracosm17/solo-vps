@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="312" viewBox="0 0 780 312" role="img" aria-labelledby="title" lang="zh">
+  <title id="title">Coolify 中显示 primary、apps 和 future。入口 front 只在 Solo VPS 的清单中。</title>
+  <defs>
+    <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="9" cy="9" r="1" fill="#36435a"/>
+    </pattern>
+    <path id="server" d="M0 3q0-3 3-3h30q3 0 3 3v8q0 3-3 3H3q-3 0-3-3ZM0 24q0-3 3-3h30q3 0 3 3v8q0 3-3 3H3q-3 0-3-3ZM7 7h1m-1 21h1"/>
+  </defs>
+  <rect width="780" height="312" rx="18" fill="#0d1524"/>
+  <rect x="8" y="8" width="764" height="220" rx="14" fill="url(#grid)"/>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.5">
+    <path d="M269 119h105a16 16 0 0 0 16-16V82a16 16 0 0 1 16-16h72m-8-7 8 7-8 7M374 119a16 16 0 0 1 16 16v21a16 16 0 0 0 16 16h72m-8-7 8 7-8 7" stroke="#85adff"/>
+    <circle cx="361" cy="119" r="5" stroke="#85adff" fill="#0d1524"/>
+    <rect x="26" y="56" width="243" height="126" rx="14" fill="#164ac1" stroke="#568aff" stroke-width="1.5"/>
+    <rect x="490" y="22" width="264" height="88" rx="14" stroke="#486790" stroke-width="1.5" fill="#16253b"/>
+    <rect x="490" y="128" width="264" height="88" rx="14" stroke="#346c69" stroke-width="1.5" fill="#122c34"/>
+    <g stroke="#fff" transform="translate(48 101)"><use href="#server"/></g>
+    <g stroke="#95bdff" transform="translate(516 48)"><use href="#server"/></g>
+    <g stroke="#70e3bf" transform="translate(516 154)"><use href="#server"/></g>
+    <path d="M28 238h724" stroke-width="1.5" stroke="#64758d" stroke-dasharray="3 7"/>
+    <path d="M31 266h34l-7-7m7 7-7 7m6 10H30l7-7m-7 7 7 7" stroke="#a6b7d1"/>
+  </g>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, 'Microsoft YaHei', sans-serif" fill="#fff">
+    <g font-size="26" font-weight="650">
+      <text x="104" y="114">primary</text>
+      <text x="576" y="62">apps</text>
+      <text x="576" y="168">future</text>
+      <text x="88" y="283">front</text>
+    </g>
+    <g font-size="20" font-weight="500">
+      <text x="104" y="143" fill="#e2ecff">Coolify · blue</text>
+      <text x="576" y="89" fill="#b2ccff">worker · blue</text>
+      <text x="576" y="195" fill="#93e3c9">worker · green</text>
+      <text x="292" y="106" fill="#b2ccff">SSH</text>
+      <text x="170" y="283" fill="#b5c4d9">ingress</text>
+      <text x="749" y="283" fill="#d4deeb" text-anchor="end">仅列入 Solo VPS 清单</text>
+    </g>
+  </g>
+</svg>

@@ -1,16 +1,16 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2026-12-28
-> **v1.9.0 scope** · [Release notes](releases/v1.9.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
+> **v2.0.0 scope** · [Release notes](releases/v2.0.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The CLI can stage source updates. Automatic source activation stays disabled.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Test installation and upgrade as one operator journey. Give a new agent a safe way to discover the host role, ownership and next read without server credentials.
+> **Next action:** Extend reliability testing to longer observation windows and additional application profiles on disposable hosts. Require separate evidence for every extension of recovery or deployment authority.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
-## Route to 2.0
+## Solo VPS 2.0 coverage
 
 Each row is a delivery target. Only a linked acceptance record establishes what passed. The default remains one application VPS. Extending a team is opt-in. No milestone grants an agent production authority.
 
@@ -23,7 +23,7 @@ Each row is a delivery target. Only a linked acceptance record establishes what 
 | [1.7](reviews/v1.7-acceptance.md) | Delegate one signed Ubuntu security transaction (V3) | Signed actions with expiry, separation of owner and agent, replay and revocation tests |
 | [1.8](reviews/v1.8-acceptance.md) | Compare application hosts and price a future node (V3) | Resource, price, performance and policy constraints, with a reason for every excluded node |
 | [1.9](reviews/v1.9-acceptance.md) | Interpret receipts and check client compatibility (V2). Rehearse a planned worker interruption on a private pair (V3). | Four-hour probes, a planned worker power cycle, interrupted-operation fixtures and client compatibility |
-| 2.0 | Run a supported small fleet | Rehearse the complete supported journey, publish migration, recovery and support boundaries, verify release assets |
+| [2.0](reviews/v2.0-acceptance.md) | Start with a safe operator interface and run a small deployment (V3) | Rehearse the complete supported journey, publish migration, recovery and support boundaries, verify release assets |
 
 ## Delivery plan
 

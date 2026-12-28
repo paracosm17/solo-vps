@@ -1,7 +1,7 @@
 <h1 align="center">
   <img src="docs/assets/brand/solo-vps-banner.svg" width="100%" alt="Solo VPS · Ubuntu and Coolify">
 </h1>
-<p align="center"><strong>One VPS, ready for your apps and self-hosted services.</strong></p>
+<p align="center"><strong>Set up one VPS. Run apps in Coolify. Give an agent a clear starting point.</strong></p>
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://docs.solo-vps.smisla.net/"><img src="https://img.shields.io/badge/docs-EN%20%2F%20RU%20%2F%20ZH-3273dc" alt="Documentation in English, Russian and Simplified Chinese"></a>
@@ -20,17 +20,30 @@
 
 Solo VPS takes a clean Ubuntu server to a verified Coolify dashboard over HTTPS. Use the dashboard to run a ready-made service, deploy an image or connect your own application to GitHub Actions.
 
-**[New in v1.9.0](releases/v1.9.0.md) · What happened before the connection dropped?** [Read a saved result](docs/receipts.md) without SSH, credentials or a retry. The release includes a timed reliability exercise on a private Coolify pair.
+**[Solo VPS v2.0.0](releases/v2.0.0.md) · One Coolify panel, clear ownership for every machine.** [Give an agent a starting point](docs/orientation.md) with a command that works before anyone shares a key.
 
 Try the offline demo on Linux from this checkout. It uses sample data and needs no server or credentials.
 
 Use system Python 3.12 or newer with `python3-yaml` installed on Linux.
 
 ```bash
-bin/solo-vps nodes demo
+bin/solo-vps agent --task worker
+bin/solo-vps nodes demo | bin/solo-vps agent --result -
 ```
 
-The demo prints `SIMULATED` and the roles of four example machines. `live_probe` is `false`. No connection is made.
+In this example, Solo VPS finds a controller, a worker, an ingress and a planned machine across two groups. The agent flags the data as simulated and leaves live availability unknown.
+
+![Coolify manages primary, apps and future. The front gateway is recorded only in Solo VPS.](docs/assets/brand/fleet-en.svg)
+
+After the second worker joins, three servers appear in Coolify. The gateway keeps its traffic role.
+
+| Your next step | Where to start |
+| --- | --- |
+| Work on an existing installation | Download the [operator skill](https://github.com/paracosm17/solo-vps/releases/download/v2.0.0/solo-vps-operator.zip) and [check its contents](docs/orientation.md). Give the agent one approved response. Keep SSH and Docker access separate. |
+| Add capacity | Check the [registry](docs/nodes.md), [prepare a worker](docs/workers.md) and [compare hosts](docs/advisor.md). |
+| Move an application | Review [Portable requirements](docs/portable.md), including the database, files, single writer and downtime. |
+| Authorize maintenance | [Plan one change](docs/maintenance.md), then [sign one eligible security transaction](docs/delegation.md) if an agent will run it. |
+| Prepare for a failure | Choose the [recovery procedure](docs/disaster-recovery.md) for your profile. A [private rebuild](docs/rebuild.md) keeps the replacement isolated. |
 
 ## Features
 
@@ -43,7 +56,7 @@ The demo prints `SIMULATED` and the roles of four example machines. `live_probe`
 
 ![GitHub Actions builds an image, GHCR stores it and Coolify deploys it](docs/assets/brand/delivery-flow.svg)
 
-The maintained setup uses **one application VPS**. Solo VPS configures the host. Coolify runs your applications. With automatic delivery enabled, a push to the application's `main` branch starts the workflow above. Backups and monitoring are optional. Before accepting important data, keep independent recovery credentials and test your backups.
+Start with **one application VPS**. Solo VPS configures it and Coolify runs your applications. If you need a second deployment host, follow the [worker guide](docs/workers.md) to connect it to the same panel. With automatic delivery enabled, a push to the application's `main` branch starts the workflow above. Backups and monitoring are optional. Before accepting important data, keep independent recovery credentials and test your backups.
 
 ## Quick Start
 
@@ -54,7 +67,7 @@ The maintained setup uses **one application VPS**. Solo VPS configures the host.
 | Workstation | Windows PowerShell or Linux/WSL with SSH and SCP |
 | Domain | Permission to update DNS records |
 
-Choose **one** installation path. Both the manual guide and wizard in [v1.9.0](releases/v1.9.0.md) support both Ubuntu releases.
+Choose **one** installation path. Both the manual guide and wizard in [v2.0.0](releases/v2.0.0.md) support both Ubuntu releases.
 
 - **[Set up the VPS and Coolify](https://docs.solo-vps.smisla.net/quick-start/)** to work through the commands yourself. The guide includes the configuration and administrator-login check between stages.
 - **[Use the wizard](docs/setup.md)** for prompts in two SSH sessions. Keep the provider console available. Register the first owner in your browser.
@@ -69,11 +82,11 @@ make setup → make apply → make secure → make platform → make verify
 
 ### Maintenance and experimental features
 
-On a registered Linux controller, run `bin/solo-vps next` from a verified v1.9.0 checkout. This reads the current state and last report. For an interrupted operation, preserve the journal and [inspect the reason](docs/agents.md) before retrying.
+On a registered Linux controller, run `bin/solo-vps next` from a verified v2.0.0 checkout. This reads the current state and last report. For an interrupted operation, preserve the journal and [inspect the reason](docs/agents.md) before retrying.
 
 The default **Reviewed** channel installs [Coolify 4.7.10](config/coolify-release.yml). The experimental **setup skill and Coolify Stable require Ubuntu 24.04 amd64**. Use Stable only on disposable hosts. [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) covered the 4.7.10 → 4.7.11 patch. After a cold move of a working 4.7.11 panel, check the [management recovery prerequisites](docs/move.md#recover-management-after-a-cold-move).
 
-For a new test VPS, [download the v1.9.0 skill](https://github.com/paracosm17/solo-vps/releases/download/v1.9.0/solo-vps-setup.zip), [verify it and prepare a private file](docs/agents.md). Share only the file path with the agent. A full `--apply` with public DNS remains unverified.
+For a new test VPS, [download the v2.0.0 skill](https://github.com/paracosm17/solo-vps/releases/download/v2.0.0/solo-vps-setup.zip), [verify it and prepare a private file](docs/agents.md). Share only the file path with the agent. A full `--apply` with public DNS remains unverified.
 
 For a quick tour, use the [offline demo](experiments/topology/README.md) with sample data. To operate a deployment, start with the [Mini requirements](https://docs.solo-vps.smisla.net/mini/).
 
@@ -86,7 +99,7 @@ For a quick tour, use the [offline demo](experiments/topology/README.md) with sa
 | Back up a database or the server | [PostgreSQL](https://docs.solo-vps.smisla.net/operations/postgresql-backups/) · [Off-site backups](https://docs.solo-vps.smisla.net/operations/offsite-backups/) |
 | Check what would survive a move | [Offline move inventory](docs/move.md) (preview) |
 | Check existing infrastructure | [Observe existing hosts](docs/existing.md) |
-| Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v1.9.0 CLI) |
+| Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v2.0.0 CLI) |
 | Add alerts, log history or metrics | [Uptime](https://docs.solo-vps.smisla.net/operations/external-uptime/) · [Logs](https://docs.solo-vps.smisla.net/operations/observability/) · [Metrics](https://docs.solo-vps.smisla.net/operations/metrics/) |
 | Update or recover an installation | [How to update](https://docs.solo-vps.smisla.net/operations/updates/) · [Lost VPS recovery](https://docs.solo-vps.smisla.net/disaster-recovery/) |
 | Look up a command | [Command reference](https://docs.solo-vps.smisla.net/command-reference/) |

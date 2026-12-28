@@ -1,8 +1,8 @@
 # ADR-0020: A safe starting point for an agent
 
-Status: Proposed
+Status: Accepted
 
-Proposed for 2.0.
+Accepted for the offline operator interface. See [the 2.0 compatibility record](../../reviews/v2.0-acceptance.md).
 
 ## Problem
 

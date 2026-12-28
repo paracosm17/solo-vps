@@ -17,7 +17,7 @@
 - **GitHub Actions** 在 VPS 外构建并测试应用镜像，**GHCR** 存储镜像。
 - **SOPS 和 age** 保护基础设施凭据。**restic 和异地存储** 保护选定的文件。数据库转储和控制面板导出文件分别有自己的恢复流程。
 
-## v1.9.0 首次安装
+## v2.0.0 首次安装
 
 [工作站上的智能体技能](agents.md)在本机读取私有配置文件。服务器端仅接收公开的安装字段，并检查同一份安装历史。在尚未部署应用的主机上，程序按摘要锁定正在运行的代理镜像，并在任务完成前独占共享的操作位置。中断后必须先检查原因。此安装方式无法用于升级已有部署。
 
@@ -91,6 +91,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0017`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | 已采纳 | 所有者签署一次 Ubuntu 软件包更新，智能体在授权范围内执行。 |
 | [`ADR-0018`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0018-placement.md) | 已采纳 | 按实测余量、响应时间和所有者提供的价格比较部署位置。 |
 | [`ADR-0019`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0019-receipts.md) | 已采纳 | 在不读取注册信息或恢复作业的情况下解释一份结果。 |
+| [`ADR-0020`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0020-orientation.md) | 已采纳 | 在接触凭据前确定负责人、定位本机指南并选择第一项检查。 |
 
 ## 信任边界和网络暴露范围
 

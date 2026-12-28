@@ -6,6 +6,18 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-28
+
+### Added
+
+- Start with `solo-vps agent` on the compact controller or the full checkout. Discover tasks, check local guides and interpret a saved result without contacting the network.
+- Use the separate `solo-vps-operator` skill for an existing installation. The setup skill keeps its own archive and prerequisites.
+- Follow the [operator walkthrough](docs/orientation.md) and the [2.0 compatibility record](reviews/v2.0-acceptance.md) for one Coolify controller, two deployment workers, verification and rollback.
+
+### Compatibility
+
+- The base installation still targets one Ubuntu VPS. Worker registration, signed maintenance, migration and private recovery retain their own limited profiles. Existing operations must finish with the version that created their plan.
+
 ## [1.9.0] - 2026-12-28
 
 ### Added

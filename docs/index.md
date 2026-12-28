@@ -1,26 +1,23 @@
 # Solo VPS
 
-<p data-solo-home>Solo VPS sets up Docker and Coolify on one Ubuntu server. From the Coolify dashboard you can deploy applications, create databases and connect domains over HTTPS.</p>
+<p data-solo-home>Set up Coolify on an Ubuntu VPS, add a deployment worker when you need one and give an AI agent a safe way to learn who manages each machine.</p>
 
-<div class="intro-actions" markdown="span">[Quick start](quick-start.md) [Commands](command-reference.md)</div>
+<div class="intro-actions" markdown="span">[Quick Start](quick-start.md) [Commands](command-reference.md)</div>
 
-Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on Ubuntu 24.04 amd64. A trusted executor can run an approved plan. The default installation remains single.
+## Pick your starting point
 
-Already have your own ingress and backups? [Compare an existing installation](existing.md) using the offline demo.
-
-Need more capacity? [Prepare a dedicated worker](workers.md) on a private network, then use the experimental [server inventory](nodes.md) to register it in Coolify 4.7.13. The gateway keeps its own role.
-
-If both hosts are ready, [move a compatible service](portable.md) in a maintenance window. Compare the database and uploads before choosing which instance may write.
-
-Before changing the panel, Docker or Ubuntu, [review one maintenance step](maintenance.md). The administrator can separately select a compatible staged release.
-
-[Rehearse restoring a host](rebuild.md) on a specially prepared, isolated replacement with no registered users. Check Coolify, Portable databases and uploads before a separate traffic decision.
-
-Have a reviewed security update? [Delegate a single installation](delegation.md). Sign the exact package plan offline. An agent can start that job and read its receipt with two restricted commands.
-
-[Compare placements](advisor.md) before moving an application. Run `bin/solo-vps advisor demo` for a private example that includes the cost of keeping the original host.
-
-Lost a response? [Read an existing receipt](receipts.md) without giving the agent server access.
+- **Understand an existing host**<br>
+  [Read the local guides](orientation.md) and [interpret a saved response](receipts.md) offline.
+- **Add a machine to one Coolify panel**<br>
+  Review the [inventory](nodes.md), then [prepare a dedicated worker](workers.md). A traffic gateway keeps its existing role.
+- **Split traffic from the application**<br>
+  Check [Mini](mini.md) for a new pair, or [observe an existing network](existing.md) without transferring ownership.
+- **Decide where to deploy**<br>
+  [Compare resources, latency and cost](advisor.md), then review [migration](portable.md) for a compatible service.
+- **Update a component**<br>
+  [Plan one maintenance step](maintenance.md). A separate [signed permission](delegation.md) can delegate one security transaction.
+- **Rehearse a lost machine**<br>
+  Check [which recovery procedure fits](disaster-recovery.md). The [private rebuild](rebuild.md) requires a specially prepared empty replacement.
 
 ## Start here
 

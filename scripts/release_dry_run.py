@@ -138,6 +138,33 @@ V19_CONTRACT = {
     "scripts/operator_next.py": ("solo-vps.receipt.v1", "read_receipt", "NEVER_REPEAT_IMPORT"),
     "experiments/topology/lab/v19_report.py": ("interval_ms", "worker_stop_to_first_success_ms", "max_success_gap_ms"),
 }
+V20_CONTRACT = {
+    **V19_CONTRACT,
+    "releases/v2.0.0.md": ("4.7.13", "4.7.10", "FULL_SOURCE", "24.04", "26.04"),
+    "reviews/v2.0-acceptance.md": ("V3", "V2", "4.7.13"),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v2.0.0"',),
+    "skills/solo-vps-setup/SKILL.md": ("v2.0.0", "FULL_SOURCE", "worker status"),
+    "scripts/maintenance_arguments.py": ("--signature-stdin", "--approve-plan", "PREREQUISITES"),
+    "scripts/operator_delegation.py": ("RUN_AS_AGENT", "CONFIRMATION_REQUIRED", "REVIEW_BOTH_RECORDS"),
+    **{"docs/orientation" + suffix + ".md": ("solo-vps agent", "--here", "--result -", "solo-vps.orientation.v1",
+        "SNAPSHOT_ONLY", "GUIDE_CONFLICT", "PRIVATE_VERIFIED", "v1.9.0")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/operator_next.py": ('CLIENT_RELEASE = "v2.0.0"', "solo-vps.orientation.v1", "LOCAL_GUIDE",
+                                 "SNAPSHOT_ONLY", "GUIDE_MISSING", "def nodes_source(", "def worker_source(",
+                                 "def mini_source(", "solo-vps.receipt.v1", "read_receipt", "NEVER_REPEAT_IMPORT"),
+    "skills/solo-vps-operator/SKILL.md": ("name: solo-vps-operator", "v2.0.0", "solo-vps agent --here",
+                                          "solo-vps agent --result -", "PRIVATE_VERIFIED"),
+    "experiments/topology/lab/v20_client.py": ("PUBLISHED_FETCH", "SIMULATED_CANDIDATE", "v1.9.0", "v2.0.0"),
+    "experiments/topology/lab/v20_journey.py": ("SNAPSHOT_ONLY", "CHECK_WORKER_REGISTRATION"),
+    "experiments/topology/lab/v20_extra.py": ("v20_cards.php", "WORKER_BUSY"),
+    "experiments/topology/lab/v20_cards.php": ("SET TRANSACTION READ ONLY", "linkedNames"),
+    **{"docs/assets/brand/fleet-" + lang + ".svg": ("<title", "worker · green", "worker · blue")
+       for lang in ("en", "ru", "zh")},
+    "experiments/topology/lab/v20_reports.py": ("def bindings(", "def disposable_paths(", "def bounds(",
+                                                "def panel_status(", "max age ms"),
+    "experiments/topology/lab/v20_cycle.py": ("def summarize(", "deployed-reboot", "def compare("),
+    "experiments/topology/lab/v20_upgrade.py": ("def published(", 'executor="v2.0.0"'),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
@@ -149,6 +176,7 @@ CONTRACTS = {
     "v1.7.0": V17_CONTRACT,
     "v1.8.0": V18_CONTRACT,
     "v1.9.0": V19_CONTRACT,
+    "v2.0.0": V20_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"
@@ -234,13 +262,14 @@ def require_release_files(root: Path, version_without_v: str) -> None:
 
     contract = CONTRACTS.get("v" + version_without_v)
     if contract:
+        major = version_without_v.split(".", 1)[0]
         for name, required in contract.items():
             source = root / name
             if source.is_symlink() or not source.is_file() or any(
                     word not in source.read_text(encoding="utf-8") for word in required):
-                raise ReleaseCheckError(f"incomplete v1 release contract in {name}")
+                raise ReleaseCheckError(f"incomplete v{major} release contract in {name}")
             if run_git(root, "ls-files", "--error-unmatch", "--", name, check=False).returncode:
-                raise ReleaseCheckError(f"untracked v1 contract file: {name}")
+                raise ReleaseCheckError(f"untracked v{major} contract file: {name}")
 
     changelog_path = root / "CHANGELOG.md"
     if not changelog_path.is_file():

@@ -11,7 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 LOCALES = {"en": "", "ru": "ru/", "zh": "zh/"}
-ROUTES = ("quick-start/", "setup/", "agents/", "mini/", "existing/", "nodes/", "workers/", "portable/", "maintenance/", "rebuild/", "delegation/", "advisor/", "receipts/", "command-reference/", "operations/status-and-logs/", "operations/updates/", "move/", "disaster-recovery/")
+ROUTES = ("quick-start/", "setup/", "agents/", "mini/", "existing/", "nodes/", "workers/", "portable/", "maintenance/", "rebuild/", "delegation/", "advisor/", "receipts/", "orientation/", "command-reference/", "operations/status-and-logs/", "operations/updates/", "move/", "disaster-recovery/")
 
 
 @contextmanager
@@ -76,6 +76,12 @@ def exercise(browser, base, width, height, language):
         expect(page.locator("html")).to_have_attribute("lang", language)
         expect(article.locator("h1")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), target
+        if target == "nodes/":
+            diagram = article.locator(f'img[src$="assets/brand/fleet-{language}.svg"]')
+            expect(diagram).to_be_visible()
+            assert diagram.get_attribute("alt")
+            assert diagram.evaluate("async el => { await el.decode(); return el.naturalWidth === 780 "
+                                    "&& el.naturalHeight === 312 && el.clientWidth <= innerWidth }"), language
     exercise_ui(page, home, language, width)
     exercise_planners(page, home, language)
     if width == 1440:
