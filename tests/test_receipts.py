@@ -227,6 +227,38 @@ class ReceiptTests(unittest.TestCase):
             self.assertEqual(data["direction"], "CHECK_REQUIRED")
             self.assertIs(data["return_authorized"], False)
 
+    def test_unreadable_transfer_metadata_preserves_the_verified_phase(self):
+        from scripts import portable_controller as controller
+        from tests.test_portable import Records
+
+        for point, phase in ((None, "STAGED"), ("release", "RELEASED"), ("accept", "OPENING"),
+                             ("start", "PRIVATE_READY")):
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(controller, "age", side_effect=lambda _, data: existing_common.digest(data).encode()):
+                session = Records(Path(tmp), point)
+                session.apply("stage")
+                if point:
+                    with self.assertRaisesRegex(existing_common.Stop, "OUTCOME_UNKNOWN"):
+                        session.apply("activate")
+                if phase == "OPENING":
+                    session.entries["target"]["grants"] = dict(database_login=False, application_owns_files=False)
+                receipt, = Path(tmp).glob("transfer-*/receipt.json")
+                receipt.write_bytes(b'{"proof":1,"proof":2}')
+                session.args.action = "status"
+                before = list(session.log)
+                saved = message("migrate", controller.workflow(session))
+                self.assertEqual((saved["reason_code"], saved["phase"]), ("INPUT_INVALID", phase))
+                result = self.result(saved, "VERIFY_ARCHIVE_AND_WRITERS")
+                direction = "FORWARD_ONLY" if point else "NOT_RELEASED"
+                self.assertEqual((result["archive"], result["direction"]), ("UNVERIFIED", direction))
+                self.assertIs(result["return_authorized"], False)
+                self.assertFalse(result["source_request_ok"])
+                self.assertEqual(session.log, before)
+                self.result(dict(saved, archive_sha256=KEY))
+                self.result(dict(saved, phase="PLANNED", direction="NOT_RELEASED"))
+                self.result(dict(saved, request_ok=True, exit_code=0))
+                self.result(b'{"phase":"RELEASED",' + json.dumps(saved).encode()[1:])
+
     def test_recorded_direction_survives_loss(self):
         import tempfile
         from scripts import portable_controller as controller

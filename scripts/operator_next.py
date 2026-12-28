@@ -502,7 +502,10 @@ class Receipt:
                              public_handoff=False, interrupted_access="UNKNOWN", lab=None)
             return "CHECK_BOTH_RECORDS"
         self.check(type(d["lab"]) is bool and self.token(d["operation"]))
-        missing = self.reason in ("ARCHIVE_REQUIRED", "ARCHIVE_DRIFT", "UNSAFE_PATH", "UNSAFE_FILE", "FILE_CHANGED")
+        # The producer can reject duplicate keys inside the transfer receipt.
+        # The saved status itself must still be a valid, exact failure envelope.
+        missing = self.reason in ("ARCHIVE_REQUIRED", "ARCHIVE_DRIFT", "UNSAFE_PATH", "UNSAFE_FILE",
+                                  "FILE_CHANGED", "INPUT_INVALID")
         self.check(self.reason == phase or missing)
         fields = "operation lab public_handoff phase direction"
         self.check(phase in ("PLANNED", "RESERVED", "WITHDRAWING", "CLOSING", "COPYING", "STAGED",
