@@ -36,6 +36,10 @@ python3 -IB scripts/release_assets.py solo-vps-setup "$OUT/solo-vps-setup.zip" -
 
 Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
 
+## v1.9.0 verification
+
+Run `make release-dry-run RELEASE_VERSION=v1.9.0`. Preserve the checks below and compare the candidate with v1.8.0. Run the private four-hour schedule with independent probes, a planned worker stop and verified return. Check every interval, elapsed time, gaps, reasons for failures, resource thresholds and unchanged controller workloads. Reject incomplete or inconsistent series. Check compact controller upgrades and real installation replay on 26.04. Test offline parsing without site packages and preserve the response codes for uncertainty on 24.04. Verify the release archives, all three locales and published checksums at the final revision.
+
 ## v1.8.0 verification
 
 Run `make release-dry-run RELEASE_VERSION=v1.8.0`. Preserve the checks below and compare the candidate with v1.7.0. Compare two measured hosts on the private lab pair. Check controller identity, actual worker eligibility, a missing sample, one failed response, group and budget exclusions, and an unchanged application and registry. Keep prices, hypothetical capacity, the simulated second group and private measurements distinct. A report must never authorize a change. Verify the release archives, all three locales and published checksums at the final revision.
@@ -116,7 +120,7 @@ A public release is blocked unless all applicable checks below are true:
 10. the release notes preserve supported scope, known limitations and ROADMAP blockers;
 11. the exact set of Git refs/history intended for publication has been scanned for local state and private-key material, followed by an independent secret scanner such as Gitleaks before the first push;
 12. the requested tag does not already exist;
-13. `make release-dry-run RELEASE_VERSION=v1.8.0` passes for this release;
+13. `make release-dry-run RELEASE_VERSION=v1.9.0` passes for this release;
 14. the owner explicitly approves the actual tag/release/publish action.
 
 The v0.1.0 candidate also needs the ROADMAP gates that a source dry run cannot prove: an independent clean-host replay of the rendered public Quick Start, a successful GitHub Pages deployment with correct EN/RU links, and an enabled private vulnerability-reporting channel whose public **Report a vulnerability** entry point is visible. The [core clean-user replay](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-09-28-clean-user-replay.md) at `0fdba7f` passed: logged bootstrap, SSH hardening, `verify-coolify`, full `verify`, `audit`, and a second `make platform` with `changed=0`, plus owner-reported HTTPS application and automatic deployment. Changes through `659a5a7` affect documentation, CSS, release metadata and a documentation-validator test only; the core V4 evidence carries forward. Review later candidate diffs for operational equivalence and repeat affected clean-host evidence if operational behavior changes. Lost-VPS reconstruction and the `4.1.2` → `4.3.21` transition retain their separate V3 evidence.

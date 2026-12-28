@@ -17,7 +17,7 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 - **GitHub Actions** builds and tests application images outside the VPS. **GHCR** stores the images.
 - **SOPS + age** protects infrastructure credentials. **restic + off-site storage** protects selected files. Database dumps and control-panel exports have separate recovery paths.
 
-## First installation in v1.8.0
+## First installation in v1.9.0
 
 The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
 
@@ -88,6 +88,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0016`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0016-rebuild.md) | **Accepted** | Recover one declared host from a verified generation under quarantine. |
 | [`ADR-0017`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | **Accepted** | Authorize one Ubuntu package transaction and separate the agent from its signer. |
 | [`ADR-0018`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0018-placement.md) | **Accepted** | Compare application placements using observed headroom, response times and owner-supplied costs. |
+| [`ADR-0019`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0019-receipts.md) | **Accepted** | Explain a supplied result without loading a registration or resuming a job. |
 
 ## Trust and exposure boundaries
 

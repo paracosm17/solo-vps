@@ -1,5 +1,7 @@
 # 命令参考
 
+用 [`diagnose --brief --result -`](receipts.md) 从标准输入读取一份受支持的结果。省略 `--result -` 会使用已注册的控制器，可能连接服务器。
+
 [比较部署位置](advisor.md)需要完整源码。`advisor demo` 使用示例，`advisor prepare` 和 `advisor compare` 读取本地文件，`advisor sample` 在一台主机上采集本地指标。只有 `nodes status --advisor-round` 会访问 Coolify。
 
 在完整源码中通过 `autopilot maintenance` [委托安全更新](delegation.md)。管理员准备请求、导入离线签名或撤销授权。智能体仅可调用 `status` 和 `run`。
@@ -12,7 +14,7 @@
 
 在可信控制端使用专用配置[管理部署节点](workers.md)。`bin/solo-vps worker status --state "$w"` 通过 SSH 检查该主机。使用 `nodes status` 单独检查面板记录。
 
-在 Linux 上从 **v1.8.0 完整源码**运行 `bin/solo-vps nodes demo`，了解[服务器清单](nodes.md)。`nodes list` 读取所有者提供的清单。`nodes status` 通过本地 Docker 访问 Coolify。令牌、Docker 权限和审批权由受信任的操作员保管。`FULL_SOURCE` 表示安装版 CLI 未包含这项实验功能。
+在 Linux 上从 **v1.9.0 完整源码**运行 `bin/solo-vps nodes demo`，了解[服务器清单](nodes.md)。`nodes list` 读取所有者提供的清单。`nodes status` 通过本地 Docker 访问 Coolify。令牌、Docker 权限和审批权由受信任的操作员保管。`FULL_SOURCE` 表示安装版 CLI 未包含这项实验功能。
 
 对于由外部团队管理的入口，请[先查看各方提供的快照](existing.md)，保留两份控制器注册记录。
 
@@ -27,9 +29,9 @@ bin/solo-vps inspect --json
 bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 ```
 
-## v1.8.0 的工作流程
+## v1.9.0 的工作流程
 
-请在经审核的 v1.8.0 源码目录中运行这些命令。
+请在经审核的 v1.9.0 源码目录中运行这些命令。
 
 | 任务 | 首条命令 | 结果 |
 | --- | --- | --- |
@@ -42,13 +44,13 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 ### 更新启动器
 
-从完整可信的 v1.8.0 源码运行 `bin/solo-vps install --fetch`。命令会找到最新发布的稳定版，将其下载到临时存储。要限定发布版本，加入 `--tag "$CLI_TAG"`，也可指定 `--commit "$COMMIT"`。省略 `--fetch` 时，直接使用该标签对应的已验证源码安装。如果发行版不含兼容的 CLI 文件，会在切换启动器前停止。安装后运行 `~/.local/bin/solo-vps --help` 进行检查。注册信息和服务器版本独立于启动器。
+从完整可信的 v1.9.0 源码运行 `bin/solo-vps install --fetch`。命令会找到最新发布的稳定版，将其下载到临时存储。要限定发布版本，加入 `--tag "$CLI_TAG"`，也可指定 `--commit "$COMMIT"`。省略 `--fetch` 时，直接使用该标签对应的已验证源码安装。如果发行版不含兼容的 CLI 文件，会在切换启动器前停止。安装后运行 `~/.local/bin/solo-vps --help` 进行检查。注册信息和服务器版本独立于启动器。
 
 ## 运维 CLI
 
-在 v1.8.0 源码目录中，可在 `setup`、`move`、`next`、`status`、`logs`、`versions` 或 `update --plan` 后添加 `--issue`，生成[本地 Markdown 草稿](agents.md)。该选项进入只读模式，并保留查询的网络要求和退出码。每次只能选择一种输出格式。不能将它与 `--json`、创建清单或批准更新结合使用。
+在 v1.9.0 源码目录中，可在 `setup`、`move`、`next`、`status`、`logs`、`versions` 或 `update --plan` 后添加 `--issue`，生成[本地 Markdown 草稿](agents.md)。该选项进入只读模式，并保留查询的网络要求和退出码。每次只能选择一种输出格式。不能将它与 `--json`、创建清单或批准更新结合使用。
 
-在新 VPS 上，[安装向导](setup.md)从服务器上的完整 v1.8.0 源码运行。`bin/solo-vps setup` 是交互式命令。`setup --check` 和 `setup --json` 只检查本地依赖和交接状态，不会触发更改。`install` 只安装启动器。
+在新 VPS 上，[安装向导](setup.md)从服务器上的完整 v1.9.0 源码运行。`bin/solo-vps setup` 是交互式命令。`setup --check` 和 `setup --json` 只检查本地依赖和交接状态，不会触发更改。`install` 只安装启动器。
 
 对于现有服务器，从已注册的 Linux 控制端运行 `bin/solo-vps next` 开始。它根据当前状态和最后一份报告给出建议，不会修改服务器或联系 GitHub。使用 `status` 和 `logs` 查看详情。退出码为 2 时暂停，并与所有者一起复核原因。
 
@@ -62,10 +64,10 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 使用已有的 Linux 控制端及可用的配置和 Ansible 清单。以安装所有者身份打开**管理这台 VPS 的发行版**的干净源码副本。注册时会对照 GitHub 发布信息检查仓库、标签和提交。通过 ZIP 解压且没有 Git 元数据的副本无法注册。
 
-本例假定安装使用的是官方仓库中已验证的 v1.8.0。确认 `make paths` 显示的是预期配置。如果已注册，请直接使用 `next`。
+本例假定安装使用的是官方仓库中已验证的 v1.9.0。确认 `make paths` 显示的是预期配置。如果已注册，请直接使用 `next`。
 
 ```bash
-bin/solo-vps register --source "$PWD" --tag v1.8.0
+bin/solo-vps register --source "$PWD" --tag v1.9.0
 ```
 
 看到 `Registered installation` 后，查询一项建议。
@@ -74,7 +76,7 @@ bin/solo-vps register --source "$PWD" --tag v1.8.0
 bin/solo-vps next
 ```
 
-如果退出码为 2，请先检查原因。使用 `bin/solo-vps status` 查看实时检查，或使用 `bin/solo-vps logs` 查看历史。启动器可以比注册版本更新。例如，如果在由 v0.2.9 管理的服务器上单独安装了 v1.8.0 启动器，在从已安装的 CLI 调用 `solo-vps register` 时，仍要使用 **v0.2.9 的源码路径和标签**。
+如果退出码为 2，请先检查原因。使用 `bin/solo-vps status` 查看实时检查，或使用 `bin/solo-vps logs` 查看历史。启动器可以比注册版本更新。例如，如果在由 v0.2.9 管理的服务器上单独安装了 v1.9.0 启动器，在从已安装的 CLI 调用 `solo-vps register` 时，仍要使用 **v0.2.9 的源码路径和标签**。
 
 对于自定义安装，可在注册时传入 `--config`、`--inventory`、`--playbook`（ansible-playbook 可执行文件）和 `--collections`，或导出对应的 Make 覆盖参数。使用 `SOLO_VPS_STATE_DIR` 选择其他安装，后续调用需要保持相同设置。如果发生冲突，确认所需的源码和状态目录。详见[持久化文件目录结构](state-layout.md)。
 
@@ -88,10 +90,10 @@ CLI 接受静态 YAML 清单，且 `all.hosts` 下只能包含一个主机。`an
 
 ### 固定 SSH 主机密钥
 
-要将实时观测和计划批准绑定到指定主机密钥，请获取服务器的 OpenSSH Ed25519 主机公钥，并通过可信、独立的渠道核实它的 `SHA256:` 指纹，例如服务商的恢复控制台。在控制端，将 `ACTIVE_SOURCE` 设为当前使用的 v1.8.0 源码目录，将 `HOST_KEY_FILE` 设为公钥文件，将 `HOST_KEY_FINGERPRINT` 设为独立核验后的指纹。对于已有注册，请使用原有的源码和控制端参数。
+要将实时观测和计划批准绑定到指定主机密钥，请获取服务器的 OpenSSH Ed25519 主机公钥，并通过可信、独立的渠道核实它的 `SHA256:` 指纹，例如服务商的恢复控制台。在控制端，将 `ACTIVE_SOURCE` 设为当前使用的 v1.9.0 源码目录，将 `HOST_KEY_FILE` 设为公钥文件，将 `HOST_KEY_FINGERPRINT` 设为独立核验后的指纹。对于已有注册，请使用原有的源码和控制端参数。
 
 ```bash
-bin/solo-vps register --source "$ACTIVE_SOURCE" --tag v1.8.0 \
+bin/solo-vps register --source "$ACTIVE_SOURCE" --tag v1.9.0 \
   --host-public-key "$HOST_KEY_FILE" --confirm-host-key "$HOST_KEY_FINGERPRINT"
 ```
 
@@ -107,14 +109,14 @@ bin/solo-vps register --source "$ACTIVE_SOURCE" --tag v1.8.0 \
 
 只在一次性测试服务器上应用补丁。
 
-在 v1.8.0 中，可在通过向导安装的 Ubuntu 24.04 amd64 VPS 上运行 `sudo bin/solo-vps update --channel stable --plan`。追加 `--json` 获取只读报告。应用更新需要确认。如果已有未完成的计划，可将 `--plan` 替换为 `--resume PLAN_ID` 以继续，或者用 `--cancel-plan PLAN_ID` 在切换前放弃尚未执行的计划。请先[检查所处阶段和恢复要求](operations/updates.md)。
+在 v1.9.0 中，可在通过向导安装的 Ubuntu 24.04 amd64 VPS 上运行 `sudo bin/solo-vps update --channel stable --plan`。追加 `--json` 获取只读报告。应用更新需要确认。如果已有未完成的计划，可将 `--plan` 替换为 `--resume PLAN_ID` 以继续，或者用 `--cancel-plan PLAN_ID` 在切换前放弃尚未执行的计划。请先[检查所处阶段和恢复要求](operations/updates.md)。
 
-**从 0.x 或 1.0.x 更新启动器。** 在控制端使用经验证的完整 v1.8.0 源码安装。旧版启动器可能仅下载部分文件。如果 status、inspect、fleet, Mini、Autopilot 或 Stable 返回 `INCOMPLETE_CONTROLLER`，使用同一标签和提交执行下列命令。安装器保留旧目录，并切换到完整的 v4 目录。保留原向导目录。
+**从 0.x 或 1.0.x 更新启动器。** 在控制端使用经验证的完整 v1.9.0 源码安装。旧版启动器可能仅下载部分文件。如果 status、inspect、fleet, Mini、Autopilot 或 Stable 返回 `INCOMPLETE_CONTROLLER`，使用同一标签和提交执行下列命令。安装器保留旧目录，并切换到完整的 v4 目录。保留原向导目录。
 
 `fleet` 需要 v4。请从完整且已验证的源码运行 `custody collect` 和联网的 `reader` 操作（`FULL_SOURCE`）。使用原始代码完成待处理的 Stable 操作。回退时请用新安装器指定已验证的旧标签和提交。
 
 ```bash
-bin/solo-vps install --fetch --tag v1.8.0 --commit "$COMMIT"
+bin/solo-vps install --fetch --tag v1.9.0 --commit "$COMMIT"
 ~/.local/bin/solo-vps fleet demo
 ~/.local/bin/solo-vps custody check --help
 ```

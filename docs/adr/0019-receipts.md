@@ -1,8 +1,8 @@
 # ADR-0019: Explain a receipt without running its suggested action
 
-Status: Proposed
+Status: Accepted
 
-Proposed for 1.9.
+Accepted for offline diagnosis in 1.9. See [the reliability record](../../reviews/v1.9-acceptance.md).
 
 ## Context
 
