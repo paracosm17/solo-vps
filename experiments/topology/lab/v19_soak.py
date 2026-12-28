@@ -25,6 +25,7 @@ import v19_wire as wire
 need = gate.need
 GUARD = "/var/lib/solo-vps/operation-guard"
 REGISTRY = "/root/.local/share/solo-nodes"
+READER = "/opt/solo-lab/soak-reader"
 WITNESS = f"""set -euo pipefail
 test ! -e {GUARD}/reservation.json
 test ! -e {GUARD}/stable-job.json
@@ -203,7 +204,7 @@ def live():
     p.fixture("probe", "heartbeat")
     need(worker.call("status")["phase"] == "READY", "worker phase")
     need(worker.call("retire-plan", code=2)["reason_code"] == "WORKER_BUSY", "drain required")
-    advisor.trusted(secrets.token_hex(32))
+    advisor.trusted(secrets.token_hex(32), READER + "/bin/solo-vps")
 
 
 def exclusive():
@@ -236,14 +237,45 @@ def checkout_revision():
 
     need(not git("status", "--porcelain", "--untracked-files=all", "--", "experiments/topology/lab",
                  "scripts", "bin/solo-vps", "tests/lab_guest.py"), "modified test or product checkout")
+    need(not git("ls-files", "--others", "--ignored", "--exclude-standard", "--", "scripts", "bin",
+                 "experiments/topology/lab"), "unexpected local files")
     value = git("rev-parse", "--verify", "HEAD").decode().strip()
     need(re.fullmatch("[0-9a-f]{40}", value), "missing test revision")
     return value
 
 
+def reader_paths(revision):
+    return subprocess.check_output(["git", "ls-tree", "-r", "--name-only", revision, "--",
+                                    "scripts", "bin/solo-vps"], cwd=p.ROOT, timeout=20).splitlines()
+
+
+def stage_reader():
+    """Use a new directory in the disposable guest. Preserve the prior CLI, key and registration."""
+    exclusive()
+    revision = checkout_revision()
+    archive = subprocess.check_output(["git", "archive", "--format=tar", revision, "scripts", "bin/solo-vps"],
+                                      cwd=p.ROOT, timeout=20)
+    p.invoke("prod", f"""sudo -n sh -ec '
+        test "$(realpath -e /opt/solo-lab)" = /opt/solo-lab
+        mkdir -m700 {READER}
+        tar --no-same-owner -xf - -C {READER}
+    '""", archive, timeout=35)
+    need(provenance()["revision"] == revision, "changed reader")
+    print("PASS isolated reader from", revision)
+
+
 def provenance():
     revision = checkout_revision()
-    observed, count = advisor.code_proof()
+    paths = sorted(reader_paths(revision))
+    listed = run("prod", f"""set -euo pipefail
+cd {READER}
+test "$(realpath -e .)" = {READER}
+test "$(stat -c %u:%g:%a .)" = 0:0:700
+find . -mindepth 1 ! -type d -printf '%y %n %P\\000'
+""", timeout=20)
+    need(listed.returncode == 0 and sorted(listed.stdout.split(b"\0")) ==
+         [b""] + [b"f 1 " + path for path in paths], "unexpected guest reader files")
+    observed, count = advisor.code_proof(READER)
     need(revision == observed == checkout_revision(), "changed checkout")
     return dict(revision=revision, reader_files=count)
 
@@ -384,11 +416,15 @@ def report(source):
     samples = [r for r in rows if r.get("type") == "sample"]
     for side in gate.ROUTES:
         print(side, json.dumps(gate.summary(samples, side)), flush=True)
-    print("QUALIFIED", json.dumps(gate.qualify(rows, checkout_revision()), sort_keys=True))
+    revision = checkout_revision()
+    result = gate.qualify(rows, revision, len(reader_paths(revision)))
+    print("QUALIFIED", json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["guest-reboot"]:
+    if sys.argv[1:] == ["stage-reader"]:
+        stage_reader()
+    elif sys.argv[1:] == ["guest-reboot"]:
         guest_reboot()
     elif sys.argv[1:] in (["prepare"], ["revoke"]):
         if sys.argv[1] == "prepare":

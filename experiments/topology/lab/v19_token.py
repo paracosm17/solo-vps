@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, "/opt/solo-lab/tests")
 from lab_guest import check_guest, need
 
-sys.path.insert(0, "/opt/solo-lab/nodes")
+sys.path.insert(0, "/opt/solo-lab/soak-reader")
 from scripts.coolify_nodes import DOCKER, ENV, panel_id
 from scripts.existing_common import lock, read, save
 from scripts.operator_nodes import canonical_state

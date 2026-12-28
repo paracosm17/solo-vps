@@ -203,6 +203,25 @@ class ReceiptTests(unittest.TestCase):
         del staged["interrupted_access"]
         self.result(staged, "CHECK_BOTH_WRITERS")
 
+    def test_occupied_target_keeps_current_writer_unconfirmed(self):
+        import tempfile
+        from scripts import portable_controller as controller
+        from tests.test_portable import Records
+
+        with tempfile.TemporaryDirectory() as tmp:
+            session = Records(Path(tmp))
+            session.entries["target"]["ticket"].update(phase="RESERVED", operation=KEY)
+            def response(side, action):
+                self.assertIn(action, ("observe", "receipt"))
+                row = session.entries[side]
+                return row if action == "observe" else row["ticket"]
+            with patch.object(session, "call", side_effect=response):
+                record = message("migrate", controller.workflow(session))
+            self.assertEqual(record["reason_code"], "TARGET_OCCUPIED")
+            data = self.result(record, "CHECK_BOTH_RECORDS")
+            self.assertEqual(data["direction"], "CHECK_REQUIRED")
+            self.assertIs(data["return_authorized"], False)
+
     def test_recorded_direction_survives_loss(self):
         import tempfile
         from scripts import portable_controller as controller

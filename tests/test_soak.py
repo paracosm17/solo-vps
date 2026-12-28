@@ -27,7 +27,7 @@ def series():
 class Coverage(unittest.TestCase):
     def test_metrics(self):
         events = list(series())
-        result = report.qualify(events, REVISION)
+        result = report.qualify(events, REVISION, 203)
         self.assertEqual((result["elapsed_ms"], result["audits"]), (14400000, 49))
         self.assertEqual(result["controller"]["successful"], 961)
         route = result["worker"]
@@ -39,7 +39,7 @@ class Coverage(unittest.TestCase):
         row = next(e for e in events if e.get("slot") == report.STOP+2)
         row["worker"]["result"] = "OK"
         with self.assertRaisesRegex(ValueError, "worker still available"):
-            report.qualify(events, REVISION)
+            report.qualify(events, REVISION, 203)
 
     def test_revision_and_reader_must_match(self):
         for update in ({"revision": "2" * 40}, {"reader_files": 202}, {"reader_files": True}):
@@ -47,9 +47,14 @@ class Coverage(unittest.TestCase):
                 events = list(series())
                 events[idx].update(update)
                 with self.assertRaises(ValueError):
-                    report.qualify(events, REVISION)
+                    report.qualify(events, REVISION, 203)
         with self.assertRaises(ValueError):
             report.qualify(list(series()), "2" * 40)
+
+        altered = list(series())
+        altered[0]["reader_files"] = altered[-1]["reader_files"] = 1
+        with self.assertRaises(ValueError):
+            report.qualify(altered, REVISION, 203)
 
     def test_truncated_or_duplicated_run(self):
         events = list(series())
@@ -59,7 +64,7 @@ class Coverage(unittest.TestCase):
                         [e for e in events if e.get("slot") != report.STOP-1],
                         [e for e in events if e.get("type") != "audit"]]:
             with self.assertRaises(ValueError):
-                report.qualify(altered, REVISION)
+                report.qualify(altered, REVISION, 203)
         for value in (b"{}", b'{"a":1,"a":2}\n', b"\xff\n"):
             with self.assertRaises(ValueError):
                 report.read(BytesIO(value))
@@ -70,7 +75,7 @@ class Coverage(unittest.TestCase):
             events = list(series())
             events[2].update(data)
             with self.assertRaises(ValueError):
-                report.qualify(events, REVISION)
+                report.qualify(events, REVISION, 203)
 
     def test_actual_interruption_and_bounded_recovery_required(self):
         for slot, path, data in ((report.POWER, "worker", {"result": "OK"}),
@@ -86,13 +91,13 @@ class Coverage(unittest.TestCase):
             row = next(e for e in events if e["type"] == "sample" and e["slot"] == slot)
             row[path].update(data)
             with self.assertRaises(ValueError):
-                report.qualify(events, REVISION)
+                report.qualify(events, REVISION, 203)
         events = list(series())
         for row in events:
             if row["type"] == "sample" and report.POWER < row["slot"] <= report.STOP + 20:
                 row["worker"]["result"] = "BOOT"
         with self.assertRaises(ValueError):
-            report.qualify(events, REVISION)
+            report.qualify(events, REVISION, 203)
 
 
     def test_effect_must_start_in_its_own_slot(self):
@@ -259,7 +264,7 @@ class Driver(unittest.TestCase):
     def test_driver_and_replay_use_same_events(self):
         sent, rows = self.exercise()
         self.assertEqual(sent, ["system_powerdown", "start edge"])
-        result = report.qualify(rows, REVISION)
+        result = report.qualify(rows, REVISION, 203)
         self.assertEqual(result["audits"], 49)
         self.assertEqual((result["controller"]["successful"], result["worker"]["errors"]), (961, 5))
         self.assertEqual(result["worker"]["categories"], {"REFUSED": 5})
@@ -268,7 +273,7 @@ class Driver(unittest.TestCase):
         sent, rows = self.exercise(drift=True)
         self.assertEqual(rows[-1]["worker"]["result"], "BODY")
         with self.assertRaises(ValueError):
-            report.qualify(rows, REVISION)
+            report.qualify(rows, REVISION, 203)
 
     def test_suspended_during_shutdown_handshake(self):
         sent, rows = self.exercise(stalled=True)

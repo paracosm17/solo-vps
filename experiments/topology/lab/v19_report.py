@@ -137,12 +137,11 @@ def recovery(row, actions, recovered, refused):
     return recovered, refused
 
 
-
-def qualify(events, revision):
+def qualify(events, revision, expected_count):
     need(events and isinstance(revision, str) and re.fullmatch("[0-9a-f]{40}", revision)
          and isinstance(events[0], dict), "missing revision")
     count = events[0].get("reader_files")
-    need(integer(count) and count > 0, "missing reader proof")
+    need(integer(count) and count > 0 and integer(expected_count) and count == expected_count, "missing reader proof")
     need(events[0] == dict(type="start", schema=SCHEMA, interval_ms=INTERVAL,
                                      slots=SLOTS, stop=STOP, power=POWER, revision=revision, reader_files=count), "header")
     samples, checks, actions = [], [], []
