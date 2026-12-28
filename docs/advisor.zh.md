@@ -65,10 +65,10 @@ jq -e 'select(.reason_code == "SAMPLED") | .sample' "$WORK/apps.json" > "$STATE/
 
 为整个 `panel` 对象选择同一个来源。
 
-- **OWNER** 适用于 API 关闭的情况。保留本轮标识和清单字段。在 Coolify 中检查本地控制器、各工作节点的注册情况、可用性和可达性。把检查时间写入 `observed`，再为 `states` 中的各节点填写 `CONTROLLER`、`REGISTERED`、`UNKNOWN`、`UNAVAILABLE`、`ABSENT` 或 `PENDING`。
+- **手动核对**适用于 API 关闭的情况。保留模板中的 `panel.source`、`round` 和 `inventory` 原值。在 Coolify 中检查本地控制器、各工作节点的注册情况、可用性和可达性。把检查时间写入 `observed`，再为 `states` 中的各节点填写 `CONTROLLER`、`REGISTERED`、`UNKNOWN`、`UNAVAILABLE`、`ABSENT` 或 `PENDING`。
 - **COOLIFY** 使用控制器上的相同清单和已有的本地 API 权限，单独执行[实时状态检查](nodes.md)。仅把响应中的完整 `advisor` 对象放入 `panel`。未完成注册时不会提供该对象。无需为了计算开启 API 或复制令牌。
 
-实时投影会检查运行中面板的 `SSH_HOST_KEY_CHECKING=enforce`。不指定轮次的普通 `nodes status` 不执行此检查。在 OWNER 模式下，应独立核实运行时策略和 SSH 密钥。若无法确认，请选择 `UNKNOWN`。
+实时投影会检查运行中面板的 `SSH_HOST_KEY_CHECKING=enforce`。不指定轮次的普通 `nodes status` 不执行此检查。手动核对时，应独立核实运行时策略和 SSH 密钥。若无法确认，请选择 `UNKNOWN`。
 
 实时查询沿用首次请求的时间。检查节点详情和 SSH 策略后，命令会再次核对成员列表与可用状态。如果结果发生变化，请重新开始一轮采集。两次查询之间的变动可能无法发现。
 

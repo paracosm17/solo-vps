@@ -39,7 +39,7 @@ python3 -Bu v13_accept.py test
 python3 -Bu v18_advisor.py
 ```
 
-After creating a round the driver waits up to 12 seconds per guest for its clock to reach the start of that round. It leaves the original timestamps intact. If a reading is too old or in the future, check clock synchronization and start a fresh round. Do not reuse earlier samples.
+After creating a round the driver accepts each clock check only if it completes within 12 seconds and the guest clock has reached the start of that round. A final SSH timeout can take longer. It leaves the original timestamps intact. If a reading is too old or in the future, check clock synchronization and start a fresh round. Do not reuse earlier samples.
 
 The driver checks every tracked file under `scripts/` and the launcher against the copy used by the panel reader before and after the comparison. Guest samples use an archive of the same controller checkout. The previous bootstrap and maintenance executors remain separate. The timing budget covers TLS, sending and receiving together after delivery of the test certificate. This does not time initial TCP, SSH or DNS setup.
 

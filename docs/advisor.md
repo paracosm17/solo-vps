@@ -65,7 +65,7 @@ Keep only `request.json` and the individual `sample-ALIAS.json` files inside `$S
 
 Choose one source for the entire `panel` object in the request.
 
-- **OWNER** works with the API off. Preserve the round and inventory fields. Verify the local controller and the actual registered, usable, reachable workers in Coolify. Set `observed` to the check time and fill `states` with `CONTROLLER`, `REGISTERED`, `UNKNOWN`, `UNAVAILABLE`, `ABSENT` or `PENDING` as applicable.
+- **Manual check** works with the API off. Keep the generated `panel.source`, `round` and `inventory` unchanged. Verify the local controller and the actual registered, usable, reachable workers in Coolify. Set `observed` to the check time and fill `states` with `CONTROLLER`, `REGISTERED`, `UNKNOWN`, `UNAVAILABLE`, `ABSENT` or `PENDING` as applicable.
 - **COOLIFY** uses a separate live [nodes status](nodes.md) on the controller with the same registry and existing local API access. Transfer only the response's `advisor` object as the complete `panel` object. A pending registration cannot provide it. Never enable an API or copy a token for the calculation.
 
 The live projection checks the active panel's `SSH_HOST_KEY_CHECKING=enforce` policy. Ordinary `nodes status` without a round does not provide this check. For owner evidence, verify the effective policy and SSH keys before reporting readiness. If unsure use `UNKNOWN`.
