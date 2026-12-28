@@ -44,7 +44,7 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 | [上游版本变更](operations/updates.md) | `bin/solo-vps versions --watch` | 执行一次提示性查询，不依赖主机。 |
 | [暂存源码](operations/updates.md) | `bin/solo-vps update --progress --tag "$TAG"` | 检查中断后候选版本的状态。 |
 
-### 更新启动器
+### 更新启动器 {#refresh-launcher}
 
 从完整可信的 v2.0.0 源码运行 `bin/solo-vps install --fetch`。命令会找到最新发布的稳定版，将其下载到临时存储。要限定发布版本，加入 `--tag "$CLI_TAG"`，也可指定 `--commit "$COMMIT"`。省略 `--fetch` 时，直接使用该标签对应的已验证源码安装。如果发行版不含兼容的 CLI 文件，会在切换启动器前停止。安装后运行 `~/.local/bin/solo-vps --help` 进行检查。注册信息和服务器版本独立于启动器。
 

@@ -95,4 +95,9 @@ unzip -Z1 solo-vps-operator.zip
 
 压缩包中含有指南 `solo-vps-operator/SKILL.md`、两份许可证和 `RELEASE.txt`。阅读后按客户端说明导入，保留已安装的版本。空白 VPS 的首次安装使用[单独的技能](agents.md)。管理员可以另行[授予一个签名任务](delegation.md)。安装技能本身不授予权限。
 
-使用原始版本完成待处理的任务。保留之前已核验的源码、确切提交和控制器状态的备份。按照[升级参考](upgrades.md)选择客户端，然后运行 `solo-vps agent` 核对。若显示 `COMPACT_OR_PARTIAL`，执行 `full_source_tasks` 中的任务需要完整源码。`SOURCE` 也只表明文件存在。若需回退，重新选择已核验的 v1.9.0 提交，并使用 `diagnose --brief --result -`。切换客户端保留原有注册，数据库和应用的更改也会保留。
+使用原版本完成所有进行中的操作，包括 Mini 和工作节点的任务。保留准确的提交、两份已核实的源码、注册记录、SSH 主机密钥指纹和经过恢复测试的备份。请先确定要更新的对象。
+
+1. **仅更新已安装的客户端。** 运行 [`install --fetch`](command-reference.md#refresh-launcher)，指定 `--tag v2.0.0` 和已核实的提交。运行 `~/.local/bin/solo-vps agent` 检查。回退时使用 v1.9.0 标签及其准确提交重复操作。1.9 版本使用 `diagnose --brief --result -`。注册记录保持不变。
+2. **更新普通控制端注册指向的源码。** 旧目录保留在原处。从完整的 v2.0.0 源码运行 [`maintenance plan solo` 和 `maintenance apply solo`](maintenance.md#select-source)。如需返回 v1.9.0，仍用 v2.0.0 工具指定原路径，重新制定并批准计划。对于已恢复的安装，按[读取器选择流程](existing.md)操作。
+
+若显示 `COMPACT_OR_PARTIAL`，执行 `full_source_tasks` 中的任务需要完整且已验证的源码。`SOURCE` 也只表明文件存在。两种操作都会保留应用和数据库的更改。

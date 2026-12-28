@@ -332,7 +332,9 @@ A meaningful recovery story must answer:
 
 A release-quality claim requires a clean replacement-host exercise, not only source/unit tests.
 
-One VPS remains the sole application and data owner. In Mini an independent TLS entry point forwards application traffic. A standby can prove private readiness while the operator retains control of public routing.
+In single and Mini the application and its data stay on one VPS. In Mini an independent TLS entry point forwards application traffic. A standby can prove private readiness while the operator retains control of public routing.
+
+The separate worker profile places deployments on additional servers under one Coolify panel. Each stateful application still needs an identified writer, an independent backup and a tested recovery plan. Adding a worker grants no right to copy application data, direct public traffic or restore a whole fleet. See the [2.0 compatibility record](reviews/v2.0-acceptance.md).
 
 ---
 

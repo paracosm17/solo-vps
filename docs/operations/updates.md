@@ -40,7 +40,7 @@ The report never starts an update. `Observed` shows running Coolify, Traefik and
 
 **Example with v0.2.9 as the destination.** Starting at v0.2.7, the published manifests describe Coolify 4.7.3 → 4.7.8 (v0.2.8) → 4.7.10 (v0.2.9). A Coolify 4.7.11 announcement adds no step. Starting at v0.2.6, the path stops before v0.2.7. That target requires 4.6.0 and the earlier release provides 4.5.3. Keep the working installation while you investigate the missing transition. Never fill the gap with an upstream installer.
 
-When a live report returns `ROUTE_FOUND`, preview **only its first step**. For the example above, run `bin/solo-vps update --plan --tag v0.2.8`. Read the exact release notes and complete the recovery preparation below. The supported changes still use the release-specific manual procedure. Verify the application, HTTPS, dashboard and Sentinel after each step. Recheck the actual versions before proceeding. A manual change can leave the CLI registration behind. Stop on drift and retain the registration and journal. This build cannot activate a new registered source.
+When a live report returns `ROUTE_FOUND`, preview **only its first step**. For the example above, run `bin/solo-vps update --plan --tag v0.2.8`. Read the exact release notes and complete the recovery preparation below. The supported changes still use the release-specific manual procedure. Verify the application, HTTPS, dashboard and Sentinel after each step. Recheck the actual versions before proceeding. A manual change can leave the CLI registration behind. Stop on drift and retain the registration and journal. The version planner leaves the registration in place. For a compatible ordinary registration use [the separate selector](../maintenance.md#select-source).
 
 Treat an unavailable or stale host, pending work, an unverified tag, a different proxy image or missing Sentinel evidence as a stop. Traefik changes require a separate review. The container checks use reviewed x86_64 identities. On ARM64 the report shows the observed versions and withholds a personalized preview. A tag-only comparison never establishes host readiness. See [the agent guide](../agents.md) for the JSON response and bounds.
 
@@ -98,7 +98,7 @@ make updates-plan
 
 Continue only after every command succeeds. Config/inventory paths must match between the old and new directories. Preparation preserves the old checkout and does not update the VPS. Review local changes in the old directory or an already-existing target directory separately before proceeding.
 
-Continue from the new directory. For a controller running on the VPS, retain the previous `~/solo-vps` separately and place the new checkout at that standard path, as described in [the detailed procedure](../upgrades.md#retest-an-existing-vps-after-a-source-fix).
+Keep both source directories at their original paths. Staging alone leaves the launcher and controller registration unchanged. For a client update use [`install --fetch`](../command-reference.md#refresh-launcher). To change a compatible registered source or switch back, follow [`maintenance plan solo` and `maintenance apply solo`](../maintenance.md#select-source). Leave an existing observer on its [reader workflow](../existing.md).
 
 ## 4. Update Coolify when required by the release
 

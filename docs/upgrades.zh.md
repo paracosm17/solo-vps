@@ -81,7 +81,7 @@ make audit
 
 保留现有配置和主机清单。在新目录中执行 `make setup` 和 `make doctor`，然后仅执行发行说明指定的操作。最后运行 `make verify`、`make audit` 并检查应用健康状态。
 
-如果 VPS 上的自动化脚本依赖固定路径（如 `~/solo-vps`），先检查控制端注册信息。将旧源码移到尚未占用的目录，再把核实过的新源码放在固定路径下。在验证完成前保留两个目录。配置和主机清单仍留在原有的外部数据目录中。
+只要注册或任务仍引用 `~/solo-vps` 等固定路径，请保留原目录。更改自动化路径之前先核对全部引用。保留两份源码、原配置和主机清单。[启动器](command-reference.md#refresh-launcher)和[注册源码](maintenance.md#select-source)各有独立的切换和回退流程。
 
 ## Docker Engine 和 Compose
 

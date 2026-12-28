@@ -95,4 +95,9 @@ unzip -Z1 solo-vps-operator.zip
 
 The archive includes the `solo-vps-operator/SKILL.md` guide, both license texts and `RELEASE.txt`. Review it and follow your client's instructions for importing skills. Preserve any existing installation. First installation on an empty VPS has a [separate skill](agents.md). An administrator can [delegate a narrow signed job](delegation.md) separately. Installing a skill grants no permissions.
 
-Finish pending work with its original release. Keep the earlier trusted checkout, exact commit and a backup of the controller state. Follow the [upgrade reference](upgrades.md) to select the client and check `solo-vps agent`. With `COMPACT_OR_PARTIAL`, use a full checkout for tasks listed in `full_source_tasks`. Even `SOURCE` confirms file presence only. To go back, select the previously verified v1.9.0 revision and use `diagnose --brief --result -`. Selecting the client preserves existing registration. Database and application changes remain in place.
+Finish pending work, including any Mini or worker operation, using its original release. Save the exact commits, both trusted checkouts, the registration, the SSH pin and a tested backup. Decide what needs to change.
+
+1. **Installed client only.** Use [`install --fetch`](command-reference.md#refresh-launcher) with `--tag v2.0.0` and the verified commit. Check `~/.local/bin/solo-vps agent`. To go back, use the same procedure with the exact v1.9.0 tag and commit. Use `diagnose --brief --result -` on 1.9. The launcher leaves the registration alone.
+2. **Registered source on an ordinary controller.** Keep the original directory in place. From the full v2.0.0 checkout use [`maintenance plan solo` and `maintenance apply solo`](maintenance.md#select-source). For a return to v1.9.0, use the same v2.0.0 selector with the original directory and a new approval. For a recovered installation follow the [reader procedure](existing.md).
+
+With `COMPACT_OR_PARTIAL`, use a verified full checkout for tasks in `full_source_tasks`. Even `SOURCE` confirms file presence only. Both paths preserve application and database changes.

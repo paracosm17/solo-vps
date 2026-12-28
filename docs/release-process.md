@@ -11,6 +11,7 @@ Solo VPS uses normal three-component Semantic Versioning tags with a `v` prefix.
 ```text
 v0.MINOR.PATCH   initial development
 v1.0.0           first stable supported baseline
+v2.0.0           operator interface and qualified deployment profiles
 ```
 
 For `v0.x.y`, compatibility is not guaranteed. Project convention is:
@@ -19,26 +20,37 @@ For `v0.x.y`, compatibility is not guaranteed. Project convention is:
 - increment `PATCH` for fixes and documentation/refinement releases within that `0.x` line;
 - do not infer a stable public API from either number while the major version is zero.
 
-The first public release, when the project is actually ready to publish one, should start no lower than `v0.1.0`. Pre-release suffixes are intentionally not part of the first release contract; add them only if a concrete release workflow needs them.
-
-`v1.0.0` is not a calendar milestone. It requires a separately agreed stable support contract and the installation, deployment, backup and recovery evidence described in the v1.0 boundary below.
+The v1.0.0 verification section records the original baseline. A later major release preserves those limits on each profile unless its own compatibility record identifies a tested extension. The 2.0.0 contract adds an offline operator interface, separates host preparation from Coolify registration and includes a multi-worker qualification. See the [compatibility record](../reviews/v2.0-acceptance.md).
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## Release archives from v1.7.0
 
-Use a clean checkout at the selected commit. Keep the source notices and the comparison with the v1.6.0 baseline inside the extracted directory. The documentation workflow adds them and the UI notice before computing the site digest. Publish that complete artifact. For the setup skill use a new private output directory outside the checkout.
+Use a clean checkout at the selected commit. Keep the source notices and the comparison with the v1.6.0 baseline inside the extracted directory. The documentation workflow adds them and the UI notice before computing the site digest. Publish that complete artifact. Use a new private output directory outside the checkout. From v2.0.0 package both skills separately. Earlier releases with a setup archive use only `solo-vps-setup`.
 
 ```bash
+set -eu
+umask 077
 revision=$(git rev-parse HEAD)
-python3 -IB scripts/release_assets.py solo-vps-setup "$OUT/solo-vps-setup.zip" --revision "$revision"
+OUT=$(mktemp -d)
+for skill in solo-vps-setup solo-vps-operator
+do
+  python3 -IB scripts/release_assets.py "$skill" "$OUT/$skill.zip" --revision "$revision"
+  (
+    cd "$OUT"
+    unzip -tq "$skill.zip"
+    sha256sum "$skill.zip" > "$skill.zip.sha256"
+    sha256sum -c "$skill.zip.sha256"
+  )
+done
+printf '%s\n' "$OUT"
 ```
 
 Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
 
 ## v2.0.0 verification
 
-Run `make release-dry-run RELEASE_VERSION=v2.0.0`. Preserve the checks below and compare the candidate with v1.9.0. Use one panel and two clean deployment workers on a private Ubuntu 24.04 network to check the owner and agent paths, effective SSH host key policy after panel recreation, distinct credentials, real deployments, both rendered server views and repeated reads. Verify monitoring separately. Require the right sensor on every guest and two fresh reports per row with unchanged application witnesses. On a separate unprivileged controller test the previous compact CLI, selection of the candidate and return to the previous release. Preserve the existing registration and its SSH pin. Distinguish simulated candidate identity from public tag verification. Exercise the default wizard and replay on 26.04. Package both skills separately from the exact release tree and include a checksum for each. After publication recheck the public fetch path on an isolated client. Confirm both applications after an orderly reboot of the second deployment worker. Check the ordinary registered source in both directions with the real release tags on a separate disposable machine. Verify the release archives, all three locales and published checksums at the final revision.
+Run `make release-dry-run RELEASE_VERSION=v2.0.0`. Preserve the checks below and compare the candidate with v1.9.0. Use one panel and two clean deployment workers on a private Ubuntu 24.04 network to check the owner and agent paths, effective SSH host key policy after panel recreation, distinct credentials, real deployments, both rendered server views and repeated reads. Verify monitoring separately. Require the right sensor on every guest and two fresh reports per row with unchanged application witnesses. On a separate unprivileged controller test the previous compact CLI, selection of the candidate and return to the previous release. Preserve the existing registration and its SSH pin. Distinguish simulated candidate identity from public tag verification. Exercise the default wizard and replay on 26.04. Package both skills separately from the exact release tree and include a checksum for each. After publication recheck the public fetch path on an isolated client. Confirm both applications after an orderly reboot of the second deployment worker. Check the ordinary registered source in both directions with the real release tags on a separate disposable machine. Verify `status` with both versions. Use the 2.0 selector to check `next` and `diagnose --brief` immediately after the selection and after rollback. Verify that the final zero-change run preserves the initial report. Verify the release archives, all three locales and published checksums at the final revision.
 
 ## v1.9.0 verification
 

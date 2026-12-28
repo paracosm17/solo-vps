@@ -44,7 +44,7 @@ Run these commands from the reviewed v2.0.0 checkout.
 | [Upstream changes](operations/updates.md) | `bin/solo-vps versions --watch` | One advisory poll, independent of the host. |
 | [Staging](operations/updates.md) | `bin/solo-vps update --progress --tag "$TAG"` | Inspect a candidate after interruption. |
 
-### Refresh the launcher
+### Refresh the launcher {#refresh-launcher}
 
 From a full verified v2.0.0 checkout, `bin/solo-vps install --fetch` resolves the latest published stable release and downloads it into temporary storage. To restrict the release, add `--tag "$CLI_TAG"` and optionally `--commit "$COMMIT"`. Omit `--fetch` to install directly from the verified checkout at that tag. A release without the compatible CLI files stops before switching the launcher. Check `~/.local/bin/solo-vps --help` after installation. Registration and server versions remain separate.
 

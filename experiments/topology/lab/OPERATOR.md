@@ -182,7 +182,7 @@ PY
 python3 -Bu v20_upgrade.py published "$NEW"
 ```
 
-The test requires a verified backup and two real GitHub checkouts in the synthetic administrator’s home. It registers 1.9.0 and uses the published 2.0.0 selector for both changes. At each step, check both readers, reject an incorrect approval, repeat the applied selection with zero changes and compare the final registration bytes with the initial bytes. The test does not upgrade the operating system or the Coolify image. Dispose of this guest using the same ownership checks as below.
+The test requires a verified backup and two real GitHub checkouts in the synthetic administrator’s home. It registers 1.9.0 and uses the published 2.0.0 selector for both changes. Read `status` with both checkouts. After each selection, including rollback, run `next --json` and `diagnose --brief` with the v2.0.0 executor. Reject an incorrect approval, repeat the applied selection with zero changes and check that the initial registration report is unchanged after the repeat. Compare the final registration bytes with the initial bytes. The test does not upgrade the operating system or the Coolify image. Dispose of this guest using the same ownership checks as below.
 
 ## Release the guests
 

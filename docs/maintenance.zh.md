@@ -62,7 +62,7 @@ bin/solo-vps maintenance resume docker --approve-plan "${DOCKER_PLAN:?}" \
 
 即使在记录 `INSTALLING` 后、调用 dpkg 前崩溃，也可能显示 `BEFORE`。请勿手动解除锁。`VERIFIED_AFTER_INTERRUPTION` 保留未知的安装结果。`VERIFIED_AFTER_INSTALLER_ERROR` 即使版本匹配仍保留失败结果并返回非零退出码。继续之前保存最新记录并检查日志。该流程不提供软件包降级。
 
-## 由管理员选择 Solo VPS 源码
+## 由管理员选择 Solo VPS 源码 {#select-source}
 
 使用原管理员账号和已固定 SSH 主机密钥的普通 `state/cli` 注册。配置、清单及 Ansible 依赖须放在两个源码目录之外。将目标正式标签准备在同一父目录下的干净仓库中。选择器检查 GitHub、已注册主机及双方清单。两次观察均由当前维护工具执行。完整审计需单独进行。
 
@@ -77,3 +77,5 @@ bin/solo-vps maintenance apply solo --checkout "$STAGED" --tag v2.0.0 \
 ```
 
 `SOURCE_SELECTED` 只更改注册中的源码路径和版本。已安装的启动器、root 仓库、SSH 身份和主机服务保持原样。若响应丢失或返回 `SELECTED_RECHECK`，运行 `maintenance status solo`。要返回，请为旧版同级目录重新制定计划并批准。此版本接受匹配的 v1.2.0 至 v2.0.0 注册和清单。切换前须完成所有任务。[现有观察模式](existing.md)仍采用独立的读取程序选择流程。
+
+每次切换后，包括返回旧版时，都要从完整的 v2.0.0 源码运行 `status --json`、`next --json` 和 `diagnose --brief`。后两条命令会结合实时主机观测和私有历史记录。首次注册的成功报告可能仍指向原提交。v2.0.0 会核对原始操作 ID、时间和报告的完整内容，并单独验证当前源码。这些字段用于检查本地记录的一致性。仅凭报告无法独立证明旧提交的真实性或确定谁执行了切换。早期工具可能返回 `REPORT_UNCLEAR`。如果 v2.0.0 也停止，请保留报告，私下查看 `logs --json` 并消除差异后再做更改。

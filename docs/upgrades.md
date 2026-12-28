@@ -79,7 +79,7 @@ Compare your persistent configuration with `config/config.example.yml` when the 
 
 Keep the current configuration and inventory. From the new checkout, run `make setup` and `make doctor`, then run only the operation named in the release notes. Finish with `make verify`, `make audit` and application health checks.
 
-If automation uses a fixed path such as `~/solo-vps` on the VPS, move the old checkout to a separate unused directory before placing the verified checkout at that path. Check any controller registration before renaming directories. Maintain both directories until verification completes. Keep the config and inventory in their existing external data directory.
+Keep fixed paths such as `~/solo-vps` intact while any registration or job refers to them. Check all references before changing an automation path. Preserve both source directories, the configuration and inventory. The [launcher](command-reference.md#refresh-launcher) and the [registered source](maintenance.md#select-source) have separate selection and rollback procedures.
 
 ## Docker Engine and Compose
 

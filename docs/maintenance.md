@@ -62,7 +62,7 @@ bin/solo-vps maintenance resume docker --approve-plan "${DOCKER_PLAN:?}" \
 
 Even a crash between recording `INSTALLING` and invoking dpkg can leave `BEFORE`. Never clear a lock by hand. `VERIFIED_AFTER_INTERRUPTION` leaves the installer outcome unknown. `VERIFIED_AFTER_INSTALLER_ERROR` retains the failure and exits nonzero despite matching versions. Preserve the latest receipt and investigate the logs before continuing. A package downgrade is outside this workflow.
 
-## Select the Solo VPS source as administrator
+## Select the Solo VPS source as administrator {#select-source}
 
 Use the administrator's original account and ordinary `state/cli` registration with a verified SSH pin. Keep the configuration, inventory and Ansible dependencies outside both source directories. Prepare a clean sibling checkout of the desired official tag. The selector checks GitHub, the registered host and both manifests. The current maintenance tool performs both observations. A full audit is separate.
 
@@ -77,3 +77,5 @@ bin/solo-vps maintenance apply solo --checkout "$STAGED" --tag v2.0.0 \
 ```
 
 `SOURCE_SELECTED` changes only the source and release in the registration. The installed launcher, root checkout, SSH identity and host services are unchanged. Use `maintenance status solo` after a lost reply or `SELECTED_RECHECK`. To return, plan and approve the prior sibling tag. This release accepts matching v1.2.0 through v2.0.0 registrations and manifests. Finish active work before switching. [Existing observers](existing.md) keep their own reader procedure.
+
+After each selection, including a return to the original checkout, check `status --json`, `next --json` and `diagnose --brief` from the full v2.0.0 checkout. The last two combine a current host observation with private history. A successful initial registration may still refer to the earlier commit. The v2.0.0 reader recognizes it by the original operation, time and exact registration fields. These fields show local consistency. The report alone cannot establish the historical commit or who selected a version. The reader checks the current source independently. Older readers may report `REPORT_UNCLEAR` here. If the v2.0.0 reader also stops, preserve the report, check `logs --json` privately and resolve the discrepancy before any further change.
