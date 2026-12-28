@@ -49,7 +49,9 @@ def create_app(destination: Path, *, root: Path = ROOT) -> Path:
             raise ValueError("unexpected starter Dockerfile")
         dockerfile.write_text(base.replace(anchor, anchor +
             "COPY --chmod=0444 LICENSE /app/LICENSE\n"
-            "COPY --chmod=0444 LICENSES/Apache-2.0.txt /app/LICENSES/Apache-2.0.txt\n"), encoding="utf-8")
+            "COPY --chmod=0444 LICENSES/Apache-2.0.txt /app/LICENSES/Apache-2.0.txt\n"
+            # BuildKit can also apply 0444 to a newly created destination directory.
+            "RUN chmod 0755 /app/LICENSES\n"), encoding="utf-8")
         workflow = staging / ".github/workflows/app.yml"
         workflow.write_text(workflow.read_text(encoding="utf-8").replace("APP_DIR: examples/hello-app", "APP_DIR: ."), encoding="utf-8")
         (staging / "scripts/__init__.py").touch()
