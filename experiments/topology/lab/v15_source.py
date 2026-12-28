@@ -134,6 +134,8 @@ def exercise(*, executor="admin-candidate", check_guidance=False):
         same = select("plan", tag, expected="NO_OP")
         select("apply", tag, same["plan_id"], "NO_OP")
         need(witness() == current, "non-idempotent selection")
+        if check_guidance:
+            need(invoke(tool + "logs --json").stdout == history, "selection repeat changed the report")
     need(witness() == original and containers() == workload, "rollback witness")
     p.fixture("probe")
     print("PASS both tag readers, unchanged workloads and byte-exact registration after rollback")

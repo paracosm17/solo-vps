@@ -58,6 +58,23 @@ class OperationRecordError(ValueError):
     """A report is invalid, unsafe to publish, or cannot be read safely."""
 
 
+def _read_metadata(raw: bytes) -> dict:
+    """Do not let a second field silently change the operation or its digest."""
+    def unique(items):
+        result = dict(items)
+        if len(result) != len(items):
+            raise OperationRecordError("duplicate operation report field")
+        return result
+
+    try:
+        value = json.loads(raw, object_pairs_hook=unique)
+    except (RecursionError, ValueError) as exc:
+        raise OperationRecordError("invalid operation report metadata") from exc
+    if not isinstance(value, dict) or type(value.get("schema_version")) is not int:
+        raise OperationRecordError("invalid operation report metadata")
+    return value
+
+
 def _utc_timestamp(value: datetime | None = None) -> str:
     current = value or datetime.now(timezone.utc)
     if current.tzinfo is None:
@@ -175,14 +192,14 @@ def _render(result: Mapping[str, Any]) -> bytes:
 
     operation_id = _validate_id(result.get("operation_id"))
     schema_version = result.get("schema_version")
-    if isinstance(schema_version, bool) or schema_version != SCHEMA_VERSION:
+    if type(schema_version) is not int or schema_version != SCHEMA_VERSION:
         raise OperationRecordError("unsupported operation result schema version")
 
     created_at = _timestamp(result.get("created_at"), "created_at")
     updated_at = _timestamp(result.get("updated_at"), "updated_at")
     outcome = _enum(result.get("outcome"), OUTCOMES, "outcome")
     exit_code = result.get("exit_code")
-    if isinstance(exit_code, bool) or exit_code != EXIT_CODES[outcome]:
+    if type(exit_code) is not int or exit_code != EXIT_CODES[outcome]:
         raise OperationRecordError("exit_code does not match the operation outcome")
 
     phase = result.get("phase")
@@ -411,11 +428,8 @@ class OperationRecordStore:
             payload = json.dumps({"schema_version": 1, "store_id": store_id}, sort_keys=True).encode() + b"\n"
             _atomic_create(self.root, self.marker, payload)
             return store_id
-        try:
-            value = json.loads(raw)
-        except (UnicodeError, json.JSONDecodeError) as exc:
-            raise OperationRecordError("operation report store marker is invalid") from exc
-        if not isinstance(value, dict) or set(value) != {"schema_version", "store_id"} or value.get("schema_version") != 1 or not isinstance(value.get("store_id"), str) or not re.fullmatch(r"[0-9a-f]{32}", value["store_id"]):
+        value = _read_metadata(raw)
+        if set(value) != {"schema_version", "store_id"} or value.get("schema_version") != 1 or not isinstance(value.get("store_id"), str) or not re.fullmatch(r"[0-9a-f]{32}", value["store_id"]):
             raise OperationRecordError("operation report store marker is invalid")
         return value["store_id"]
 
@@ -476,12 +490,7 @@ class OperationRecordStore:
                 if existing is not None and path == report_path and existing != expected:
                     raise OperationRecordError("refusing to replace a foreign or conflicting operation report file")
                 if existing is not None and path == marker_path:
-                    try:
-                        marker = json.loads(existing)
-                    except (UnicodeError, json.JSONDecodeError) as exc:
-                        raise OperationRecordError("operation report ownership marker is invalid") from exc
-                    if not isinstance(marker, dict):
-                        raise OperationRecordError("operation report ownership marker is invalid")
+                    marker = _read_metadata(existing)
                     base_keys = {"schema_version", "store_id", "operation_id", "report", "sha256"}
                     # Existing Markdown-only metadata remains readable and can
                     # be upgraded in place only when it already owns this exact
@@ -497,10 +506,7 @@ class OperationRecordStore:
                 _atomic_create(self.metadata, marker_path, marker_payload)
             else:
                 existing_marker = self._private_file(marker_path)
-                try:
-                    old_marker = json.loads(existing_marker)
-                except (UnicodeError, json.JSONDecodeError) as exc:
-                    raise OperationRecordError("operation report ownership marker is invalid") from exc
+                old_marker = _read_metadata(existing_marker)
                 if "result" not in old_marker:
                     _atomic_write(self.metadata, marker_path, marker_payload)
             timestamp = now or datetime.now(timezone.utc)
@@ -534,16 +540,15 @@ class OperationRecordStore:
         raw = self._private_file(self.pointer, required=False)
         if raw is None:
             return None
-        try:
-            pointer = json.loads(raw)
-        except (UnicodeError, json.JSONDecodeError) as exc:
-            raise OperationRecordError("latest-report pointer is invalid") from exc
-        if not isinstance(pointer, dict) or pointer.get("schema_version") != 1 or pointer.get("store_id") != store_id:
+        pointer = _read_metadata(raw)
+        if (set(pointer) != {"schema_version", "store_id", "operation_id", "report", "sha256"}
+                or pointer["schema_version"] != SCHEMA_VERSION or pointer["store_id"] != store_id):
             raise OperationRecordError("latest-report pointer is invalid")
         operation_id = _validate_id(pointer.get("operation_id"))
         name = pointer.get("report")
         digest = pointer.get("sha256")
-        if not isinstance(name, str) or not re.fullmatch(rf"{re.escape(operation_id)}\.[0-9a-f]{{64}}\.md", name) or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        if (not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                or name != f"{operation_id}.{digest}.md"):
             raise OperationRecordError("latest-report pointer is invalid")
         _safe_directory(self.reports, create=False)
         _safe_directory(self.metadata, create=False)
@@ -553,19 +558,15 @@ class OperationRecordStore:
         marker_raw = self._private_file(marker_path)
         if hashlib.sha256(report).hexdigest() != digest:
             raise OperationRecordError("latest operation report failed integrity verification")
-        try:
-            marker = json.loads(marker_raw)
-        except (UnicodeError, json.JSONDecodeError) as exc:
-            raise OperationRecordError("operation report ownership marker is invalid") from exc
+        marker = _read_metadata(marker_raw)
         base_marker = {"operation_id": operation_id, "report": name, "schema_version": 1, "sha256": digest, "store_id": store_id}
-        if not isinstance(marker, dict):
-            raise OperationRecordError("operation report ownership marker is invalid")
         if any(marker.get(key) != value for key, value in base_marker.items()) or set(marker) not in (set(base_marker), set(base_marker) | {"result"}):
             raise OperationRecordError("operation report ownership marker is invalid")
         projected = None
         if "result" in marker:
             projected = _project_result(marker["result"])
-            if projected != marker["result"] or _render(projected) != report:
+            if (projected["operation_id"] != operation_id or projected != marker["result"]
+                    or _render(projected) != report):
                 raise OperationRecordError("structured operation result does not match its Markdown report")
         return operation_id, report_path, projected
 
@@ -643,21 +644,21 @@ class OperationRecordStore:
                 marker_raw = self._private_file(marker_path, required=False)
                 if marker_raw is None:
                     continue
-                marker = json.loads(marker_raw)
+                marker = _read_metadata(marker_raw)
                 report = self._private_file(entry)
                 digest = hashlib.sha256(report).hexdigest()
                 base_marker = {"operation_id": match.group(1), "report": entry.name, "schema_version": 1, "sha256": match.group(2), "store_id": store_id}
-                if (not isinstance(marker, dict)
-                        or any(marker.get(key) != value for key, value in base_marker.items())
+                if (any(marker.get(key) != value for key, value in base_marker.items())
                         or set(marker) not in (set(base_marker), set(base_marker) | {"result"})
                         or digest != match.group(2)):
                     continue
                 if "result" in marker:
                     projected = _project_result(marker["result"])
-                    if projected != marker["result"] or _render(projected) != report:
+                    if (projected["operation_id"] != match.group(1) or projected != marker["result"]
+                            or _render(projected) != report):
                         continue
                 modified = entry.stat().st_mtime
-            except (OSError, OperationRecordError, UnicodeError, json.JSONDecodeError):
+            except (OSError, OperationRecordError):
                 continue
             managed.append((modified, entry, marker_path))
         managed.sort(key=lambda item: (item[0], item[1].name), reverse=True)

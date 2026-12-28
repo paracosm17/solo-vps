@@ -96,6 +96,18 @@ class OperationRecordTests(unittest.TestCase):
             store.publish(oversized_json)
         self.assertFalse(self.root.exists())
 
+    def test_duplicate_metadata_fields_are_refused_even_if_last_value_matches(self):
+        store = operation_record.OperationRecordStore(self.root)
+        path = store.publish(result("op-real"))
+        sidecar = store.metadata / (path.name + ".json")
+        for item in (store.pointer, sidecar):
+            original = item.read_bytes()
+            item.write_bytes(b'{"operation_id":"other",' + original[1:])
+            with self.assertRaises(operation_record.OperationRecordError):
+                store.latest_entry()
+            item.write_bytes(original)
+            self.assertEqual(store.latest_id(), "op-real")
+
     def test_legacy_markdown_only_sidecar_remains_readable(self) -> None:
         store = operation_record.OperationRecordStore(self.root)
         store.publish(result("op-2026-0001"))

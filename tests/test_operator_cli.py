@@ -432,6 +432,43 @@ class OperatorCliTests(unittest.TestCase):
                     self.assertEqual(self.read_json("next", code=2)["reason_code"], "REPORT_UNCLEAR")
                 self.file.write_bytes(before[self.file])
 
+    def _assert_inconsistent_report_refused(self, *, operation=False, digest=False):
+        self.registered()
+        root = self.file.parent
+        store = cli.OperationRecordStore(root)
+        pointer = json.loads(store.pointer.read_bytes())
+        name = pointer["report"]
+        metadata = store.metadata / (name + ".json")
+        marker = json.loads(metadata.read_bytes())
+        # Keep the two outer records identical and the Markdown byte-exact.
+        # Only the inner operation ID or the digest in the name will differ.
+        if operation:
+            pointer["operation_id"] = marker["operation_id"] = "f" * 32
+        suffix = "0" * 64 if digest else pointer["sha256"]
+        new = f"{pointer['operation_id']}.{suffix}.md"
+        pointer["report"] = marker["report"] = new
+        (store.reports / name).rename(store.reports / new)
+        new_metadata = store.metadata / (new + ".json")
+        metadata.rename(new_metadata)
+        new_metadata.write_text(json.dumps(marker))
+        store.pointer.write_text(json.dumps(pointer))
+        before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        manifest, _, _, obs = matching_release_fixture(V028_PLAN_MANIFEST)
+        obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with patch.object(cli, "registered_manifest", return_value=manifest), \
+                patch.object(cli, "observe", return_value=obs):
+            for command in ("logs", "next"):
+                self.assertEqual(self.read_json(command, code=2)["reason_code"], "REPORT_INVALID")
+            rc, result = self.call(["diagnose", "--brief"])
+            self.assertEqual((rc, json.loads(result)["reason_code"]), (2, "REPORT_INVALID"))
+        self.assertEqual(before, {p: p.read_bytes() for p in root.rglob("*") if p.is_file()})
+
+    def test_report_body_must_belong_to_the_declared_operation(self):
+        self._assert_inconsistent_report_refused(operation=True)
+
+    def test_report_filename_must_contain_its_actual_digest(self):
+        self._assert_inconsistent_report_refused(digest=True)
+
     def test_next_registration_and_journal_races(self):
         record = self.registered()
         with patch.object(cli, "observe_registered") as observe, patch.object(cli, "journal_phase", return_value="audit"):
