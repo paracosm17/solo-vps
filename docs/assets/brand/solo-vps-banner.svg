@@ -26,13 +26,13 @@
     </g>
   </defs>
   <rect width="1200" height="288" rx="25" fill="url(#sky)"/>
-  <rect x="632" width="558" y="11" height="266" rx="16" fill="url(#grid)"/>
+  <rect x="680" width="510" y="11" height="266" rx="16" fill="url(#grid)"/>
   <g fill="none" stroke="#497eca" stroke-width="3.5" stroke-linejoin="round">
-    <path d="M620 143h65l62 59h116M711 73h49l60 59h40M1030 93h49l47-47h39M1020 177h80l50 52h28"/>
+    <path d="M706 143h24l62 59h71M711 73h49l60 59h40M1030 93h49l47-47h39M1020 177h80l50 52h28"/>
     <path d="M718 252h43l66-63M1060 133h89" stroke="#365888"/>
   </g>
   <g fill="#8ac7ff" stroke="#193660" stroke-width="4">
-    <circle cx="620" cy="143" r="8"/><circle cx="711" cy="73" r="8"/>
+    <circle cx="706" cy="143" r="8"/><circle cx="711" cy="73" r="8"/>
     <circle cx="718" cy="252" r="8"/><circle cx="1165" cy="46" r="8"/>
     <circle cx="1149" cy="133" r="8"/><circle cx="1178" cy="229" r="8"/>
   </g>
