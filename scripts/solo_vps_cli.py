@@ -547,7 +547,7 @@ def main(argv=None):
                 print('{"schema":"solo-vps.' + args.command + '.v1","request_ok":false,"exit_code":2,'
                       '"reason_code":"INCOMPLETE_CONTROLLER","next_action":"CHECK_CONTROLLER"}')
             else:
-                print("Incomplete launcher. Rerun install --fetch from a verified v1 checkout.", file=sys.stderr)
+                print(_text(_REPAIR_CLIENT), file=sys.stderr)
             return 2
     if args.command == "autopilot":
         from scripts import operator_autopilot
@@ -591,8 +591,7 @@ def main(argv=None):
                 print('{"schema":"solo-vps.stable.v1","channel":"stable","request_ok":false,"exit_code":2,'
                       '"reason_code":"INCOMPLETE_CONTROLLER","next_action":"CHECK_CONTROLLER"}')
             else:
-                print("Stable tools unavailable. Use bin/solo-vps from a trusted Stable-aware checkout "
-                      "on the guided VPS with python3-yaml installed, or rerun install --fetch from the updated CLI.")
+                print(_text(_STABLE_TOOLS), file=sys.stderr)
             return 2
 
         if args.command == "versions":
@@ -712,7 +711,25 @@ def main(argv=None):
 
 
 # English argparse labels map to Russian and Simplified Chinese strings.
+_REPAIR_CLIENT = (
+    "Incomplete launcher. From a trusted full v2.0.0 checkout at the same verified commit, run "
+    "bin/solo-vps install --fetch --tag v2.0.0 --commit SHA. Replace SHA with the verified full commit ID."
+)
+_STABLE_TOOLS = (
+    "Stable tools unavailable. Use the original trusted checkout on the guided VPS with python3-yaml. "
+    "For an incomplete client, reinstall from the full verified v2.0.0 checkout at the same commit."
+)
 _LABELS = {
+    _REPAIR_CLIENT: (
+        "Клиент установлен не полностью. В проверенной полной копии v2.0.0 на том же коммите выполните "
+        "bin/solo-vps install --fetch --tag v2.0.0 --commit SHA. Вместо SHA подставьте полный проверенный идентификатор коммита.",
+        "客户端不完整。请在同一已验证提交的完整 v2.0.0 源码目录中运行 "
+        "bin/solo-vps install --fetch --tag v2.0.0 --commit SHA。将 SHA 替换为已核验的完整提交标识。"),
+    _STABLE_TOOLS: (
+        "Средства Stable недоступны. На VPS мастера используйте исходную доверенную версию и python3-yaml. "
+        "Неполный клиент переустановите из полной проверенной копии v2.0.0 на том же коммите.",
+        "Stable 工具不可用。请在向导配置的 VPS 上使用原始受信任的源码和 python3-yaml。"
+        "若客户端不完整，请从同一提交的完整已核验 v2.0.0 源码重新安装。"),
     "Install python3-yaml for /usr/bin/python3 before retrying.": (
         "Установите python3-yaml для /usr/bin/python3 и повторите команду.", "请为 /usr/bin/python3 安装 python3-yaml 后重试。"),
     "Install python3-yaml on the VPS before starting setup.": (

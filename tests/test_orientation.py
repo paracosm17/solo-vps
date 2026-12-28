@@ -160,6 +160,19 @@ class Orientation(unittest.TestCase):
             self.assertEqual({p: p.read_bytes() for p in home.rglob("*") if p.is_file()}, original)
             (home/"scripts/operator_notes.py").unlink()
             self.check(run("agent", home=home), "INCOMPLETE_CONTROLLER", False)
+            (home / "scripts/operator_mini.py").unlink()
+            for command in ("inspect", "status"):
+                self.assertEqual(run(command, "--json", home=home)["reason_code"], "INCOMPLETE_CONTROLLER")
+                for lang, text in (("ru", "не полностью"), ("en", "Incomplete launcher"), ("zh-CN", "客户端不完整")):
+                    result = subprocess.run(
+                        ["/usr/bin/python3", "-IBS", str(home / "bin/solo-vps"), command],
+                        env={"LANG": "C", "HOME": "/nonexistent", "PATH": "/usr/bin:/bin", "SOLO_VPS_LANG": lang},
+                        cwd="/", timeout=15, capture_output=True,
+                    )
+                    self.assertEqual((result.returncode, result.stdout), (2, b""))
+                    self.assertIn(text, result.stderr.decode())
+                    self.assertIn(b"bin/solo-vps install --fetch --tag v2.0.0 --commit SHA", result.stderr)
+                    self.assertNotIn(b"v1 checkout", result.stderr)
 
 
     def test_role_and_snapshot(self):
