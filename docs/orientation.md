@@ -4,6 +4,14 @@ You have a terminal on a server you have never seen. Which machine runs Coolify?
 
 ## Try it in a minute
 
+Help is in Russian by default. Set `SOLO_VPS_LANG` to `en`, `ru` or `zh-CN` for one command.
+
+```bash
+SOLO_VPS_LANG=en bin/solo-vps agent --help
+```
+
+Command names, JSON fields, reason codes and links in machine responses are the same in every language. Use the menu at the top of a guide to switch languages.
+
 Run the following from a verified checkout. The commands work offline without credentials. For the inventory demo use system Python 3.12 or newer on Linux with `python3-yaml`.
 
 ```bash

@@ -6,6 +6,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.solo_vps_cli import main, _text
+
 # The agent can link to these two help pages without site packages.
 # Only the exact top-level help form can bypass the command prerequisite.
 help_only = sys.argv[1:2] in (["fleet"], ["setup"]) and sys.argv[2:] in (["-h"], ["--help"])
@@ -14,7 +16,7 @@ if not help_only and sys.argv[1:2] in (["fleet"], ["custody"], ["reader"]):
         import yaml
     except ModuleNotFoundError:
         import json
-        print("Install python3-yaml for /usr/bin/python3 before retrying.", file=sys.stderr)
+        print(_text("Install python3-yaml for /usr/bin/python3 before retrying."), file=sys.stderr)
         print(json.dumps(dict(schema="solo-vps." + sys.argv[1] + ".v1", request_ok=False,
                               exit_code=2, reason_code="PREREQUISITES")))
         raise SystemExit(2)
@@ -23,15 +25,14 @@ if not help_only and sys.argv[1:2] == ["setup"]:
         import yaml
     except ModuleNotFoundError:
         if "--issue" in sys.argv[2:] and "--json" not in sys.argv[2:]:
-            print("## Solo VPS · setup · PREREQUISITES\n\nLocal draft. Nothing was posted.\n"
-                  "Read-only setup preflight requires python3-yaml on the VPS (exit 2).")
+            print("## Solo VPS · setup · PREREQUISITES\n\n" + _text("Local draft. Nothing was posted.")
+                  + "\n" + _text("Read-only setup preflight requires python3-yaml on the VPS (exit 2)."))
         elif "--json" in sys.argv[2:]:
             print('{"schema":"solo-vps.setup.v1","request_ok":false,"exit_code":2,'
                   '"reason_code":"PREREQUISITES","next_action":"PREREQUISITES",'
                   '"completed":null,"pending_phase":null,"last_verification":null,"read_only":true}')
         else:
-            print("Install python3-yaml on the VPS before starting setup.", file=sys.stderr)
+            print(_text("Install python3-yaml on the VPS before starting setup."), file=sys.stderr)
         raise SystemExit(2)
-from scripts.solo_vps_cli import main
 
 raise SystemExit(main())

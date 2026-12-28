@@ -55,7 +55,46 @@ class Orientation(unittest.TestCase):
                                 env={"LANG": "C", "HOME": "/nonexistent", "PATH": "/usr/bin:/bin"},
                                 capture_output=True, cwd="/", timeout=15)
         self.assertEqual((result.returncode, result.stderr), (0, b""), command)
-        self.assertIn(b"usage:", result.stdout.lower(), command)
+        self.assertIn("Вызов:", result.stdout.decode(), command)
+        self.assertIn("Проект студии смысла.нет", result.stdout.decode(), command)
+
+    def test_help_languages_and_machine_contract(self):
+        def invoke(lang, *args):
+            env = {"LANG": "C", "HOME": "/nonexistent", "PATH": "/usr/bin:/bin"}
+            if lang:
+                env["SOLO_VPS_LANG"] = lang
+            return subprocess.run(["/usr/bin/python3", "-IBS", str(ROOT / "bin/solo-vps"), *args],
+                                  env=env, capture_output=True, cwd="/", timeout=15)
+
+        saved = invoke(None, "agent", "--task", "worker")
+        self.assertEqual(saved.returncode, 0)
+        self.assertEqual(saved.stderr, b"")
+        languages = (
+            ("ru", "Проект студии смысла.нет", "Автономная справка", "Проверьте параметры"),
+            ("en", "A project by smisla.net studio", "Offline guide", "Invalid move arguments"),
+            ("zh-CN", "smisla.net 工作室出品", "离线指引", "迁移参数无效"),
+        )
+        for lang, credit, label, message in languages:
+            with self.subTest(lang=lang):
+                for args in (("--help",), ("agent", "--help"), ("autopilot", "maintenance", "--help")):
+                    cli = invoke(lang, *args)
+                    self.assertEqual((cli.returncode, cli.stderr), (0, b""))
+                    help_text = " ".join(cli.stdout.decode().split())
+                    self.assertIn(credit, help_text)
+                    self.assertIn("https://smisla.net/", help_text)
+                    if args[0] == "agent":
+                        self.assertIn(label, help_text)
+                        self.assertIn("--result", help_text)
+                invalid = invoke(lang, "move", "--private-placeholder")
+                self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
+                self.assertIn(message, invalid.stderr.decode())
+                self.assertNotIn(b"private-placeholder", invalid.stderr)
+                self.assertEqual(invoke(lang, "agent", "--task", "worker").stdout, saved.stdout)
+                invalid = invoke(lang, "agent", "--private-placeholder")
+                self.assertEqual((invalid.returncode, invalid.stderr), (2, b""))
+                self.assertEqual(json.loads(invalid.stdout)["reason_code"], "BAD_ARGUMENTS")
+                self.assertNotIn(b"private-placeholder", invalid.stdout)
+        self.assertEqual(invoke("unknown", "agent", "--help").stdout, invoke(None, "agent", "--help").stdout)
 
     def test_no_account_or_yaml(self):
         doc = self.check(run("agent"), "OFFLINE")

@@ -4,6 +4,14 @@
 
 ## 一分钟示例
 
+`--help` 默认显示俄语。可以为单次调用将 `SOLO_VPS_LANG` 设置为 `zh-CN`、`ru` 或 `en`。
+
+```bash
+SOLO_VPS_LANG=zh-CN bin/solo-vps agent --help
+```
+
+命令名称、JSON 字段、原因代码和机器响应中的链接不随语言改变。可在指南顶部菜单中切换语言。
+
 在已核验的源码目录中运行以下命令。示例完全离线，无需凭据。节点清单演示使用 Linux 的系统 Python 3.12 或更新版本和 `python3-yaml`。
 
 ```bash

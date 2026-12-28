@@ -62,7 +62,8 @@ def dispatch(parser, commands, argv):
         if exc.name != "yaml":
             raise
         scope = "delegation" if delegated else "maintenance"
-        print("Install python3-yaml for /usr/bin/python3 before retrying.", file=sys.stderr)
+        from scripts.solo_vps_cli import _text
+        print(_text("Install python3-yaml for /usr/bin/python3 before retrying."), file=sys.stderr)
         print(json.dumps(dict(schema=f"solo-vps.{scope}.v1", request_ok=False,
                               exit_code=2, reason_code="PREREQUISITES")))
         return 2
