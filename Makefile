@@ -662,7 +662,7 @@ test-architecture-docs: ## Run local M27 architecture-documentation drift tests
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_architecture_docs
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_operator_operation_contract
 
-validate-community-policy: ## Validate M28 security/contribution policy and selected Apache-2.0 license
+validate-community-policy: ## Validate M28 security/contribution policy and personal and prior Apache-2.0 terms
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(COMMUNITY_POLICY_VALIDATOR) .
 
 test-community-policy: ## Run local M28 community-policy positive/negative tests

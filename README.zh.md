@@ -8,7 +8,7 @@
   <a href="https://docs.solo-vps.smisla.net/zh/"><img src="https://img.shields.io/badge/docs-EN%20%2F%20RU%20%2F%20ZH-3273dc" alt="英文、俄文和简体中文文档"></a>
   <a href="https://docs.solo-vps.smisla.net/zh/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2ea44f" alt="Apache-2.0 许可证"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Personal%20%2B%20Apache--2.0-455a64" alt="Personal + Apache-2.0 许可证"></a>
 </p>
 
 <p align="center">
@@ -110,4 +110,4 @@ make setup → make apply → make secure → make platform → make verify
 
 ## 许可证
 
-项目采用 [Apache License 2.0](LICENSE)。贡献条款见[许可证选择说明](docs/license-choice.md)。
+你可以在自己的服务器上安装 Solo VPS，并为个人非商业用途私下修改。请保留署名并标明修改内容。分发新增代码、为客户部署或用于商业活动须另获书面许可。[个人许可](LICENSE)仅适用于 `946328835a` 之后作者的新增内容。原有 [Apache-2.0](LICENSES/Apache-2.0.txt) 权利保持不变。详见[许可说明](docs/license-choice.md)。

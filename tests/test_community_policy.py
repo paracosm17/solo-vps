@@ -22,6 +22,7 @@ class CommunityPolicyTests(unittest.TestCase):
             "PROJECT_PASSPORT.md",
             "ROADMAP.md",
             "LICENSE",
+            "LICENSES/Apache-2.0.txt",
             "docs/license-choice.md",
             "docs/index.md",
             "docs/architecture.md",
@@ -59,7 +60,7 @@ class CommunityPolicyTests(unittest.TestCase):
 
     def test_contributing_without_apache_terms_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "CONTRIBUTING.md", "compatible with distribution under Apache-2.0", "compatible with another license")
+        self.mutate(root, "CONTRIBUTING.md", "Existing Apache-2.0 rights remain intact", "compatible with another license")
         with self.assertRaises(ContractError):
             validate_community_policy(root)
 
@@ -72,21 +73,32 @@ class CommunityPolicyTests(unittest.TestCase):
 
     def test_unfilled_copyright_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "LICENSE", "Copyright 2026 Alex (paracosm17)",
+        self.mutate(root, "LICENSES/Apache-2.0.txt", "Copyright 2026 Alex (paracosm17)",
                     "Copyright [yyyy] [name of copyright owner]")
         with self.assertRaises(ContractError):
             validate_community_policy(root)
 
     def test_modified_license_terms_are_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "LICENSE", "Version 2.0, January 2004", "Version 2.0, January 2026")
+        self.mutate(root, "LICENSES/Apache-2.0.txt", "Version 2.0, January 2004", "Version 2.0, January 2026")
         with self.assertRaises(ContractError):
             validate_community_policy(root)
 
-    def test_license_note_without_selected_spdx_is_rejected(self) -> None:
+    def test_personal_use_limit_is_required(self) -> None:
         root = self.make_fixture()
-        path = root / "docs" / "license-choice.md"
-        path.write_text(path.read_text(encoding="utf-8").replace("SPDX identifier: `Apache-2.0`", "SPDX identifier: `OTHER`"), encoding="utf-8")
+        self.mutate(root, "LICENSE", "personal, noncommercial use", "any use")
+        with self.assertRaises(ContractError):
+            validate_community_policy(root)
+
+    def test_missing_prior_license_is_rejected(self) -> None:
+        root = self.make_fixture()
+        (root / "LICENSES/Apache-2.0.txt").unlink()
+        with self.assertRaises(ContractError):
+            validate_community_policy(root)
+
+    def test_license_note_without_baseline_is_rejected(self) -> None:
+        root = self.make_fixture()
+        self.mutate(root, "docs/license-choice.md", "946328835aa679201f3e7e78720eb9c066c86303", "unknown")
         with self.assertRaises(ContractError):
             validate_community_policy(root)
 
