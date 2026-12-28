@@ -20,6 +20,8 @@ def parser(commands):
         sub = actions.add_parser(name, help="offline owner inventory" if name == "list"
                                  else "contact local Coolify" + (" and register one worker" if name == "apply" else " read-only"))
         sub.add_argument("--state", type=Path, required=True, help="exclusive private solo-nodes directory")
+        if name == "status":
+            sub.add_argument("--advisor-round", help="include a private placement view for this observation round")
         if name not in ("list", "status"):
             sub.add_argument("--node", required=True, help="prepared worker alias")
         if name in ("plan", "apply"):
@@ -179,6 +181,11 @@ def absence(args, state, fd, path, api, spec, nodes, records, old):
 def execute(args):
     if args.action == "demo":
         return dict(reason_code="SIMULATED", nodes=describe(inventory(example())), live_probe=False)
+    key = getattr(args, "advisor_round", None)
+    if key is not None:
+        from scripts import advisor_schema
+        require(args.action == "status", "ACTION_NOT_ALLOWED")
+        advisor_schema.generation(key)
     state = workspace(args.state, "solo-nodes")
     with lock(state) as fd:
         spec = decode(read(state / "registry.json"))
@@ -202,8 +209,15 @@ def execute(args):
         view, uuid, proof = examine(api, spec, nodes, records, target)
         if target is None:
             pending = any(not r["uuid"] for r in records.values())
-            return dict(reason_code="RECEIPT_PENDING" if pending else "OBSERVED", nodes=view,
-                        live_probe=True, exit_code=2 if pending else 0)
+            result = dict(reason_code="RECEIPT_PENDING" if pending else "OBSERVED", nodes=view,
+                          live_probe=True, exit_code=2 if pending else 0)
+            if key is not None and not pending:
+                require_strict_mode(spec, api)
+                same_directory(state, fd)
+                require(decode(read(state / "registry.json")) == spec and receipt(path, spec, nodes)[1] == old,
+                        "STATE_CHANGED")
+                result["advisor"] = advisor_schema.projection(spec, nodes, view, key, int(time.time()))
+            return result
         record = records.get(args.node)
         if record:
             confirm_dispatch(state, fd, spec, record, old)
