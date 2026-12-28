@@ -170,8 +170,8 @@ class External(unittest.TestCase):
         self.assertTrue(self.file.exists())
 
     def test_missing_system_yaml(self):
-        for group in ("fleet", "custody", "reader"):
-            proc = subprocess.run(["/usr/bin/python3", "-ISB", ROOT/"bin/solo-vps", group, "--help"],
+        for argv in (["fleet", "demo"], ["fleet", "accept", "--help"], ["reader", "--help"], ["custody", "--help"]):
+            proc = subprocess.run(["/usr/bin/python3", "-ISB", ROOT/"bin/solo-vps", *argv],
                                   capture_output=True, timeout=10)
             self.assertEqual(proc.returncode, 2)
             self.assertEqual(json.loads(proc.stdout)["reason_code"], "PREREQUISITES")

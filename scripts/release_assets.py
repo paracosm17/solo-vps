@@ -12,7 +12,7 @@ BASE = "946328835aa679201f3e7e78720eb9c066c86303"
 UPSTREAM = "https://github.com/paracosm17/solo-vps"
 NOTICES = ("LICENSE", "LICENSES/Apache-2.0.txt")
 UI_NOTICE = "docs-ui/COSS-LICENSE"
-SKILLS = ("solo-vps-setup",)
+SKILLS = ("solo-vps-setup", "solo-vps-operator")
 
 
 def payload(revision, kind):

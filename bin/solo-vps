@@ -6,7 +6,10 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-if sys.argv[1:2] in (["fleet"], ["custody"], ["reader"]):
+# The agent can link to these two help pages without site packages.
+# Only the exact top-level help form can bypass the command prerequisite.
+help_only = sys.argv[1:2] in (["fleet"], ["setup"]) and sys.argv[2:] in (["-h"], ["--help"])
+if not help_only and sys.argv[1:2] in (["fleet"], ["custody"], ["reader"]):
     try:
         import yaml
     except ModuleNotFoundError:
@@ -15,7 +18,7 @@ if sys.argv[1:2] in (["fleet"], ["custody"], ["reader"]):
         print(json.dumps(dict(schema="solo-vps." + sys.argv[1] + ".v1", request_ok=False,
                               exit_code=2, reason_code="PREREQUISITES")))
         raise SystemExit(2)
-if sys.argv[1:2] == ["setup"]:
+if not help_only and sys.argv[1:2] == ["setup"]:
     try:
         import yaml
     except ModuleNotFoundError:

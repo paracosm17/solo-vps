@@ -299,6 +299,10 @@ def main(argv=None):
 
     class OperatorParser(argparse.ArgumentParser):
         def error(self, message):
+            if argv[:1] == ["agent"]:
+                from scripts.operator_next import orientation
+                print(query_output(orientation("BAD_ARGUMENTS", ok=False, check="READ_AGENT_HELP"), issue=False))
+                self.exit(2)
             if "--issue" in argv:
                 self.exit(2, "Invalid draft arguments. Choose one read-only query and check its --help.\n")
             if argv and (argv[:2] == ["autopilot", "maintenance"] or argv[0] in ("advisor", "rebuild", "maintenance", "migrate", "worker", "nodes", "custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management")):
@@ -311,12 +315,25 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     if argv[:2] == ["autopilot", "maintenance"]:
         if not all((ROOT / "scripts" / name).is_file() for name in (
-                "operator_delegation.py", "maintenance_permission.py", "maintenance_agent.py")):
+                "operator_delegation.py", "maintenance_permission.py", "maintenance_agent.py",
+                "maintenance_arguments.py")):
             print('{"schema":"solo-vps.delegation.v1","request_ok":false,"reason_code":"FULL_SOURCE","exit_code":2}')
             return 2
-        from scripts import operator_delegation
-        operator_delegation.parser(commands)
-        return operator_delegation.command(parser.parse_args(argv))
+        from scripts import maintenance_arguments
+        return maintenance_arguments.dispatch(parser, commands, argv)
+    if argv[:1] == ["agent"]:
+        from scripts.operator_next import TOPICS, orient
+        start = commands.add_parser("agent", allow_abbrev=False,
+                                    description="Offline guide for humans and agents. No authority or live probes.")
+        query = start.add_mutually_exclusive_group()
+        query.add_argument("--task", choices=list(TOPICS), help="show the responsible operator and task manual")
+        query.add_argument("--here", action="store_true", help="identify this role from protected local notes")
+        query.add_argument("--result", choices=["-"], help="read one untrusted JSON response from stdin")
+        start.add_argument("--json", action="store_true", help="one compact JSON document (default)")
+        document = orient(ROOT, parser.parse_args(argv), sys.stdin.buffer)
+        print(query_output(document, issue=False))
+        return document["exit_code"]
+    commands.add_parser("agent", help="start offline, find local guides and interpret a result without credentials")
     if argv[:1] == ["advisor"]:
         if not all((ROOT / "scripts" / p).is_file() for p in (
                 "operator_advisor.py", "advisor_schema.py", "advisor_model.py", "advisor_sample.py",
@@ -338,12 +355,12 @@ def main(argv=None):
     commands.add_parser("rebuild", help="capture or recover a guided Portable host (full source checkout only)")
     if argv[:1] == ["maintenance"]:
         if not all((ROOT / p).is_file() for p in ("scripts/operator_maintenance.py", "scripts/maintenance_host.py",
+                                                  "scripts/maintenance_arguments.py",
                                                   "scripts/maintenance_packages.py", "scripts/maintenance_source.py")):
             print('{"schema":"solo-vps.maintenance.v1","request_ok":false,"reason_code":"FULL_SOURCE","exit_code":2}')
             return 2
-        from scripts import operator_maintenance
-        operator_maintenance.parser(commands)
-        return operator_maintenance.command(parser.parse_args(argv))
+        from scripts import maintenance_arguments
+        return maintenance_arguments.dispatch(parser, commands, argv)
     commands.add_parser("maintenance", help="inspect or update one component (full source checkout only)")
     if argv[:1] == ["migrate"]:
         if not (ROOT / "scripts/operator_migrate.py").is_file() or not (ROOT / "templates/portable/runner.py").is_file():

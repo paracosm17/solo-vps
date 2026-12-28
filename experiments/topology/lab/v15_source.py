@@ -12,6 +12,9 @@ STATE = "$HOME/.local/share/solo-vps/state/cli/installation.json"
 
 
 def stage():
+    original = next(iter(RELEASE))
+    for tag, commit in RELEASE.items():
+        need(re.fullmatch(r"v1[.][0-9][.]0", tag) and re.fullmatch("[a-f0-9]{40}", commit), "release identity")
     p.login("prod")
     for tag, expected in RELEASE.items():
         invoke(f"""
@@ -26,7 +29,7 @@ test -z "$(git -C "$HOME/{tag}" status --porcelain --ignored)"
     invoke(f"""
 test ! -e "{STATE}"
 test -f "$HOME/.ssh/id_ed25519"
-"$HOME/v1.3.0/bin/solo-vps" register --source "$HOME/v1.3.0" --tag v1.3.0 --commit {RELEASE['v1.3.0']} \
+"$HOME/{original}/bin/solo-vps" register --source "$HOME/{original}" --tag {original} --commit {RELEASE[original]} \
 --host-public-key /etc/ssh/ssh_host_ed25519_key.pub --confirm-host-key {pin} \
 --connect-host 127.0.0.1 --connect-port 22
 """)

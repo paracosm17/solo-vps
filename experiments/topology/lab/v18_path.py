@@ -81,7 +81,7 @@ def exact(sock, length, until):
 
 
 def exchange(node, *, blocked=False, negative=None):
-    need(node in ("prod", "edge"), "guest")
+    need(node in ("prod", "edge", "extra") and node in p.NODES, "guest")
     w = p.lab.owned(p.work(node))
     need(p.lab.monitor(w, "query-status")["running"], "stopped")
     target = "blocked" if blocked else "success"

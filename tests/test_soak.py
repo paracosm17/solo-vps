@@ -279,3 +279,67 @@ class Driver(unittest.TestCase):
         sent, rows = self.exercise(stalled=True)
         self.assertEqual(sent, [])
         self.assertEqual(rows[-1]["slot"], report.STOP)
+
+
+class Reports(unittest.TestCase):
+    def test_three_independent_new_reports(self):
+        from experiments.topology.lab.v20_reports import bounds
+        start, sampled = 500_000_000, 660_000_000
+        previous, current = [start-10] * 3, [sampled-1] * 3
+        self.assertTrue(bounds(start, previous, sampled, current))
+        for index in range(3):
+            for value in (0, previous[index], start, sampled-120_000_000):
+                rows = current.copy()
+                rows[index] = value
+                self.assertFalse(bounds(start, previous, sampled, rows))
+            rows = current.copy()
+            rows[index] = sampled+1
+            with self.assertRaises(ValueError):
+                bounds(start, previous, sampled, rows)
+        with self.assertRaises(ValueError):
+            bounds(start, previous, sampled, current[:-1])
+        with self.assertRaises(ValueError):
+            bounds(start, previous, start-1, previous)
+        self.assertFalse(bounds(start, current, sampled, current))
+
+    def test_one_distinct_sensor_per_server(self):
+        from experiments.topology.lab.v20_reports import matched
+        rows = [[0, "a"*64], [15, "b"*64], [3, "c"*64]]
+        seen = [value for _, value in rows]
+        keys = [0, 3, 15]
+        matched(rows, seen, keys)
+        for invalid in (seen[::-1], [seen[0], seen[2], seen[1]], seen[:-1], [seen[0]]*3):
+            with self.assertRaises(ValueError):
+                matched(rows, invalid, keys)
+        with self.assertRaises(ValueError):
+            matched(rows, seen, [0, 3, 16])
+
+    def test_sensor_rechecks_same_process_around_endpoint(self):
+        from experiments.topology.lab.v20_reports import sensor
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        def read(after):
+            first = b"a"*64 + b" sha256:" + b"b"*64 + b" 2026-12-28T10:06:08Z 52 0 healthy true\n"
+            rows = [first, b"https://panel.solo.test\n", after(first)]
+            probe = Mock(side_effect=[SimpleNamespace(returncode=0, stdout=value) for value in rows])
+            result = sensor("edge", invoke=probe)
+            self.assertEqual(probe.call_count, 3)
+            self.assertEqual(probe.call_args_list[0], probe.call_args_list[-1])
+            return result
+
+        self.assertTrue(read(lambda value: value))
+        for old, new in ((b" 52 ", b" 56 "), (b"08Z", b"09Z"), (b" 0 ", b" 1 "), (b"a"*64, b"c"*64)):
+            self.assertIsNone(read(lambda value: value.replace(old, new)))
+
+    def test_protect_test_guest_mounts(self):
+        from experiments.topology.lab.v20_reports import plain_paths
+        cid = "1" * 64
+        own = f"/var/lib/docker/containers/{cid}/hosts"
+        plain_paths(cid, own, [{"Destination": "/var/run/docker.sock"}, {"Destination": "/app/db"}])
+        with self.assertRaises(ValueError):
+            plain_paths(cid, "/etc/hosts", [])
+        for dest in ("/", "/etc", "/etc/ssl", "/etc/hosts", "/etc/ssl/certs",
+                     "/etc/ssl/certs/ca-certificates.crt", "/tmp/../etc", "//etc/hosts"):
+            with self.assertRaises(ValueError):
+                plain_paths(cid, own, [{"Destination": dest}])

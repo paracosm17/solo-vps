@@ -27,11 +27,7 @@ def bootstrap(state):
     return Panel(state)
 
 
-def setup(state, worker_pin, *, port=22, alias="apps", ttl=870):
-    api = bootstrap(state)
-    local, = api.request("servers")
-    need(local["ip"] == "host.docker.internal", "localhost")
-    key = HERE / "worker"
+def add_key(api, alias, key):
     # Only in this isolated lab, send the throwaway key to the local test panel.
     conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=10)
     try:
@@ -42,13 +38,21 @@ def setup(state, worker_pin, *, port=22, alias="apps", ttl=870):
         result = decode(response.read())
     finally:
         conn.close()
+    return result["uuid"]
+
+
+def setup(state, worker_pin, *, port=22, alias="apps", ttl=870):
+    api = bootstrap(state)
+    local, = api.request("servers")
+    need(local["ip"] == "host.docker.internal", "localhost")
+    key_id = add_key(api, alias, HERE / "worker")
     import base64
     public = Path("/etc/ssh/ssh_host_ed25519_key.pub").read_text().split()[1]
     rows = [dict(name="primary", cluster="blue", role="controller",
                  host_fingerprint=fingerprint(base64.b64decode(public))),
             dict(name="front", cluster="blue", role="ingress", host_fingerprint=fingerprint(b"inventory-fixture")),
             dict(name=alias, cluster="blue", role="worker", ip="192.168.247.1", user="root",
-                 port=port, ssh_host_key=worker_pin, private_key_uuid=result["uuid"],
+                 port=port, ssh_host_key=worker_pin, private_key_uuid=key_id,
                  prepared_until=int(time.time()) + ttl),
             dict(name="future", cluster="green", role="planned")]
     registry = state / "registry.json"
@@ -104,7 +108,7 @@ def test(state):
         raise RuntimeError("worker pending")
 
 
-def deploy(state):
+def deploy(state, *, extra=False):
     """Separate synthetic owner workflow, no deploy rights on the registry token."""
     source = (HERE / "resource.py").read_text().split('php = r"""')[1].split('"""')[0]
     token = cmd("docker", "exec", "-i", "coolify", "php", data=source)
@@ -124,8 +128,9 @@ def deploy(state):
         finally:
             conn.close()
 
-    name = "worker-demo"
-    worker, = [s for s in api.request("servers") if s["name"] == worker_alias(state) and s["is_usable"]]
+    name = "extra-demo" if extra else "worker-demo"
+    alias = "future" if extra else worker_alias(state)
+    worker, = [s for s in api.request("servers") if s["name"] == alias and s["is_usable"]]
     projects = [s for s in api.request("projects") if s["name"] == name]
     project = projects[0] if projects else post("projects", dict(name=name))
     apps = [s for s in api.request("applications") if s["name"] == name]

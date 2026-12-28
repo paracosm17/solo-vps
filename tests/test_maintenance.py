@@ -16,6 +16,17 @@ KEY = "a" * 64
 
 
 class Cli(unittest.TestCase):
+    def test_package_plan_commits_to_the_argument_parser(self):
+        original = Path.read_bytes
+        baseline = host.implementation()
+
+        def alternative(path):
+            data = original(path)
+            return data + b"# altered" if path.name == "maintenance_arguments.py" else data
+
+        with patch.object(Path, "read_bytes", alternative):
+            self.assertNotEqual(host.implementation(), baseline)
+
     def test_help_and_sanitized_error(self):
         for extra in (["--help"], ["apply", "--help"]):
             result = subprocess.run(["bin/solo-vps", "maintenance", *extra], capture_output=True)
@@ -372,7 +383,7 @@ class Transaction(unittest.TestCase):
 
 class Registry(unittest.TestCase):
     def test_source_versions(self):
-        allowed = {"v1.%s.0" % n for n in range(2, 10)}
+        allowed = {"v1.%s.0" % n for n in range(2, 10)} | {"v2.0.0"}
         candidates = {"v%d.%d.%d" % (major, minor, patch) for major in range(4)
                       for minor in range(12) for patch in range(2)}
         self.assertEqual({tag for tag in candidates if source.TAG.fullmatch(tag)}, allowed)
