@@ -410,6 +410,9 @@ class OperatorCliTests(unittest.TestCase):
         obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         with patch.object(cli, "registered_manifest", return_value=manifest), \
                 patch.object(cli, "observe", return_value=obs):
+            self.file.write_text(json.dumps(changed))
+            self.assertEqual(self.read_json("next", code=2)["reason_code"], "RELEASE_UNVERIFIED")
+            Path(changed["source"]).mkdir()
             for active in (changed, original):
                 if active is changed:
                     self.file.write_text(json.dumps(active))
