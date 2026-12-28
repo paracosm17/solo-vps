@@ -1,5 +1,6 @@
 """Exercise local counters and a real two-node status projection on disposable guests."""
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 import shlex
@@ -24,6 +25,21 @@ def local(mode, *args, want):
     need(doc["schema"] == "solo-vps.advisor.v1" and doc["reason_code"] == want
          and doc["exit_code"] == result.returncode, "unexpected local decision " + doc["reason_code"])
     return doc
+
+
+def code_proof():
+    """The panel reader, guest probes and comparison must use the same tracked sources."""
+    def git(*args):
+        return sp.check_output(["git", *args], cwd=p.ROOT, timeout=20)
+    revision = git("rev-parse", "HEAD").decode().strip()
+    need(not git("status", "--porcelain", "--untracked-files=all", "--", "scripts", "bin/solo-vps"),
+         "dirty controller sources")
+    paths = git("ls-tree", "-r", "--name-only", revision, "--", "scripts", "bin/solo-vps").decode().splitlines()
+    need("scripts/operator_nodes.py" in paths and "scripts/operator_advisor.py" in paths, "missing sources")
+    checks = "".join(f"{hashlib.sha256((p.ROOT / name).read_bytes()).hexdigest()}  {name}\n" for name in paths)
+    p.invoke("prod", "sudo -n sh -ec 'cd /opt/solo-lab/nodes && sha256sum --check --quiet --strict -'",
+             checks.encode(), timeout=20)
+    return revision, len(paths)
 
 
 def witness():
@@ -214,10 +230,13 @@ def exercise(root):
 
 
 if __name__ == "__main__":
+    checked = code_proof()
     before = witness()
     with tempfile.TemporaryDirectory(dir=p.HOME) as private:
         exercise(Path(private))
     need(not Path(private).exists() and witness() == before, "witness changed")
     p.fixture("probe")
     need(worker.call("status")["phase"] == "READY", "worker after")
+    need(code_proof() == checked, "changed sources")
+    print("PASS controller and panel tracked sources", *checked)
     print("PASS receipts, registry, SSH pins, ID, image, restart count, start time, port map and status")

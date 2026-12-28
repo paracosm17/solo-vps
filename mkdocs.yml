@@ -106,6 +106,7 @@ plugins:
             Maintenance window: Окно обслуживания
             Rebuild a host: Восстановление сервера
             Delegate a security update: Обновления через агента
+            Compare application hosts: Сравнение серверов
             Mini and Autopilot: Mini и Autopilot
             Files and state: Файлы и состояние
             Architecture: Архитектура
@@ -180,6 +181,7 @@ plugins:
             Maintenance window: 维护窗口
             Rebuild a host: 重建主机
             Delegate a security update: 委托安全更新
+            Compare application hosts: 比较应用主机
             Mini and Autopilot: Mini 与 Autopilot
             Files and state: 文件与状态
             Architecture: 系统架构
@@ -229,7 +231,7 @@ validation:
     anchors: warn
 
 extra:
-  version: v1.7.0
+  version: v1.8.0
   icons:
     index: BookOpen
     quick-start: Rocket
@@ -328,6 +330,7 @@ nav:
       - Maintenance window: maintenance.md
       - Rebuild a host: rebuild.md
       - Delegate a security update: delegation.md
+      - Compare application hosts: advisor.md
       - Mini and Autopilot: mini.md
       - Files and state: state-layout.md
       - Architecture: architecture.md

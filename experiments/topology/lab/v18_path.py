@@ -63,9 +63,17 @@ else:
 """
 
 
-def exact(sock, length):
+def remaining(until):
+    left = until - time.monotonic()
+    if left <= 0:
+        raise TimeoutError("probe deadline")
+    return left
+
+
+def exact(sock, length, until):
     data = bytearray()
     while len(data) < length:
+        sock.settimeout(remaining(until))
         more = sock.recv(length - len(data))
         need(more, "short response")
         data.extend(more)
@@ -99,13 +107,14 @@ def exchange(node, *, blocked=False, negative=None):
         proc = sp.Popen(args, stdin=pipe, stdout=pipe, stderr=sp.DEVNULL)
         pipe.close()
         try:
-            client.settimeout(15)
-            length = int.from_bytes(exact(client, 4), "big")
+            setup_deadline = time.monotonic() + 15
+            length = int.from_bytes(exact(client, 4, setup_deadline), "big")
             need(100 < length <= 4096, "bad trust response")
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-            ctx.load_verify_locations(cadata=exact(client, length).decode("ascii"))
-            client.settimeout(TIMEOUT_MS / 1000)
+            ctx.load_verify_locations(cadata=exact(client, length, setup_deadline).decode("ascii"))
             start = time.monotonic()
+            deadline = start + TIMEOUT_MS / 1000
+            client.settimeout(remaining(deadline))
             if negative == "wrong-name":
                 try:
                     with ctx.wrap_socket(client, server_hostname="different.solo.test"):
@@ -114,7 +123,9 @@ def exchange(node, *, blocked=False, negative=None):
                     need(error.verify_code == 62, "unexpected TLS failure")
                     return
             with ctx.wrap_socket(client, server_hostname=NAME) as tls:
+                tls.settimeout(remaining(deadline))
                 tls.sendall(REQUEST)
+                tls.settimeout(remaining(deadline))
                 if blocked:
                     try:
                         tls.recv(1)
@@ -124,7 +135,7 @@ def exchange(node, *, blocked=False, negative=None):
                         raise RuntimeError("missing controlled timeout")
                     latency = None
                 else:
-                    result = exact(tls, len(RESPONSE))
+                    result = exact(tls, len(RESPONSE), deadline)
                     if negative == "wrong-body":
                         need(result != RESPONSE and result == RESPONSE[:-2] + b"no", "wrong body control")
                         return

@@ -18,6 +18,8 @@ Before changing the panel, Docker or Ubuntu, [review one maintenance step](maint
 
 Have a reviewed security update? [Delegate a single installation](delegation.md). Sign the exact package plan offline. An agent can start that job and read its receipt with two restricted commands.
 
+[Compare placements](advisor.md) before moving an application. Run `bin/solo-vps advisor demo` for a private example that includes the cost of keeping the original host.
+
 ## Start here
 
 For your first Solo VPS installation, use a fresh VPS running **Ubuntu 26.04 LTS** (recommended) or **24.04 LTS**. Keep the provider console open until you have verified the new SSH login.

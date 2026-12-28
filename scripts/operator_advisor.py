@@ -18,7 +18,7 @@ def parser(commands):
             ("sample", "sample CPU, RAM and the declared application filesystem locally"),
             ("compare", "evaluate one private round without network or writes")):
         sub = modes.add_parser(name, help=help_text, allow_abbrev=False)
-        sub.add_argument("--json", action="store_true", help="always one JSON document")
+        sub.add_argument("--json", action="store_true", help="results use JSON by default, argument errors go to stderr")
         if name in ("prepare", "compare"):
             sub.add_argument("--registry", type=Path, required=True, help="private registry.json")
         if name in ("sample", "compare"):

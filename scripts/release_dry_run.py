@@ -112,6 +112,20 @@ V17_CONTRACT = {
     "scripts/maintenance_agent.py": ("AGENT_USER", "PERMIT_MISMATCH", "REVIEW_INSTALLER"),
     "scripts/operator_delegation.py": ("--signature-stdin", "RUN_AS_AGENT", "CONFIRMATION_REQUIRED"),
 }
+V18_CONTRACT = {
+    **V17_CONTRACT,
+    "releases/v1.8.0.md": ("4.7.13", "4.7.10", "FULL_SOURCE", "24.04", "26.04"),
+    "reviews/v1.8-acceptance.md": ("V3", "V2", "4.7.13"),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v1.8.0"',),
+    "skills/solo-vps-setup/SKILL.md": ("v1.8.0", "FULL_SOURCE", "worker status"),
+    **{"docs/advisor" + suffix + ".md": ("advisor demo", "advisor prepare", "advisor sample", "advisor compare",
+        "FULL_SOURCE", "REVIEW_MOVE", "REVIEW_EVIDENCE", "NO_FIT", "STAY", "NOT_PROVISIONED",
+        "nodes status --advisor-round", "authority", "NONE")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/advisor_schema.py": ("solo-vps.placement.v1", "STALE_READING", "WRONG_HOST"),
+    "scripts/advisor_model.py": ("REVIEW_EVIDENCE", "INGRESS_ONLY", "REVIEW_MOVE", "NOT_PROVISIONED"),
+    "scripts/advisor_sample.py": ("SAMPLE_GAP", "CLOCK_BOOTTIME", "MemAvailable"),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
@@ -121,6 +135,7 @@ CONTRACTS = {
     "v1.5.0": V15_CONTRACT,
     "v1.6.0": V16_CONTRACT,
     "v1.7.0": V17_CONTRACT,
+    "v1.8.0": V18_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"
