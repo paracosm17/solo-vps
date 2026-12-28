@@ -73,8 +73,11 @@ Use [Solo VPS v1.7.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.7.0
     **On the VPS as root:**
 
     ```bash
-    apt-get install -y --no-install-recommends unzip
+    apt-get install -y --no-install-recommends unzip &&
+    mkdir -m 700 /root/solo-vps-upload
     ```
+
+    Continue only if a new private upload directory was created. If it already exists, stop and review its contents. Transfer the archive once.
 
     **On your workstation, in the archive directory:**
 
@@ -82,14 +85,14 @@ Use [Solo VPS v1.7.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.7.0
 
         ```powershell
         $ServerIp = Read-Host 'VPS IPv4 address'
-        scp solo-vps.zip "root@${ServerIp}:/root/solo-vps.zip"
+        scp solo-vps.zip "root@${ServerIp}:/root/solo-vps-upload/solo-vps.zip"
         ```
 
     === "Linux"
 
         ```bash
         printf '%s' 'VPS IPv4 address: '; read -r SERVER_IP
-        scp solo-vps.zip "root@${SERVER_IP}:/root/solo-vps.zip"
+        scp solo-vps.zip "root@${SERVER_IP}:/root/solo-vps-upload/solo-vps.zip"
         ```
 
     **Return to the VPS terminal as root:**
@@ -97,9 +100,10 @@ Use [Solo VPS v1.7.0](https://github.com/paracosm17/solo-vps/releases/tag/v1.7.0
     ```bash
     test ! -e /root/solo-vps && test ! -L /root/solo-vps &&
     test ! -e /root/solo-vps-1.7.0 && test ! -L /root/solo-vps-1.7.0 &&
-    unzip -q /root/solo-vps.zip -d /root &&
+    unzip -q /root/solo-vps-upload/solo-vps.zip -d /root &&
     mv -T /root/solo-vps-1.7.0 /root/solo-vps &&
-    cd /root/solo-vps && ls Makefile scripts ansible
+    cd /root/solo-vps && ls Makefile scripts ansible &&
+    rm -- /root/solo-vps-upload/solo-vps.zip && rmdir /root/solo-vps-upload
     ```
 
     Stop on any error. Confirm you are in `/root/solo-vps` and can see `Makefile`, `scripts` and `ansible`.

@@ -73,8 +73,11 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
     **На VPS под root:**
 
     ```bash
-    apt-get install -y --no-install-recommends unzip
+    apt-get install -y --no-install-recommends unzip &&
+    mkdir -m 700 /root/solo-vps-upload
     ```
+
+    Продолжайте, только если удалось создать новый закрытый каталог. Если он уже существует, остановитесь и проверьте его содержимое. Загрузите архив один раз.
 
     **На компьютере, в каталоге с архивом:**
 
@@ -82,14 +85,14 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
         ```powershell
         $ServerIp = Read-Host 'IPv4 VPS'
-        scp solo-vps.zip "root@${ServerIp}:/root/solo-vps.zip"
+        scp solo-vps.zip "root@${ServerIp}:/root/solo-vps-upload/solo-vps.zip"
         ```
 
     === "Linux"
 
         ```bash
         printf '%s' 'IPv4 VPS: '; read -r SERVER_IP
-        scp solo-vps.zip "root@${SERVER_IP}:/root/solo-vps.zip"
+        scp solo-vps.zip "root@${SERVER_IP}:/root/solo-vps-upload/solo-vps.zip"
         ```
 
     **Вернитесь в терминал VPS под root:**
@@ -97,9 +100,10 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
     ```bash
     test ! -e /root/solo-vps && test ! -L /root/solo-vps &&
     test ! -e /root/solo-vps-1.7.0 && test ! -L /root/solo-vps-1.7.0 &&
-    unzip -q /root/solo-vps.zip -d /root &&
+    unzip -q /root/solo-vps-upload/solo-vps.zip -d /root &&
     mv -T /root/solo-vps-1.7.0 /root/solo-vps &&
-    cd /root/solo-vps && ls Makefile scripts ansible
+    cd /root/solo-vps && ls Makefile scripts ansible &&
+    rm -- /root/solo-vps-upload/solo-vps.zip && rmdir /root/solo-vps-upload
     ```
 
     При любой ошибке остановитесь. Проверьте, что вы в `/root/solo-vps` и видите `Makefile`, `scripts` и `ansible`.

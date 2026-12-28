@@ -28,6 +28,11 @@ class ReleaseAssets(unittest.TestCase):
             with self.subTest(suffix=suffix):
                 body = (root / "docs" / f"quick-start{suffix}.md").read_text(encoding="utf-8")
                 self.assertIn(f"/archive/refs/tags/v{version}.zip", body)
+                prepare = body.index("mkdir -m 700 /root/solo-vps-upload")
+                self.assertLess(prepare, body.index("scp solo-vps.zip"))
+                self.assertEqual(body.count(":/root/solo-vps-upload/solo-vps.zip"), 2)
+                self.assertIn("unzip -q /root/solo-vps-upload/solo-vps.zip -d /root", body)
+                self.assertNotIn(":/root/solo-vps.zip", body)
                 self.assertEqual(set(re.findall(r"solo-vps-\d+\.\d+\.\d+", body)), {folder})
                 self.assertIn(f"test ! -e /root/{folder} && test ! -L /root/{folder} &&", body)
                 self.assertIn(f"mv -T /root/{folder} /root/solo-vps &&", body)
