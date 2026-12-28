@@ -3,6 +3,7 @@ import argparse
 import os
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 
 from client_history import BINARY, checkout, need, register, run, verify_layout, witness
