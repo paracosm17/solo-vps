@@ -32,7 +32,7 @@ def code_proof():
     def git(*args):
         return sp.check_output(["git", *args], cwd=p.ROOT, timeout=20)
     revision = git("rev-parse", "HEAD").decode().strip()
-    need(not git("status", "--porcelain", "--untracked-files=all", "--", "scripts", "bin/solo-vps"),
+    need(not git("--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", "scripts", "bin/solo-vps"),
          "dirty controller sources")
     paths = git("ls-tree", "-r", "--name-only", revision, "--", "scripts", "bin/solo-vps").decode().splitlines()
     need("scripts/operator_nodes.py" in paths and "scripts/operator_advisor.py" in paths, "missing sources")
