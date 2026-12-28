@@ -17,7 +17,7 @@ class ArchitectureDocsTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, temp, ignore_errors=True)
 
         for path in (
-            "README.md",
+            "README.en.md",
             "PROJECT_PASSPORT.md",
             "ROADMAP.md",
             "docs/architecture.md",

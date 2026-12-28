@@ -19,6 +19,8 @@ class PublicProductHygieneTests(unittest.TestCase):
         for rel in (
             ".gitignore",
             "README.md",
+            "README.en.md",
+            "README.zh-CN.md",
             "CHANGELOG.md",
             "ROADMAP.md",
             "CONTRIBUTING.md",

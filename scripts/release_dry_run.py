@@ -182,6 +182,11 @@ VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"
 REQUIRED_TRACKED = {
     "README.md",
+    "README.en.md",
+    "README.zh-CN.md",
+    "docs/assets/brand/solo-vps-banner.svg",
+    "docs/assets/brand/solo-vps-banner.en.svg",
+    "docs/assets/brand/solo-vps-banner.zh-CN.svg",
     "CHANGELOG.md",
     "LICENSE",
     "PROJECT_PASSPORT.md",

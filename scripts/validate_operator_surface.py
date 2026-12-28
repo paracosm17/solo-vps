@@ -47,7 +47,7 @@ def run_help(root: Path, target: str) -> str:
 
 def validate(root: Path) -> None:
     makefile = (root / "Makefile").read_text(encoding="utf-8")
-    readme = (root / "README.md").read_text(encoding="utf-8")
+    readme = (root / "README.en.md").read_text(encoding="utf-8")
     runbook = (root / "docs/quick-start.md").read_text(encoding="utf-8")
     lifecycle = (root / "scripts/operator_lifecycle.py").read_text(encoding="utf-8")
 

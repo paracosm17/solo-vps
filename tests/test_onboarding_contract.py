@@ -28,7 +28,7 @@ class OnboardingContractTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, temp, ignore_errors=True)
         for relative in (
             "Makefile",
-            "README.md",
+            "README.en.md",
             "docs/quick-start.md",
             "docs/quick-start.ru.md",
             "docs/quick-start.zh.md",

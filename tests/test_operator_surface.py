@@ -88,7 +88,7 @@ class OperatorSurfaceContractTests(unittest.TestCase):
     def fixture(self) -> Path:
         temp = Path(tempfile.mkdtemp(prefix="solo-vps-operator-surface-"))
         self.addCleanup(shutil.rmtree, temp, ignore_errors=True)
-        for relative in ("Makefile", "README.md", "docs/quick-start.md", "scripts/operator_lifecycle.py"):
+        for relative in ("Makefile", "README.en.md", "docs/quick-start.md", "scripts/operator_lifecycle.py"):
             src = ROOT / relative
             dst = temp / relative
             dst.parent.mkdir(parents=True, exist_ok=True)

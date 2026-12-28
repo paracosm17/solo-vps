@@ -95,7 +95,7 @@ def validate_community_policy(root: Path) -> None:
     security_path = root / "SECURITY.md"
     contributing_path = root / "CONTRIBUTING.md"
     license_note_path = root / "docs" / "license-choice.md"
-    readme_path = root / "README.md"
+    readme_path = root / "README.en.md"
     docs_index_path = root / "docs" / "index.md"
     passport_path = root / "PROJECT_PASSPORT.md"
     roadmap_path = root / "ROADMAP.md"

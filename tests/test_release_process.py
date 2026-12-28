@@ -96,6 +96,11 @@ class ReleaseProcessContractTests(unittest.TestCase):
         (temp / "docs").mkdir()
         files = {
             "README.md": "# Test\n",
+            "README.en.md": "# Test\n",
+            "README.zh-CN.md": "# Test\n",
+            "docs/assets/brand/solo-vps-banner.svg": "<svg/>",
+            "docs/assets/brand/solo-vps-banner.en.svg": "<svg/>",
+            "docs/assets/brand/solo-vps-banner.zh-CN.svg": "<svg/>",
             "CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-08-11\n\n- test\n",
             "LICENSE": "test fixture license\n",
             "PROJECT_PASSPORT.md": "fixture\n",

@@ -15,7 +15,7 @@ class DocumentationGovernanceTests(unittest.TestCase):
     def make_fixture(self) -> Path:
         temp = Path(tempfile.mkdtemp(prefix="solo-vps-doc-governance-"))
         self.addCleanup(shutil.rmtree, temp, ignore_errors=True)
-        for rel in ("README.md", "PROJECT_PASSPORT.md", "ROADMAP.md", "docs/index.md"):
+        for rel in ("README.en.md", "PROJECT_PASSPORT.md", "ROADMAP.md", "docs/index.md"):
             src = ROOT / rel
             dst = temp / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -62,13 +62,13 @@ class DocumentationGovernanceTests(unittest.TestCase):
 
     def test_missing_readme_topology_boundary_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "one application VPS", "unlimited servers")
+        self.mutate(root, "README.en.md", "one application VPS", "unlimited servers")
         with self.assertRaises(ContractError):
             validate(root)
 
     def test_optional_command_in_quick_start_is_rejected(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.md", "## Quick Start", "## Quick Start\n\nmake observability-runtime")
+        self.mutate(root, "README.en.md", "## Quick Start", "## Quick Start\n\nmake observability-runtime")
         with self.assertRaises(ContractError):
             validate(root)
 
