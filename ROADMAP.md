@@ -22,7 +22,7 @@ Each row is a delivery target. Only a linked acceptance record establishes what 
 | [1.6](reviews/v1.6-acceptance.md) | Rebuild one guided installation from a protected copy (V3) | Empty target, independent SSH and registration, exact snapshot, application checks and explicit stop before handing off traffic |
 | [1.7](reviews/v1.7-acceptance.md) | Delegate one signed Ubuntu security transaction (V3) | Signed actions with expiry, separation of owner and agent, replay and revocation tests |
 | [1.8](reviews/v1.8-acceptance.md) | Compare application hosts and price a future node (V3) | Resource, price, performance and policy constraints, with a reason for every excluded node |
-| [1.9](reviews/v1.9-acceptance.md) | Interpret receipts and qualify a planned worker interruption (V3) | Four-hour probes, a planned worker power cycle, interrupted-operation fixtures and client compatibility |
+| [1.9](reviews/v1.9-acceptance.md) | Interpret receipts and check client compatibility (V2). Rehearse a planned worker interruption on a private pair (V3). | Four-hour probes, a planned worker power cycle, interrupted-operation fixtures and client compatibility |
 | 2.0 | Run a supported small fleet | Rehearse the complete supported journey, publish migration, recovery and support boundaries, verify release assets |
 
 ## Delivery plan
