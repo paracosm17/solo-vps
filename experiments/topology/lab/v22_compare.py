@@ -11,11 +11,11 @@ import sys
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from experiments.topology.lab.v22_measure import NAMES, RATE, SECONDS
+from experiments.topology.lab.v22_measure import NAMES, RATE, SECONDS, SETTLE
 from scripts.solo_lab import require
 
 PLATFORMS = {"24.04": "ubuntu-24.04", "26.04": "ubuntu-26.04", "13": "debian-13"}
-GEOMETRY = {"vcpus": 4, "memory_mib": 3584, "seconds": SECONDS, "rate": RATE}
+GEOMETRY = {"vcpus": 4, "memory_mib": 3584, "seconds": SECONDS, "rate": RATE, "settle": SETTLE}
 MATCH = ("guest_commit", "docker", "images", "page_reporting", *GEOMETRY)
 FIELDS = {"cpu_pct", "ram_mib", "disk_mib", "min_available_mib", "peak_swap_mib"}
 

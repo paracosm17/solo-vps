@@ -71,6 +71,12 @@ platform_step destroy
 
 **简体中文。** 选择 `24.04` 或 `26.04`。在 Reviewed 4.7.10 第一次重启后测量，此时应用和面板使用相同的镜像。`historical` 步骤在测试包装器中指定 CDN 版本 4.7.11，验证中断升级的恢复。检查版本和镜像仍需访问上游。若触发限流，等待配额恢复，核实操作状态后再继续。
 
+### Методика · Method · 测量方法
+
+- **RU.** После 120 секунд ожидания и десяти разогревающих запросов измеряются три пары окон по 120 секунд. В первом окне приложение без внешней нагрузки, во втором выполняется пять новых TLS-запросов в секунду за одним файлом PHP-сервера. PostgreSQL с 42 строками проверяется отдельно до и после серии. Учитывайте фоновые задачи панели и разброс трёх замеров. Результаты описывают всю ВМ в данных условиях.
+- **EN.** A 120-second settling period and ten warm-up requests precede three pairs of 120-second windows. Each pair starts without external application traffic, then fetches one file from the PHP server over five new TLS connections per second. PostgreSQL with 42 rows is checked separately before and after the series. Account for background panel jobs and the spread of the three measurements. Results describe the whole guest under these conditions.
+- **简体中文。** 等待 120 秒，发送 10 次预热请求，然后测量三组各两个 120 秒的窗口。每组先不发送外部应用请求，再每秒新建五次 TLS 连接，从 PHP 服务器读取同一文件。在测量前后分别检查含 42 行的 PostgreSQL 数据。解读时应考虑面板后台任务及三次测量的波动。结果仅反映这些条件下整台虚拟机的资源占用。
+
 ## 3. Другая машина · Replacement · 替换虚拟机
 
 **RU.** Оставьте исходные зашифрованные копии и журнал в `LAB`. Возьмите отдельную чистую ВМ с той же ОС и тот же Git-коммит. Для восстановления исходной 4.7.10 выберите `restore`, для обновлённой 4.7.11 — `restore-stable`. Для каждой ветки нужна своя новая ВМ. Не переносите журнал управления на замену.

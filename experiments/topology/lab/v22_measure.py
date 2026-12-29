@@ -16,7 +16,9 @@ import time
 from scripts import prove_disposable_clean_target as proof
 from scripts.solo_lab import GUEST, monitor, private, require
 
-SECONDS = 30
+# A short alternating sample can put every minute-bound task in the same arm.
+SETTLE = 120
+SECONDS = 120
 RATE = 5
 HOST = "app.solo.test"
 NAMES = {"coolify", "coolify-db", "coolify-redis", "coolify-proxy", "coolify-sentinel",
@@ -80,7 +82,8 @@ def stats(rows, elapsed, latencies, rate):
     require(rate in (0, RATE) and len(rows) == SECONDS + 1 and len(latencies) == SECONDS * rate
             and all(len(row[1]) == 8 and row[2] == rows[0][2] and 0 < row[3] <= row[2] for row in rows)
             and all(abs(row[0] - rows[0][0] - i) < 0.25 for i, row in enumerate(rows))
-            and 0 <= elapsed < SECONDS, "Incomplete sample window")
+            and all(math.isfinite(ms) and ms > 0 for ms in latencies)
+            and (SECONDS - 1 / rate if rate else 0) <= elapsed < SECONDS, "Incomplete sample window")
     delta = [b - a for a, b in zip(rows[0][1], rows[-1][1])]
     busy, total = sum(delta[:3] + delta[5:]), sum(delta)
     require(min(delta) >= 0 and 0 <= busy <= total and total > 0, "Invalid CPU counters")
@@ -135,6 +138,8 @@ def benchmark(guest):
     ctx = ssl.create_default_context(cafile=str(guest.work / "ca.crt"))
     digest = guest.app_state()["file"]
     boot = guest.ssh("cat /proc/sys/kernel/random/boot_id")
+    print("LAB settle", SETTLE, "s, then six windows of", SECONDS, "s", flush=True)
+    time.sleep(SETTLE)
     for _ in range(10):
         probe(ctx, digest)
     rounds = [window(guest, ctx, digest, rate) for rate in (0, RATE) * 3]
@@ -144,7 +149,7 @@ def benchmark(guest):
     record = dict(system=guest.version, guest_commit=(guest.work / "commit").read_text(),
                   kernel=guest.ssh("uname -r"), docker=guest.ssh("sudo -n docker version --format '{{.Server.Version}}'"),
                   vcpus=cpus, memory_mib=memory, page_reporting=reporting == "1",
-                  seconds=SECONDS, rate=RATE, rounds=rounds,
+                  seconds=SECONDS, rate=RATE, settle=SETTLE, rounds=rounds,
                   images={name: state[0] for name, state in before.items()})
     folder = private(private(guest.root / "results") / guest.token)
     with (folder / "resources.json").open("x") as out:
