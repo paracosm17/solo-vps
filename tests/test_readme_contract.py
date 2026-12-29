@@ -129,7 +129,9 @@ class ReadmeContractTests(unittest.TestCase):
 
     def test_localized_contract(self) -> None:
         changes = (
-            ("README.md", "Проект студии смысла.нет", "Solo VPS"),
+            ("README.md", "<strong>смысла.нет</strong>", "<strong>Solo VPS</strong>"),
+            ("README.en.md", "smisla-mark.svg", "solo-vps-mark.svg"),
+            ("README.zh-CN.md", "<strong>smisla.net</strong>", "<strong>смысла.нет</strong>"),
             ("README.md", '<p align="center">', "<p>"),
             ("README.en.md", 'href="README.zh-CN.md"', 'href="README.zh.md"'),
             ("README.zh-CN.md", "<strong>简体中文</strong>", "简体中文"),
@@ -139,7 +141,7 @@ class ReadmeContractTests(unittest.TestCase):
             ("README.en.md", "fleet-en.svg", "fleet-ru.svg"),
             ("README.md", "make platform", "make other"),
             ("README.zh-CN.md", "bin/solo-vps agent --task worker", "bin/solo-vps agent"),
-            ("docs/assets/brand/solo-vps-banner.zh-CN.svg", ">smisla.net 工作室出品</text>", ">Solo VPS</text>"),
+            ("docs/assets/brand/solo-vps-banner.zh-CN.svg", ">smisla.net</text>", ">Solo VPS</text>"),
         )
         for name, old, new in changes:
             with self.subTest(name=name, old=old):
