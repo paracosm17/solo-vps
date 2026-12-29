@@ -253,10 +253,15 @@ class OperatorObservationTests(unittest.TestCase):
                 f'DEFAULT_PATH = "{root / "operation-guard/reservation.json"}"',
             )
             module_text = module_text.replace("owner_uid: int = 0", f"owner_uid: int = {os.geteuid()}")
-            module_text = module_text.replace("platform.freedesktop_os_release()",
-                                              '{"ID": "ubuntu", "VERSION_ID": "24.04"}')
             module_text = module_text.replace('Path("/etc/machine-id").read_bytes()', 'b"5"*32')
-            (library / "solo_vps_operation_guard.py").write_text(module_text)
+            self.assertEqual(module_text.count("platform.freedesktop_os_release()"), 1)
+
+            def guest_release(version, codename, distro="ubuntu"):
+                release = dict(ID=distro, VERSION_ID=version, VERSION_CODENAME=codename)
+                (library / "solo_vps_operation_guard.py").write_text(
+                    module_text.replace("platform.freedesktop_os_release()", repr(release)))
+
+            guest_release("24.04", "noble")
             module_utils = source / "ansible/module_utils"
             module_utils.mkdir(mode=0o700)
             for name in ("guard", "setup", "stable"):
@@ -359,6 +364,16 @@ class OperatorObservationTests(unittest.TestCase):
             verified = probe()
             self.assertEqual(verified["stable"], "verified")
             self.assertEqual(before, {p: p.read_bytes() for p in guard.iterdir()})
+            guest_release("26.04", "resolute")
+            self.assertEqual(probe()["stable"], "invalid")
+            session["identity"]["ubuntu"] = "26.04"
+            private("setup.json", history)
+            self.assertEqual(probe()["stable"], "verified")
+            guest_release("26.04", "noble")
+            self.assertEqual(probe()["stable"], "invalid")
+            guest_release("24.04", "noble")
+            session["identity"]["ubuntu"] = "24.04"
+            private("setup.json", history)
             for field in ("installation", "checkpoint", "plan_id", "digest"):
                 self.assertNotIn(receipt[field], json.dumps(verified))
             for key, bad in (("digest", "sha256:" + "8" * 64), ("image_id", "sha256:" + "7" * 64),

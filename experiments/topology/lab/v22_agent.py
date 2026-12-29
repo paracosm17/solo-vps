@@ -35,6 +35,20 @@ def revision():
     return sha
 
 
+def lifecycle(root, token, version, *, replacement):
+    folder = lab.private(lab.private(root / "results") / token)
+    steps = [json.loads(row) for row in (folder / "lab.jsonl").read_text().splitlines()]
+    sha = revision()
+    required = ["workstation", "test-reboot"]
+    if replacement:
+        required.extend(("historical-stable-4.7.11", "test-reboot", "test-postcheck"))
+    relevant = set(required) | {"historical-stable-4.7.11", "test-postcheck"}
+    observed = [row for row in steps if row["step"] in relevant]
+    need([row["step"] for row in observed] == required and all(
+        row.get("guided_commit") == sha and row.get("ubuntu") == version for row in observed
+    ), "Missing matched source evidence or unexpected order")
+
+
 @contextmanager
 def packaged_skill():
     """Run the modules from the unmodified, locally assembled release ZIP."""
@@ -178,12 +192,7 @@ class Replacement(Guest):
 
     def restore_selected(self, token, patched):
         need(isinstance(token, str) and lab.ID.fullmatch(token) and token != self.token, "Source guest required")
-        folder = lab.private(lab.private(self.root / "results") / token)
-        steps = [json.loads(row) for row in (folder / "lab.jsonl").read_text().splitlines()]
-        required = {"workstation", "historical-stable-4.7.11", "test-postcheck"}
-        sha = revision()
-        need(required <= {row["step"] for row in steps if row.get("guided_commit") == sha
-                          and row.get("ubuntu") == self.version}, "Missing matched source evidence")
+        lifecycle(self.root, token, self.version, replacement=True)
         backups = lab.private(self.root / "backups")
         target = backups / (token + "-4.7.11")
         self.read_backup(target, "4.7.11")
@@ -332,7 +341,10 @@ def main():
             lab.evidence(root, "historical-stable-4.7.11")
         elif args.stage == "measure":
             from experiments.topology.lab.v22_measure import benchmark
-            benchmark(Guest(root))
+            guest = Guest(root)
+            lifecycle(root, guest.token, guest.version, replacement=False)
+            need(not os.path.lexists(guest.work / "stable-verified"), "Measure before the Stable patch")
+            benchmark(guest)
             lab.evidence(root, "measured")
         elif args.stage in ("restore", "restore-stable"):
             with packaged_skill() as skill:

@@ -54,15 +54,20 @@ class LabTests(unittest.TestCase):
         history = self.root / "results" / self.token
         history.mkdir(mode=0o700)
         steps = [{"step": s, "ubuntu": "26.04", "guided_commit": "a" * 40}
-                 for s in ("workstation", "historical-stable-4.7.11", "test-postcheck")]
+                 for s in ("workstation", "test-reboot", "historical-stable-4.7.11", "test-reboot", "test-postcheck")]
         with patch.object(v22_agent, "revision", return_value="a" * 40):
-            for wrong in (steps[1:], [*steps[:2], dict(steps[2], ubuntu="24.04")],
-                          [*steps[:2], dict(steps[2], guided_commit="b" * 40)]):
+            (history / "lab.jsonl").write_text("\n".join(map(json.dumps, steps[:2])))
+            v22_agent.lifecycle(self.root, self.token, "26.04", replacement=False)
+            for wrong in (steps[1:], steps[:3] + steps[4:], steps[::-1],
+                          [*steps[:4], dict(steps[4], ubuntu="24.04")],
+                          [*steps[:4], dict(steps[4], guided_commit="b" * 40)]):
                 (history / "lab.jsonl").write_text("\n".join(map(json.dumps, wrong)))
                 with self.assertRaisesRegex(ValueError, "Missing matched"):
                     restore(guest, self.token, True)
             guest.read_backup.assert_not_called()
             (history / "lab.jsonl").write_text("\n".join(map(json.dumps, steps)))
+            with self.assertRaisesRegex(ValueError, "unexpected order"):
+                v22_agent.lifecycle(self.root, self.token, "26.04", replacement=False)
             guest.read_backup.side_effect = [({}, b"data"), ValueError("changed")]
             with self.assertRaisesRegex(ValueError, "changed"):
                 restore(guest, self.token, True)

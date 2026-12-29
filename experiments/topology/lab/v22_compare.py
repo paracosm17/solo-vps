@@ -6,6 +6,10 @@ import math
 from pathlib import Path
 import re
 from statistics import median
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from experiments.topology.lab.v22_measure import NAMES, RATE, SECONDS
 from scripts.solo_lab import require
