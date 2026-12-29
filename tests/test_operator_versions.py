@@ -14,6 +14,7 @@ from scripts import operator_release as releases, operator_versions as versions,
 from scripts.coolify_release import release_fingerprint
 from scripts.operator_observation import unavailable_observation
 from tests.test_operator_update import matching_release_fixture
+from tests.test_operator_release import ORG, repository_row
 
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -489,11 +490,16 @@ class PublishedVersionTests(unittest.TestCase):
             with patch.object(releases, "_request_json", return_value=invalid), self.assertRaises(releases.ReleaseError):
                 releases.upstream_coolify()
         valid = row(releases.REPOSITORY, "v0.2.8")
-        with patch.object(releases, "_request_json", return_value=[valid, dict(valid, draft=True),
-                                                                 dict(valid, prerelease=True)]):
+        rows = [valid, dict(valid, draft=True), dict(valid, prerelease=True)]
+        with patch.object(releases, "_request_json", side_effect=[repository_row(), rows, repository_row()]):
             self.assertEqual(releases.published_tags(), ["v0.2.8"])
-        mixed = [valid] + [dict(valid, prerelease=True)] * 29
-        with patch.object(releases, "_request_json", side_effect=[mixed, [row(releases.REPOSITORY, "v0.2.7")]]):
+        mixed = [row(ORG, "v0.2.8")] + [dict(valid, prerelease=True)] * 29
+        moved = repository_row(ORG)
+        with patch.object(releases, "_request_json", side_effect=[moved, mixed, [row(ORG, "v0.2.7")], moved]):
             self.assertEqual(releases.published_tags(), ["v0.2.8", "v0.2.7"])
-        with patch.object(releases, "_request_json", return_value=mixed), self.assertRaises(releases.ReleaseError):
+        for wrong in ([moved, mixed, [valid]], [moved, mixed, [], repository_row()]):
+            with patch.object(releases, "_request_json", side_effect=wrong), self.assertRaises(releases.ReleaseError):
+                releases.published_tags()
+        with patch.object(releases, "_request_json", side_effect=[moved] + [mixed] * 3), self.assertRaisesRegex(
+                releases.ReleaseError, "truncated"):
             releases.published_tags()

@@ -12,7 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from scripts import setup_agent as bridge
+from scripts import operator_release, setup_agent as bridge
+from tests.test_operator_release import ORG, REPOSITORY, repository_row
 from tests.test_operator_setup import key
 
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "solo-vps-setup"
@@ -35,7 +36,8 @@ def example():
 
 class ConfigTests(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory(dir="/tmp")
+        # Honour a private TMPDIR outside any checkout, just like the operator.
+        folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.file = Path(folder.name, "setup.env")
         self.cfg = example()
@@ -146,7 +148,7 @@ class ConfigTests(unittest.TestCase):
         tag = transport.TAG
         self.assertIn(f"## [{tag.removeprefix('v')}] - ", (root / "CHANGELOG.md").read_text())
         self.assertIn(f"Solo VPS {tag} ", (SKILL / "SKILL.md").read_text())
-        url = f"{transport.UPSTREAM.removesuffix('.git')}/releases/download/{tag}/{SKILL.name}.zip"
+        url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{SKILL.name}.zip"
         editions = {".ru.md": "README.md", ".md": "README.en.md", ".zh.md": "README.zh-CN.md"}
         for suffix, readme in editions.items():
             with self.subTest(language=suffix):
@@ -155,21 +157,79 @@ class ConfigTests(unittest.TestCase):
                 self.assertIn(f"]({url})", guide)
                 self.assertIn(f"]({url}.sha256)", guide)
 
+    def release(self, name):
+        return dict(tag_name=transport.TAG, published_at="published", draft=False, prerelease=False,
+                    html_url=f"https://github.com/{name}/releases/tag/{transport.TAG}")
+
+    def test_standalone_skill_and_cli_pin_the_same_publisher(self):
+        self.assertEqual(transport.REPOSITORY_ID, operator_release.REPOSITORY_ID)
+        self.assertEqual(transport.OWNERS, operator_release.REPOSITORY_OWNERS)
+        ref = "refs/tags/" + transport.TAG
+        for name in (REPOSITORY, ORG):
+            row = repository_row(name)
+            source = f"https://github.com/{name}.git"
+            with self.subTest(name=name), patch.object(transport, "HTTPSConnection") as client, \
+                    patch.object(transport, "run") as run:
+                con = client.return_value
+                result = con.getresponse.return_value
+                result.status = 200
+                result.read.side_effect = [json.dumps(x).encode() for x in (row, self.release(name), row)]
+                run.return_value = ("b"*40 + "\t" + ref + "\n" + "a"*40 + "\t" + ref + "^{}\n").encode()
+                self.assertEqual(transport.release_source(), (source, "a"*40))
+                self.assertEqual([c.args[1] for c in con.request.call_args_list],
+                                 ["/repositories/1385408074", f"/repos/{name}/releases/tags/{transport.TAG}",
+                                  f"/repos/{name}"])
+                self.assertEqual(con.close.call_count, 3)
+                self.assertIn(source, run.call_args.args[0])
+                self.assertIn("http.followRedirects=false", run.call_args.args[0])
+
     def test_stable_release_required(self):
-        tag = transport.TAG
-        release = dict(tag_name=tag, published_at="published", draft=False, prerelease=False,
-                       html_url=transport.UPSTREAM[:-4] + "/releases/tag/" + tag)
-        with patch.object(transport, "HTTPSConnection") as client, patch.object(transport, "run") as run:
-            result = client.return_value.getresponse.return_value
-            result.status = 200
-            for change in (dict(draft=True), dict(prerelease=True), dict(tag_name="v0.0.0"), dict(html_url="")):
-                result.read.return_value = json.dumps({**release, **change})
-                with self.assertRaises(config.Stop):
-                    transport.release_commit()
+        row = repository_row(ORG)
+        release = self.release(ORG)
+        for change in (dict(draft=True), dict(prerelease=True), dict(tag_name="v0.0.0"), dict(html_url=""),
+                       dict(html_url=self.release(REPOSITORY)["html_url"])):
+            with patch.object(transport, "_github", side_effect=[row, dict(release, **change)]), \
+                    patch.object(transport, "run") as run, self.assertRaisesRegex(config.Stop, "RELEASE_UNAVAILABLE"):
+                transport.release_source()
             run.assert_not_called()
-            result.read.return_value = json.dumps(release)
-            run.return_value = ("a"*40 + " refs/tags/" + tag + "^{}").encode()
-            self.assertEqual(transport.release_commit(), "a"*40)
+
+    def test_refuses_foreign_owner_duplicate_identity_redirect_or_name_reuse(self):
+        row = repository_row(ORG)
+        for invalid in (dict(row, id=1394654023), dict(row, owner=repository_row()["owner"]),
+                        dict(row, owner=dict(row["owner"], id=375163361.0)),
+                        dict(row, full_name="other/solo-vps"), dict(row, private=True), dict(row, fork=True)):
+            with patch.object(transport, "_github", return_value=invalid), \
+                    patch.object(transport, "run") as run, self.assertRaisesRegex(config.Stop, "RELEASE_UNAVAILABLE"):
+                transport.release_source()
+            run.assert_not_called()
+        for status, body in ((301, json.dumps(row)), (200, '{"id":0,' + json.dumps(row)[1:]),
+                             (200, "null"), (200, " " * 1048577)):
+            with patch.object(transport, "HTTPSConnection") as client, self.assertRaises(config.Stop):
+                result = client.return_value.getresponse.return_value
+                result.status, result.read.return_value = status, body.encode()
+                transport.release_source()
+        ref = ("b"*40 + "\trefs/tags/" + transport.TAG + "\n").encode()
+        for data in (ref, b"", ref + ref, ref.replace(b"tags/", b"heads/")):
+            with patch.object(transport, "_github", side_effect=[row, self.release(ORG), repository_row()]), \
+                    patch.object(transport, "run", return_value=data), self.assertRaises(config.Stop):
+                transport.release_source()
+
+    def test_prepare_binds_the_verified_owner_and_exact_commit_before_running_setup(self):
+        source = f"https://github.com/{ORG}.git"
+        commit = "a"*40
+        conn = transport.Connection([], "root", "/unused")
+        with patch.object(conn, "command") as run:
+            for wrong in (source + "/extra", source + ";echo", "https://other.example/x"):
+                with self.assertRaises(config.Stop):
+                    conn.prepare(wrong, commit)
+            run.assert_not_called()
+            conn.prepare(source, commit)
+        body = run.call_args.args[0]
+        self.assertIn("http.followRedirects=false clone", body)
+        self.assertIn("--branch " + transport.TAG + " " + source, body)
+        self.assertIn("refs/tags/" + transport.TAG + "^{commit}", body)
+        self.assertLess(body.index("checkout -q --detach " + commit), body.index("setup --check"))
+        self.assertNotIn(REPOSITORY, body)
 
     def test_password_uses_ephemeral_fd(self):
         secret = self.cfg["VPS_PASSWORD"]
@@ -194,6 +254,8 @@ class FlowTests(unittest.TestCase):
                     raise config.Stop("LOGIN_FAILED")
                 seen.append(name + "_login")
             conn.stage.side_effect = stage
+            conn.prepare.side_effect = lambda url, sha: self.assertEqual(
+                (url, sha), ("https://github.com/" + ORG + ".git", "a"*40))
             conn.prove_admin.side_effect = prove
             return nullcontext(conn)
         def ui(browser, cfg, fresh, restart, announce):
@@ -201,7 +263,8 @@ class FlowTests(unittest.TestCase):
             if fresh:
                 restart()
         with (patch.object(install, "connect", side_effect=open_connection),
-              patch.object(install, "release_commit", return_value="a"*40), patch.object(install, "host_pin"),
+              patch.object(install, "release_source", return_value=("https://github.com/" + ORG + ".git", "a"*40)),
+              patch.object(install, "host_pin"),
               patch.object(install, "onboard", side_effect=ui), patch.object(install, "announce"),
               patch.object(install, "ensure_dns")):
             install.provision(example(), key(b"a"), None, None, finish)

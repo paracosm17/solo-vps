@@ -1,6 +1,6 @@
 # CPU and RAM in Coolify
 
-On a new Solo VPS v2.1.0 host, open **Servers → your server → Metrics**. After setting up HTTPS, give Sentinel a few minutes to collect the first samples. It stores a sample every 10 seconds and keeps 7 days of history by default. For a server without Docker, add a separate [chart card](#sensor) to the Coolify dashboard.
+On a new Solo VPS v2.1.1 host, open **Servers → your server → Metrics**. After setting up HTTPS, give Sentinel a few minutes to collect the first samples. It stores a sample every 10 seconds and keeps 7 days of history by default. For a server without Docker, add a separate [chart card](#sensor) to the Coolify dashboard.
 
 | What to check | Where to look |
 | --- | --- |
@@ -32,7 +32,7 @@ Experimental profile. The panel host must have completed [guided setup](setup.md
 
 ### 1. Prepare a pair on the owner's workstation
 
-From the reviewed v2.1.0 checkout on Linux, replace `edge` with the node alias and `charts.example.org` with your domain. Use a new directory outside Git for each pair.
+From the reviewed v2.1.1 checkout on Linux, replace `edge` with the node alias and `charts.example.org` with your domain. Use a new directory outside Git for each pair.
 
 ```bash
 umask 077

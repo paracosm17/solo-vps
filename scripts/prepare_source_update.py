@@ -15,12 +15,11 @@ import sys
 from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING or __package__:
-    from scripts.operator_release import ReleaseError, resolve_release, verify_checkout, verify_release
+    from scripts.operator_release import REPOSITORY, ReleaseError, clone_url, resolve_release, verify_checkout, verify_release
 else:
-    from operator_release import ReleaseError, resolve_release, verify_checkout, verify_release
+    from operator_release import REPOSITORY, ReleaseError, clone_url, resolve_release, verify_checkout, verify_release
 
 
-REPOSITORY_URL = "https://github.com/paracosm17/solo-vps.git"
 VERSION_RE = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
 COMMIT_RE = re.compile(r"[0-9a-f]{40}\Z")
 FINGERPRINT_RE = re.compile(r"sha256:[0-9a-f]{64}\Z")
@@ -39,6 +38,7 @@ def git(*args: str, cwd: Path) -> str:
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_OPTIONAL_LOCKS": "0",
         "GIT_NO_REPLACE_OBJECTS": "1",
+        "GIT_ALLOW_PROTOCOL": "https",
     }
     try:
         result = subprocess.run(
@@ -48,12 +48,15 @@ def git(*args: str, cwd: Path) -> str:
                 "core.fsmonitor=false",
                 "-c",
                 "core.hooksPath=/dev/null",
+                "-c",
+                "http.followRedirects=false",
                 *args,
             ],
             cwd=cwd,
             env=environment,
             text=True,
             capture_output=True,
+            umask=0o077,
             timeout=120,
             check=False,
         )
@@ -64,14 +67,19 @@ def git(*args: str, cwd: Path) -> str:
     return result.stdout.strip()
 
 
-def _validate_release(identity: object, tag: str) -> dict:
+def _validate_release(identity: object, tag: str) -> tuple[dict, str]:
     if not isinstance(identity, dict):
         raise SourceUpdateError("official release identity response is invalid")
-    if identity.get("repository") != "paracosm17/solo-vps" or identity.get("tag") != tag:
+    if identity.get("tag") != tag:
         raise SourceUpdateError("official release identity does not match the requested repository and tag")
     if not isinstance(identity.get("commit"), str) or not COMMIT_RE.fullmatch(identity["commit"]):
         raise SourceUpdateError("official release did not resolve to a full commit ID")
-    return identity
+    try:
+        url = clone_url(identity.get("repository"))
+    except ReleaseError as exc:
+        raise SourceUpdateError("official release identity does not match the requested repository and tag") from exc
+    # The URL is ephemeral. Old ready markers and registrations retain their v1 key.
+    return dict(identity, repository=REPOSITORY), url
 
 
 def _candidate_paths(current: Path, tag: str) -> tuple[Path, Path]:
@@ -182,11 +190,11 @@ def candidate_state(current: Path, tag: str, *, resolver=None, verifier=None) ->
     if not marker.exists():
         return "CANDIDATE_CONFLICT" if target.exists() else "NOT_STAGED"
     record = _read_marker(marker)
-    if record.get("tag") != tag or record.get("repository") != "paracosm17/solo-vps":
+    if record.get("tag") != tag or record.get("repository") != REPOSITORY:
         return "CANDIDATE_CONFLICT"
     if record.get("state") == "preparing":
         return "STAGING_INCOMPLETE"
-    release = _validate_release((resolver or resolve_release)(tag), tag)
+    release, _ = _validate_release((resolver or resolve_release)(tag), tag)
     _verify_candidate(target, marker, release, verifier or verify_release)
     return "SOURCE_STAGED"
 
@@ -235,7 +243,7 @@ def prepare_candidate(
         raise SourceUpdateError("current source has local changes or failed immutable-tree verification") from exc
 
     try:
-        release = _validate_release(resolver(version), version)
+        release, url = _validate_release(resolver(version), version)
     except ReleaseError as exc:
         raise SourceUpdateError("published stable release could not be verified") from exc
 
@@ -265,7 +273,7 @@ def prepare_candidate(
             version,
             "--depth",
             "1",
-            REPOSITORY_URL,
+            url,
             str(target),
             cwd=current.parent,
         )
@@ -323,7 +331,10 @@ def prepare(current: Path, version: str) -> Path:
     target = current.parent / f"solo-vps-{version}"
     if target.exists() or target.is_symlink():
         raise SourceUpdateError(f"target already exists: {target}")
-    git("clone", "--branch", version, "--depth", "1", REPOSITORY_URL, str(target), cwd=current.parent)
+    release, url = _validate_release(resolve_release(version), version)
+    git("clone", "--branch", version, "--depth", "1", "--no-checkout", url, str(target), cwd=current.parent)
+    git("checkout", "--detach", release["commit"], cwd=target)
+    verify_checkout(target, release["commit"])
     if git("describe", "--tags", "--exact-match", cwd=target) != version:
         raise SourceUpdateError(f"cloned checkout did not resolve to exact tag {version}; inspect {target}")
     if git("status", "--porcelain", "--untracked-files=all", cwd=target):

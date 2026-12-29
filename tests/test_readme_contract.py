@@ -41,7 +41,15 @@ class ReadmeContractTests(unittest.TestCase):
                     doc = path.read_text(encoding="utf-8")
                     anchor = f'<a id="{section}"></a>'
                     self.assertEqual(doc.count(anchor), 1)
-                    self.assertRegex(doc.split(anchor)[1], r"^\s*#{2,3} ")
+                    following = doc.split(anchor)[1]
+                    if "v200" in section:
+                        next_anchor = anchor.replace("v200", "v210")
+                        self.assertEqual(doc.count(next_anchor), 1)
+                        self.assertTrue(following.lstrip().startswith(next_anchor))
+                        following = following.split(next_anchor)[1]
+                    self.assertRegex(following, r"^\s*#{2,3} [^\n]+")
+                    if "v200" in section:
+                        self.assertIn("v2.1.1", following.strip().splitlines()[0])
 
     def test_legacy_pages_preserve_language_and_fragments(self):
         from scripts import docs_redirects

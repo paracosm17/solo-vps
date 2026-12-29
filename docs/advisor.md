@@ -4,7 +4,7 @@ Should you keep the current host, use an existing worker or plan for another ser
 
 ## Try an offline comparison
 
-Use a verified full checkout of Solo VPS v2.1.0. The installed launcher returns `FULL_SOURCE`. These examples use Bash and `jq`. The demo needs no credentials or network.
+Use a verified full checkout of Solo VPS v2.1.1. The installed launcher returns `FULL_SOURCE`. These examples use Bash and `jq`. The demo needs no credentials or network.
 
 ```bash
 bin/solo-vps advisor demo --json | jq '{reason_code, outcome, recommended, possible_saving, authority}'

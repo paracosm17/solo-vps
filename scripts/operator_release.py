@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha1, sha256
 from http.client import HTTPException
@@ -27,8 +28,15 @@ else:
     from coolify_release import release_fingerprint, validate_manifest
 
 
+# Stable key in schema v1 registrations, custody manifests and candidate receipts.
+# This field is part of existing fingerprints. Never use it as a network locator.
 REPOSITORY = "paracosm17/solo-vps"
-API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
+REPOSITORY_ID = 1385408074
+REPOSITORY_OWNERS = {
+    REPOSITORY: (85677238, "User"),
+    "smisla-net/solo-vps": (375163361, "Organization"),
+}
+GITHUB_API = "https://api.github.com"
 TAG_PATTERN = re.compile(r"v?(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
 COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}\Z")
 MANIFEST_PATH = "config/coolify-release.yml"
@@ -83,6 +91,13 @@ def _rate_limit(error: HTTPError) -> GitHubRateLimit | None:
     return GitHubRateLimit(retry)
 
 
+def _unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return result
+
+
 def _request_json(url: str, opener: Callable | None) -> object:
     request = Request(
         url,
@@ -101,6 +116,8 @@ def _request_json(url: str, opener: Callable | None) -> object:
         else:
             response = opener(request, timeout=15)
         with response:
+            if getattr(response, "status", 200) != 200 or getattr(response, "url", url) != url:
+                raise ReleaseError("official GitHub release identity could not be read")
             body = response.read(MAX_RESPONSE_BYTES + 1)
     except (OSError, HTTPError, URLError, HTTPException) as exc:
         if isinstance(exc, HTTPError):
@@ -112,16 +129,52 @@ def _request_json(url: str, opener: Callable | None) -> object:
     if len(body) > MAX_RESPONSE_BYTES:
         raise ReleaseError("official GitHub response exceeds the size limit")
     try:
-        return json.loads(body)
+        return json.loads(body, object_pairs_hook=_unique_object)
     except (ValueError, RecursionError) as exc:
         raise ReleaseError("official GitHub response is not valid JSON") from exc
 
 
-def _canonical_origin(value: str) -> bool:
-    return value in (
-        f"https://github.com/{REPOSITORY}",
-        f"https://github.com/{REPOSITORY}.git",
-    )
+def _repository_name(row: object) -> str:
+    """Bind a public repository to its stable ID and one exact GitHub owner."""
+    name = row.get("full_name") if isinstance(row, dict) else None
+    owner = row.get("owner") if isinstance(row, dict) else None
+    if (not isinstance(name, str) or name not in REPOSITORY_OWNERS
+            or type(row.get("id")) is not int or row["id"] != REPOSITORY_ID
+            or row.get("name") != "solo-vps" or row.get("visibility") != "public"
+            or any(row.get(field) is not False for field in ("private", "fork", "archived", "disabled"))
+            or not isinstance(owner, dict) or type(owner.get("id")) is not int
+            or owner.get("login") != name.split("/")[0]
+            or (owner["id"], owner.get("type")) != REPOSITORY_OWNERS[name]):
+        raise ReleaseError("GitHub release URL does not match the canonical repository")
+    return name
+
+
+@contextmanager
+def _repository_scope(opener: Callable | None):
+    # Discover by ID so a stale or reassigned name is never a starting point.
+    # Recheck the exact named endpoint before returning any result to the caller.
+    name = _repository_name(_request_json(f"{GITHUB_API}/repositories/{REPOSITORY_ID}", opener))
+    root = f"{GITHUB_API}/repos/{name}"
+    yield name, root
+    if _repository_name(_request_json(root, opener)) != name:
+        raise ReleaseError("GitHub release URL does not match the canonical repository")
+
+
+def clone_url(repository: str) -> str:
+    if not isinstance(repository, str) or repository not in REPOSITORY_OWNERS:
+        raise ReleaseError("GitHub release URL does not match the canonical repository")
+    return f"https://github.com/{repository}.git"
+
+
+def _verify_origin(source: Path) -> None:
+    # Require one literal fetch URL. Git expands insteadOf for remote get-url.
+    raw = _git_bytes(source, "config", "--null", "--get-all", "remote.origin.url")
+    effective = _git_bytes(source, "remote", "get-url", "--all", "origin")
+    for name in REPOSITORY_OWNERS:
+        for url in (clone_url(name), clone_url(name).removesuffix(".git")):
+            if raw == url.encode() + b"\0" and effective == url.encode() + b"\n":
+                return
+    raise ReleaseError("registered source origin is not the canonical Solo VPS repository")
 
 
 def _git_environment(source: Path) -> dict[str, str]:
@@ -165,9 +218,9 @@ def _git(source: Path, *arguments: str) -> str:
     return result.stdout.strip()
 
 
-def _resolve_remote_tag(tag: str, opener: Callable | None) -> str:
+def _resolve_remote_tag(tag: str, repository: str, root: str, opener: Callable | None) -> str:
     release = _request_json(
-        f"{API_ROOT}/releases/tags/{quote(tag, safe='')}",
+        f"{root}/releases/tags/{quote(tag, safe='')}",
         opener,
     )
     if not isinstance(release, dict):
@@ -176,12 +229,12 @@ def _resolve_remote_tag(tag: str, opener: Callable | None) -> str:
         raise ReleaseError("only published stable releases are accepted")
     if release.get("tag_name") != tag or not isinstance(release.get("html_url"), str):
         raise ReleaseError("GitHub release tag identity does not match the request")
-    expected_url = f"https://github.com/{REPOSITORY}/releases/tag/{quote(tag, safe='')}"
+    expected_url = f"https://github.com/{repository}/releases/tag/{quote(tag, safe='')}"
     if release["html_url"] != expected_url:
         raise ReleaseError("GitHub release URL does not match the canonical repository")
 
     reference = _request_json(
-        f"{API_ROOT}/git/ref/tags/{quote(tag, safe='')}",
+        f"{root}/git/ref/tags/{quote(tag, safe='')}",
         opener,
     )
     if not isinstance(reference, dict) or reference.get("ref") != f"refs/tags/{tag}":
@@ -198,7 +251,7 @@ def _resolve_remote_tag(tag: str, opener: Callable | None) -> str:
             return object_sha
         if object_type != "tag":
             raise ReleaseError("GitHub release tag does not resolve to a commit")
-        annotated = _request_json(f"{API_ROOT}/git/tags/{object_sha}", opener)
+        annotated = _request_json(f"{root}/git/tags/{object_sha}", opener)
         if not isinstance(annotated, dict):
             raise ReleaseError("GitHub annotated tag object is malformed")
         obj = annotated.get("object")
@@ -412,9 +465,7 @@ def _verified_checkout(source: Path, commit: str) -> tuple[Path, dict[str, tuple
     resolved_source = unnormalized_source.resolve()
     if not resolved_source.is_dir():
         raise ReleaseError("registered source directory is unavailable")
-    origin = _git(resolved_source, "remote", "get-url", "origin")
-    if not _canonical_origin(origin):
-        raise ReleaseError("registered source origin is not the canonical Solo VPS repository")
+    _verify_origin(resolved_source)
     head = _git(resolved_source, "rev-parse", "--verify", "HEAD^{commit}")
     resolved_commit = _git(resolved_source, "rev-parse", "--verify", f"{commit}^{{commit}}")
     if head != commit or resolved_commit != commit:
@@ -458,14 +509,11 @@ def read_blob(source: Path, commit: str, name: str) -> bytes:
 
 
 def resolve_release(tag: str, *, opener: Callable | None = None) -> dict:
-    """Resolve one official published stable tag to its immutable full commit."""
+    """Resolve a stable tag. The live repository name is for fetching only."""
     if not isinstance(tag, str) or not TAG_PATTERN.fullmatch(tag):
         raise ReleaseError("release tag must be an exact stable semantic version")
-    return {
-        "repository": REPOSITORY,
-        "tag": tag,
-        "commit": _resolve_remote_tag(tag, opener),
-    }
+    with _repository_scope(opener) as (name, root):
+        return dict(repository=name, tag=tag, commit=_resolve_remote_tag(tag, name, root, opener))
 
 
 def verify_release(
@@ -573,9 +621,19 @@ def _published_version(row: object, repository: str) -> str:
 
 def published_tags(*, opener: Callable | None = None) -> list[str]:
     """Bound discovery and check page completeness before filtering drafts and previews."""
+    return published_history(opener=opener)[1]
+
+
+def published_history(*, opener: Callable | None = None) -> tuple[str, list[str]]:
+    """Return the owner for release links and the stable tags from the same read."""
+    with _repository_scope(opener) as (name, root):
+        return name, _published_tags(name, root, opener)
+
+
+def _published_tags(name: str, root: str, opener: Callable | None) -> list[str]:
     tags = []
     for page in range(1, 4):
-        url = f"{API_ROOT}/releases?per_page=30&page={page}"
+        url = f"{root}/releases?per_page=30&page={page}"
         rows = _request_json(url, opener)
         if not isinstance(rows, list) or len(rows) > 30:
             raise ReleaseError("invalid release history")
@@ -584,7 +642,7 @@ def published_tags(*, opener: Callable | None = None) -> list[str]:
                 raise ReleaseError("invalid release history item")
             if row.get("draft") is True or row.get("prerelease") is True:
                 continue
-            tags.append(_published_version(row, REPOSITORY))
+            tags.append(_published_version(row, name))
         if len(rows) < 30:
             return tags
     raise ReleaseError("release history is truncated")
@@ -611,12 +669,15 @@ def target_release(tag: str | None = None, *, opener: Callable | None = None) ->
     GitHub Contents API. No target source checkout or repository code is used.
     """
     yaml = manifest_parser()
-    if tag is None:
-        latest = _request_json(f"{API_ROOT}/releases/latest", opener)
-        tag = _published_version(latest, REPOSITORY)
-    resolved = resolve_release(tag, opener=opener)
-    contents_url = f"{API_ROOT}/contents/{MANIFEST_PATH}?{urlencode({'ref': resolved['commit']})}"
-    content_record = _request_json(contents_url, opener)
+    if tag is not None and (not isinstance(tag, str) or not TAG_PATTERN.fullmatch(tag)):
+        raise ReleaseError("release tag must be an exact stable semantic version")
+    with _repository_scope(opener) as (name, root):
+        if tag is None:
+            tag = _published_version(_request_json(f"{root}/releases/latest", opener), name)
+        commit = _resolve_remote_tag(tag, name, root, opener)
+        resolved = dict(repository=name, tag=tag, commit=commit)
+        contents_url = f"{root}/contents/{MANIFEST_PATH}?{urlencode({'ref': commit})}"
+        content_record = _request_json(contents_url, opener)
     if not isinstance(content_record, dict):
         raise ReleaseError("GitHub did not return the release manifest")
     if (

@@ -1,13 +1,14 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2026-12-29
+> **v2.1.1 scope** · [Launcher transition](docs/command-reference.md#github-owner) · [Release notes](releases/v2.1.1.md). The V2 controller exercise covers selection and rollback with a simulated GitHub move and host observation. Server profiles remain as in v2.1.0.
 > **v2.1.0 scope** · [Графики](docs/charts.ru.md) · [Chart history](docs/charts.md) · [图表历史](docs/charts.zh.md) · [Release notes](releases/v2.1.0.md). A fresh panel records host metrics. Independent sensor pairing and the owner’s storage connection each require a separate decision.
 > **v2.0.0 scope** · [Release notes](releases/v2.0.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The launcher and the [ordinary registration](docs/maintenance.md#select-source) have separate upgrade procedures. Only an approved plan selects a compatible registered source.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [setup skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Extend reliability testing to longer observation windows and additional application profiles on disposable hosts. Require separate evidence for every extension of recovery or deployment authority.
+> **Next action:** Check both public launcher downloads before the GitHub transfer and the repository identity and release checksums after it. Extend reliability testing to longer observation windows and additional application profiles on disposable hosts. Require separate evidence for every extension of recovery or deployment authority.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 

@@ -98,7 +98,7 @@ Keep `--result -`. Diagnosis without that argument may contact a server. On an u
 
 ## Operator skill and transition from v2.0.0
 
-Download `solo-vps-operator.zip` and `solo-vps-operator.zip.sha256` from the [v2.1.0 release](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.0) into a new directory. Check the release source and checksum, then list the contents.
+Download `solo-vps-operator.zip` and `solo-vps-operator.zip.sha256` from the [v2.1.1 release](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.1) into a new directory. Check the release source and checksum, then list the contents.
 
 ```bash
 sha256sum -c solo-vps-operator.zip.sha256
@@ -109,7 +109,7 @@ The archive includes the `solo-vps-operator/SKILL.md` guide, both license texts 
 
 Finish pending work, including any Mini or worker operation, using its original release. Save the exact commits, both trusted checkouts, the registration, the SSH pin and a tested backup. Decide what needs to change.
 
-1. **Installed client only.** Use [`install --fetch`](command-reference.md#refresh-launcher) with `--tag v2.1.0` and the verified commit. Check `~/.local/bin/solo-vps agent`. To go back, use the same procedure with the exact v2.0.0 tag and commit. Use `diagnose --brief --result -` on 1.9. The launcher leaves the registration alone.
-2. **Registered source on an ordinary controller.** Keep the original directory in place. From the full v2.1.0 checkout use [`maintenance plan solo` and `maintenance apply solo`](maintenance.md#select-source). For a return to v2.0.0, use the same v2.1.0 selector with the original directory and a new approval. For a recovered installation follow the [reader procedure](existing.md).
+1. **Installed client only.** Follow the [GitHub ownership change instructions](command-reference.md#github-owner). Check `~/.local/bin/solo-vps agent`. The launcher preserves the registration. Use v2.1.1 for downloads after the move. Use `diagnose --brief --result -` on 1.9.
+2. **Registered source on an ordinary controller.** Keep the original directory in place. From the full v2.1.1 checkout use [`maintenance plan solo` and `maintenance apply solo`](maintenance.md#select-source). Before rolling back the launcher, restore the v2.0.0 or v2.1.0 registration with its original Git URL. To do this, use the same v2.1.1 selector with the original directory and a new approval. For a recovered installation follow the [reader procedure](existing.md).
 
 With `COMPACT_OR_PARTIAL`, use a verified full checkout for tasks in `full_source_tasks`. Even `SOURCE` confirms file presence only. Both paths preserve application and database changes.

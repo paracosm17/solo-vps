@@ -21,7 +21,9 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 
 <a id="first-installation-in-v200"></a>
 
-## First installation in v2.1.0
+<a id="first-installation-in-v210"></a>
+
+## First installation in v2.1.1
 
 The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
 
