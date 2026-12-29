@@ -35,7 +35,7 @@ function chartService($spec, $server, $team, $user) {
     if ($mode !== 'check') {
         ensureChart($project->isEmpty() && !Service::where('name',$title)->exists());
         routeFree($url);
-        if ($mode === 'plan') return ['pin'=>$token];
+        if ($mode === 'plan' || $mode === 'absence') return ['pin'=>$token];
         ensureChart($mode === 'create' && hash_equals($spec['pin'], $token));
         $project = new Project;
         $project->name = $name;
@@ -119,7 +119,7 @@ try {
     $running = config('constants.coolify.version');
     // A verified Stable update can keep the existing service and its
     // original receipt. Writes must always use the actual panel version.
-    ensureChart($running === $spec['version'] || ($mode === 'check'
+    ensureChart($running === $spec['version'] || (in_array($mode, ['check', 'absence'], true)
         && $spec['version'] === '4.7.10' && $running === '4.7.13'));
     $result = DB::transaction(function () use ($mode, $spec) {
         if ($mode !== 'create') DB::statement('SET TRANSACTION READ ONLY');

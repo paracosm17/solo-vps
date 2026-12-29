@@ -63,9 +63,11 @@ def invoke(panel, spec, mode, pin=None):
     require(php.startswith("<?php\n"))
     result = decode(docker("exec", "-i", panel, "php", "-d", "display_errors=0", "-d", "log_errors=0",
                            "-r", php[6:], data=encode(dict(spec, mode=mode, pin=pin)), timeout=360))
-    expected = {"pin"} if mode == "plan" else {"pin", "uuid", "effective"}
+    expected = {"pin"} if mode in ("plan", "absence") else {"pin", "uuid", "effective"}
     require(set(result) == expected and HEX.fullmatch(result["pin"]), "CHECK_PANEL")
-    if mode != "plan":
+    if mode == "absence":
+        require(result["pin"] == pin, "INSPECT_DISPATCH")
+    elif mode != "plan":
         require(re.fullmatch("[a-z0-9]{12,64}", result["uuid"]) and result["pin"] == pin
                 and HEX.fullmatch(result["effective"]), "CHECK_SERVICE")
     return result
@@ -268,8 +270,16 @@ def panel_dns(kit, hist):
     require(addresses == {hist["host"]}, "DNS_PENDING")
 
 
+def held_path(kit):
+    # Keep the byte pin for each consent, but never accept a retired ingest key
+    # just because someone reserialized the JSON or renamed the sensor.
+    return HELD / digest(bytes.fromhex(kit["ingest"]))
+
+
 def prepare(kit, hist, current, panel, binding):
-    require(not os.path.lexists(HELD / binding["kit"]), "REPLACE_HELD_PAIR")
+    if os.path.lexists(HELD):
+        private_dir(HELD)
+        require(not os.path.lexists(held_path(kit)), "REPLACE_HELD_PAIR")
     panel_dns(kit, hist)
     uid = free_uid()
     profile = spec(kit, uid, hist["admin"], current)
@@ -348,7 +358,7 @@ def ready(slot, kit, hist, version, panel, ticket, saved, wait, *, pending=False
 def unused(slot, kit, panel, profile, ticket):
     # A failed query is never evidence of absence. Require the same positive
     # pre-create validation, no matching Docker object, and no database.
-    require(invoke(panel, profile, "plan")["pin"] == ticket["pair"], "INSPECT_DISPATCH")
+    require(invoke(panel, profile, "absence", ticket["pair"])["pin"] == ticket["pair"], "INSPECT_DISPATCH")
     prefix = "solo-charts-" + kit["node"] + "-"
     instances = docker("ps", "-a", "--no-trunc", "--format", "{{.Names}}").decode().splitlines()
     require(instances and not any(n.startswith(prefix) for n in instances)
@@ -397,7 +407,7 @@ def resolve(slot, kit, binding, hist, version, panel, ticket, action, approval, 
         matches(slot, kit, ticket["uid"], ticket)
         require(unused(slot, kit, panel, profile, ticket) == marker, "PLAN_CHANGED")
         recheck()
-        held = HELD / binding["kit"]
+        held = held_path(kit)
         publish(slot, held)
         sync(HELD)
         sync(BASE)

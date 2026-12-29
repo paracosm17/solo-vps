@@ -21,7 +21,7 @@ class Reconciliation(unittest.TestCase):
         ctx.enter_context(patch.object(c, "BASE", self.slot.parent))
         (self.slot / "receipt").mkdir(mode=0o700)
         (self.slot / "state").mkdir(mode=0o700)
-        self.kit = dict(node="edge", site="viewer.example.com")
+        self.kit = dict(node="edge", site="viewer.example.com", ingest="a"*64)
         self.hist = dict(admin="ops", installation_id="first", domain="panel.example.com")
         self.binding = dict(schema=1, role="viewer", boot="b", node="edge", kit="1"*64)
         self.profile = c.spec(self.kit, 60001, "ops", "4.7.10")
@@ -47,9 +47,9 @@ class Reconciliation(unittest.TestCase):
 
     def lookup(self, panel, profile, mode, pin=None):
         self.events.append(mode)
-        self.assertIn(mode, ("check", "plan"))
+        self.assertIn(mode, ("check", "absence"))
         self.assertEqual(profile, self.profile)
-        if mode == "plan" and self.provider == "absent":
+        if mode == "absence" and self.provider == "absent":
             return {"pin": self.ticket["pair"]}
         if mode == "check" and self.provider == "present":
             return self.saved
@@ -86,7 +86,7 @@ class Reconciliation(unittest.TestCase):
         self.provider = "unknown"
         with self.assertRaisesRegex(Stop, "INSPECT_DISPATCH"):
             self.run_action("plan")
-        self.assertEqual(self.events, ["check", "plan"])
+        self.assertEqual(self.events, ["check", "absence"])
         self.provider = "absent"
         self.log.return_value = b"coolify\nsolo-charts-edge-hold\n"
         with self.assertRaisesRegex(Stop, "INSPECT_DISPATCH"):
@@ -100,6 +100,7 @@ class Reconciliation(unittest.TestCase):
 
     def test_empty_slot_requires_separate_confirmation_and_preserves_intent(self):
         self.provider = "absent"
+        self.version = "4.7.13"
         plan = self.run_action("plan")
         self.assertEqual((plan["reason_code"], plan["deploy"]), ("HOLD_UNUSED_SLOT", False))
         key = plan["plan_id"]
@@ -113,7 +114,9 @@ class Reconciliation(unittest.TestCase):
         result = self.run_action("apply", key, True)
         self.assertEqual(result["reason_code"], "SLOT_HELD")
         self.assertFalse(self.slot.exists())
-        self.assertEqual((c.HELD / self.binding["kit"] / "receipt/intent").read_bytes(), encode(self.ticket))
+        held = c.held_path(self.kit)
+        self.assertEqual((held / "receipt/intent").read_bytes(), encode(self.ticket))
+        self.assertEqual(c.held_path(dict(reversed(list(self.kit.items()))) | {"node": "another"}), held)
         with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
             self.run_action("apply", key, True)
         self.create.assert_not_called()

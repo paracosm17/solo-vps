@@ -76,14 +76,33 @@
       ansible.builtin.fail:
         msg: Review backup readiness, staging and approval
 
-- name: Ensure the private disaster-recovery staging parent exists
-  ansible.builtin.file:
+- name: Check the private recovery parent before creating any directory
+  ansible.builtin.stat:
     path: "{{ solo_vps_backup_recovery_staging_parent }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0700"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  register: solo_vps_recovery_parent
   when: solo_vps_backup_operation == 'restore-staging'
+
+- name: Reject an occupied or untrusted recovery parent
+  ansible.builtin.assert:
+    that:
+      - solo_vps_recovery_parent.stat.isdir | default(false)
+      - solo_vps_recovery_parent.stat.uid == 0
+      - solo_vps_recovery_parent.stat.gid == 0
+      - solo_vps_recovery_parent.stat.mode == '0700'
+  when:
+    - solo_vps_backup_operation == 'restore-staging'
+    - solo_vps_recovery_parent.stat.exists
+
+- name: Create the private recovery parent only if still absent
+  ansible.builtin.command:
+    argv: ["/usr/bin/mkdir", "-m", "0700", "--", "{{ solo_vps_backup_recovery_staging_parent }}"]
+  changed_when: true
+  when:
+    - solo_vps_backup_operation == 'restore-staging'
+    - not solo_vps_recovery_parent.stat.exists
 
 - name: Create the empty private recovery staging leaf
   ansible.builtin.file:

@@ -478,7 +478,10 @@ def restore_charts(config, credentials, snapshot, target, *, runner=subprocess.r
     if not re.fullmatch("[a-f0-9]{64}", snapshot or "") or target is None:
         raise ResticRuntimeError("CHART_RESTORE_INPUTS")
     target = _require_recovery_staging_target(target)
+    original = _staging_identity(target)
     evidence = latest_snapshot(config, credentials, runner=runner, exact=snapshot)
+    if _staging_identity(_require_recovery_staging_target(target)) != original:
+        raise ResticRuntimeError("STAGING_CHANGED")
     fetch_charts(config, credentials, runner, evidence, target)
     return evidence
 
@@ -594,25 +597,29 @@ def restore_test(config: RuntimeConfig, credentials: dict[str, str], *, runner: 
     return evidence
 
 
+def _staging_identity(path: Path):
+    return [(meta.st_dev, meta.st_ino) for meta in (path.parent.lstat(), path.lstat())]
+
+
 def _require_recovery_staging_target(target: Path) -> Path:
-    target = target.expanduser().resolve()
-    parent = RECOVERY_STAGING_PARENT.resolve()
-    if target.parent != parent:
+    parent = RECOVERY_STAGING_PARENT
+    if not target.is_absolute() or target.parent != parent:
         raise ResticRuntimeError(
             f"recovery staging target must be one direct child of {RECOVERY_STAGING_PARENT}"
         )
-    if not target.name or target.name in {".", ".."}:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", target.name):
         raise ResticRuntimeError("recovery staging target has no safe leaf name")
     try:
-        meta = target.lstat()
+        for path in (parent, target):
+            meta = path.lstat()
+            if not stat.S_ISDIR(meta.st_mode) or path.resolve(strict=True) != path:
+                raise ResticRuntimeError("recovery staging requires real directories without symbolic links")
+            if meta.st_uid != 0 or meta.st_gid != 0 or stat.S_IMODE(meta.st_mode) != 0o700:
+                raise ResticRuntimeError("recovery staging must be owned by root:root with mode 0700")
     except FileNotFoundError as exc:
         raise ResticRuntimeError(
             "recovery staging target must already exist as an empty root-owned 0700 directory"
         ) from exc
-    if stat.S_ISLNK(meta.st_mode) or not stat.S_ISDIR(meta.st_mode):
-        raise ResticRuntimeError("recovery staging target must be a real directory, not a symlink")
-    if meta.st_uid != 0 or meta.st_gid != 0 or stat.S_IMODE(meta.st_mode) != 0o700:
-        raise ResticRuntimeError("recovery staging target must be owned by root:root with mode 0700")
     if any(target.iterdir()):
         raise ResticRuntimeError("recovery staging target must be empty before restore")
     return target
@@ -631,7 +638,10 @@ def restore_staging(
             "disaster-recovery staging requires the exact private-staging confirmation"
         )
     target = _require_recovery_staging_target(target)
+    original = _staging_identity(target)
     evidence = require_fresh_snapshot(config, credentials, runner=runner, recovery=True)
+    if _staging_identity(_require_recovery_staging_target(target)) != original:
+        raise ResticRuntimeError("STAGING_CHANGED")
     run_restic(
         ["restore", evidence.snapshot_id, "--target", str(target), "--verify", "--no-cache"],
         config,

@@ -97,11 +97,12 @@ class ResticRuntimeTests(unittest.TestCase):
 
         def lstat_with_owner(path: Path):
             metadata = real_lstat(path)
-            if path == resolved_target:
+            if path == resolved_target or path == target.parent:
                 return types.SimpleNamespace(
                     st_mode=metadata.st_mode,
-                    st_uid=uid,
-                    st_gid=gid,
+                    st_uid=uid if path == resolved_target else 0,
+                    st_gid=gid if path == resolved_target else 0,
+                    st_dev=metadata.st_dev, st_ino=metadata.st_ino,
                 )
             return metadata
 
@@ -264,6 +265,40 @@ class ResticRuntimeTests(unittest.TestCase):
                 with self.assertRaises(runtime.ResticRuntimeError):
                     runtime.restore_staging(CONFIG, CREDS, target=target, confirmation="wrong", runner=fake)
         self.assertEqual(fake.commands, [])
+
+    def test_chart_restore_never_follows_a_parent_or_leaf_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            real = Path(tmp) / "real"
+            real.mkdir(mode=0o700)
+            (real / "leaf").mkdir(mode=0o700)
+            alias = Path(tmp) / "link"
+            alias.symlink_to(real)
+            (real / "alias").symlink_to(real / "leaf")
+            for target in (alias / "leaf", real / "alias", real / "nested/../leaf", Path("leaf")):
+                fake = FakeRunner()
+                with self.subTest(target=target), mock.patch.object(runtime, "RECOVERY_STAGING_PARENT", target.parent), \
+                        self.patch_staging_owner(target, uid=0, gid=0), self.assertRaises(runtime.ResticRuntimeError):
+                    runtime.restore_charts(CONFIG, CREDS, "a"*64, target, runner=fake)
+                self.assertFalse(fake.commands)
+
+    def test_restore_rechecks_leaf_after_snapshot_query(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            target = parent / "leaf"
+            target.mkdir(mode=0o700)
+
+            def replace_leaf(*args, **kwargs):
+                target.rename(parent / "moved")
+                target.mkdir(mode=0o700)
+                return object()
+
+            with mock.patch.object(runtime, "RECOVERY_STAGING_PARENT", parent), \
+                    self.patch_staging_owner(target, uid=0, gid=0), \
+                    mock.patch.object(runtime, "latest_snapshot", side_effect=replace_leaf), \
+                    mock.patch.object(runtime, "run_restic") as run, self.assertRaisesRegex(
+                        runtime.ResticRuntimeError, "STAGING_CHANGED"):
+                runtime.restore_charts(CONFIG, CREDS, "a"*64, target)
+            run.assert_not_called()
 
     def test_restore_staging_rejects_non_root_owned_target(self):
         now = datetime.now(timezone.utc)
