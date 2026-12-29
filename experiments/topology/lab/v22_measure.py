@@ -47,15 +47,17 @@ print(json.dumps(rows))
 
 def inventory(guest):
     fmt = ("{{.Name}} {{.Id}} {{.Image}} {{.State.StartedAt}} {{.RestartCount}} "
-           "{{.State.Status}} {{.State.OOMKilled}} {{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}}")
+           '{{.State.Status}} {{.State.OOMKilled}} {{with index .State "Health"}}{{.Status}}{{else}}-{{end}}')
     cmd = "sudo -n docker --host unix:///var/run/docker.sock "
     names = guest.ssh(cmd + "ps -a --format '{{.Names}}'").splitlines()
     require(set(names) == NAMES and len(names) == len(NAMES), "Unmatched service inventory")
     state = {}
-    for line in guest.ssh(cmd + "inspect --format " + shlex.quote(fmt) + " " + " ".join(sorted(NAMES))).splitlines():
+    inspect = cmd + "inspect --type container --format " + shlex.quote(fmt) + " " + " ".join(sorted(NAMES))
+    for line in guest.ssh(inspect).splitlines():
         name, cid, image, started, restarts, status, oom, health = line.split()
+        expected = "-" if name in ("/coolify-proxy-error-pages", "/solo-lab-db") else "healthy"
         require(re.fullmatch(r"[0-9a-f]{64}", cid) and re.fullmatch(r"sha256:[0-9a-f]{64}", image)
-                and status == "running" and oom == "false" and health in ("-", "healthy"), "Unhealthy service")
+                and status == "running" and oom == "false" and health == expected, "Unhealthy service")
         state[name.removeprefix("/")] = [image, cid, started, int(restarts)]
     require(set(state) == NAMES and state["solo-lab-app"][0] == state["coolify"][0]
             and state["solo-lab-db"][0] == state["coolify-db"][0], "Unmatched services")
