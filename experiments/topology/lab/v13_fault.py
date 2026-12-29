@@ -20,7 +20,7 @@ def run(action, point, plan):
     # the play, after its success, or just after the durable host commit.
     request = argparse.Namespace(action=action, state=w.state(), lab=True, approve_plan=plan,
                                  exclusive=True, console=True, jobs_paused=True, login_verified=True)
-    os.environ["ANSIBLE_PLAYBOOK"] = str(p.HOME.parent / "tools/bin/ansible-playbook")
+    os.environ["ANSIBLE_PLAYBOOK"] = w.playbook()
     orig = op.play
 
     def stop(*args):

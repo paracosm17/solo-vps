@@ -94,6 +94,9 @@ def launch(node, *, routing=False, before_start=None, expansion=False):
                 links.extend(["-netdev", f"stream,id={peer},addr.type=unix,addr.path={HOME}/{peer}.sock,{endpoint}",
                               "-device", f"virtio-net-pci,netdev={peer},mac=52:54:00:57:2{i}:{suffix}"])
     memory = {"prod": "4096" if expansion else "6144", "edge": "2304", "extra": "2304", "probe": "1536"}
+    if os.environ.get("SOLO_LAB_SMALL_PAIR") == "1":
+        lab.require(node in ("prod", "edge") and not routing and not expansion, "two guests only")
+        memory = {"prod": "3072", "edge": "1536"}
     if before_start is not None:
         before_start()
     lab.run("qemu-system-x86_64", "-name", name, "-machine", "q35,accel=kvm", "-cpu", "host",
@@ -180,11 +183,18 @@ def fixture(*actions):
     print("PASS fixture", *actions)
 
 
-def source(bundle=None):
+def source(bundle=None, *, local_pack=False):
     lab.require(lab.output("git", "rev-parse", "--verify", BASE + "^{commit}", cwd=ROOT) == BASE,
                 "fetch the qualified baseline first")
     fetch = f"git -c http.followRedirects=false fetch -q --depth 1 --no-tags origin {BASE}"
-    if bundle is not None:
+    if local_pack:
+        from v22_agent import pack, revision
+        lab.require(bundle is None and BASE == revision(), "clean lab checkout required")
+        invoke("prod", "umask 077; set -C; cat > /root/lab-source.tar", pack(BASE), root=True)
+        fetch = f"""tar --no-same-owner -xf /root/lab-source.tar -C .git
+git fsck --strict --no-progress {BASE}
+rm /root/lab-source.tar"""
+    elif bundle is not None:
         lab.require(bundle.parent == HOME and not bundle.is_symlink() and bundle.is_file(), "lab bundle")
         invoke("prod", "umask 077; set -C; cat > /root/lab.bundle", bundle.read_bytes(), root=True)
         fetch = "git fetch -q --no-tags /root/lab.bundle HEAD && rm /root/lab.bundle"
@@ -213,8 +223,8 @@ git archive HEAD scripts ansible config tests/lab_guest.py tests/lab_guided.py |
     lab.require(json.loads(check.stdout)["reason_code"] == "ADDRESS", "address guard")
 
 
-def provision(*, replacement=False, bundle=None):
-    source(bundle)
+def provision(*, replacement=False, bundle=None, local_pack=False):
+    source(bundle, local_pack=local_pack)
     setup("prepare", "APPLIED")
     invoke("prod", "sudo -n true")
     setup("secure", "SECURED")
