@@ -2,10 +2,13 @@
   <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.svg" width="100%" alt="Solo VPS · Ubuntu и Coolify"></a>
 </h1>
 
-[Проект студии смысла.нет](https://smisla.net/)<br>
-**Русский** · [English](README.en.md) · [简体中文](README.zh-CN.md)
+<p align="center">
+  <a href="https://smisla.net/">Проект студии смысла.нет</a><br>
+  <strong>Русский</strong> &nbsp;·&nbsp; <a href="README.en.md">English</a> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-<p align="center"><strong>Настройте VPS и запускайте приложения в Coolify. Покажите агенту, как устроена инфраструктура.</strong></p>
+<p align="center"><strong>Настройте сервер Ubuntu и запустите первое приложение в Coolify.</strong></p>
+
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://docs.solo-vps.smisla.net/ru/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="Документация на русском, английском и китайском"></a>
@@ -15,29 +18,35 @@
 </p>
 
 <p align="center">
-  <a href="https://docs.solo-vps.smisla.net/ru/quick-start/"><strong>Начать установку</strong></a> ·
-  <a href="https://docs.solo-vps.smisla.net/ru/">Документация</a> ·
-  <a href="https://github.com/paracosm17/solo-vps/issues">Сообщить об ошибке</a>
+  <a href="https://docs.solo-vps.smisla.net/ru/quick-start/"><strong>🚀&nbsp;Начать&nbsp;установку</strong></a><br>
+  <a href="https://docs.solo-vps.smisla.net/ru/">📚&nbsp;Справка</a> ·
+  <a href="https://github.com/paracosm17/solo-vps/issues">🐞&nbsp;Нашли&nbsp;ошибку?</a>
 </p>
 
-Solo VPS помогает пройти путь от чистого сервера Ubuntu до работающей панели Coolify с HTTPS. В панели можно запустить готовый сервис, развернуть образ или подключить своё приложение к GitHub Actions.
+В панели с HTTPS можно запустить готовый сервис, развернуть Docker-образ или подключить сборку из GitHub Actions.
 
-**[Solo VPS v2.0.0](releases/v2.0.0.md) · Одна панель Coolify и понятные роли серверов.** [Покажите агенту, как устроена инфраструктура](docs/orientation.ru.md). Первые шаги можно пройти без ключей и доступа к серверам.
+**[Solo VPS v2.0.0](releases/v2.0.0.md)** · Одна панель для нескольких серверов · [Как показать агенту роли серверов](docs/orientation.ru.md)
 
-Для пробы запустите демо из каталога проекта в Linux. Данные вымышленные, сервер и ключи не нужны.
+### 🧪 Попробовать без сервера
 
-На Linux нужны системный Python 3.12 или новее и пакет `python3-yaml`.
+Откройте каталог проекта в Linux. Для демо нужны системный Python 3.12 или новее и пакет `python3-yaml`. Все данные вымышлены. Ключи и доступ к VPS не нужны.
 
 ```bash
 bin/solo-vps agent --task worker
 bin/solo-vps nodes demo | bin/solo-vps agent --result -
 ```
 
+**Что покажет демо**
+
 В примере две группы, один контроллер, один рабочий сервер, отдельный вход и ещё одна запланированная машина. Агент видит, что данные учебные, а доступность серверов пока неизвестна.
 
-![В Coolify видны primary, apps и future. Вход front учтён только в Solo VPS.](docs/assets/brand/fleet-ru.svg)
+<p align="center">
+  <img src="docs/assets/brand/fleet-ru.svg" width="100%" alt="В Coolify видны primary, apps и future. Вход front учтён только в Solo VPS.">
+</p>
 
 После подключения второго рабочего узла в Coolify видны три сервера. Вход по-прежнему отвечает за трафик.
+
+### 🧭 Куда дальше
 
 | Следующая задача | С чего начать |
 | --- | --- |
@@ -60,7 +69,9 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 ## Как это работает
 
-![GitHub Actions собирает образ, GHCR хранит его, Coolify разворачивает на сервере](docs/assets/brand/delivery-flow.svg)
+<p align="center">
+  <img src="docs/assets/brand/delivery-flow.svg" width="100%" alt="GitHub Actions собирает образ, GHCR хранит его, Coolify разворачивает на сервере">
+</p>
 
 На старте достаточно **одного VPS для приложений**. Solo VPS настраивает сервер, а Coolify запускает приложения. Когда понадобится вторая машина для приложений, [подключите её к той же панели](docs/workers.ru.md). Если вы подключили автоматическую доставку, отправка кода в ветку `main` приложения запустит процесс на схеме. Резервные копии и мониторинг подключаются отдельно. До появления важных данных сохраните ключи восстановления вне VPS и проверьте копии.
 
@@ -135,7 +146,7 @@ make setup → make apply → make secure → make platform → make verify
 [Как собрать документацию локально](docs/documentation-site.ru.md).
 
 <details>
-<summary>Устройство проекта и разработка</summary>
+<summary>🛠️ Устройство проекта и разработка</summary>
 
 - [Архитектура](docs/architecture.ru.md) и [границы проекта](PROJECT_PASSPORT.md).
 - [План развития и результаты проверок](ROADMAP.md).

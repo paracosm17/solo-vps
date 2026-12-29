@@ -2,10 +2,13 @@
   <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.en.svg" width="100%" alt="Solo VPS · Ubuntu and Coolify"></a>
 </h1>
 
-[A project by smisla.net studio](https://smisla.net/)<br>
-[Русский](README.md) · **English** · [简体中文](README.zh-CN.md)
+<p align="center">
+  <a href="https://smisla.net/">A project by smisla.net studio</a><br>
+  <a href="README.md">Русский</a> &nbsp;·&nbsp; <strong>English</strong> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-<p align="center"><strong>Set up one VPS. Run apps in Coolify. Give an agent a clear starting point.</strong></p>
+<p align="center"><strong>Set up an Ubuntu server and launch your first app in Coolify.</strong></p>
+
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://docs.solo-vps.smisla.net/en/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="Documentation in English, Russian and Simplified Chinese"></a>
@@ -15,29 +18,35 @@
 </p>
 
 <p align="center">
-  <a href="https://docs.solo-vps.smisla.net/quick-start/"><strong>Get started</strong></a> ·
-  <a href="https://docs.solo-vps.smisla.net/en/">Documentation</a> ·
-  <a href="https://github.com/paracosm17/solo-vps/issues">Report a bug</a>
+  <a href="https://docs.solo-vps.smisla.net/quick-start/"><strong>🚀&nbsp;Get&nbsp;started</strong></a><br>
+  <a href="https://docs.solo-vps.smisla.net/en/">📚&nbsp;Documentation</a> ·
+  <a href="https://github.com/paracosm17/solo-vps/issues">🐞&nbsp;Report&nbsp;a&nbsp;bug</a>
 </p>
 
-Solo VPS takes a clean Ubuntu server to a verified Coolify dashboard over HTTPS. Use the dashboard to run a ready-made service, deploy an image or connect your own application to GitHub Actions.
+Use the HTTPS dashboard to run a ready-made service, deploy a Docker image or connect a GitHub Actions build.
 
-**[Solo VPS v2.0.0](releases/v2.0.0.md) · One Coolify panel, clear ownership for every machine.** [Give an agent a starting point](docs/orientation.md) with a command that works before anyone shares a key.
+**[Solo VPS v2.0.0](releases/v2.0.0.md)** · One dashboard for multiple servers · [Show an agent what each server does](docs/orientation.md)
 
-Try the offline demo on Linux from this checkout. It uses sample data and needs no server or credentials.
+### 🧪 Try it without a server
 
-Use system Python 3.12 or newer with `python3-yaml` installed on Linux.
+Open the project directory on Linux. You’ll need system Python 3.12 or later and `python3-yaml`. The demo uses sample data and runs without credentials or a VPS.
 
 ```bash
 bin/solo-vps agent --task worker
 bin/solo-vps nodes demo | bin/solo-vps agent --result -
 ```
 
+**What the demo shows**
+
 In this example, Solo VPS finds a controller, a worker, an ingress and a planned machine across two groups. The agent flags the data as simulated and leaves live availability unknown.
 
-![Coolify manages primary, apps and future. The front gateway is recorded only in Solo VPS.](docs/assets/brand/fleet-en.svg)
+<p align="center">
+  <img src="docs/assets/brand/fleet-en.svg" width="100%" alt="Coolify manages primary, apps and future. The front gateway is recorded only in Solo VPS.">
+</p>
 
 After the second worker joins, three servers appear in Coolify. The gateway keeps its traffic role.
+
+### 🧭 Choose your next step
 
 | Your next step | Where to start |
 | --- | --- |
@@ -56,7 +65,9 @@ After the second worker joins, three servers appear in Coolify. The gateway keep
 
 ## How it works
 
-![GitHub Actions builds an image, GHCR stores it and Coolify deploys it](docs/assets/brand/delivery-flow.svg)
+<p align="center">
+  <img src="docs/assets/brand/delivery-flow.en.svg" width="100%" alt="GitHub Actions builds an image, GHCR stores it and Coolify deploys it">
+</p>
 
 Start with **one application VPS**. Solo VPS configures it and Coolify runs your applications. If you need a second deployment host, follow the [worker guide](docs/workers.md) to connect it to the same panel. With automatic delivery enabled, a push to the application's `main` branch starts the workflow above. Backups and monitoring are optional. Before accepting important data, keep independent recovery credentials and test your backups.
 
@@ -121,7 +132,7 @@ Bug reports, documentation corrections and focused improvements are welcome. Sta
 [Build the documentation locally](docs/documentation-site.md).
 
 <details>
-<summary>Project design and development</summary>
+<summary>🛠️ Project design and development</summary>
 
 - [Architecture](docs/architecture.md) and [product boundaries](PROJECT_PASSPORT.md).
 - [Roadmap and validation evidence](ROADMAP.md).
