@@ -262,6 +262,7 @@ def run_restic(
     runner: Runner = subprocess.run,
     timeout: int = 3600,
     passthrough: bool = False,
+    staging_fd: int | None = None,
 ) -> subprocess.CompletedProcess[str]:
     if not RESTIC.exists():
         raise ResticRuntimeError(f"managed restic binary is missing: {RESTIC}")
@@ -277,6 +278,8 @@ def run_restic(
                 stderr=None if passthrough else subprocess.PIPE,
                 check=False,
                 timeout=timeout,
+                # Keep the flock if only this supervisor dies during restore.
+                pass_fds=() if staging_fd is None else (staging_fd,),
             )
     except subprocess.TimeoutExpired as exc:
         raise ResticRuntimeError(f"restic command timed out after {timeout}s") from exc
@@ -457,14 +460,14 @@ def verify_charts(root, evidence):
     return checked
 
 
-def fetch_charts(config, credentials, runner, evidence, target):
+def fetch_charts(config, credentials, runner, evidence, target, *, staging_fd=None):
     paths = ([evidence.archive] if evidence.archive else []) + list(evidence.sensors)
     if not paths:
         raise ResticRuntimeError("CHARTS_MISSING")
     args = ["restore", evidence.snapshot_id, "--target", str(target), "--no-cache", "--verify"]
     for path in paths:
         args.extend(("--include", path))
-    run_restic(args, config, credentials, runner=runner, timeout=600)
+    run_restic(args, config, credentials, runner=runner, timeout=600, staging_fd=staging_fd)
     return verify_charts(target, evidence)
 
 
@@ -480,8 +483,7 @@ def restore_charts(config, credentials, snapshot, target, *, runner=subprocess.r
         raise ResticRuntimeError("CHART_RESTORE_INPUTS")
     with staging_lease(target) as recheck:
         evidence = latest_snapshot(config, credentials, runner=runner, exact=snapshot)
-        recheck()
-        fetch_charts(config, credentials, runner, evidence, target)
+        fetch_charts(config, credentials, runner, evidence, target, staging_fd=recheck())
         return evidence
 
 
@@ -615,6 +617,7 @@ def staging_lease(target: Path):
             if original[-1] != (info.st_dev, info.st_ino) or (
                     _staging_identity(_require_recovery_staging_target(target)) != original):
                 raise ResticRuntimeError("STAGING_CHANGED")
+            return fd
 
         recheck()
         yield recheck
@@ -660,13 +663,13 @@ def restore_staging(
         )
     with staging_lease(target) as recheck:
         evidence = require_fresh_snapshot(config, credentials, runner=runner, recovery=True)
-        recheck()
         run_restic(
             ["restore", evidence.snapshot_id, "--target", str(target), "--verify", "--no-cache"],
             config,
             credentials,
             runner=runner,
             timeout=7200,
+            staging_fd=recheck(),
         )
     restored_root = target / "data/coolify"
     required = (

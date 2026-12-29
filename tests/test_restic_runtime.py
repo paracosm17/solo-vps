@@ -294,6 +294,54 @@ class ResticRuntimeTests(unittest.TestCase):
                     runtime.restore_charts(CONFIG, CREDS, "a"*64, target)
                 run.assert_not_called()
 
+    def test_restore_child_keeps_the_lock_if_the_supervisor_loses_its_descriptor(self):
+        # The substitute restore process waits without writing a first file.
+        helper = """import os, sys
+assert os.path.samestat(os.fstat(int(sys.argv[1])), os.stat(sys.argv[2]))
+print('inherited', flush=True)
+sys.stdin.read()
+"""
+        evidence = types.SimpleNamespace(snapshot_id="a"*64, archive="/test/host.sqlite", sensors=())
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "leaf"
+            target.mkdir(mode=0o700)
+
+            def leave_child(cmd, **options):
+                nonlocal child
+                self.assertEqual(cmd[1], "restore")
+                fd, = options["pass_fds"]
+                child = subprocess.Popen(
+                    [sys.executable, "-IB", "-c", helper, str(fd), str(target)],
+                    pass_fds=(fd,), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                )
+                self.assertEqual(child.stdout.readline(), "inherited\n")
+                raise InterruptedError("supervisor closed")
+
+            with mock.patch.object(runtime, "RECOVERY_STAGING_PARENT", target.parent), \
+                    self.patch_staging_owner(target, uid=0, gid=0), self.patch_restic(), \
+                    mock.patch.object(runtime, "latest_snapshot", return_value=evidence), \
+                    mock.patch.object(runtime, "require_fresh_snapshot", return_value=evidence):
+                for charts_only in (True, False):
+                    child = None
+                    with self.subTest(charts_only=charts_only):
+                        try:
+                            with self.assertRaises(InterruptedError):
+                                if charts_only:
+                                    runtime.restore_charts(CONFIG, CREDS, evidence.snapshot_id, target,
+                                                           runner=leave_child)
+                                else:
+                                    runtime.restore_staging(CONFIG, CREDS, target=target, runner=leave_child,
+                                                            confirmation=runtime.RECOVERY_STAGING_CONFIRMATION)
+                            with self.assertRaisesRegex(runtime.ResticRuntimeError, "STAGING_BUSY"):
+                                with runtime.staging_lease(target):
+                                    self.fail("locked directory acquired")
+                        finally:
+                            if child is not None:
+                                child.communicate(timeout=5)
+                        self.assertEqual(child.returncode, 0)
+                        with runtime.staging_lease(target) as recheck:
+                            self.assertGreaterEqual(recheck(), 0)
+
     def test_restore_rechecks_leaf_after_snapshot_query(self):
         with tempfile.TemporaryDirectory() as tmp:
             parent = Path(tmp)
