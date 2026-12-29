@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from experiments.topology.lab import v22_history, v22_measure
+from experiments.topology.lab import v22_agent, v22_history, v22_measure
 from scripts import prove_disposable_clean_target as proof
 from scripts import solo_lab as lab
 from scripts import solo_lab_browser as browser
@@ -20,6 +20,35 @@ from tests import lab_guest, lab_guided
 
 
 class LabTests(unittest.TestCase):
+    def test_replacement_requires_separate_workstation_source_and_both_backups(self):
+        guest = Mock(root=self.root, token="svlab-9876543210abcdef", version="26.04")
+        restore = v22_agent.Replacement.restore_selected
+        for invalid in (guest.token, "../other", None):
+            with self.assertRaisesRegex(ValueError, "Source guest"):
+                restore(guest, invalid, True)
+        (self.root / "results").mkdir(mode=0o700)
+        (self.root / "backups").mkdir(mode=0o700)
+        history = self.root / "results" / self.token
+        history.mkdir(mode=0o700)
+        steps = [{"step": s, "ubuntu": "26.04", "guided_commit": "a" * 40}
+                 for s in ("workstation", "historical-stable-4.7.11", "test-postcheck")]
+        with patch.object(v22_agent, "revision", return_value="a" * 40):
+            for wrong in (steps[1:], [*steps[:2], dict(steps[2], ubuntu="24.04")],
+                          [*steps[:2], dict(steps[2], guided_commit="b" * 40)]):
+                (history / "lab.jsonl").write_text("\n".join(map(json.dumps, wrong)))
+                with self.assertRaisesRegex(ValueError, "Missing matched"):
+                    restore(guest, self.token, True)
+            guest.read_backup.assert_not_called()
+            (history / "lab.jsonl").write_text("\n".join(map(json.dumps, steps)))
+            guest.read_backup.side_effect = [({}, b"data"), ValueError("changed")]
+            with self.assertRaisesRegex(ValueError, "changed"):
+                restore(guest, self.token, True)
+            guest.recover_stable.assert_not_called()
+            guest.guided.assert_not_called()
+            guest.read_backup.side_effect = None
+            restore(guest, self.token, True)
+            guest.recover_stable.assert_called_once_with(self.root / "backups" / (self.token + "-4.7.11"))
+
     def test_uniform_guest_windows_reject_missing_probes_and_counter_regression(self):
         n = v22_measure.SECONDS
         rate = v22_measure.RATE

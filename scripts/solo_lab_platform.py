@@ -354,6 +354,7 @@ class Guest:
         read_id = "cat /proc/sys/kernel/random/boot_id"
         old = self.ssh(read_id)
         require(self.get(), "Dashboard unavailable before reboot.")
+        started = time.monotonic()
         self.ssh("sudo -n systemd-run --quiet --on-active=2 /usr/bin/systemctl reboot")
         down = False
         deadline = time.monotonic() + 420
@@ -362,6 +363,8 @@ class Guest:
             try:
                 if self.get() and down and self.ssh(read_id, timeout=10) != old:
                     self.check()
+                    print(f"PASS panel and pinned SSH after boot change in {time.monotonic() - started:.1f} s "
+                          "from scheduling", flush=True)
                     break
             except subprocess.CalledProcessError as exc:
                 if exc.cmd[0] == "curl" and exc.returncode in (7, 28, 52, 56):
@@ -370,7 +373,8 @@ class Guest:
             raise ValueError("Did not observe a dashboard outage, reboot and recovery.")
         self.fixture("heartbeat", "probe")
         self.check_app()
-        print("PASS reboot, pinned SSH, TLS, Sentinel and application data")
+        print(f"PASS reboot, pinned SSH, TLS, Sentinel and application data in {time.monotonic() - started:.1f} s "
+              "from scheduling")
 
     def guided_stage(self, stage, expected):
         request = dict(commit=(self.work / "commit").read_text(), host=GUEST, admin="ops", domain=PANEL,
