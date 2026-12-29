@@ -281,6 +281,19 @@ class ResticRuntimeTests(unittest.TestCase):
                     runtime.restore_charts(CONFIG, CREDS, "a"*64, target, runner=fake)
                 self.assertFalse(fake.commands)
 
+    def test_two_restores_cannot_share_one_empty_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "leaf"
+            target.mkdir(mode=0o700)
+            with mock.patch.object(runtime, "RECOVERY_STAGING_PARENT", target.parent), \
+                    self.patch_staging_owner(target, uid=0, gid=0), runtime.staging_lease(target), \
+                    mock.patch.object(runtime, "run_restic") as run:
+                with self.assertRaisesRegex(runtime.ResticRuntimeError, "STAGING_BUSY"):
+                    runtime.restore_staging(CONFIG, CREDS, target=target, confirmation=runtime.RECOVERY_STAGING_CONFIRMATION)
+                with self.assertRaisesRegex(runtime.ResticRuntimeError, "STAGING_BUSY"):
+                    runtime.restore_charts(CONFIG, CREDS, "a"*64, target)
+                run.assert_not_called()
+
     def test_restore_rechecks_leaf_after_snapshot_query(self):
         with tempfile.TemporaryDirectory() as tmp:
             parent = Path(tmp)

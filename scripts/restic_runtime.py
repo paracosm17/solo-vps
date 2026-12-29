@@ -11,6 +11,7 @@ import argparse
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import fcntl
 import json
 import os
 import re
@@ -477,13 +478,11 @@ def readback(config, credentials, runner, evidence):
 def restore_charts(config, credentials, snapshot, target, *, runner=subprocess.run):
     if not re.fullmatch("[a-f0-9]{64}", snapshot or "") or target is None:
         raise ResticRuntimeError("CHART_RESTORE_INPUTS")
-    target = _require_recovery_staging_target(target)
-    original = _staging_identity(target)
-    evidence = latest_snapshot(config, credentials, runner=runner, exact=snapshot)
-    if _staging_identity(_require_recovery_staging_target(target)) != original:
-        raise ResticRuntimeError("STAGING_CHANGED")
-    fetch_charts(config, credentials, runner, evidence, target)
-    return evidence
+    with staging_lease(target) as recheck:
+        evidence = latest_snapshot(config, credentials, runner=runner, exact=snapshot)
+        recheck()
+        fetch_charts(config, credentials, runner, evidence, target)
+        return evidence
 
 
 def backup_with_charts(config, credentials, runner, archive=None):
@@ -601,6 +600,28 @@ def _staging_identity(path: Path):
     return [(meta.st_dev, meta.st_ino) for meta in (path.parent.lstat(), path.lstat())]
 
 
+@contextmanager
+def staging_lease(target: Path):
+    original = _staging_identity(_require_recovery_staging_target(target))
+    fd = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ResticRuntimeError("STAGING_BUSY") from None
+
+        def recheck():
+            info = os.fstat(fd)
+            if original[-1] != (info.st_dev, info.st_ino) or (
+                    _staging_identity(_require_recovery_staging_target(target)) != original):
+                raise ResticRuntimeError("STAGING_CHANGED")
+
+        recheck()
+        yield recheck
+    finally:
+        os.close(fd)
+
+
 def _require_recovery_staging_target(target: Path) -> Path:
     parent = RECOVERY_STAGING_PARENT
     if not target.is_absolute() or target.parent != parent:
@@ -637,18 +658,16 @@ def restore_staging(
         raise ResticRuntimeError(
             "disaster-recovery staging requires the exact private-staging confirmation"
         )
-    target = _require_recovery_staging_target(target)
-    original = _staging_identity(target)
-    evidence = require_fresh_snapshot(config, credentials, runner=runner, recovery=True)
-    if _staging_identity(_require_recovery_staging_target(target)) != original:
-        raise ResticRuntimeError("STAGING_CHANGED")
-    run_restic(
-        ["restore", evidence.snapshot_id, "--target", str(target), "--verify", "--no-cache"],
-        config,
-        credentials,
-        runner=runner,
-        timeout=7200,
-    )
+    with staging_lease(target) as recheck:
+        evidence = require_fresh_snapshot(config, credentials, runner=runner, recovery=True)
+        recheck()
+        run_restic(
+            ["restore", evidence.snapshot_id, "--target", str(target), "--verify", "--no-cache"],
+            config,
+            credentials,
+            runner=runner,
+            timeout=7200,
+        )
     restored_root = target / "data/coolify"
     required = (
         restored_root / "source/.env",
