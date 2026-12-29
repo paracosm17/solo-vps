@@ -43,10 +43,15 @@ def locations(profile):
         yield DROPIN if name == DROPIN.name else base / name, content.encode()
 
 
-def identity(profile, connection):
+def check_system(profile):
     release = platform.freedesktop_os_release()
-    require(os.geteuid() == 0 and release["ID"] == "ubuntu" and release["VERSION_ID"] == "24.04"
-            and platform.machine() == "x86_64", "UNSUPPORTED_HOST")
+    actual = tuple(release.get(key) for key in ("ID", "VERSION_ID", "VERSION_CODENAME"))
+    require(os.geteuid() == 0 and platform.machine() == "x86_64"
+            and actual == model.SYSTEMS[model.system(profile)], "UNSUPPORTED_HOST")
+
+
+def identity(profile, connection):
+    check_system(profile)
     machine = Path("/etc/machine-id").read_text().strip()
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     require(re.fullmatch("[a-f0-9]{32}", machine) and int(machine, 16)

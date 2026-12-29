@@ -140,7 +140,7 @@ def play(binary, stage, profile, state, temp, capability, revision):
     }}}}))
     values = dict(worker_stage=stage, worker_capability=capability, worker_revision=revision,
                   worker_membership=digest(encode(profile)), worker_port=profile["port"],
-                  worker_files=model.files(profile),
+                  worker_system=model.system(profile), worker_files=model.files(profile),
                   admin=dict(user="ops", ssh_public_key_file=str(temp / "ops.pub"), human_ssh_public_key=profile["human_key"]),
                   solo_vps_ssh_hardening_confirm="I_HAVE_VERIFIED_PROVIDER_RECOVERY",
                   solo_vps_ssh_human_login_confirm="I_HAVE_VERIFIED_WORKSTATION_ADMIN_LOGIN")

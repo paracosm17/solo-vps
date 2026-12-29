@@ -25,6 +25,41 @@ def sample():
 
 
 class ModelTests(unittest.TestCase):
+    def test_worker_profile_retains_legacy_membership_and_binds_new_hosts_to_the_os(self):
+        old = sample()
+        raw = encode(old)
+        self.assertEqual(model.system(model.validate(old)), "ubuntu-24.04-amd64")
+        self.assertEqual(encode(old), raw)
+        new = dict(old, schema=model.PROFILE, system="ubuntu-26.04-amd64")
+        noble = dict(new, system="ubuntu-24.04-amd64")
+        self.assertEqual(len({model.approval(model.validate(p), "secure", "a", "b", None, "c")
+                              for p in (old, new, noble)}), 3)
+        self.assertEqual(len({digest(encode(p)) for p in (old, new, noble)}), 3)
+        for bad in (dict(new, schema=model.FORMAT), dict(old, schema=model.PROFILE), dict(new, system=None),
+                    dict(new, system="ubuntu-26.04-arm64"), dict(new, schema="v3"), dict(new, system=[])):
+            with self.subTest(bad=bad.get("system")), self.assertRaises(Stop):
+                model.validate(bad)
+        with patch.object(target.os, "geteuid", return_value=0), \
+                patch.object(target.platform, "machine", return_value="x86_64") as machine, \
+                patch.object(target.platform, "freedesktop_os_release") as release:
+            release.return_value = dict(ID="ubuntu", VERSION_ID="24.04", VERSION_CODENAME="noble")
+            for p in old, noble:
+                target.check_system(p)
+            with self.assertRaises(Stop):
+                target.check_system(new)
+            release.return_value = dict(ID="ubuntu", VERSION_ID="26.04", VERSION_CODENAME="resolute")
+            target.check_system(new)
+            for p in old, noble:
+                with self.assertRaises(Stop):
+                    target.check_system(p)
+            release.return_value["VERSION_CODENAME"] = "noble"
+            with self.assertRaises(Stop):
+                target.check_system(new)
+            release.return_value["VERSION_CODENAME"] = "resolute"
+            machine.return_value = "aarch64"
+            with self.assertRaises(Stop):
+                target.check_system(new)
+
     def test_admission(self):
         model.validate(sample())
         for key, value in (("role", "ingress"), ("role", "controller"), ("role", "planned"),

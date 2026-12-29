@@ -11,10 +11,26 @@ KEYS = ("ssh_host_key", "admin_key", "human_key", "panel_key")
 FIELDS = {"schema", "name", "cluster", "role", "connect_host", "connect_port", "interface",
           "ip", "peer", "port", *KEYS}
 FORMAT = "solo-vps.worker.v1"
+PROFILE = "solo-vps.worker.v2"
+SYSTEMS = {
+    "ubuntu-24.04-amd64": ("ubuntu", "24.04", "noble"),
+    "ubuntu-26.04-amd64": ("ubuntu", "26.04", "resolute"),
+}
+
+
+def system(profile):
+    # The original schema and its membership digest must stay byte compatible.
+    if profile["schema"] == FORMAT:
+        return "ubuntu-24.04-amd64"
+    require(profile["schema"] == PROFILE and isinstance(profile.get("system"), str)
+            and profile["system"] in SYSTEMS, "WORKER_PROFILE")
+    return profile["system"]
 
 
 def validate(data, lab=False):
-    require(isinstance(data, dict) and set(data) == FIELDS and data["schema"] == FORMAT, "WORKER_PROFILE")
+    require(isinstance(data, dict)
+            and set(data) == (FIELDS if data.get("schema") == FORMAT else FIELDS | {"system"}), "WORKER_PROFILE")
+    system(data)
     require(data["role"] == "worker", "WORKER_ONLY")
     require(all(ID.fullmatch(data[k]) for k in ("name", "cluster")), "ALIAS")
     unique((pin(dict(role="worker", ssh_host_key=data[k])) for k in KEYS), "KEY_REUSED")

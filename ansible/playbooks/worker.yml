@@ -12,7 +12,11 @@
             that:
               - ansible_play_hosts_all | length == 1
               - ansible_facts.distribution == 'Ubuntu'
-              - ansible_facts.distribution_version == '24.04'
+              - >-
+                (worker_system == 'ubuntu-24.04-amd64' and ansible_facts.distribution_version == '24.04'
+                and ansible_facts.distribution_release == 'noble') or
+                (worker_system == 'ubuntu-26.04-amd64' and ansible_facts.distribution_version == '26.04'
+                and ansible_facts.distribution_release == 'resolute')
               - ansible_facts.architecture == 'x86_64'
               - not ansible_check_mode
         - name: Check the exclusive worker claim
