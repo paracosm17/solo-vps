@@ -15,13 +15,23 @@ from unittest.mock import Mock
 import yaml
 
 from scripts.operator_release import (
-    GitHubRateLimit, ReleaseError, read_blob, read_blobs, registered_manifest, target_release, verify_checkout, verify_release,
+    GitHubRateLimit, ReleaseError, read_blob, read_blobs, registered_manifest, resolve_release,
+    target_release, verify_checkout, verify_release,
 )
 
 
 REPOSITORY = "paracosm17/solo-vps"
+ORG = "smisla-net/solo-vps"
+BY_ID = "https://api.github.com/repositories/1385408074"
 TAG = "v0.2.8"
 COMMIT = "a" * 40
+
+
+def repository_row(name=REPOSITORY):
+    owner_id, kind = (85677238, "User") if name == REPOSITORY else (375163361, "Organization")
+    return dict(id=1385408074, name="solo-vps", full_name=name, private=False, visibility="public",
+                fork=False, disabled=False, archived=False,
+                owner=dict(login=name.split("/")[0], id=owner_id, type=kind))
 
 
 class OperatorReleaseTests(unittest.TestCase):
@@ -48,6 +58,8 @@ class OperatorReleaseTests(unittest.TestCase):
         self.commit = self.git("rev-parse", "HEAD")
         self.secure_tree(self.root)
         self.responses = {
+            BY_ID: repository_row(),
+            f"https://api.github.com/repos/{REPOSITORY}": repository_row(),
             f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{TAG}": {
                 "tag_name": TAG,
                 "draft": False,
@@ -81,6 +93,87 @@ class OperatorReleaseTests(unittest.TestCase):
     def opener(self, request, *, timeout):
         body = self.responses[request.full_url]
         return io.BytesIO(json.dumps(body).encode("utf-8"))
+
+    def transfer(self):
+        self.responses = {url.replace(REPOSITORY, ORG): row for url, row in self.responses.items()}
+        self.responses[BY_ID] = repository_row(ORG)
+        self.responses[f"https://api.github.com/repos/{ORG}"] = repository_row(ORG)
+        for url, row in self.responses.items():
+            if "/releases/" in url:
+                row["html_url"] = row["html_url"].replace(REPOSITORY, ORG)
+
+    def test_transfer_uses_live_owner_for_fetch_and_preserves_v1_identity(self):
+        old = verify_release(self.root, TAG, self.commit, opener=self.opener)
+        self.transfer()
+        self.assertEqual(resolve_release(TAG, opener=self.opener),
+                         dict(repository=ORG, tag=TAG, commit=self.commit))
+        self.assertEqual(verify_release(self.root, TAG, self.commit, opener=self.opener), old)
+        for name in (REPOSITORY, ORG):
+            for suffix in ("", ".git"):
+                url = f"https://github.com/{name}{suffix}"
+                self.git("remote", "set-url", "origin", url)
+                with self.subTest(url=url), patch("scripts.operator_release._request_json",
+                                                   side_effect=AssertionError("offline")):
+                    self.assertEqual(verify_checkout(self.root, self.commit)["repository"], REPOSITORY)
+                    self.assertEqual(registered_manifest(self.root, old)["version"], old["coolify_version"])
+                self.assertEqual(verify_release(self.root, TAG, self.commit, opener=self.opener), old)
+                self.assertEqual(self.git("remote", "get-url", "origin"), url)
+
+    def test_repository_lookup_fails_closed_before_name_based_requests(self):
+        row = repository_row()
+        for change in (dict(id=1394654023), dict(id=float(row["id"])), dict(id=True), dict(id=None),
+                       dict(name="solo-vps-demo"), dict(full_name=ORG), dict(full_name="smisla-net/solo-vps/"),
+                       dict(full_name="other/solo-vps"), dict(full_name=[]), dict(visibility="private"),
+                       dict(private=True), dict(archived=True), dict(disabled=True), dict(fork=True),
+                       dict(owner={}), dict(owner=dict(row["owner"], id=375163361)),
+                       dict(owner=dict(row["owner"], id=float(row["owner"]["id"]))),
+                       dict(owner=dict(row["owner"], login="smisla-net")),
+                       dict(owner=dict(row["owner"], type="Organization"))):
+            fetch = Mock(return_value=io.BytesIO(json.dumps(dict(row, **change)).encode()))
+            with self.subTest(change=change), self.assertRaises(ReleaseError):
+                resolve_release(TAG, opener=fetch)
+            self.assertEqual(fetch.call_count, 1)
+            self.assertEqual(fetch.call_args.args[0].full_url, BY_ID)
+
+    def test_duplicate_and_redirected_metadata_cannot_resolve_a_release(self):
+        good = json.dumps(repository_row()).encode()
+        duplicate = io.BytesIO(b'{"id":1,' + good[1:])
+        redirected = io.BytesIO(good)
+        redirected.url = f"https://api.github.com/repos/{REPOSITORY}"
+        for response in (redirected, duplicate):
+            with self.assertRaises(ReleaseError):
+                resolve_release(TAG, opener=Mock(return_value=response))
+            self.assertTrue(response.closed)
+
+    def test_name_reassignment_or_switch_mid_read_fails_closed(self):
+        self.transfer()
+        root = f"https://api.github.com/repos/{ORG}"
+        for stale in (repository_row(), dict(repository_row(ORG), id=1394654023),
+                      dict(repository_row(ORG), owner=repository_row()["owner"])):
+            self.responses[root] = stale
+            with self.subTest(stale=stale), self.assertRaises(ReleaseError):
+                resolve_release(TAG, opener=self.opener)
+        self.responses[root] = repository_row(ORG)
+        self.responses[f"{root}/releases/tags/{TAG}"]["html_url"] = f"https://github.com/{REPOSITORY}/releases/tag/{TAG}"
+        with self.assertRaises(ReleaseError):
+            resolve_release(TAG, opener=self.opener)
+
+    def test_offline_origin_is_single_literal_https_url_without_rewrites(self):
+        good = f"https://github.com/{ORG}.git"
+        for bad in (good + "/", good + " ", good + "?ref=main", good + "#fragment",
+                    "git@github.com:" + ORG, "https://github.com/smisla-net/solo-vps-demo.git",
+                    "https://github.com@other.example/" + ORG, "https://github.com/Smisla-Net/solo-vps"):
+            self.git("remote", "set-url", "origin", bad)
+            with self.subTest(bad=bad), self.assertRaises(ReleaseError):
+                verify_checkout(self.root, self.commit)
+        self.git("remote", "set-url", "origin", good)
+        self.git("config", "--add", "remote.origin.url", good)
+        with self.assertRaises(ReleaseError):
+            verify_checkout(self.root, self.commit)
+        self.git("config", "--replace-all", "remote.origin.url", good)
+        self.git("config", "url.https://github.com/paracosm17/.insteadOf", "https://github.com/smisla-net/")
+        with self.assertRaises(ReleaseError):
+            verify_checkout(self.root, self.commit)
 
     def test_unpublished_stable_release_is_verified_against_local_commit_and_manifest(self):
         result = verify_release(self.root, TAG, opener=self.opener)
@@ -299,6 +392,13 @@ class OperatorReleaseTests(unittest.TestCase):
         self.assertEqual(identity["commit"], self.commit)
         self.assertEqual(identity["manifest_sha256"], hashlib.sha256(manifest_bytes).hexdigest())
         self.assertEqual(identity["coolify_version"], manifest["version"])
+        self.transfer()
+        current, result = target_release(opener=self.opener)
+        self.assertEqual(current, dict(identity, repository=ORG))
+        self.assertEqual(result, manifest)
+        self.responses[f"https://api.github.com/repos/{ORG}"] = repository_row()
+        with self.assertRaises(ReleaseError):
+            target_release(TAG, opener=self.opener)
 
     def test_target_release_rejects_manifest_blob_mismatch(self):
         manifest_bytes = (Path(__file__).resolve().parents[1] / "config/coolify-release.yml").read_bytes()

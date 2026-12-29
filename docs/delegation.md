@@ -4,7 +4,7 @@ A trusted administrator can let an agent install one reviewed set of Ubuntu upda
 
 ## Scope
 
-Use a verified full checkout of **v2.1.0**. A smaller CLI bundle returns `FULL_SOURCE`. This experimental profile inherits the [Ubuntu security policy](maintenance.md) for a guided Ubuntu 24.04 amd64 host. It covers a small list of packages with trusted `noble-security` candidates. It leaves other pending fixes to the administrator. The plan uses local APT indexes. Check their age yourself. Docker upgrades, Coolify, service restarts, reboots, traffic and application transfers are outside the grant. Package hooks can affect running services.
+Use a verified full checkout of **v2.1.1**. A smaller CLI bundle returns `FULL_SOURCE`. This experimental profile inherits the [Ubuntu security policy](maintenance.md) for a guided Ubuntu 24.04 amd64 host. It covers a small list of packages with trusted `noble-security` candidates. It leaves other pending fixes to the administrator. The plan uses local APT indexes. Check their age yourself. Docker upgrades, Coolify, service restarts, reboots, traffic and application transfers are outside the grant. Package hooks can affect running services.
 
 Mini has a [separate authorization flow](mini.md). Do not run a standalone maintenance writer on a Mini member. Work on one host at a time. Finish pending operations with the original version first.
 

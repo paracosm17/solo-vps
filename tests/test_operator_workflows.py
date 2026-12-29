@@ -225,9 +225,11 @@ class FetchTests(unittest.TestCase):
             git.assert_not_called()
 
     def test_fetch_uses_release_commit_and_removes_temporary_checkout(self):
-        with patch("scripts.operator_bootstrap.target_release", return_value=({"tag": "v1.2.3", "commit": "a"*40}, {})), \
+        live = dict(repository="smisla-net/solo-vps", tag="v1.2.3", commit="a"*40)
+        with patch("scripts.operator_bootstrap.target_release", return_value=(live, {})), \
                 patch("scripts.prepare_source_update.git") as git, patch("scripts.operator_bootstrap.install") as install:
             self.assertEqual(invoke("install", "--fetch")[0], 0)
+            self.assertEqual(git.call_args_list[0].args[-2], "https://github.com/smisla-net/solo-vps.git")
             self.assertEqual(git.call_args.args[-1], "a"*40)
             checkout, tag, pin = install.call_args.args
             self.assertEqual((tag, pin), ("v1.2.3", "a"*40))

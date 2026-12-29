@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from owner_config import Stop, admin_public_key, ensure_dns, need, read_config, validate
 from onboarding import TUNNEL, onboard, private_page
-from transport import connect, host_pin, prerequisites, release_commit
+from transport import connect, host_pin, prerequisites, release_source
 
 
 def announce(code):
@@ -62,7 +62,8 @@ def finish_setup(admin, browser, cfg, binding, fresh):
 
 
 def provision(cfg, key, directory, browser, finish):
-    binding = dict(commit=release_commit(), host=cfg["VPS_IP"], admin=cfg.get("ADMIN_USER", "ops"),
+    upstream, commit = release_source()
+    binding = dict(commit=commit, host=cfg["VPS_IP"], admin=cfg.get("ADMIN_USER", "ops"),
                    domain=cfg["DASHBOARD_DOMAIN"], public_key=key, recovery=True)
     pin = host_pin(cfg, directory)
     announce("HOST_KEY_MATCH")
@@ -76,7 +77,7 @@ def provision(cfg, key, directory, browser, finish):
         root.fresh()
         ensure_dns(cfg, create=True)
         announce("DNS_READY")
-        root.prepare(binding["commit"])
+        root.prepare(upstream, commit)
         root.stage("prepare", binding, "APPLIED")
         announce("BASELINE_APPLIED")
         # Bind all loopback listeners while root login still works. This connection

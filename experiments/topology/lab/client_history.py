@@ -36,11 +36,12 @@ def run(home, *argv, data=b"", timeout=180, status=0):
     return result.stdout
 
 
-def checkout(home, tag, pin):
-    need(PIN.fullmatch(pin) and re.fullmatch(r"v[12]\.\d\.0", tag), "unverified pin")
-    tree = home / tag
+def checkout(home, tag, pin, *, moved=False):
+    need(PIN.fullmatch(pin) and (re.fullmatch(r"v[12]\.\d\.0", tag) or tag == "v2.1.1"), "unverified pin")
+    tree = home / (tag + "-org" if moved else tag)
+    upstream = "https://github.com/smisla-net/solo-vps.git" if moved else UPSTREAM
     run(home, "git", "init", "-q", tree)
-    run(home, "git", "-C", tree, "remote", "add", "origin", UPSTREAM)
+    run(home, "git", "-C", tree, "remote", "add", "origin", upstream)
     run(home, "git", "-C", tree, "fetch", "--no-tags", "-q", "--depth", "1", str(ROOT), pin)
     run(home, "git", "-C", tree, "checkout", "-q", "--detach", pin)
     # A private tag is meaningful only after comparing to the pinned SHA.
@@ -57,7 +58,7 @@ def witness(home):
             for p in directory.rglob("*") if p.is_file()}
 
 
-def register(home, source, pin, tag):
+def register(home, source, pin, tag, *, launcher=None):
     # Documentation-only address and synthetic public bytes. Never contact this host.
     cfg = home / ".local/share/solo-vps/config"
     cfg.mkdir(parents=True)
@@ -68,7 +69,7 @@ def register(home, source, pin, tag):
     public = cfg / "host.pub"
     public.write_text("ssh-ed25519 " + base64.b64encode(raw).decode() + "\n")
     fingerprint = "SHA256:" + base64.b64encode(hashlib.sha256(raw).digest()).decode().rstrip("=")
-    run(home, source / BINARY, "register", "--source", source, "--tag", tag, "--commit", pin,
+    run(home, *(launcher or (source / BINARY,)), "register", "--source", source, "--tag", tag, "--commit", pin,
         "--host-public-key", public, "--confirm-host-key", fingerprint)
     record = json.loads((cfg.parent / "state/cli/installation.json").read_bytes())
     need(record["registration_reported"] and record["release"]["commit"] == pin, "missing report")

@@ -8,7 +8,7 @@ import re
 import tempfile
 
 from scripts.operator_installation import InstallationError, installation_lock, owned_path
-from scripts.operator_release import ReleaseError, read_blobs, resolve_release, target_release, verify_release
+from scripts.operator_release import ReleaseError, clone_url, read_blobs, resolve_release, target_release, verify_release
 
 
 BUNDLE = (
@@ -70,7 +70,7 @@ MINI_FILES = (
 
 def fetch_install(tag: str | None, commit: str | None) -> Path:
     """Fetch only the official release into a disposable checkout. Never change registration."""
-    from scripts.prepare_source_update import REPOSITORY_URL, SourceUpdateError, git
+    from scripts.prepare_source_update import SourceUpdateError, git
 
     identity = resolve_release(tag) if tag else target_release()[0]
     if commit is not None and identity["commit"] != commit:
@@ -80,7 +80,7 @@ def fetch_install(tag: str | None, commit: str | None) -> Path:
         source = root / "source"
         try:
             git("clone", "--no-checkout", "--branch", identity["tag"], "--depth", "1",
-                REPOSITORY_URL, str(source), cwd=root)
+                clone_url(identity["repository"]), str(source), cwd=root)
             git("checkout", "--detach", identity["commit"], cwd=source)
         except SourceUpdateError as exc:
             raise InstallationError("could not fetch the exact published checkout") from exc

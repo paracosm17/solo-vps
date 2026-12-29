@@ -6,6 +6,23 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-29
+
+### Русский
+
+- Клиент и навык установки находят официальный репозиторий по постоянному ID GitHub и сверяют владельца. Это позволяет проверять релизы и готовить обновления при переходе с `paracosm17` на `smisla-net`.
+- [Обновление клиента](docs/command-reference.ru.md#github-owner) сохраняет прежние регистрации, отчёты и адреса Git. Для выбора другой рабочей копии по-прежнему нужен отдельный план.
+
+### English
+
+- The CLI and setup skill discover the official repository by GitHub ID and verify the owner. Release checks and update preparation support the move from `paracosm17` to `smisla-net`.
+- [Refreshing the launcher](docs/command-reference.md#github-owner) preserves registrations, reports and Git remotes. Selecting another working checkout still requires a separate plan.
+
+### 简体中文
+
+- 命令行客户端和安装技能通过固定的 GitHub ID 查找官方仓库并核对所有者。仓库从 `paracosm17` 迁移到 `smisla-net` 时，仍可检查版本并准备更新。
+- [更新启动器](docs/command-reference.zh.md#github-owner)会保留现有注册记录、报告和 Git 远程地址。切换工作副本仍需单独审批计划。
+
 ## [2.1.0] - 2026-12-29
 
 ### Русский

@@ -5,7 +5,7 @@ import base64
 import binascii
 from contextlib import contextmanager
 import hashlib
-from http.client import HTTPSConnection
+from http.client import HTTPException, HTTPSConnection
 import json
 import os
 from pathlib import Path
@@ -16,8 +16,13 @@ import time
 
 from owner_config import Stop, identity, need
 
-TAG = "v2.1.0"
-UPSTREAM = "https://github.com/paracosm17/solo-vps.git"
+TAG = "v2.1.1"
+# The downloadable setup skill runs without a Solo VPS checkout. Keep its
+# repository contract in sync with scripts/operator_release.py.
+REPOSITORY_ID = 1385408074
+OWNERS = {"paracosm17/solo-vps": (85677238, "User"),
+          "smisla-net/solo-vps": (375163361, "Organization")}
+UPSTREAMS = tuple(f"https://github.com/{name}.git" for name in OWNERS)
 ROOT = "/root/solo-vps"
 LAUNCH = "/usr/bin/python3 -IB /root/solo-vps/scripts/setup_agent.py"
 TOOLS = ("ssh", "ssh-keygen", "ssh-keyscan", "git")
@@ -35,26 +40,62 @@ def run(argv, fail, data=b"", timeout=60):
     return p.stdout
 
 
-def release_commit():
+def _unique(pairs):
+    obj = dict(pairs)
+    need(len(obj) == len(pairs), "RELEASE_UNAVAILABLE")
+    return obj
+
+
+def _github(path):
     con = HTTPSConnection("api.github.com", timeout=15)
     try:
-        con.request("GET", "/repos/paracosm17/solo-vps/releases/tags/" + TAG,
-                    headers={"User-Agent": "solo-vps-setup"})
+        con.request("GET", path, headers={"User-Agent": "solo-vps-setup",
+                    "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
         response = con.getresponse()
         need(response.status == 200, "RELEASE_UNAVAILABLE")
-        release = json.loads(response.read(1048576))
-        need(release.get("draft") is False and release.get("prerelease") is False
-             and release.get("tag_name") == TAG and release.get("published_at")
-             and release.get("html_url") == UPSTREAM.removesuffix(".git") + "/releases/tag/" + TAG,
-             "RELEASE_UNAVAILABLE")
+        body = response.read(1048577)
+        need(len(body) <= 1048576, "RELEASE_UNAVAILABLE")
+        row = json.loads(body, object_pairs_hook=_unique)
+        need(isinstance(row, dict), "RELEASE_UNAVAILABLE")
+        return row
+    except (HTTPException, OSError, ValueError, RecursionError):
+        raise Stop("RELEASE_UNAVAILABLE") from None
     finally:
         con.close()
+
+
+def _repository(path):
+    row = _github(path)
+    name, owner = row.get("full_name"), row.get("owner")
+    need(isinstance(name, str) and name in OWNERS and row.get("name") == "solo-vps"
+         and type(row.get("id")) is int and row["id"] == REPOSITORY_ID
+         and row.get("visibility") == "public"
+         and all(row.get(key) is False for key in ("private", "fork", "disabled", "archived"))
+         and isinstance(owner, dict) and owner.get("login") == name.split("/")[0]
+         and type(owner.get("id")) is int and (owner["id"], owner.get("type")) == OWNERS[name],
+         "RELEASE_UNAVAILABLE")
+    return name
+
+
+def release_source():
+    name = _repository(f"/repositories/{REPOSITORY_ID}")
+    url = "https://github.com/" + name
+    release = _github("/repos/" + name + "/releases/tags/" + TAG)
+    need(release.get("draft") is False and release.get("prerelease") is False
+         and release.get("tag_name") == TAG and release.get("published_at")
+         and release.get("html_url") == url + "/releases/tag/" + TAG, "RELEASE_UNAVAILABLE")
     ref = "refs/tags/" + TAG
-    lines = run(["git", "ls-remote", "--exit-code", UPSTREAM, ref, ref + "^{}"], "RELEASE_UNAVAILABLE")
-    refs = {r: h for h, r in (line.split() for line in lines.decode("ascii").splitlines())}
-    commit = refs.get(ref + "^{}", refs.get(ref, ""))
-    need(re.fullmatch("[a-f0-9]{40}", commit), "RELEASE_UNAVAILABLE")
-    return commit
+    upstream = url + ".git"
+    lines = run(["git", "-c", "http.followRedirects=false", "ls-remote", "--exit-code",
+                 upstream, ref, ref + "^{}"], "RELEASE_UNAVAILABLE")
+    refs = {}
+    for line in lines.decode("ascii", "replace").splitlines():
+        oid, _, key = line.partition("\t")
+        need(key in (ref, ref + "^{}") and key not in refs and re.fullmatch("[a-f0-9]{40}", oid),
+             "RELEASE_UNAVAILABLE")
+        refs[key] = oid
+    need(ref in refs and _repository("/repos/" + name) == name, "RELEASE_UNAVAILABLE")
+    return upstream, refs.get(ref + "^{}", refs[ref])
 
 
 def host_pin(cfg, directory):
@@ -122,19 +163,23 @@ for f in /root/solo-vps /root/.local/share/solo-vps /data/coolify /var/lib/solo-
     if test -e "$f" || test -L "$f"; then exit 2; fi
 done""", "CHECK_FRESH_HOST")
 
-    def prepare(self, commit):
-        need(re.fullmatch("[a-f0-9]{40}", commit), "RELEASE_UNAVAILABLE")
+    def prepare(self, upstream, commit):
+        need(upstream in UPSTREAMS and re.fullmatch("[a-f0-9]{40}", commit), "RELEASE_UNAVAILABLE")
         self.fresh()
         command = f"""set -eu
 umask 022
 export DEBIAN_FRONTEND=noninteractive GIT_TERMINAL_PROMPT=0
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=https
 apt-get -q -o APT::Update::Error-Mode=any update
 apt-get -y --no-remove --no-upgrade --no-install-recommends install make git python3 python3-yaml sudo ca-certificates openssh-client iproute2
 mkdir {ROOT}
-git clone -q --single-branch --depth 1 --branch {TAG} {UPSTREAM} {ROOT}
+git -c http.followRedirects=false clone -q --no-checkout --single-branch --depth 1 --branch {TAG} {upstream} {ROOT}
 cd {ROOT}
+test "$(git rev-parse --verify 'refs/tags/{TAG}^{{commit}}')" = {commit}
+git checkout -q --detach {commit}
 test "$(git rev-parse HEAD)" = {commit}
-test -z "$(git status --porcelain --ignored)"
+dirty=$(git status --porcelain --ignored)
+test -z "$dirty"
 bin/solo-vps setup --check --json >/dev/null"""
         self.command(command, "CHECK_FRESH_HOST_OR_SOURCE", timeout=900)
 

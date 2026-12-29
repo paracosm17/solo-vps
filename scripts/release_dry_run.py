@@ -189,6 +189,21 @@ V21_CONTRACT = {
     "experiments/topology/lab/v21_fault.py": ("def hold(", "def lost(", "def published("),
     "experiments/topology/lab/v21_backup.py": ("def timer(", "def partial(", "def recover("),
 }
+V211_CONTRACT = {
+    **V21_CONTRACT,
+    "releases/v2.1.1.md": ("smisla-net/solo-vps", "1385408074", "v2.1.0", "v2.1.1", "FULL_SOURCE"),
+    "scripts/operator_release.py": ("1385408074", "85677238", "375163361", "smisla-net/solo-vps",
+                                    "def _verify_origin(", "def _repository_scope("),
+    "scripts/operator_next.py": ('CLIENT_RELEASE = "v2.1.1"', *V21_CONTRACT["scripts/operator_next.py"][1:]),
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v2.1.1"', "1385408074", "def release_source(",
+                                                    "http.followRedirects=false"),
+    "skills/solo-vps-setup/SKILL.md": ("v2.1.1", "FULL_SOURCE", "worker status", "charts local"),
+    "skills/solo-vps-operator/SKILL.md": ("v2.1.1", "name: solo-vps-operator",
+                                          *V21_CONTRACT["skills/solo-vps-operator/SKILL.md"][2:]),
+    **{"docs/command-reference" + suffix + ".md": ('<a id="github-owner"></a>', "1385408074", "smisla-net/solo-vps",
+        "install --tag v2.1.1", "versions --offline") for suffix in ("", ".ru", ".zh")},
+    "experiments/topology/lab/v211_client.py": ("v2.1.0", "v2.1.1", "SIMULATED", "PUBLISHED", "--transferred"),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
@@ -202,6 +217,7 @@ CONTRACTS = {
     "v1.9.0": V19_CONTRACT,
     "v2.0.0": V20_CONTRACT,
     "v2.1.0": V21_CONTRACT,
+    "v2.1.1": V211_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"

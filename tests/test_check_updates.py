@@ -7,6 +7,14 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 
 class UpdateCheckTests(unittest.TestCase):
+    def test_online_solo_notes_use_verified_current_owner(self):
+        history = ("smisla-net/solo-vps", ["v2.0.0", "v2.1.0"])
+        with patch("scripts.check_updates.published_history", return_value=history), \
+                patch("scripts.check_updates.urlopen", side_effect=AssertionError("unverified fetch")):
+            value = report(ROOT, True, component="solo-vps")
+        release = value["upstream"]["solo-vps"]
+        self.assertEqual(release["release_notes"], "https://github.com/smisla-net/solo-vps/releases/tag/v2.1.0")
+
     def test_unreadable_git_is_not_reported_as_clean(self):
         with patch('scripts.check_updates.subprocess.run', return_value=subprocess.CompletedProcess(['git'], 1, '', '')):
             source = source_identity(ROOT)

@@ -13,6 +13,7 @@ v0.MINOR.PATCH   initial development
 v1.0.0           first stable supported baseline
 v2.0.0           operator interface and qualified deployment profiles
 v2.1.0           CPU and RAM history on new hosts, optional independent sensor and verified archives
+v2.1.1           verified GitHub repository ownership change for the client and setup skill
 ```
 
 For `v0.x.y`, compatibility is not guaranteed. Project convention is:
@@ -48,6 +49,12 @@ printf '%s\n' "$OUT"
 ```
 
 Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
+
+## v2.1.1 verification
+
+Run `make release-dry-run RELEASE_VERSION=v2.1.1`. Check the [launcher transition](command-reference.md#github-owner) on an unprivileged controller with a private temporary directory outside Git. Run `python3 -B experiments/topology/lab/v211_client.py --new "$COMMIT"` with the exact candidate commit. The test uses local Git objects for both versions. It simulates GitHub JSON and the host observation. Require exact restoration of the registration and unchanged SSH pin, inputs and reports. Retain the preceding host evidence after comparing the server files, playbooks and release manifest with v2.1.0. Repeat host checks if those inputs change.
+
+After publication and before transfer, repeat the command with `--published` to fetch both tags under the original owner. Verify both skill archives and checksums against the release commit. Once the repository moves, use `--transferred` instead. Check the new owner, both public tags and a simulated prior registration with the full v2.1.1 launcher. Both public modes exercise setup release resolution without SSH. Recheck the immutable refs and attachments separately. Verify the documentation site and legacy links separately. Keep existing remotes and registration records intact.
 
 ## v2.1.0 verification
 
@@ -141,7 +148,7 @@ A public release is blocked unless all applicable checks below are true:
 10. the release notes preserve supported scope, known limitations and ROADMAP blockers;
 11. the exact set of Git refs/history intended for publication has been scanned for local state and private-key material, followed by an independent secret scanner such as Gitleaks before the first push;
 12. the requested tag does not already exist;
-13. `make release-dry-run RELEASE_VERSION=v2.1.0` passes for this release;
+13. `make release-dry-run RELEASE_VERSION=v2.1.1` passes for this release;
 14. the owner explicitly approves the actual tag/release/publish action.
 
 The v0.1.0 candidate also needs the ROADMAP gates that a source dry run cannot prove: an independent clean-host replay of the rendered public Quick Start, a successful GitHub Pages deployment with correct EN/RU links, and an enabled private vulnerability-reporting channel whose public **Report a vulnerability** entry point is visible. The [core clean-user replay](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-09-28-clean-user-replay.md) at `0fdba7f` passed: logged bootstrap, SSH hardening, `verify-coolify`, full `verify`, `audit`, and a second `make platform` with `changed=0`, plus owner-reported HTTPS application and automatic deployment. Changes through `659a5a7` affect documentation, CSS, release metadata and a documentation-validator test only; the core V4 evidence carries forward. Review later candidate diffs for operational equivalence and repeat affected clean-host evidence if operational behavior changes. Lost-VPS reconstruction and the `4.1.2` → `4.3.21` transition retain their separate V3 evidence.

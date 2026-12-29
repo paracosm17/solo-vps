@@ -25,7 +25,7 @@
 
 В панели с HTTPS можно запустить готовый сервис, развернуть Docker-образ или подключить сборку из GitHub Actions.
 
-**[Solo VPS v2.1.0](releases/v2.1.0.md)** · [Графики CPU и RAM](docs/charts.ru.md) · [Как показать агенту роли серверов](docs/orientation.ru.md)
+**[Solo VPS v2.1.1](releases/v2.1.1.md)** · [Как обновить клиент при переезде GitHub](docs/command-reference.ru.md#github-owner) · [Графики CPU и RAM](docs/charts.ru.md) · [Как показать агенту роли серверов](docs/orientation.ru.md)
 
 Новая панель хранит 7 дней истории с шагом 10 секунд. Для узла без Docker можно закрепить в Coolify отдельную карточку с защищённой страницей и графиками в Logs. Для копий укажите своё S3-хранилище и проверьте [восстановление](docs/charts.ru.md#restore).
 
@@ -52,7 +52,7 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 | Следующая задача | С чего начать |
 | --- | --- |
-| Разобраться в действующей установке | Скачайте [навык оператора](https://github.com/paracosm17/solo-vps/releases/download/v2.1.0/solo-vps-operator.zip) и [проверьте содержимое](docs/orientation.ru.md). Агенту для разбора достаточно одного разрешённого ответа. Доступ к SSH и Docker ему не нужен. |
+| Разобраться в действующей установке | Скачайте [навык оператора](https://github.com/paracosm17/solo-vps/releases/download/v2.1.1/solo-vps-operator.zip) и [проверьте содержимое](docs/orientation.ru.md). Агенту для разбора достаточно одного разрешённого ответа. Доступ к SSH и Docker ему не нужен. |
 | Добавить мощности | Проверьте [реестр](docs/nodes.ru.md), [подготовьте узел](docs/workers.ru.md) и [сравните серверы](docs/advisor.ru.md). |
 | Перенести приложение | Сверьте [требования к сервису](docs/portable.ru.md), базу и файлы. Запланируйте перерыв и определите, какой экземпляр может записывать данные. |
 | Разрешить обслуживание | [Подготовьте одно изменение](docs/maintenance.ru.md). Если установку исправлений безопасности выполнит агент, [подпишите конкретную операцию](docs/delegation.ru.md). |
@@ -88,7 +88,7 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 | Компьютер | Windows PowerShell или Linux/WSL с SSH и SCP |
 | Домен | Возможность редактировать записи DNS |
 
-Выберите **один** путь установки. В [v2.1.0](releases/v2.1.0.md) ручная установка и мастер поддерживают оба выпуска Ubuntu.
+Выберите **один** путь установки. В [v2.1.1](releases/v2.1.1.md) ручная установка и мастер поддерживают оба выпуска Ubuntu.
 
 - **[Настройте VPS и Coolify вручную](https://docs.solo-vps.smisla.net/ru/quick-start/)**, если хотите контролировать каждый шаг. В инструкции указано, когда заполнить конфигурацию и проверить вход администратора.
 - **[Запустите мастер](docs/setup.ru.md)**, если удобнее отвечать на вопросы в терминале. Понадобятся два сеанса SSH и доступ к консоли провайдера. Первого владельца зарегистрируйте в браузере.
@@ -105,11 +105,11 @@ make setup → make apply → make secure → make platform → make verify
 
 ### Обслуживание и экспериментальные функции
 
-На зарегистрированном контроллере Linux из проверенной копии v2.1.0 запустите `bin/solo-vps next`. Команда проверит текущее состояние и последний отчёт. Если операция прервалась, сохраните журнал и [выясните причину](docs/agents.ru.md) перед повтором.
+На зарегистрированном контроллере Linux из проверенной копии v2.1.1 запустите `bin/solo-vps next`. Команда проверит текущее состояние и последний отчёт. Если операция прервалась, сохраните журнал и [выясните причину](docs/agents.ru.md) перед повтором.
 
 По умолчанию канал **Reviewed** устанавливает [Coolify 4.7.10](config/coolify-release.yml). Экспериментальные **навык установки и Coolify Stable требуют Ubuntu 24.04 amd64**. Применяйте Stable только на одноразовых серверах. Переход 4.7.10 → 4.7.11 проверяли [на частных виртуальных машинах](reviews/2026-12-17-solo-vps-test-lab.md). Если действующую панель 4.7.11 уже перенесли, проверьте [условия восстановления управления](https://docs.solo-vps.smisla.net/ru/move/#recover-management).
 
-Для нового тестового VPS можно [скачать навык v2.1.0](https://github.com/paracosm17/solo-vps/releases/download/v2.1.0/solo-vps-setup.zip), [проверить его и подготовить приватный файл](docs/agents.ru.md). Передайте агенту только путь к файлу. Полную установку с `--apply` и публичным DNS ещё предстоит проверить.
+Для нового тестового VPS можно [скачать навык v2.1.1](https://github.com/paracosm17/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip), [проверить его и подготовить приватный файл](docs/agents.ru.md). Передайте агенту только путь к файлу. Полную установку с `--apply` и публичным DNS ещё предстоит проверить.
 
 Попробуйте [офлайн-демо](experiments/topology/README.md) на вымышленных данных. Для действующей установки сначала проверьте [условия Mini](https://docs.solo-vps.smisla.net/ru/mini/).
 
@@ -124,7 +124,7 @@ make setup → make apply → make secure → make platform → make verify
 | Сделать копию базы или сервера | [PostgreSQL](https://docs.solo-vps.smisla.net/ru/operations/postgresql-backups/) · [Внешние копии](https://docs.solo-vps.smisla.net/ru/operations/offsite-backups/) |
 | Проверить, что сохранится при переезде | [Опись для переезда](docs/move.ru.md) (предварительная версия) |
 | Проверить существующую инфраструктуру | [Режим наблюдения](docs/existing.ru.md) |
-| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v2.1.0) |
+| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v2.1.1) |
 | Добавить уведомления, историю логов или метрики | [Uptime](https://docs.solo-vps.smisla.net/ru/operations/external-uptime/) · [Логи](https://docs.solo-vps.smisla.net/ru/operations/observability/) · [Метрики](https://docs.solo-vps.smisla.net/ru/operations/metrics/) |
 | Обновить или восстановить установку | [Как обновиться](https://docs.solo-vps.smisla.net/ru/operations/updates/) · [Восстановление VPS](https://docs.solo-vps.smisla.net/ru/disaster-recovery/) |
 | Найти нужную команду | [Справочник команд](https://docs.solo-vps.smisla.net/ru/command-reference/) |

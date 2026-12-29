@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock
 
 from scripts.operator_release import ReleaseError
-from scripts.prepare_source_update import SourceUpdateError, candidate_state, prepare, prepare_candidate
+from scripts.prepare_source_update import SourceUpdateError, candidate_state, git, prepare, prepare_candidate
 
 
 COMMIT = "a" * 40
@@ -144,6 +144,30 @@ class PrepareSourceUpdateTests(unittest.TestCase):
         self.assertEqual(reused, target)
         self.assertFalse(any(call[0] == "clone" for call in self.git_calls))
 
+    def test_transfer_preserves_completed_marker_and_uses_current_name_for_fresh_clones(self):
+        moved = lambda tag: dict(self.resolver(tag), repository="smisla-net/solo-vps")
+        for tag, resolver in (("v0.2.8", self.resolver), ("v0.2.9", moved)):
+            target = prepare_candidate(self.current, tag, git_runner=self.fake_git, release_resolver=resolver,
+                                       release_verifier=self.verifier)
+            clone = next(cmd for cmd in self.git_calls if cmd[0] == "clone")
+            self.assertEqual(clone[-2], "https://github.com/" + resolver(tag)["repository"] + ".git")
+            marker = self.parent / f".solo-vps-{tag}.candidate.json"
+            before = (marker.read_bytes(), marker.stat().st_ino)
+            self.assertEqual(json.loads(before[0])["repository"], IDENTITY["repository"])
+            self.git_calls.clear()
+            self.assertEqual(candidate_state(self.current, tag, resolver=moved, verifier=self.verifier), "SOURCE_STAGED")
+            self.assertEqual(prepare_candidate(self.current, tag, git_runner=self.fake_git,
+                                               release_resolver=moved, release_verifier=self.verifier), target)
+            self.assertFalse(any(cmd[0] == "clone" for cmd in self.git_calls))
+            self.assertEqual((marker.read_bytes(), marker.stat().st_ino), before)
+
+    def test_other_repository_is_refused_before_marker_and_clone(self):
+        with self.assertRaises(SourceUpdateError):
+            prepare_candidate(self.current, "v0.2.8", git_runner=self.fake_git,
+                              release_resolver=lambda tag: dict(self.resolver(tag), repository="smisla-net/solo-vps-demo"))
+        self.assertFalse(any(cmd[0] == "clone" for cmd in self.git_calls))
+        self.assertEqual(list(self.parent.iterdir()), [self.current])
+
     def test_never_overwrites_colliding_or_unfinished_paths(self):
         target = self.parent / "solo-vps-v0.2.8"
         target.mkdir()
@@ -240,6 +264,16 @@ class PrepareSourceUpdateTests(unittest.TestCase):
 
 
 class PublicMakePrepareSourceUpdateTests(unittest.TestCase):
+    def test_clone_uses_https_without_ambient_configuration_or_redirects(self):
+        with unittest.mock.patch("scripts.prepare_source_update.subprocess.run") as run:
+            run.return_value.returncode = 0
+            git("clone", "https://github.com/smisla-net/solo-vps.git", "source", cwd=Path("/tmp"))
+        argv = run.call_args.args[0]
+        self.assertLess(argv.index("http.followRedirects=false"), argv.index("clone"))
+        self.assertEqual(run.call_args.kwargs["env"]["GIT_ALLOW_PROTOCOL"], "https")
+        self.assertEqual(run.call_args.kwargs["env"]["GIT_CONFIG_GLOBAL"], "/dev/null")
+        self.assertEqual(run.call_args.kwargs["env"]["GIT_CONFIG_NOSYSTEM"], "1")
+
     def test_preserves_exact_tag_contract_for_old_releases_and_rejects_collision(self):
         with tempfile.TemporaryDirectory() as directory:
             current = Path(directory) / "solo-vps"
@@ -254,15 +288,24 @@ class PublicMakePrepareSourceUpdateTests(unittest.TestCase):
                     return ""
                 if arguments[0] == "clone":
                     return ""
+                if arguments[0] == "checkout":
+                    return ""
                 if arguments[0] == "describe":
                     return "v0.1.0"
                 raise AssertionError(arguments)
-            with unittest.mock.patch("scripts.prepare_source_update.git", side_effect=fake_git):
+            released = dict(tag="v0.1.0", commit=COMMIT, repository="smisla-net/solo-vps")
+            with unittest.mock.patch("scripts.prepare_source_update.git", side_effect=fake_git), \
+                    unittest.mock.patch("scripts.prepare_source_update.resolve_release", return_value=released) as remote, \
+                    unittest.mock.patch("scripts.prepare_source_update.verify_checkout") as verified:
                 self.assertEqual(prepare(current, "v0.1.0"), target)
                 target.mkdir()
                 with self.assertRaisesRegex(SourceUpdateError, "already exists"):
                     prepare(current, "v0.1.0")
             self.assertEqual(calls[2][:5], ("clone", "--branch", "v0.1.0", "--depth", "1"))
+            self.assertEqual(calls[2][-2], "https://github.com/smisla-net/solo-vps.git")
+            self.assertEqual(calls[3], ("checkout", "--detach", COMMIT))
+            remote.assert_called_once_with("v0.1.0")
+            verified.assert_called_once_with(target, COMMIT)
 
     def test_preserves_existing_public_make_dirty_checkout_guard(self):
         with tempfile.TemporaryDirectory() as directory:
