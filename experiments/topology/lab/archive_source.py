@@ -4,7 +4,9 @@ from pathlib import Path
 import json
 import re
 import shlex
+import subprocess
 import sys
+import tempfile
 
 # New network locators always come from the checked-in controller. Installed
 # releases before v2.1.1 compare the literal local origin even offline.
@@ -24,6 +26,34 @@ def checked(pins):
         if result != dict(repository=current.PUBLISHER, tag=tag, commit=sha):
             raise RuntimeError("historical tag did not match the organization")
     print("PASS organization tag pins. Historical CLI uses offline resolution.", flush=True)
+
+
+def released(tag, sha):
+    """Verify the archived version independently of the lab driver revision."""
+    if not re.fullmatch(r"v2\.[01]\.0", tag) or not re.fullmatch("[a-f0-9]{40}", sha):
+        raise ValueError("expected the full archived commit")
+    actual = subprocess.check_output(["git", "rev-parse", "--verify", tag + "^{commit}"],
+                                     cwd=ROOT, text=True).strip()
+    if actual != sha:
+        raise RuntimeError("checkout is missing the expected tag")
+    checked({tag: sha})
+
+
+def bundle(tag, sha):
+    """Export a detached HEAD for the lab without changing the current checkout."""
+    import pair
+    released(tag, sha)
+    dest = pair.HOME / ("controller.bundle" if tag == "v2.0.0" else "published.bundle")
+    with tempfile.TemporaryDirectory(dir=pair.HOME) as d:
+        target = Path(d) / "source"
+        subprocess.run(["git", "clone", "-q", "--no-checkout", "--shared", "--no-tags",
+                        "--", ROOT, target], check=True)
+        subprocess.run(["git", "update-ref", "--no-deref", "HEAD", sha], cwd=target, check=True)
+        out = Path(d) / "release.bundle"
+        subprocess.run(["git", "bundle", "create", out, "HEAD"], cwd=target, check=True)
+        if pair.lab.output("git", "bundle", "list-heads", out, cwd=ROOT) != sha + " HEAD":
+            raise RuntimeError("unexpected bundle")
+        dest.hardlink_to(out)
 
 
 def local_origin(tree):

@@ -84,6 +84,14 @@ umask 077
 python3 -Bu v19_client.py
 ```
 
-The script creates a synthetic v1.2.0 registration with a documentation address. It selects each published version through v1.8.0 and selects the original release again. Each transition uses the previous controller's installer, the local Git objects and the public tag identity. It checks installed contents, file permissions, launcher target and help. The registered source, reports, inventory and SSH pin must remain unchanged. No connection to the example host is made. This is a compact CLI selection test. It does not upgrade or roll back a server, a registered playbook or a running job.
+The script creates a synthetic v1.2.0 registration with a documentation address. It selects each published version through v1.8.0 and selects the original release again.
+
+Запускайте текущий драйвер из `main`. Он сверяет теги с организацией, затем передаёт закреплённые SHA прежним установщикам для автономной проверки локальных объектов Git.
+
+Run the current driver from `main`. It verifies tags with the organization and supplies the pinned commits to the previous installers for an offline check of local Git objects.
+
+请从 `main` 运行当前驱动程序。它会向组织核验标签，并向旧安装程序提供固定提交，离线检查本地 Git 对象。
+
+It checks installed contents, file permissions, launcher target and help. The registered source, reports, inventory and SSH pin must remain unchanged. No connection to the example host is made. This is a compact CLI selection test. It does not upgrade or roll back a server, a registered playbook or a running job.
 
 After v1.9.0 is public, repeat with `python3 -Bu v19_client.py --published-commit "$RELEASE_COMMIT"`, using an independently verified 40-character commit for that tag. The extra step runs the installed v1.9.0 launcher without site packages on a synthetic private recovery status before returning to v1.2.0. A rate-limit error is a stop. Let the public API quota recover before repeating.

@@ -1,6 +1,5 @@
 """Check a real administrator's single-host registration on an isolated guest."""
 import json
-import re
 import sys
 
 import copy_data
@@ -49,9 +48,10 @@ test ! -e /var/lib/solo-vps/operation-guard/stable-job.json""")
 
 def published(revision):
     """Run once on a fresh guided host after a real release, without a delegated job."""
-    need(re.fullmatch("[a-f0-9]{40}", revision) and
-         revision == p.lab.output("git", "rev-parse", "HEAD", cwd=p.ROOT), "check the public release id")
+    import archive_source
+    archive_source.released("v2.0.0", revision)
     grants.real_guest()
+    grants.root('test "$(git -C /root/solo-vps rev-parse HEAD)" = ' + revision)
     grants.root("""for path in /etc/sudoers.d/solo-agent-lab /var/lib/solo-vps-agent/permission.json \\
 /var/lib/solo-vps/operation-guard/{reservation,stable-job,ansible-writer}.json; do
  test ! -e "$path" && test ! -L "$path" || exit 1

@@ -158,25 +158,31 @@ If a sensor is replaced mid-check, inspect it and its endpoint before running th
 
 ## Check the compact client on a separate account
 
-Use an unprivileged Linux account, a clean checkout with both commits and the public release API. The driver creates and cleans an isolated home. `OLD` is the independently verified v1.9.0 commit. Run the first command on the candidate. Run the second from the final public v2.0.0 checkout only after checking the real release commit `NEW`.
+Для повторной проверки запустите актуальный драйвер из чистой копии `main`, содержащей оба тега и тег `v2.1.1`. На непривилегированной учётной записи Linux задайте `OLD` и `NEW` независимо сверенными полными SHA для 1.9.0 и 2.0.0. Драйвер проверяет теги у организации. За загрузку отвечает проверенный клиент 2.1.1. Для старых программ локальный адаптер воспроизводит прежний адрес и подставляет сверенные SHA без обращения к старому API.
+
+Use an unprivileged Linux account and the current driver in a clean `main` checkout with both historical tags and `v2.1.1`. Set `OLD` and `NEW` to the independently verified full commits for 1.9.0 and 2.0.0. The driver checks tags at the organization. The verified 2.1.1 bridge fetches the bundles. An offline adapter supplies the legacy local origin and the verified tag results to older programs.
+
+请在非特权 Linux 账户下运行干净 `main` 副本中的当前驱动程序。副本必须包含两个旧标签和 `v2.1.1`。将 `OLD` 和 `NEW` 设为独立核验的 1.9.0 和 2.0.0 完整提交 SHA。驱动程序会向组织核对标签，已核验的 2.1.1 客户端负责下载。离线适配器为旧程序提供本地旧源标识和已核验的提交，无需访问旧 API。
 
 ```bash
-python3 -Bu v20_client.py --old "$OLD" --new "$(git rev-parse HEAD)"
 python3 -Bu v20_client.py --old "$OLD" --new "$NEW" --published
 ```
 
-The first run substitutes the unreleased tag lookup. The second uses the previous installed client to fetch the public v2.0.0 bundle and the new client to fetch v1.9.0. In each case, verify the installation manifest, launcher, saved-response behavior, registration, report files and SSH pin. There is no connection to the synthetic registered address.
-
 ## Verify the registered source after publication
 
-Use a **new**, empty marked lab as in the first section, from the verified public 2.0.0 commit. Set `NEW` to that commit. Stop after creating `controller.bundle` and checking its commit. Instead of the three-host scenario, boot one private Ubuntu 24.04 VM. Keep all test credentials in the marked directory. Reserve sufficient public API quota for the release checks. Do not repeat registration or remove receipts to bypass a refusal.
+Для проверки регистрации используйте новый пустой стенд с меткой из первого раздела. Перед созданием `controller.bundle` выполните блок ниже. Драйвер сохраняет текущую ревизию, в ВМ попадёт 2.0.0. Проверьте запас запросов GitHub API. При отказе сохраните квитанции и остановитесь.
+
+Use a new, empty marked lab as in the first section. Stop before creating `controller.bundle` and run the block below. The driver stays current and the guest gets 2.0.0. Reserve enough public API quota. Keep receipts and stop on a refusal.
+
+请按照第一节新建带标记的空环境。在创建 `controller.bundle` 前运行以下命令。驱动程序保持当前版本，虚拟机使用 2.0.0。请确认 GitHub API 配额足够。遇到拒绝时保留回执并停止。
 
 ```bash
-test "$(git rev-parse HEAD)" = "$NEW"
 python3 -Bu - "$NEW" <<'PY'
 import sys
+import archive_source
 import v17_agent as job
 job.BASE = sys.argv[1]
+archive_source.bundle("v2.0.0", job.BASE)
 job.prepare()
 PY
 python3 -Bu v20_upgrade.py published "$NEW"
