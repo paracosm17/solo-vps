@@ -90,7 +90,8 @@ def fingerprint(role):
     if role == "sensor":
         files += ["scripts/chart_sensor.py", "metrics/sensor.py"]
     else:
-        files += ["metrics/service.php", "scripts/chart_local.py"]
+        files += ["metrics/service.php", "scripts/chart_local.py",
+                  "metrics/view/index.html", "metrics/view/charts.css", "metrics/view/charts.js"]
     return digest(encode({name: digest((ROOT / name).read_bytes()) for name in files}))
 
 
@@ -110,6 +111,7 @@ def execute(args):
             return chart_probe.inspect(kit, read(folder / PASSWORD, 64))
         require(os.geteuid() == os.getuid() == 0, "ROOT_REQUIRED")
         from scripts import chart_service
+        chart_service.protected(ROOT)
         role = args.role
         path = folder / (SENSOR if role == "sensor" else VIEWER)
         content = read(path)

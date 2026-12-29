@@ -4,6 +4,7 @@ Standard library only. The process which opens a live database owns its private
 directory. Do not load a database into the backup operator's process.
 """
 from contextlib import closing, contextmanager
+import ctypes
 import hashlib
 import hmac
 import json
@@ -13,6 +14,7 @@ import re
 import secrets
 import sqlite3
 import stat
+import sys
 import tempfile
 import time
 
@@ -113,10 +115,11 @@ def proof(key, body, *, response=False):
 def challenge(alias, key, body, signature, stamp):
     check(signature.isascii() and hmac.compare_digest(proof(key, body), signature))
     data = decode(body)
-    check(type(data) is dict and set(data) == {"node", "nonce", "sent_ms"} and data["node"] == alias)
+    check(type(data) is dict and set(data) == {"node", "nonce", "sent_ms", "sample"} and data["node"] == alias)
     check(type(data["sent_ms"]) is int and abs(data["sent_ms"] - stamp) <= 60_000)
     check(GENERATION.fullmatch(data["nonce"]))
-    return data["nonce"]
+    check(data["sample"] is None or re.fullmatch("[0-9a-f]{64}", data["sample"]))
+    return data["nonce"], data["sample"]
 
 
 def authenticate(alias, key, body, signature, stamp):
@@ -158,8 +161,18 @@ def create(path, alias, rows=(), stamp=None):
             check(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
             check(db.execute("SELECT * FROM history ORDER BY timestamp").fetchall() == list(map(tuple, rows)))
         check(not any(p.name.startswith(path.name + "-") for p in path.parent.iterdir()))
-        os.link(stage, path, follow_symlinks=False)
+        with stage.open("rb") as stream:
+            os.fsync(stream.fileno())
+        # Linux RENAME_NOREPLACE publishes a single link even if killed immediately.
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
+        check(rename(-100, os.fsencode(stage), -100, os.fsencode(path), 1) == 0)
     sync(path.parent)
+
+
+def reopen(path, alias):
+    """A hot rollback journal requires an initial read/write connection after a crash."""
+    with database(path, alias, writer=True) as (db, _):
+        check(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
 
 
 @contextmanager
@@ -236,3 +249,19 @@ def endpoint(host):
     return bool(type(host) is str and 0 < len(host) <= 253 and re.fullmatch(
         r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}", host)
         and not host.endswith((".local", ".localhost", ".internal")))
+
+
+def export(alias):
+    """The backup helper invokes this in a child with only the receiver's UID."""
+    check(os.geteuid() == os.getuid() != 0 and not os.getgroups() and NODE.fullmatch(alias))
+    path = Path("/opt/solo-vps-charts") / alias / "state/history.sqlite"
+    raw = encode(window(path, alias, now(), archive=True))
+    check(len(raw) <= 4 << 20)
+    sys.stdout.buffer.write(raw)
+
+
+if __name__ == "__main__":
+    try:
+        export(*sys.argv[1:])
+    except Exception:
+        sys.exit(2)

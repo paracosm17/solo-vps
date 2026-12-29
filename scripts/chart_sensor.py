@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 
+from metrics import series
 from scripts import chart_probe
 from scripts.chart_service import FILES, platform_release, protected, sync, write_file
 from scripts.existing_common import Stop, decode, digest, encode, publish, read, require, save
@@ -18,6 +19,7 @@ NAME = "solo-vps-sensor"
 BASE = Path("/opt") / NAME
 UNIT = Path("/etc/systemd/system") / (NAME + ".service")
 STATE = Path("/var/lib") / NAME
+RUNTIME = Path("/run") / NAME
 ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": "/nonexistent", "SYSTEMD_PAGER": ""}
 FOREIGN = ("/etc/solo-vps-worker", "/var/lib/solo-vps/operation-guard", "/etc/solo-vps",
            "/data/coolify", "/run/docker.sock", "/usr/bin/docker", "/usr/local/bin/docker")
@@ -35,6 +37,8 @@ DynamicUser=yes
 User={NAME}
 StateDirectory={NAME}
 StateDirectoryMode=0700
+RuntimeDirectory={NAME}
+RuntimeDirectoryMode=0700
 LoadCredential=ingest:{BASE}/private/ingest
 ExecStart=/usr/bin/python3 -IBu {BASE}/sensor.py {kit['node']} {kit['site']}
 Restart=on-failure
@@ -76,7 +80,7 @@ def system(*args):
 
 def properties():
     fields = ("FragmentPath", "DropInPaths", "NeedDaemonReload", "LoadState", "ActiveState",
-              "SubState", "UnitFileState", "MainPID", "NRestarts", "Id", "User", "DynamicUser")
+              "SubState", "UnitFileState", "MainPID", "NRestarts", "Id", "User", "DynamicUser", "InvocationID")
     raw = system("show", UNIT.name, "--property=" + ",".join(fields))
     values = dict(line.split("=", 1) for line in raw.splitlines())
     require(set(values) == set(fields) and values["Id"] == UNIT.name, "CHECK_SYSTEMD")
@@ -91,7 +95,7 @@ def independent():
 
 
 def pristine():
-    require(not any(os.path.lexists(p) for p in (BASE, STATE, STATE.parent / "private" / NAME, UNIT,
+    require(not any(os.path.lexists(p) for p in (BASE, STATE, STATE.parent / "private" / NAME, RUNTIME, UNIT,
             UNIT.with_suffix(".service.d"), UNIT.parent / "multi-user.target.wants" / UNIT.name)),
             "INSPECT_INSTALL")
     for lookup in (pwd.getpwnam, grp.getgrnam):
@@ -179,6 +183,28 @@ def host_lock():
         os.close(fd)
 
 
+def sample_id(row, after):
+    uid = pwd.getpwnam(NAME).pw_uid
+    require(uid > 0 and series.GENERATION.fullmatch(row["InvocationID"]), "CHECK_COLLECTOR")
+    path = RUNTIME / "sample"
+    try:
+        folder = RUNTIME.lstat()
+        require(stat.S_ISDIR(folder.st_mode) and folder.st_uid == uid and stat.S_IMODE(folder.st_mode) == 0o700,
+                "SENSOR_FILES")
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == uid and stat.S_IMODE(info.st_mode) == 0o600
+                and info.st_size <= 256 and info.st_nlink in (0, 1), "SENSOR_FILES")
+        sample = series.decode(stream.read(257))
+    point = sample["point"]
+    series.validate([point], series.now())
+    require(point[3] == "proc" and sample["invocation"] == row["InvocationID"], "CHECK_COLLECTOR")
+    return series.digest(series.encode(point)) if point[0] > after else None
+
+
 def sensor(kit, binding, action, approval, recheck):
     with host_lock():
         independent()
@@ -195,7 +221,8 @@ def sensor(kit, binding, action, approval, recheck):
             effective(kit, ticket, running=True)
         key = digest(encode(ticket))
         require(action != "apply" or approval == key, "PLAN_CHANGED")
-        _, start = chart_probe.probe(kit)
+        chart_probe.probe(kit)
+        start = series.now()
         recheck()
         if new:
             if action == "plan":
@@ -204,11 +231,15 @@ def sensor(kit, binding, action, approval, recheck):
             require(action == "apply" and approval == key, "PLAN_CHANGED")
             install(kit, ticket, recheck)
         initial = effective(kit, ticket, running=True)
-        deadline = time.monotonic() + (115 if new else 45)
+        deadline = time.monotonic() + (115 if new else 65)
+        sample = None
         while True:
-            latest = chart_probe.probe(kit)
-            if latest[0] >= 3 and latest[1] > start:
-                break
+            sample = sample or sample_id(initial, start)
+            if sample:
+                latest = chart_probe.report(kit, sample)
+                if latest[0] >= 3 and latest[2]:
+                    break
+            require(properties() == initial, "SENSOR_CHANGED")
             require(time.monotonic() < deadline, "CHECK_DELIVERY")
             time.sleep(6)
         require(effective(kit, ticket, running=True) == initial, "SENSOR_CHANGED")

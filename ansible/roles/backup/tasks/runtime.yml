@@ -29,6 +29,17 @@
     group: root
     mode: "0644"
 
+- name: Install the unprivileged chart reader and registry checker
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../{{ item.src }}"
+    dest: "{{ solo_vps_backup_runtime_dir }}/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { src: metrics/series.py, dest: chart_series.py }
+    - { src: scripts/chart_archive.py, dest: chart_archive.py }
+
 - name: Install the Solo VPS restic operational runtime
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../../scripts/restic_runtime.py"

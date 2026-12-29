@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from unittest.mock import patch
 
 import pair as p
 
@@ -19,6 +20,29 @@ KIT = "/root/solo-charts"
 ROLES = {"prod": "viewer", "edge": "sensor"}
 PROGRAM = "/root/charts-source"
 IP = "192.168.247.2"
+
+
+def guided(version, bundle):
+    """Same wizard on either signed Ubuntu base. The second role runs on the other base."""
+    import v13_single
+    check(version in ("24.04", "26.04") and re.fullmatch("[a-z]+", bundle), "base or bundle")
+    archive = p.HOME / (bundle + ".bundle")
+    sha = p.lab.output("git", "rev-parse", "HEAD", cwd=p.ROOT)
+    check(p.lab.output("git", "bundle", "list-heads", archive, cwd=p.ROOT) == sha + " HEAD", "source")
+    p.BASE = sha
+    p.start("prod", p.lab.image(p.HOME, version)[0], expansion=True)
+    p.pin("prod")
+    p.invoke("prod", '. /etc/os-release; test "$ID:$VERSION_ID" = ubuntu:' + version, root=True)
+    p.source(archive)
+    for name in ("prepare", "secure", "platform"):
+        v13_single.wizard(name)
+    command("prod", """test "$(cat /etc/solo-vps-chart-default)" = cpu-ram-v1
+test "$(docker exec coolify-db sh -c 'psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) FROM users"')" = 0""")
+    print("PASS default before first owner", version, sha)
+    p.fixture("owner", "proxy", "route", "sentinel", "application")
+    v13_single.wizard("verify")
+    v13_single.replay()
+    v13_single.replay(("bootstrap", "verify", "audit"))
 
 
 def command(node, cmd, data=b"", *, success=True):
@@ -157,6 +181,27 @@ rm /run/chart-lab-sockets""")
     print("PASS no Docker, backup profile or listening socket on sensor, unprivileged process")
 
 
+def owner():
+    # Only change the lab's resolver and trust anchor. The controller keeps
+    # the password and uses the published viewer name and SNI throughout.
+    import socket
+    from scripts import operator_charts
+    original = socket.getaddrinfo
+
+    def forward(host, port, *args, **kwargs):
+        check((host, port) == (SITE, 443), "unexpected HTTPS target")
+        return original("127.0.0.1", p.port("prod", True), *args, **kwargs)
+
+    ca = command("prod", "cat /usr/local/share/ca-certificates/solo-charts.crt").stdout
+    with tempfile.TemporaryDirectory(dir=p.HOME) as tmp:
+        path = Path(tmp) / "ca.crt"
+        path.write_bytes(ca)
+        with patch.dict(os.environ, SSL_CERT_FILE=str(path)), patch.object(socket, "getaddrinfo", forward):
+            data = operator_charts.execute(type("Owner", (), {"action": "check", "state": OWNER})())
+    check(data["reason_code"] == "CHARTS_VERIFIED", "owner read")
+    print("PASS owner check", data["first"], data["second"])
+
+
 if __name__ == "__main__":
     for stage in sys.argv[1:]:
         if stage == "viewer":
@@ -165,5 +210,9 @@ if __name__ == "__main__":
             apply("edge", "SENSOR_READY")
         elif stage == "boot":
             p.start("edge", p.lab.image(p.HOME, "24.04")[0])
+        elif stage == "boot26":
+            p.start("edge", p.lab.image(p.HOME, "26.04")[0])
+        elif stage == "owner":
+            owner()
         else:
             {"prepare": prepare, "source": source, "pair": pair, "verify": verify}[stage]()

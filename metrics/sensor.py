@@ -7,7 +7,10 @@ from pathlib import Path
 import re
 import sqlite3
 import ssl
+import stat
+import struct
 import sys
+import tempfile
 import threading
 import time
 
@@ -16,6 +19,50 @@ if __package__:
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import series as s
+
+
+def systemd_acl(fd, rights):
+    """Ubuntu systemd grants the dynamic user a named ACL, not ordinary group access."""
+    uid = os.geteuid()
+    info = os.fstat(fd)
+    s.check(uid != 0 and info.st_uid == info.st_gid == 0 and stat.S_IMODE(info.st_mode) == rights * 0o110)
+    acl = os.getxattr(fd, "system.posix_acl_access")
+    unknown = 0xffffffff
+    s.check(acl[:4] == struct.pack("<I", 2)
+            and list(struct.iter_unpack("<HHI", acl[4:])) == [
+                (1, rights, unknown), (2, rights, uid), (4, 0, unknown), (16, rights, unknown), (32, 0, unknown)])
+
+
+def credential():
+    path = Path(os.environ["CREDENTIALS_DIRECTORY"])
+    s.check(path == Path("/run/credentials/solo-vps-sensor.service") and path.resolve(strict=True) == path)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        handle = os.open("ingest", os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=fd)
+        with os.fdopen(handle, "rb") as stream:
+            info = os.fstat(handle)
+            s.check(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size == 32
+                    and os.fstatvfs(handle).f_flag & os.ST_RDONLY)
+            if info.st_uid == os.geteuid():
+                s.check(stat.S_IMODE(info.st_mode) == 0o400)
+            else:
+                systemd_acl(fd, 5)
+                systemd_acl(handle, 4)
+            value = stream.read(33)
+            s.check(len(value) == 32 and os.fstat(handle).st_ctime_ns == info.st_ctime_ns)
+            return value
+    finally:
+        os.close(fd)
+
+
+def publish(folder, point, invocation):
+    # A short-lived receipt allows the local CLI to check the exact new sample
+    # at the peer, without opening this process's SQLite as root.
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        name = Path(temp) / "sample"
+        with name.open("xb") as stream:
+            stream.write(s.encode(dict(invocation=invocation, point=point)))
+        os.replace(name, folder / "sample")
 
 
 def percent(amount, total):
@@ -101,7 +148,11 @@ def uploader(path, alias, site, key):
 def main(node, site):
     os.umask(0o077)
     s.check(os.geteuid() != 0 and s.NODE.fullmatch(node) and s.endpoint(site))
-    key = s.secret(Path(os.environ["CREDENTIALS_DIRECTORY"]) / "ingest", 32)
+    key = credential()
+    runtime = Path(os.environ["RUNTIME_DIRECTORY"])
+    s.private(runtime, True)
+    invocation = os.environ["INVOCATION_ID"]
+    s.check(s.GENERATION.fullmatch(invocation))
     # systemd DynamicUser may make /var/lib/NAME a symlink to a private directory.
     folder = Path(os.environ["STATE_DIRECTORY"]).resolve(strict=True)
     s.private(folder, True)
@@ -110,8 +161,7 @@ def main(node, site):
     fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
     if not os.path.lexists(path):
         s.create(path, node)
-    with s.database(path, node) as (db, _):
-        s.check(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
+    s.reopen(path, node)
     sender = threading.Thread(target=uploader, args=(path, node, site, key), daemon=True)
     sender.start()
     previous, last = read(), time.monotonic()
@@ -122,6 +172,7 @@ def main(node, site):
         point = sample(previous, current, stamp, start - last)
         if point is not None:
             s.accept(path, node, [point], stamp)
+            publish(runtime, point, invocation)
         previous, last = current, start
 
 

@@ -79,8 +79,8 @@ def files():
     return {name: (FILES / name).read_bytes() for name in PAYLOAD}
 
 
-def service_pin():
-    return digest(encode({name: digest(data) for name, data in files().items()}))
+def service_pin(payload):
+    return digest(encode({name: digest(data) for name, data in payload.items()}))
 
 
 def machine():
@@ -181,6 +181,8 @@ def write_file(path, content, mode=0o444, uid=0):
 def store(kit, user, ticket):
     # The new directory is also the durable single-dispatch marker. Never
     # recreate an application when the panel answer or the receipt goes missing.
+    reviewed = files()
+    require(service_pin(reviewed) == ticket["service"], "PLAN_CHANGED")
     if not os.path.lexists(BASE):
         BASE.mkdir(mode=0o755)
         BASE.chmod(0o755)
@@ -191,7 +193,7 @@ def store(kit, user, ticket):
         slot.mkdir(mode=0o700)
         for name in ("app", "app/view", "keys", "state", "receipt"):
             (slot / name).mkdir(mode=0o700)
-        for name, content in files().items():
+        for name, content in reviewed.items():
             write_file(slot / "app" / name, content)
         for name, value in private_files(kit).items():
             write_file(slot / "keys" / name, value, 0o400, user)
@@ -225,7 +227,9 @@ def matches(slot, kit, uid, ticket):
     state = (slot / "state").lstat()
     require(stat.S_ISDIR(state.st_mode) and stat.S_IMODE(state.st_mode) == 0o700
             and state.st_uid == state.st_gid == uid and available(uid), "UID_CONFLICT")
-    for directory, data, user, mode in (("app", files(), 0, 0o444), ("keys", private_files(kit), uid, 0o400)):
+    reviewed = files()
+    require(service_pin(reviewed) == ticket["service"], "CHECK_FILES")
+    for directory, data, user, mode in (("app", reviewed, 0, 0o444), ("keys", private_files(kit), uid, 0o400)):
         for name, value in data.items():
             path = slot / directory / name
             st = path.lstat()
@@ -268,7 +272,7 @@ def prepare(kit, hist, current, panel, binding):
     profile = spec(kit, uid, hist["admin"], current)
     pin = invoke(panel, profile, "plan")["pin"]
     require(not os.path.lexists(BASE / kit["node"]), "INSPECT_INSTALL")
-    return dict(binding, panel=panel, service=service_pin(), uid=uid, pair=pin,
+    return dict(binding, panel=panel, service=service_pin(files()), uid=uid, pair=pin,
                 installation=hist["installation_id"], profile=digest(encode(profile)),
                 inventory=dry_inventory())
 
@@ -280,7 +284,7 @@ def ticket_at(slot, binding, hist):
     require(set(ticket) == set(binding) | fields and type(ticket["uid"]) is int
             and 60001 <= ticket["uid"] <= 60064 and all(HEX.fullmatch(ticket[f])
             for f in ("panel", "pair", "profile", "inventory"))
-            and ticket["service"] == service_pin() and ticket["installation"] == hist["installation_id"]
+            and ticket["service"] == service_pin(files()) and ticket["installation"] == hist["installation_id"]
             and all(ticket[k] == v for k, v in binding.items() if k != "boot"), "INSPECT_INSTALL")
     return ticket
 

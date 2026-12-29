@@ -142,10 +142,11 @@ class Request(BaseHTTPRequestHandler):
             s.check(len(raw) == int(size))
             stamp = s.now()
             if self.path == s.PROBE:
-                nonce = s.challenge(server.node, server.key, raw, signed, stamp)
+                nonce, sample = s.challenge(server.node, server.key, raw, signed, stamp)
                 samples = s.window(server.db, server.node, stamp, duration=180_000)["points"]
                 active = [p[0] for p in samples if p[3] == "proc"]
-                data = s.encode(dict(nonce=nonce, recent=len(active), latest=max(active, default=0)))
+                matched = bool(sample) and any(s.digest(s.encode(p)) == sample for p in samples)
+                data = s.encode(dict(nonce=nonce, recent=len(active), latest=max(active, default=0), matched=matched))
                 return 200, data, "history.json", None, s.proof(server.key, data, response=True)
             rows = s.authenticate(server.node, server.key, raw, signed, stamp)
             epoch = s.accept(server.db, server.node, rows, stamp)
@@ -217,8 +218,7 @@ def main(node, site):
     digest = s.secret(Path("/run/charts/reader.sha256"), 64)
     if not os.path.lexists(archive):
         s.create(archive, node)
-    with s.database(archive, node) as (db, _):
-        s.check(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
+    s.reopen(archive, node)
     with Receiver(("0.0.0.0", 8076), archive, node, site, key, digest) as server:
         threading.Thread(target=report, args=(archive, node), daemon=True).start()
         server.serve_forever()

@@ -33,18 +33,25 @@ def probe(kit):
         require(headers.get("WWW-Authenticate") == 'Basic realm="Solo VPS"', "CHECK_PROTECTION")
     request(site, "POST", s.POST, 404, body=b"{}",
             headers={"Content-Type": "application/json", "X-Edge-Signature": "v1=" + "0"*64})
+    recent, latest, _ = report(kit)
+    return recent, latest
+
+
+def report(kit, sample=None):
+    site = kit["site"]
     key = bytes.fromhex(kit["ingest"])
     nonce = secrets.token_hex(16)
-    body = s.encode(dict(node=kit["node"], nonce=nonce, sent_ms=s.now()))
+    body = s.encode(dict(node=kit["node"], nonce=nonce, sent_ms=s.now(), sample=sample))
     data, headers = request(site, "POST", s.PROBE, 200, limit=512, body=body,
                             headers={"Content-Type": "application/json", "X-Edge-Signature": s.proof(key, body)})
     require(headers.get_all("X-Edge-Proof") == [s.proof(key, data, response=True)], "CHECK_PAIR")
     result = s.decode(data)
-    require(set(result) == {"nonce", "recent", "latest"} and result["nonce"] == nonce
+    require(set(result) == {"nonce", "recent", "latest", "matched"} and result["nonce"] == nonce
+            and type(result["matched"]) is bool
             and type(result["recent"]) is int and type(result["latest"]) is int
             and 0 <= result["recent"] <= s.MAX_POINTS and (result["latest"] == 0 if not result["recent"]
             else -60_000 <= s.now() - result["latest"] <= 240_000), "CHECK_PAIR")
-    return result["recent"], result["latest"]
+    return result["recent"], result["latest"], result["matched"]
 
 
 def inspect(kit, password):
@@ -68,13 +75,18 @@ def inspect(kit, password):
     def samples():
         data = s.validate_archive(get("/history.json", 4 << 20), kit["node"])
         require(abs(s.now() - data["now_ms"]) <= 60_000, "CHECK_TIME")
-        return data["points"]
+        return data
 
     first = samples()
     time.sleep(40)
     second = samples()
+    progress(first, second)
+    return dict(reason_code="CHARTS_VERIFIED", changes=0, first=len(first["points"]), second=len(second["points"]),
+                node=kit["node"], latest_ms=second["points"][-1][0], offsite="UNCHECKED", live_probe=True)
+
+
+def progress(old, new):
+    first, second = old["points"], new["points"]
     by_time = {p[0]: p for p in second}
-    require(second[-1][0] > first[-1][0] and first[-1][0] in by_time
-            and all(by_time.get(p[0]) == p for p in first if p[0] >= second[0][0]), "CHECK_PROGRESS")
-    return dict(reason_code="CHARTS_VERIFIED", changes=0, first=len(first), second=len(second),
-                node=kit["node"], latest_ms=second[-1][0], offsite="UNCHECKED", live_probe=True)
+    require(new["now_ms"] > old["now_ms"] and second[-1][0] > first[-1][0] and first[-1][0] in by_time
+            and all(by_time.get(p[0]) == p for p in first if p[0] >= new["now_ms"] - s.WEEK), "CHECK_PROGRESS")

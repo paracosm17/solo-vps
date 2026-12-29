@@ -69,6 +69,8 @@ def validate(root: pathlib.Path) -> None:
         "scripts/restic_runtime.py",
         "scripts/backup_credentials_common.py",
         "scripts/chart_history.py",
+        "metrics/series.py",
+        "scripts/chart_archive.py",
         "'history': solo_vps_chart_policy == 'on'",
         "solo_vps_chart_default.stdout",
         "solo-vps-backup.service.j2",
