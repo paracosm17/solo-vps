@@ -18,9 +18,9 @@
 </p>
 
 <p align="center">
-  <a href="https://docs.solo-vps.smisla.net/zh/quick-start/"><strong>🚀 快速入门</strong></a> ·
-  <a href="https://docs.solo-vps.smisla.net/zh/">📚 文档</a> ·
-  <a href="https://github.com/paracosm17/solo-vps/issues">🐞 报告问题</a>
+  <a href="https://docs.solo-vps.smisla.net/zh/quick-start/"><strong>🚀&nbsp;快速入门</strong></a><br>
+  <a href="https://docs.solo-vps.smisla.net/zh/">📚&nbsp;文档</a> ·
+  <a href="https://github.com/paracosm17/solo-vps/issues">🐞&nbsp;报告问题</a>
 </p>
 
 通过 HTTPS 面板运行现成的服务、部署 Docker 镜像，或接入 GitHub Actions 构建流程。

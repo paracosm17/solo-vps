@@ -18,9 +18,9 @@
 </p>
 
 <p align="center">
-  <a href="https://docs.solo-vps.smisla.net/ru/quick-start/"><strong>🚀 Начать установку</strong></a> ·
-  <a href="https://docs.solo-vps.smisla.net/ru/">📚 Документация</a> ·
-  <a href="https://github.com/paracosm17/solo-vps/issues">🐞 Сообщить об ошибке</a>
+  <a href="https://docs.solo-vps.smisla.net/ru/quick-start/"><strong>🚀&nbsp;Начать&nbsp;установку</strong></a><br>
+  <a href="https://docs.solo-vps.smisla.net/ru/">📚&nbsp;Справка</a> ·
+  <a href="https://github.com/paracosm17/solo-vps/issues">🐞&nbsp;Нашли&nbsp;ошибку?</a>
 </p>
 
 В панели с HTTPS можно запустить готовый сервис, развернуть Docker-образ или подключить сборку из GitHub Actions.

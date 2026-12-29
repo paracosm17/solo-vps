@@ -18,9 +18,9 @@
 </p>
 
 <p align="center">
-  <a href="https://docs.solo-vps.smisla.net/quick-start/"><strong>🚀 Get started</strong></a> ·
-  <a href="https://docs.solo-vps.smisla.net/en/">📚 Documentation</a> ·
-  <a href="https://github.com/paracosm17/solo-vps/issues">🐞 Report a bug</a>
+  <a href="https://docs.solo-vps.smisla.net/quick-start/"><strong>🚀&nbsp;Get&nbsp;started</strong></a><br>
+  <a href="https://docs.solo-vps.smisla.net/en/">📚&nbsp;Documentation</a> ·
+  <a href="https://github.com/paracosm17/solo-vps/issues">🐞&nbsp;Report&nbsp;a&nbsp;bug</a>
 </p>
 
 Use the HTTPS dashboard to run a ready-made service, deploy a Docker image or connect a GitHub Actions build.
