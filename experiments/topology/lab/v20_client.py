@@ -6,26 +6,10 @@ from pathlib import Path
 import sys
 import tempfile
 
-from client_history import BINARY, checkout, need, register, run, verify_layout, witness
+from client_history import archive, bridge, BINARY, checkout, need, register, run, verify_layout, witness
 
 PREVIOUS = "v1.9.0"
 RELEASE = "v2.0.0"
-
-# Only the candidate identity is simulated. Keep Git metadata, release
-# verification, registration, module imports and all files real.
-ADAPTER = r"""
-from pathlib import Path
-import sys
-root, source, version, commit = sys.argv[1:5]
-sys.path.insert(0, str((Path(root) / "bin/solo-vps").resolve().parents[1]))
-from scripts import operator_release as r, operator_bootstrap as b
-assert version == "v2.0.0"
-def lookup(tag, opener):
-    assert tag == version
-    return commit
-r._resolve_remote_tag = lookup
-assert b.install(Path(source), version, commit).is_file()
-"""
 
 EXAMPLE = b'{"schema":"solo-vps.rebuild.v1","operation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","phase":"PRIVATE_VERIFIED","reason_code":"PRIVATE_VERIFIED","public_handoff":false,"rollback":false,"quarantine":true,"services":2,"source_fencing":"OWNER_ATTESTED","next_action":"REVIEW_EXTERNAL_HANDOFF","request_ok":true,"exit_code":0,"changes":0,"live_probe":true}'
 
@@ -73,30 +57,28 @@ def exercise(home, previous, candidate, published):
     (home / "tmp").mkdir()
     old = checkout(home, PREVIOUS, previous)
     new = checkout(home, RELEASE, candidate)
+    pins = {PREVIOUS: previous, RELEASE: candidate}
+    archive.checked({PREVIOUS: previous})
+    downloader = bridge(home) if published else None
     initial = register(home, old, previous, PREVIOUS)
-    run(home, old / BINARY, "install", "--tag", PREVIOUS, "--commit", previous)
+    run(home, *archive.launcher(old, pins), "install", "--tag", PREVIOUS, "--commit", previous)
     binary = verify_layout(home, old, previous, initial)
     original = brief(home, binary)
     if published:
-        run(home, binary, "install", "--fetch", "--tag", RELEASE, "--commit", candidate)
+        run(home, downloader, "install", "--fetch", "--tag", RELEASE, "--commit", candidate)
     else:
-        run(home, "/usr/bin/python3", "-IB", "-c", ADAPTER, binary.resolve().parents[1], new, RELEASE, candidate)
+        run(home, *archive.launcher(binary.resolve().parents[1], pins, install=True), new, RELEASE, candidate)
     verify_layout(home, new, candidate, initial)
     need(brief(home, binary) == original, "changed 1.9 response")
     compare(home, new, binary)
     if published:
-        run(home, binary, "install", "--fetch", "--tag", PREVIOUS, "--commit", previous)
+        run(home, downloader, "install", "--fetch", "--tag", PREVIOUS, "--commit", previous)
     else:
-        # The full new installer can select the published old tag without
-        # fetching another copy of that exact release.
-        run(home, "/usr/bin/python3", "-IB", "-c",
-            "import sys,pathlib;sys.path.insert(0,sys.argv[1]);from scripts.operator_bootstrap import install;"
-            "install(pathlib.Path(sys.argv[2]),sys.argv[3],sys.argv[4])", binary.resolve().parents[1],
-            old, PREVIOUS, previous)
+        run(home, *archive.launcher(binary.resolve().parents[1], pins, install=True), old, PREVIOUS, previous)
     verify_layout(home, old, previous, initial)
     need(brief(home, binary) == original and witness(home) == initial, "failed rollback")
     print("PASS selection and rollback, registration and pin preserved",
-          "PUBLISHED_FETCH" if published else "SIMULATED_CANDIDATE", previous, candidate)
+          "BRIDGE_PUBLISHED_FETCH" if published else "SIMULATED_CANDIDATE", previous, candidate)
 
 
 if __name__ == "__main__":

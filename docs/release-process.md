@@ -52,7 +52,7 @@ Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt` and `RELEASE
 
 ## v2.1.1 verification
 
-Run `make release-dry-run RELEASE_VERSION=v2.1.1`. Check the [launcher transition](command-reference.md#github-owner) on an unprivileged controller with a private temporary directory outside Git. Run `python3 -B experiments/topology/lab/v211_client.py --new "$COMMIT"` with the exact candidate commit. The test uses local Git objects for both versions. It simulates GitHub JSON and the host observation. Require exact restoration of the registration and unchanged SSH pin, inputs and reports. Retain the preceding host evidence after comparing the server files, playbooks and release manifest with v2.1.0. Repeat host checks if those inputs change.
+The v2.1.1 tag is immutable. Its pre-publication dry run applied only to the original release candidate. For the current tree run `make ci-fast-source`. Check the [launcher transition](command-reference.md#github-owner) on an unprivileged controller with a private temporary directory outside Git. Run `python3 -B experiments/topology/lab/v211_client.py --new "$COMMIT"` with the exact local compatibility commit. The test uses local Git objects for both versions. It simulates GitHub JSON and the host observation. Require exact restoration of the registration and unchanged SSH pin, inputs and reports. Retain the preceding host evidence after comparing the server files, playbooks and release manifest with v2.1.0. Repeat host checks if those inputs change.
 
 To check the published v2.1.1 tag, run the same command with `--transferred` and the verified release commit. It uses the organization for both public tags and setup discovery without SSH. The previous registration is simulated. Verify the immutable refs, both skill archives and checksums, and the documentation domain separately. Keep existing remotes and registration records intact.
 
@@ -102,7 +102,7 @@ Use `make release-dry-run RELEASE_VERSION=v1.1.0`. Keep all existing release gat
 
 ## v1.0.0 verification
 
-Keep the [guest evidence](../reviews/v1-acceptance.md) tied to its tested development revisions. Compare the shipped tree against each run and repeat affected checks. Verify source CI and the documentation artifact on the exact merge commit. Check the public site against that artifact before activating bookmark redirects. Download both the skill and the documentation archive from the release, compare SHA-256 values with the original files and check the skill resolves the published tag.
+Keep the [guest evidence](../reviews/v1-acceptance.md) tied to its tested development revisions. Compare the shipped tree against each run and repeat affected checks. Verify source CI and the documentation artifact on the exact merge commit. Check the public site against that artifact after an approved deployment. Download both the skill and the documentation archive from the release, compare SHA-256 values with the original files and check the skill resolves the published tag.
 
 ## v0.5.0 management recovery
 

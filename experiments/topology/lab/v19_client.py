@@ -7,7 +7,7 @@ import shutil
 import sys
 import tempfile
 
-from client_history import BINARY, checkout, need, register, run, verify_layout, witness
+from client_history import archive, BINARY, checkout, need, register, run, verify_layout, witness
 
 PUBLISHED = {
     "v1.2.0": "a9beb0f2e3b93c93a0e863eb6047ae3a32d6832d",
@@ -18,19 +18,6 @@ PUBLISHED = {
     "v1.7.0": "e8cdc92464cecc65e0a3a787dde3d6baa306c580",
     "v1.8.0": "985524017e98749ffb6fd2aa27bc1c141b6e902f"
 }
-
-# Use install() from the previously selected controller. All release lookups
-# use the public GitHub API. The trees themselves come from local Git objects.
-INSTALL = """
-import sys
-from pathlib import Path
-root, source, tag, pin = sys.argv[1:]
-sys.path.insert(0, root)
-from scripts.operator_bootstrap import install
-if not install(Path(source), tag, pin).is_file():
-    raise RuntimeError("launcher unavailable")
-"""
-
 
 def offline(home, binary):
     sample = dict(schema="solo-vps.rebuild.v1", operation="a" * 64, changes=0, exit_code=0, live_probe=True,
@@ -49,6 +36,7 @@ def offline(home, binary):
 
 def exercise(home):
     (home / "tmp").mkdir()
+    archive.checked(PUBLISHED)
     first, *rest = PUBLISHED
     previous = checkout(home, first, PUBLISHED[first])
     baseline = register(home, previous, PUBLISHED[first], first)
@@ -56,7 +44,7 @@ def exercise(home):
     for tag in [first, *rest]:
         pin = PUBLISHED[tag]
         tree = previous if tag == first else checkout(home, tag, pin)
-        run(home, "/usr/bin/python3", "-IB", "-c", INSTALL, binary.resolve().parents[1], tree, tag, pin)
+        run(home, *archive.launcher(binary.resolve().parents[1], PUBLISHED, install=True), tree, tag, pin)
         binary = verify_layout(home, tree, pin, baseline)
         need(b"status" in run(home, binary, "--help"), "installed launcher cannot start")
         if tag == "v1.9.0":
@@ -68,7 +56,7 @@ def exercise(home):
         previous = tree
 
     origin = home / first
-    run(home, "/usr/bin/python3", "-IB", "-c", INSTALL, binary.resolve().parents[1], origin, first, PUBLISHED[first])
+    run(home, *archive.launcher(binary.resolve().parents[1], PUBLISHED, install=True), origin, first, PUBLISHED[first])
     restored = verify_layout(home, origin, PUBLISHED[first], baseline)
     need(b"status" in run(home, restored, "--help") and witness(home) == baseline, "rollback changed control state")
     print("PASS selected registered original", first, "after", rest[-1])

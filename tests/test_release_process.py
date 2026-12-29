@@ -4,12 +4,51 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from scripts.release_dry_run import ReleaseCheckError, run_checks, validate_version
 from scripts.validate_release_process import ContractError, validate
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class ArchivedClientTests(unittest.TestCase):
+    def test_old_code_is_pinned_by_the_current_publisher(self):
+        from experiments.topology.lab import archive_source as archive
+        tag, sha = "v1.3.0", "d" * 40
+        pins = {tag: sha}
+        row = dict(repository=archive.current.PUBLISHER, tag=tag, commit=sha)
+        with patch.object(archive.current, "resolve_release", return_value=row) as resolve:
+            archive.checked(pins)
+            resolve.assert_called_once_with(tag)
+            for change in (dict(commit="c" * 40), dict(tag="v1.2.0"), dict(repository=archive.current.REPOSITORY)):
+                with self.subTest(change=change), self.assertRaises(RuntimeError):
+                    resolve.return_value = row | change
+                    archive.checked(pins)
+            with self.assertRaises(ValueError):
+                archive.checked({})
+        self.assertNotEqual(archive.UPSTREAM, archive.HISTORICAL)
+        self.assertIn("protocol.https.allow never", archive.local_origin("$src"))
+
+    def test_historical_driver_never_resolves_an_unknown_tag_or_fetches(self):
+        from experiments.topology.lab import archive_source as archive
+        import sys
+        from types import SimpleNamespace
+        tag, sha = "v1.3.0", "a" * 40
+        stub = SimpleNamespace()
+        with patch.dict(sys.modules, {"scripts": SimpleNamespace(operator_release=stub)}), \
+                patch.object(sys, "argv", ["isolated", "/unused", '{"v1.3.0":"' + sha + '"}']), \
+                patch.object(sys, "path", list(sys.path)):
+            exec(archive.PINNED, {})
+            self.assertEqual(stub._resolve_remote_tag(tag, None), sha)
+            with self.assertRaises(KeyError):
+                stub._resolve_remote_tag("v1.4.0", None)
+            with self.assertRaises(RuntimeError):
+                stub._request_json("unused", None)
+        for pins in ({}, {tag: "a" * 7}, {"main": sha}):
+            with self.assertRaises(ValueError):
+                archive.launcher("/unused", pins)
 
 
 class ReleaseProcessContractTests(unittest.TestCase):

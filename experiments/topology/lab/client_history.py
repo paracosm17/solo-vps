@@ -7,10 +7,9 @@ from pathlib import Path
 import re
 import subprocess
 
+import archive_source as archive
+
 ROOT = Path(__file__).resolve().parents[3]
-# Pinned old launchers compare this local metadata byte for byte. The
-# only source for these historical checkouts is the local object store.
-PRIOR_ORIGIN = "paracosm17/solo-vps"
 PIN = re.compile("[a-f0-9]{40}")
 BINARY = "bin/solo-vps"
 
@@ -41,9 +40,9 @@ def run(home, *argv, data=b"", timeout=180, status=0):
 def checkout(home, tag, pin, *, moved=False):
     need(PIN.fullmatch(pin) and (re.fullmatch(r"v[12]\.\d\.0", tag) or tag == "v2.1.1"), "unverified pin")
     tree = home / (tag + "-org" if moved else tag)
-    owner = "smisla-net/solo-vps" if moved else PRIOR_ORIGIN
-    upstream = f"https://github.com/{owner}.git"
+    upstream = archive.UPSTREAM if moved else archive.HISTORICAL
     run(home, "git", "init", "-q", tree)
+    run(home, "git", "-C", tree, "config", "protocol.https.allow", "never")
     run(home, "git", "-C", tree, "remote", "add", "origin", upstream)
     run(home, "git", "-C", tree, "fetch", "--no-tags", "-q", "--depth", "1", str(ROOT), pin)
     run(home, "git", "-C", tree, "checkout", "-q", "--detach", pin)
@@ -51,6 +50,13 @@ def checkout(home, tag, pin, *, moved=False):
     run(home, "git", "-C", tree, "tag", tag, pin)
     need(run(home, "git", "-C", tree, "rev-parse", "HEAD").decode().strip() == pin, "foreign tree")
     return tree
+
+
+def bridge(home):
+    """Old binaries cannot discover downloads at the new address. Use the fixed bridge only."""
+    pin = "5da170be7bc3c5a79fe305cfddefb8ed73d84396"
+    archive.checked({"v2.1.1": pin})
+    return checkout(home, "v2.1.1", pin, moved=True) / BINARY
 
 
 def witness(home):
@@ -72,7 +78,7 @@ def register(home, source, pin, tag, *, launcher=None):
     public = cfg / "host.pub"
     public.write_text("ssh-ed25519 " + base64.b64encode(raw).decode() + "\n")
     fingerprint = "SHA256:" + base64.b64encode(hashlib.sha256(raw).digest()).decode().rstrip("=")
-    run(home, *(launcher or (source / BINARY,)), "register", "--source", source, "--tag", tag, "--commit", pin,
+    run(home, *(launcher or archive.launcher(source, {tag: pin})), "register", "--source", source, "--tag", tag, "--commit", pin,
         "--host-public-key", public, "--confirm-host-key", fingerprint)
     record = json.loads((cfg.parent / "state/cli/installation.json").read_bytes())
     need(record["registration_reported"] and record["release"]["commit"] == pin, "missing report")

@@ -6,30 +6,12 @@ from pathlib import Path
 import sys
 import tempfile
 
-from client_history import BINARY, PIN, checkout, need, register, run, verify_layout, witness
+from client_history import archive, bridge, BINARY, PIN, checkout, need, register, run, verify_layout, witness
 from v20_client import brief
 
 PREVIOUS = "v2.0.0"
 BASE = "4639cada427ac8f084cf73352b933a0d5a9e318a"
 RELEASE = "v2.1.0"
-
-# Before publication only the new tag's upstream resolution is simulated.
-SELECT = """
-from pathlib import Path
-import sys
-root, src, tag, commit = sys.argv[1:]
-sys.path.insert(0, root)
-from scripts import operator_bootstrap as b, operator_release as r
-if tag == 'v2.1.0':
-    def resolution(requested, opener):
-        assert requested == tag
-        return commit
-    r._resolve_remote_tag = resolution
-else:
-    assert tag == 'v2.0.0'
-assert b.install(Path(src), tag, commit).is_file()
-"""
-
 
 def orientation(home, binary, source):
     def read(exe, *args, data=b"", status=0):
@@ -56,21 +38,24 @@ def orientation(home, binary, source):
 def exercise(home, revision, published):
     (home / "tmp").mkdir()
     old, new = checkout(home, PREVIOUS, BASE), checkout(home, RELEASE, revision)
+    pins = {PREVIOUS: BASE, RELEASE: revision}
+    archive.checked({PREVIOUS: BASE})
+    downloader = bridge(home) if published else None
     initial = register(home, old, BASE, PREVIOUS)
-    run(home, old / BINARY, "install", "--tag", PREVIOUS, "--commit", BASE)
+    run(home, *archive.launcher(old, pins), "install", "--tag", PREVIOUS, "--commit", BASE)
     binary = verify_layout(home, old, BASE, initial)
     prior = brief(home, binary)
     for tree, version, pin in ((new, RELEASE, revision), (old, PREVIOUS, BASE)):
         if published:
-            run(home, binary, "install", "--fetch", "--tag", version, "--commit", pin)
+            run(home, downloader, "install", "--fetch", "--tag", version, "--commit", pin)
         else:
-            run(home, "/usr/bin/python3", "-IB", "-c", SELECT, binary.resolve().parents[1], tree, version, pin)
+            run(home, *archive.launcher(binary.resolve().parents[1], pins, install=True), tree, version, pin)
         verify_layout(home, tree, pin, initial)
         need(brief(home, binary) == prior, "changed diagnostic")
         if tree == new:
             orientation(home, binary, tree)
         need(witness(home) == initial, "registration or report changed")
-    print("PASS compact CLI and rollback", "PUBLISHED_FETCH" if published else "SIMULATED_CANDIDATE",
+    print("PASS compact CLI and rollback", "BRIDGE_PUBLISHED_FETCH" if published else "SIMULATED_CANDIDATE",
           BASE, revision)
 
 

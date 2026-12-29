@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT))
 from scripts import solo_lab as lab
+from archive_source import UPSTREAM, local_origin
 
 BASE = "d19f2c2458ae6fb57ed8db0a37a2ff4d1d58b5c0"
 HOME = Path(os.environ["LAB"])
@@ -182,7 +183,7 @@ def fixture(*actions):
 def source(bundle=None):
     lab.require(lab.output("git", "rev-parse", "--verify", BASE + "^{commit}", cwd=ROOT) == BASE,
                 "fetch the qualified baseline first")
-    fetch = f"git fetch -q --depth 1 --no-tags origin {BASE}"
+    fetch = f"git -c http.followRedirects=false fetch -q --depth 1 --no-tags origin {BASE}"
     if bundle is not None:
         lab.require(bundle.parent == HOME and not bundle.is_symlink() and bundle.is_file(), "lab bundle")
         invoke("prod", "umask 077; set -C; cat > /root/lab.bundle", bundle.read_bytes(), root=True)
@@ -196,11 +197,15 @@ apt-get -y --no-install-recommends install make git python3 python3-yaml sudo ca
 mkdir /root/solo-vps
 cd /root/solo-vps
 git init -q
-git remote add origin https://github.com/smisla-net/solo-vps.git
+git remote add origin {UPSTREAM}
 {fetch}
 git checkout -q --detach {BASE}
 test "$(git rev-parse HEAD)" = {BASE}
-test -z "$(git status --porcelain --ignored)"
+if ! grep -Fxq 'REPOSITORY_ID = 1385408074' scripts/operator_release.py; then
+    {local_origin(".")}
+fi
+dirty=$(git status --porcelain --ignored)
+test -z "$dirty"
 install -d -m 0700 /opt/solo-lab
 git archive HEAD scripts ansible config tests/lab_guest.py tests/lab_guided.py | tar xf - -C /opt/solo-lab
 """, root=True)
