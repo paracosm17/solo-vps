@@ -33,6 +33,8 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 From the full checkout, `sudo bin/solo-vps charts local` tests the panel’s built-in charts. For an independent node use [`charts init`, `plan`, `apply`, `status`, `check` and `restore`](charts.md#sensor). Each `apply` requires its own plan and an exclusive window.
 
+<a id="workflows-in-v200"></a>
+
 ## Workflows in v2.1.0
 
 Run these commands from the reviewed v2.1.0 checkout.

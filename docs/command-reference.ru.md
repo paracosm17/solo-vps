@@ -33,6 +33,8 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 В полном дереве `sudo bin/solo-vps charts local` проверяет штатные графики панели. Для независимого узла используйте [`charts init`, `plan`, `apply`, `status`, `check` и `restore`](charts.md#sensor). Каждый `apply` требует отдельного плана и исключительного окна.
 
+<a id="v200"></a>
+
 ## Сценарии v2.1.0
 
 Выполняйте команды из проверенных исходников v2.1.0.

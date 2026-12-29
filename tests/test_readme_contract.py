@@ -27,6 +27,22 @@ class ReadmeContractTests(unittest.TestCase):
                 if source != "README.md":
                     self.assertIn(f"]({target}#{anchor})", original)
 
+    def test_previous_docs_section_bookmarks(self):
+        for page, en, ru, zh in (
+            ("architecture", "first-installation-in-v200", "v200", "v200"),
+            ("backups-restic", "guided-setup-in-v200", "v200", "v200"),
+            ("command-reference", "workflows-in-v200", "v200", "v200"),
+            ("operations/updates", "compare-versions-in-the-v200-cli", "cli-v200", "v200"),
+            ("orientation", "operator-skill-and-transition-from-v190", "v190", "v190"),
+        ):
+            for suffix, section in (("", en), (".ru", ru), (".zh", zh)):
+                path = ROOT / "docs" / (page + suffix + ".md")
+                with self.subTest(path=path.name):
+                    doc = path.read_text(encoding="utf-8")
+                    anchor = f'<a id="{section}"></a>'
+                    self.assertEqual(doc.count(anchor), 1)
+                    self.assertRegex(doc.split(anchor)[1], r"^\s*#{2,3} ")
+
     def test_legacy_pages_preserve_language_and_fragments(self):
         from scripts import docs_redirects
 

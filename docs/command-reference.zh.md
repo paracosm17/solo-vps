@@ -33,6 +33,8 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 在完整源码目录运行 `sudo bin/solo-vps charts local` 可检查面板内置图表。独立节点请使用 [`charts init`、`plan`、`apply`、`status`、`check` 和 `restore`](charts.md#sensor)。每次 `apply` 都需要独立计划和独占操作时段。
 
+<a id="v200"></a>
+
 ## v2.1.0 的工作流程
 
 请在经审核的 v2.1.0 源码目录中运行这些命令。

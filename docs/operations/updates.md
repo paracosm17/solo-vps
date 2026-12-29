@@ -26,6 +26,8 @@ A source update alone leaves running containers intact. When both components nee
 
 ## 1. Find a reviewed update
 
+<a id="compare-versions-in-the-v200-cli"></a>
+
 ### Compare versions in the v2.1.0 CLI
 
 Choose one command from a reviewed v2.1.0 checkout on Linux or WSL. Leave the registered source unchanged.

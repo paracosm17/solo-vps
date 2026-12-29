@@ -4,6 +4,8 @@ Use restic to save the Coolify filesystem files needed for recovery in S3-compat
 
 The new v2 profile includes [CPU and RAM history](charts.md#backup) as separate files. Check `chart-list` and `restore-charts`. `CORE_SAVED_CHARTS_MISSING` means the core snapshot exists but the chart set is incomplete. Existing v1 profiles require an explicit transition.
 
+<a id="guided-setup-in-v200"></a>
+
 ## Guided setup in v2.1.0
 
 Preview on your controller from a full reviewed checkout. Run `bin/solo-vps backup` for questions or specify the choices directly.

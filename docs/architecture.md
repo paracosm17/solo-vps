@@ -19,6 +19,8 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 - **GitHub Actions** builds and tests application images outside the VPS. **GHCR** stores the images.
 - **SOPS + age** protects infrastructure credentials. **restic + off-site storage** protects selected files. Database dumps and control-panel exports have separate recovery paths.
 
+<a id="first-installation-in-v200"></a>
+
 ## First installation in v2.1.0
 
 The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.

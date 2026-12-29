@@ -94,6 +94,8 @@ solo-vps diagnose --brief --result - < response.json
 
 请保留 `--result -`。省略该参数的诊断可能连接服务器。架构不受支持、字段矛盾或输出不完整时，`CHECK_RECEIPT` 表示需要查看原始证据。请勿修改证据以通过检查。处于 `PRIVATE_VERIFIED` 时保持隔离。若安装结果未知，请勿重试安装。
 
+<a id="v190"></a>
+
 ## 运维技能与从 v2.0.0 过渡
 
 从 [v2.1.0 发布页](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.0) 下载 `solo-vps-operator.zip` 和 `solo-vps-operator.zip.sha256` 到新目录。核对发布来源和校验和，然后列出压缩包内容。

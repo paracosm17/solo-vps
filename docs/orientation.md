@@ -94,6 +94,8 @@ solo-vps diagnose --brief --result - < response.json
 
 Keep `--result -`. Diagnosis without that argument may contact a server. On an unsupported schema, inconsistent fields or interrupted output, `CHECK_RECEIPT` means you need the original evidence. Do not edit it to pass a check. At `PRIVATE_VERIFIED`, preserve quarantine. Do not repeat an installation with an unknown outcome.
 
+<a id="operator-skill-and-transition-from-v190"></a>
+
 ## Operator skill and transition from v2.0.0
 
 Download `solo-vps-operator.zip` and `solo-vps-operator.zip.sha256` from the [v2.1.0 release](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.0) into a new directory. Check the release source and checksum, then list the contents.

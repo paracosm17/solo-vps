@@ -4,6 +4,8 @@
 
 新的 v2 配置会单独保存 [CPU 和内存历史](charts.md#backup)。请检查 `chart-list` 和 `restore-charts`。`CORE_SAVED_CHARTS_MISSING` 表示核心快照存在，但图表不完整。现有 v1 配置需要显式迁移。
 
+<a id="v200"></a>
+
 ## v2.1.0 向导
 
 在控制端打开经过核验的完整项目副本。运行 `bin/solo-vps backup` 进入交互流程，也可以直接传入选项预览方案。
