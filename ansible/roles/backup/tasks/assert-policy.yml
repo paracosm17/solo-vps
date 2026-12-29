@@ -3,6 +3,7 @@
   ansible.builtin.assert:
     that:
       - backup is defined
+      - (coolify | default({})).get('metrics_history', true) is boolean
       - backup is mapping
       - backup.repository is defined
       - backup.repository is mapping

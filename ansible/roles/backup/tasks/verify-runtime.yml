@@ -8,6 +8,7 @@
   loop:
     - { name: runtime_helper, path: "{{ solo_vps_backup_runtime_dir }}/restic-runtime", mode: '0755' }
     - { name: schema_module, path: "{{ solo_vps_backup_runtime_dir }}/backup_credentials_common.py", mode: '0644' }
+    - { name: chart_export, path: "{{ solo_vps_backup_runtime_dir }}/chart_history.py", mode: '0644' }
     - { name: runtime_config, path: "{{ solo_vps_backup_runtime_path }}", mode: '0600' }
     - { name: credentials, path: "{{ solo_vps_backup_credentials_path }}", mode: '0600' }
     - { name: service_unit, path: /etc/systemd/system/solo-vps-backup.service, mode: '0644' }

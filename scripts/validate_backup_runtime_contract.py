@@ -68,6 +68,8 @@ def validate(root: pathlib.Path) -> None:
     for marker in (
         "scripts/restic_runtime.py",
         "scripts/backup_credentials_common.py",
+        "scripts/chart_history.py",
+        "'history': (coolify | default({})).get('metrics_history', true)",
         "solo-vps-backup.service.j2",
         "solo-vps-backup.timer.j2",
         "solo-vps-backup-maintenance.service.j2",

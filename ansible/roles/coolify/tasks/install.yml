@@ -299,6 +299,8 @@
 
 - name: Persist the native proxy edge policy before first-install verification
   ansible.builtin.import_tasks: reconcile-proxy.yml
+  vars:
+    solo_vps_initial_charts: "{{ (coolify | default({})).get('metrics_history', true) }}"
 
 - name: Verify the newly installed Coolify runtime before marking it managed
   ansible.builtin.import_tasks: verify-runtime.yml

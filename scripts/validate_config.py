@@ -72,6 +72,8 @@ def validate_config(data: Any) -> None:
     firewall = require_mapping(data, "firewall")
     if "coolify" in data:
         coolify = require_mapping(data, "coolify")
+        if type(coolify.get("metrics_history", True)) is not bool:
+            raise ConfigError("coolify.metrics_history: true / false")
         if "sentinel_url" in coolify:
             url = coolify["sentinel_url"]
             try:

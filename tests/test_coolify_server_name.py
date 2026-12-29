@@ -31,3 +31,22 @@ class ServerNameTests(unittest.TestCase):
                 run.return_value.returncode=rc
                 run.return_value.stdout=stdout
                 with self.assertRaises(ValueError): execute('/usr/bin/docker','ops','app-host')
+
+    def test_history_only_reported_during_explicit_first_install(self):
+        import json
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled), patch('scripts.coolify_server_name.subprocess.run') as run:
+                run.return_value.returncode = 0
+                run.return_value.stdout = 'SOLO_VPS_SERVER_NAME:' + json.dumps(
+                    {'changed': True, 'history_seeded': True})
+                if enabled:
+                    self.assertTrue(execute('/usr/bin/docker', 'ops', 'app-host', initialize_history=True)
+                                    ['history_seeded'])
+                else:
+                    with self.assertRaises(ValueError):
+                        execute('/usr/bin/docker', 'ops', 'app-host')
+                args, options = run.call_args
+                self.assertEqual(args[0][1:3], ['--host', 'unix:///var/run/docker.sock'])
+                self.assertNotIn('DOCKER_HOST', options['env'])
+                self.assertIn('!App\\Models\\User::exists()', options['input'])
+                self.assertIn('saveQuietly()', options['input'])

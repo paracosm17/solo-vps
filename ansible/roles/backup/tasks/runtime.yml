@@ -21,6 +21,14 @@
     group: root
     mode: "0644"
 
+- name: Install the Sentinel chart exporter before activating the runtime
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../scripts/chart_history.py"
+    dest: "{{ solo_vps_backup_runtime_dir }}/chart_history.py"
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Install the Solo VPS restic operational runtime
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../../scripts/restic_runtime.py"
@@ -46,7 +54,8 @@
     content: >-
       {{
         {
-          'version': 1,
+          'version': 2,
+          'history': (coolify | default({})).get('metrics_history', true),
           'repository': 's3:' ~ (backup.repository.endpoint | regex_replace('/$', '')) ~ '/' ~ backup.repository.bucket ~ '/' ~ backup.repository.prefix ~ '/' ~ server.hostname,
           'region': backup.repository.region,
           'host': server.hostname,
