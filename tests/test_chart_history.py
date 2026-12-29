@@ -169,6 +169,47 @@ class Charts(unittest.TestCase):
                 rt.backup_now(self.config, CREDS, runner=calls)
         self.assertEqual([call[1] for call in calls.commands], ["snapshots"])
 
+    def test_pruning_and_snapshot_upload_are_mutually_exclusive(self):
+        with charts.stage(self.stage), patch.object(rt, "run_restic") as attempted:
+            with self.assertRaisesRegex(rt.ResticRuntimeError, "CHART_BACKUP_BUSY"):
+                rt.prune(self.config, CREDS)
+            attempted.assert_not_called()
+        evidence = rt.SnapshotEvidence("e"*64, datetime.now(timezone.utc), 0)
+
+        def contend(*_args, **_kwargs):
+            with self.assertRaisesRegex(rt.ResticRuntimeError, "CHART_BACKUP_BUSY"):
+                rt.backup_now(self.config, CREDS)
+
+        with patch.object(rt, "_snapshot_rows", return_value=[]), patch.object(rt, "readback", side_effect=contend), \
+                patch.object(rt, "require_fresh_snapshot", return_value=evidence) as fresh, \
+                patch.object(rt, "run_restic", side_effect=contend) as attempted:
+            rt.prune(self.config, CREDS)
+            self.assertEqual(fresh.call_count, 2)
+            self.assertEqual(attempted.call_args.args[0][0], "forget")
+            attempted.assert_called_once()
+            fresh.side_effect = [evidence, replace(evidence, snapshot_id="f"*64)]
+            with self.assertRaisesRegex(rt.ResticRuntimeError, "CHART_SNAPSHOT_CHANGED"):
+                rt.prune(self.config, CREDS)
+            attempted.assert_called_once()
+
+    def test_no_fallback_outside_lease_if_projection_dir_cannot_be_created(self):
+        original = os.mkdir
+
+        def fail(path, *args, **kwargs):
+            if str(path).startswith("capture-"):
+                raise PermissionError()
+            return original(path, *args, **kwargs)
+
+        def core(_, __, ___, path):
+            self.assertIsNone(path)
+            with self.assertRaises(BlockingIOError), charts.exclusive(self.stage):
+                self.fail("staging lock lost")
+
+        with patch.object(rt, "_snapshot_rows", return_value=[]), patch.object(os, "mkdir", side_effect=fail), \
+                patch.object(rt, "backup_with_charts", side_effect=core) as backup:
+            rt.backup_now(self.config, CREDS)
+            backup.assert_called_once()
+
     def test_child_does_not_inherit_privileges_or_site_credentials(self):
         with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"{}", b"")) as child:
             rt.edges.collect("edge", rt.edges.Slot(60001, b"hash"))
@@ -217,6 +258,15 @@ class Charts(unittest.TestCase):
         self.assertNotEqual(first.snapshot_id, second.snapshot_id)
         self.assertEqual([Path(n).stem for n in second.sensors], ["west"])
         self.assertEqual(len(rt.readback(self.config, CREDS, subprocess.run, second)), 2)
+        target = self.root / "charts-only"
+        target.mkdir(mode=0o700)
+        with patch.object(rt, "_require_recovery_staging_target", return_value=target):
+            with self.assertRaisesRegex(rt.ResticRuntimeError, "CHART_RESTORE_INPUTS"):
+                rt.restore_charts(self.config, CREDS, first.snapshot_id[:12], target)
+            back = rt.restore_charts(self.config, CREDS, first.snapshot_id, target)
+        self.assertEqual(back.snapshot_id, first.snapshot_id)
+        self.assertFalse((target / self.source.relative_to("/")).exists())
+        self.assertEqual(rt.verify_charts(target, back), proofs)
         self.assertFalse(list(self.stage.parent.glob("capture-*")))
 
     def test_newest_cannot_hide_missing_charts(self):

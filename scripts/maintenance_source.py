@@ -7,7 +7,7 @@ from scripts import operator_installation as registration, operator_release as r
 from scripts.existing_common import digest, encode, lock, require, same_directory
 
 # This selector is deliberately narrower than the release inspector.
-TAG = re.compile(r"v(?:1\.[23456789]|2\.0)\.0")
+TAG = re.compile(r"v(?:1\.[23456789]|2\.[01])\.0")
 CHECKS = {"managed_marker", "coolify_container", "traefik_container", "target_operation_guard"}
 
 

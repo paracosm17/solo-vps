@@ -76,12 +76,17 @@ class Orientation(unittest.TestCase):
         )
         for lang, credit, label, message in languages:
             with self.subTest(lang=lang):
-                for args in (("--help",), ("agent", "--help"), ("autopilot", "maintenance", "--help")):
+                for args in (("--help",), ("agent", "--help"), ("autopilot", "maintenance", "--help"),
+                             ("charts", "apply", "--help")):
                     cli = invoke(lang, *args)
                     self.assertEqual((cli.returncode, cli.stderr), (0, b""))
                     help_text = " ".join(cli.stdout.decode().split())
                     self.assertIn(credit, help_text)
                     self.assertIn("https://smisla.net/", help_text)
+                    if args[0] == "charts":
+                        self.assertIn("--confirm-absent", help_text)
+                        self.assertIn({"ru": "владелец подтвердил отсутствие", "en": "owner confirms",
+                                       "zh-CN": "所有者已确认"}[lang], help_text)
                     if args[0] == "agent":
                         self.assertIn(label, help_text)
                         self.assertIn("--result", help_text)

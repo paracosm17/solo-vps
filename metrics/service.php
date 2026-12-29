@@ -25,7 +25,7 @@ function chartService($spec, $server, $team, $user) {
     $project = Project::where('team_id',0)->where('name',$name)->get();
     $token = hash('sha256', json_encode([
         $team->uuid, $user->uuid, $server->uuid, $destination->uuid, $destination->getMorphClass(),
-        config('constants.coolify.version'), $spec['compose'], $url
+        $spec['version'], $spec['compose'], $url
     ], JSON_THROW_ON_ERROR));
     ensureChart($server->settings->is_reachable && $server->settings->is_usable &&
         $server->user === $spec['admin'] && $server->ip === 'host.docker.internal');
@@ -115,8 +115,12 @@ try {
     $app = require 'bootstrap/app.php';
     $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
     $spec = json_decode(stream_get_contents(STDIN), true, 16, JSON_THROW_ON_ERROR);
-    ensureChart(config('constants.coolify.version') === $spec['version']);
     $mode = $spec['mode'];
+    $running = config('constants.coolify.version');
+    // A verified Stable update can keep the existing service and its
+    // original receipt. Writes must always use the actual panel version.
+    ensureChart($running === $spec['version'] || ($mode === 'check'
+        && $spec['version'] === '4.7.10' && $running === '4.7.13'));
     $result = DB::transaction(function () use ($mode, $spec) {
         if ($mode !== 'create') DB::statement('SET TRANSACTION READ ONLY');
         $team = Team::whereKey(0)->sole();

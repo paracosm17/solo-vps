@@ -749,6 +749,9 @@ _LABELS = {
         "восстановить отдельную базу датчика из закрытой копии", "从私有图表副本还原独立的采集器数据库"),
     "private solo-charts directory for this role": (
         "закрытый каталог solo-charts для этой роли", "此角色专用的私有 solo-charts 目录"),
+    "owner confirms no matching service, pending job or in-flight request": (
+        "владелец подтвердил отсутствие сервиса, задания в очереди и незавершённого запроса",
+        "所有者已确认没有匹配的服务、排队任务或执行中的请求"),
     "short lowercase node alias, for example edge": (
         "короткое имя узла строчными буквами, например edge", "节点短名，使用小写字母，例如 edge"),
     "dedicated DNS name for the HTTPS viewer": (

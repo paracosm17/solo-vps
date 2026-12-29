@@ -45,18 +45,33 @@ class Summary:
 
 
 @contextmanager
-def stage(path: Path):
-    """Serialize manual and scheduled uploads. Never reuse another export after a crash."""
+def exclusive(path: Path):
+    """One local writer across projection, upload, validation and pruning."""
     path.parent.mkdir(mode=0o700, exist_ok=True)
     locked = identity(path.parent, os.geteuid(), directory=True)
     fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         require(locked == (os.fstat(fd).st_dev, os.fstat(fd).st_ino))
+        require(locked == identity(path.parent, os.geteuid(), directory=True))
+        yield fd
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def stage(path: Path):
+    """Never reuse another export after a crash."""
+    with exclusive(path) as fd:
         # A hard interruption may leave an old projection in /run. Give each
         # attempt a fresh name and never glob, upload or unlink an older one.
         name = "capture-" + secrets.token_hex(16)
-        os.mkdir(name, 0o700, dir_fd=fd)
+        try:
+            os.mkdir(name, 0o700, dir_fd=fd)
+        except OSError:
+            # The caller can still save core files while holding the lease.
+            yield None
+            return
         try:
             yield path.parent / name / path.name
         finally:
@@ -64,8 +79,6 @@ def stage(path: Path):
                 os.rmdir(name, dir_fd=fd)
             except OSError:
                 pass  # preserve unexpected contents
-    finally:
-        os.close(fd)
 
 
 def schema(table):

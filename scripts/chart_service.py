@@ -22,6 +22,7 @@ from scripts.portable_init import protected, sync
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / "metrics"
 BASE = Path("/opt/solo-vps-charts")
+HELD = Path("/opt/solo-vps-chart-holds")
 BINARY = "python@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017"
 PAYLOAD = ("series.py", "receiver.py", "view/index.html", "view/charts.css", "view/charts.js")
 SEM = maintenance_host.reservation
@@ -254,6 +255,7 @@ def instance(name, profile, uid):
             and host["PidsLimit"] == 18 and host["Memory"] == (128 << 20)
             and host["NanoCpus"] == 350000000 and "no-new-privileges:true" in host["SecurityOpt"]
             and state["Running"] and not item["RestartCount"], "SERVICE_DRIFT")
+    require(set(item["NetworkSettings"]["Networks"]) == {name.rsplit("-", 1)[1]}, "SERVICE_NETWORK")
     require(len(item["Mounts"]) == 3 and all(m["Type"] == "bind" for m in item["Mounts"])
             and {(m["Source"], m["Destination"], m["RW"]) for m in item["Mounts"]} ==
             {(m["source"], m["target"], not m["read_only"]) for m in desired["volumes"]}, "SERVICE_DRIFT")
@@ -267,6 +269,7 @@ def panel_dns(kit, hist):
 
 
 def prepare(kit, hist, current, panel, binding):
+    require(not os.path.lexists(HELD / binding["kit"]), "REPLACE_HELD_PAIR")
     panel_dns(kit, hist)
     uid = free_uid()
     profile = spec(kit, uid, hist["admin"], current)
@@ -307,11 +310,20 @@ def dispatch(kit, hist, panel, profile, ticket, recheck):
     return saved
 
 
-def ready(slot, kit, hist, version, panel, ticket, saved, wait):
+def original_profile(kit, hist, version, ticket):
+    # A reader can follow an approved Stable upgrade. Retain the original
+    # profile for the identity check, including the initial version.
+    for allowed in ([version, "4.7.10"] if version == "4.7.13" else [version]):
+        profile = spec(kit, ticket["uid"], hist["admin"], allowed)
+        if digest(encode(profile)) == ticket["profile"]:
+            return profile
+    raise Stop("PROFILE_CHANGED")
+
+
+def ready(slot, kit, hist, version, panel, ticket, saved, wait, *, pending=False):
     uid = ticket["uid"]
-    profile = spec(kit, uid, hist["admin"], version)
+    profile = original_profile(kit, hist, version, ticket)
     name = "solo-charts-" + kit["node"] + "-" + saved["uuid"]
-    require(digest(encode(profile)) == ticket["profile"], "PROFILE_CHANGED")
     deadline = time.monotonic() + wait
     while True:
         try:
@@ -325,16 +337,83 @@ def ready(slot, kit, hist, version, panel, ticket, saved, wait):
     panel_dns(kit, hist)
     require(invoke(panel, profile, "check", ticket["pair"]) == saved, "PANEL_CHANGED")
     matches(slot, kit, uid, ticket)
-    require(read(slot / "receipt/created") == encode(saved) and instance(name, profile, uid) == marker, "SERVICE_DRIFT")
-    return name, recent, latest
+    if pending:
+        require(set(os.listdir(slot / "receipt")) == {"intent"}, "INSPECT_DISPATCH")
+    else:
+        require(read(slot / "receipt/created") == encode(saved), "INSPECT_DISPATCH")
+    require(instance(name, profile, uid) == marker, "SERVICE_DRIFT")
+    return name, recent, latest, marker
 
 
-def viewer(kit, binding, action, approval, recheck):
+def unused(slot, kit, panel, profile, ticket):
+    # A failed query is never evidence of absence. Require the same positive
+    # pre-create validation, no matching Docker object, and no database.
+    require(invoke(panel, profile, "plan")["pin"] == ticket["pair"], "INSPECT_DISPATCH")
+    prefix = "solo-charts-" + kit["node"] + "-"
+    instances = docker("ps", "-a", "--no-trunc", "--format", "{{.Names}}").decode().splitlines()
+    require(instances and not any(n.startswith(prefix) for n in instances)
+            and not os.listdir(slot / "state") and set(os.listdir(slot / "receipt")) == {"intent"},
+            "INSPECT_DISPATCH")
+    return dry_inventory()
+
+
+def resolve(slot, kit, binding, hist, version, panel, ticket, action, approval, recheck, absent):
+    """Separate approval. No call to create, start, stop or delete on either path."""
+    require(action in ("plan", "apply"), "INSPECT_DISPATCH")
+    profile = original_profile(kit, hist, version, ticket)
+    panel_dns(kit, hist)
+    try:
+        saved = invoke(panel, profile, "check", ticket["pair"])
+    except Stop as err:
+        if str(err) != "CHECK_PANEL":
+            raise
+        try:
+            marker = unused(slot, kit, panel, profile, ticket)
+        except Stop:
+            raise Stop("INSPECT_DISPATCH") from None
+        saved = None
+    if saved:
+        marker = ready(slot, kit, hist, version, panel, ticket, saved, 0, pending=True)[3]
+    key = digest(encode(["resolve", binding, ticket, panel, version, saved, marker]))
+    recheck()
+    if action == "plan":
+        return dict(reason_code="RECORD_VIEWER" if saved else "HOLD_UNUSED_SLOT", changes=1,
+                    plan_id=key, node=kit["node"], deploy=False, live_probe=True)
+    require(approval == key, "PLAN_CHANGED")
+    if saved:
+        require(not absent, "PLAN_CHANGED")
+        require(ready(slot, kit, hist, version, panel, ticket, saved, 0, pending=True)[3] == marker,
+                "SERVICE_DRIFT")
+        recheck()
+        save(slot / "receipt/created", encode(saved))
+        require(ready(slot, kit, hist, version, panel, ticket, saved, 0)[3] == marker, "SERVICE_DRIFT")
+        code = "VIEWER_RECORDED"
+    else:
+        require(absent, "CONFIRM_ABSENCE")
+        if not os.path.lexists(HELD):
+            HELD.mkdir(mode=0o700)
+            sync(HELD.parent)
+        private_dir(HELD)
+        matches(slot, kit, ticket["uid"], ticket)
+        require(unused(slot, kit, panel, profile, ticket) == marker, "PLAN_CHANGED")
+        recheck()
+        held = HELD / binding["kit"]
+        publish(slot, held)
+        sync(HELD)
+        sync(BASE)
+        require(not os.path.lexists(slot) and read(held / "receipt/intent") == encode(ticket),
+                "INSPECT_DISPATCH")
+        code = "SLOT_HELD"
+    return dict(reason_code=code, changes=1, node=kit["node"], deploy=False, live_probe=True)
+
+
+def viewer(kit, binding, action, approval, recheck, absent=False):
     node = kit["node"]
     slot = BASE / node
     with guided(action == "apply") as (hist, version, panel):
         initial = not os.path.lexists(slot)
         if initial:
+            require(not absent, "PLAN_CHANGED")
             require(action != "status", "NOT_INSTALLED")
             ticket = prepare(kit, hist, version, panel, binding)
             key = digest(encode(ticket))
@@ -349,13 +428,16 @@ def viewer(kit, binding, action, approval, recheck):
             protected(slot)
             ticket = ticket_at(slot, binding, hist)
             key = digest(encode(ticket))
-            require(action != "apply" or approval == key, "PLAN_CHANGED")
             matches(slot, kit, ticket["uid"], ticket)
+            if set(os.listdir(slot / "receipt")) == {"intent"}:
+                return resolve(slot, kit, binding, hist, version, panel, ticket,
+                               action, approval, recheck, absent)
+            require(not absent and (action != "apply" or approval == key), "PLAN_CHANGED")
             require(set(os.listdir(slot / "receipt")) == {"intent", "created"}, "INSPECT_DISPATCH")
             saved = decode(read(slot / "receipt/created"))
             require(saved["pin"] == ticket["pair"] and re.fullmatch("[a-z0-9]{12,64}", saved["uuid"]),
                     "INSPECT_DISPATCH")
-        name, recent, latest = ready(slot, kit, hist, version, panel, ticket, saved, 240 if initial else 0)
+        name, recent, latest, _ = ready(slot, kit, hist, version, panel, ticket, saved, 240 if initial else 0)
         if initial:
             require(dry_inventory(name) == ticket["inventory"], "CHECK_NEIGHBORS")
         recheck()

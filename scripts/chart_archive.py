@@ -69,7 +69,7 @@ def inventory():
             return {}
         old = guard(SLOTS)
         entries = sorted(os.listdir(SLOTS))
-        native.require(1 <= len(entries) <= LIMIT and all(series.NODE.fullmatch(n) for n in entries))
+        native.require(len(entries) <= LIMIT and all(series.NODE.fullmatch(n) for n in entries))
         slots = {name: slot(SLOTS / name) for name in entries}
         native.require(len({s.uid for s in slots.values()}) == len(slots) and guard(SLOTS) == old
                        and sorted(os.listdir(SLOTS)) == entries)

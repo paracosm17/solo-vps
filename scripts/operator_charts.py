@@ -42,6 +42,8 @@ def parser(commands):
             sub.add_argument("--approve-plan", required=True, help="exact plan_id for this host")
             sub.add_argument("--exclusive", required=True, action="store_true",
                              help="owner reserves this host and dedicated DNS name for this change")
+            sub.add_argument("--confirm-absent", action="store_true",
+                             help="owner confirms no matching service, pending job or in-flight request")
 
 
 def valid(kit, role):
@@ -133,9 +135,10 @@ def execute(args):
 
         recheck()
         if role == "sensor":
+            require(not getattr(args, "confirm_absent", False), "PLAN_CHANGED")
             from scripts import chart_sensor
             return chart_sensor.sensor(kit, binding, args.action, approval, recheck)
-        return chart_service.viewer(kit, binding, args.action, approval, recheck)
+        return chart_service.viewer(kit, binding, args.action, approval, recheck, getattr(args, "confirm_absent", False))
 
 
 def command(args):

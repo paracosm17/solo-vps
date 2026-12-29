@@ -174,6 +174,108 @@ with tempfile.TemporaryDirectory(dir=parent) as folder:
     charts.verify()
 
 
+def timer():
+    """Shorten only the schedule on a disposable guest. The actual oneshot must run unmodified."""
+    before = proof()
+    charts.command("prod", """u=solo-vps-backup
+p=/run/systemd/system/$u.timer.d
+t=/etc/systemd/system/$u.timer
+s=/etc/systemd/system/$u.service
+systemctl is-enabled --quiet "$u.timer"
+systemctl is-active --quiet "$u.timer"
+base=$(sha256sum "$t" "$s")
+prior=$(systemctl show "$u" -p ExecMainStartTimestampMonotonic --value)
+armed=$(systemctl show "$u.timer" -p LastTriggerUSecMonotonic --value)
+drop=$(systemctl show "$u.timer" -p DropInPaths --value)
+test -z "$drop"
+test ! -e "$p"
+mkdir -m 700 "$p"
+finish() {
+    rm -f "$p/99-solo-lab.conf"
+    rmdir "$p"
+    systemctl daemon-reload
+    systemctl restart "$u.timer"
+}
+trap finish EXIT
+set -C
+printf '%s\\n' '[Timer]' 'OnCalendar=' 'OnActiveSec=15s' 'RandomizedDelaySec=0' 'AccuracySec=1s' 'Persistent=no' > "$p/99-solo-lab.conf"
+systemctl daemon-reload
+systemctl restart "$u.timer"
+for _ in {1..150}; do
+    start=$(systemctl show "$u" -p ExecMainStartTimestampMonotonic --value)
+    state=$(systemctl show "$u" -p ActiveState --value)
+    if test "$start" -gt "$prior" && test "$state" = inactive; then break; fi
+    if test "$state" = failed; then exit 2; fi
+    sleep 2
+done
+test "$start" -gt "$prior" && test "$state" = inactive
+trigger=$(systemctl show "$u.timer" -p LastTriggerUSecMonotonic --value)
+test "$trigger" -gt "$armed" && test "$trigger" -le "$start"
+result=$(systemctl show "$u" -p Result --value)
+test "$result" = success
+finish
+trap - EXIT
+again=$(sha256sum "$t" "$s")
+test "$base" = "$again"
+systemctl is-active --quiet "$u.timer"
+systemctl is-enabled --quiet "$u.timer"
+drop=$(systemctl show "$u.timer" -p DropInPaths --value)
+test -z "$drop" """)
+    check(proof() != before, "no new point from timer")
+    print("PASS timed execution, original backup unit, restored daily schedule and both chart files")
+
+
+def partial():
+    """Inject a failed export in one process, leave every live file untouched."""
+    result = installed("""
+rt_bin = '/usr/local/libexec/solo-vps/restic-runtime'
+retained = rt['require_fresh_snapshot'](config, keys)
+assert retained.archive and len(retained.sensors) == 1
+before = rt['readback'](config, keys, subprocess.run, retained)
+original = rt['edges'].collect
+rt['edges'].collect = lambda *_: b'invalid'
+try:
+    rt['backup_now'](config, keys)
+    raise RuntimeError('accepted incomplete export')
+except rt['ResticRuntimeError'] as exc:
+    assert str(exc) == 'CORE_SAVED_CHARTS_MISSING SENSOR_SET'
+finally:
+    rt['edges'].collect = original
+latest = rt['require_fresh_snapshot'](config, keys, recovery=True)
+assert latest.snapshot_id != retained.snapshot_id and latest.has_charts and latest.missing_prior_sensor
+def safe(cmd, **kw):
+    assert cmd[1] == 'snapshots'
+    return subprocess.run(cmd, **kw)
+try:
+    rt['prune'](config, keys, runner=safe)
+    raise RuntimeError('no prune refusal')
+except rt['ResticRuntimeError'] as exc:
+    assert str(exc) == 'CHARTS_MISSING'
+listing = subprocess.run([rt_bin, 'chart-list'], check=True, capture_output=True).stdout
+assert any(retained.snapshot_id.encode() in line and b'sensors=edge' in line for line in listing.splitlines())
+parent = rt['RECOVERY_STAGING_PARENT']
+parent.mkdir(mode=0o700, exist_ok=True)
+with tempfile.TemporaryDirectory(dir=parent) as name:
+    target = Path(name)
+    cli = [rt_bin, 'restore-charts', '--target', name, '--snapshot']
+    assert subprocess.run(cli + [retained.snapshot_id[:12]], capture_output=True).returncode == 2
+    assert not list(target.iterdir())
+    out = subprocess.run(cli + [retained.snapshot_id], check=True, capture_output=True).stdout
+    assert b'production_paths_modified: false' in out
+    assert rt['verify_charts'](target, retained) == before
+    assert {p for p in target.rglob('*') if p.is_file()} == {target / path.relative_to('/') for path in before}
+    assert subprocess.run(cli + [retained.snapshot_id], capture_output=True).returncode == 2
+new = rt['backup_now'](config, keys)
+assert new.snapshot_id not in (latest.snapshot_id, retained.snapshot_id)
+assert new.snapshot_id == rt['require_fresh_snapshot'](config, keys).snapshot_id
+print('verified')
+""")
+    check(result == b"verified\n", "partial restore")
+    print("PASS incomplete snapshot, no forget, exact older ID, isolated chart recovery and fresh complete point")
+
+
 if __name__ == "__main__":
+    check(not sys.flags.optimize and sys.argv[1:], "actions and assertions required")
     for action in sys.argv[1:]:
-        {"vault": vault, "provision": provision, "wizard": wizard, "rerun": rerun, "recover": recover}[action]()
+        {"vault": vault, "provision": provision, "wizard": wizard, "rerun": rerun, "recover": recover,
+         "timer": timer, "partial": partial}[action]()

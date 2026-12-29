@@ -931,7 +931,7 @@ validate-backup-runtime: ## Validate the source-only M14 operational restic runt
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(BACKUP_RUNTIME_VALIDATOR) .
 
 test-backup-runtime: ## Run local M14 repository/backup/freshness/retention/restore runtime regression tests
-	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_restic_runtime tests.test_chart_history tests.test_edge_charts tests.test_backup_runtime_contract
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_restic_runtime tests.test_chart_history tests.test_edge_charts tests.test_chart_reconcile tests.test_backup_runtime_contract
 
 validate-database-backup-contract: ## Validate the source-only accepted M15 PostgreSQL backup responsibility contract
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(DATABASE_BACKUP_CONTRACT_VALIDATOR) $(DATABASE_BACKUP_CONTRACT) $(DATABASE_BACKUP_ADR) $(BACKUP_DEFAULTS) --root .

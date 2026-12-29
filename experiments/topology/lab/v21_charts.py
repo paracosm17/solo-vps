@@ -37,7 +37,13 @@ def guided(version, bundle):
     for name in ("prepare", "secure", "platform"):
         v13_single.wizard(name)
     command("prod", """test "$(cat /etc/solo-vps-chart-default)" = cpu-ram-v1
-test "$(docker exec coolify-db sh -c 'psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) FROM users"')" = 0""")
+row=$(docker exec -i coolify-db sh -c 'psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT (SELECT count(*) FROM users), is_metrics_enabled::int,
+       sentinel_metrics_refresh_rate_seconds, sentinel_metrics_history_days
+FROM server_settings WHERE server_id=0;
+SQL
+)
+test "$row" = '0|1|10|7'""")
     print("PASS default before first owner", version, sha)
     p.fixture("owner", "proxy", "route", "sentinel", "application")
     v13_single.wizard("verify")
