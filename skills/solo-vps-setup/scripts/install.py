@@ -102,7 +102,8 @@ def main(args=None):
     parser.add_argument("--config", required=True, help="absolute path to a private file")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--check", action="store_true", help="local checks only (default)")
-    modes.add_argument("--apply", action="store_true", help="install on a fresh Ubuntu 24.04 VPS")
+    modes.add_argument("--apply", action="store_true",
+                       help="Установить на чистую Ubuntu amd64 / Install on fresh Ubuntu amd64 / 在全新的 Ubuntu amd64 上安装")
     modes.add_argument("--finish", action="store_true", help="finish after first registration")
     options = parser.parse_args(args)
     try:

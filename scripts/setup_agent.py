@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import platform
 import secrets
 import subprocess
 import sys
@@ -79,8 +80,9 @@ def step(host, request):
     require(isinstance(request, dict) and set(request) == {
         "stage", "commit", "host", "admin", "domain", "public_key", "recovery", "login_proved",
     }, "INPUT")
+    require(platform.machine() == "x86_64", "UNSUPPORTED_HOST")
     identity, state = host.inspect()
-    require(identity["ubuntu"] == "24.04" and identity["machine"] and identity["coolify"] == "4.7.10",
+    require(identity.get("ubuntu") in ("24.04", "26.04") and identity["machine"] and identity["coolify"] == "4.7.10",
             "UNSUPPORTED_HOST")
     require(identity["commit"] and identity["commit"] == request["commit"], "SOURCE_CHANGED")
     key, fingerprint = public_key(request["public_key"])

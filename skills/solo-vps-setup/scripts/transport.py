@@ -26,6 +26,16 @@ UPSTREAMS = tuple(f"https://github.com/{name}.git" for name in OWNERS)
 ROOT = "/root/solo-vps"
 LAUNCH = "/usr/bin/python3 -IB /root/solo-vps/scripts/setup_agent.py"
 TOOLS = ("ssh", "ssh-keygen", "ssh-keyscan", "git")
+# Probe the actual guest before DNS, packages or a source checkout. Keep this
+# POSIX shell compatible: a fresh machine need not have Python or PyYAML yet.
+HOST_PLATFORM = """set -eu
+test "$(id -u)" = 0
+. /etc/os-release
+case "$ID:$VERSION_ID:$VERSION_CODENAME:$(uname -m)" in
+    ubuntu:24.04:noble:x86_64|ubuntu:26.04:resolute:x86_64) ;;
+    *) exit 2 ;;
+esac
+"""
 # No ambient git redirects, credential helpers, proxies or debug settings.
 ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "GIT_TERMINAL_PROMPT": "0",
        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
@@ -154,11 +164,10 @@ class Connection:
              [admin.encode(), b"0"], "LOGIN_FAILED")
 
     def fresh(self):
-        self.command("""set -eu
-test "$(id -u)" = 0
-. /etc/os-release
-test "$ID" = ubuntu && test "$VERSION_ID" = 24.04 || exit 2
-test "$(uname -m)" = x86_64
+        # A development skill still pinned to the published 2.1.1 bridge
+        # must stop before DNS on a platform that bridge cannot install.
+        legacy = 'test "$VERSION_ID" = 24.04 || exit 2\n' if TAG == "v2.1.1" else ""
+        self.command(HOST_PLATFORM + legacy + """
 for f in /root/solo-vps /root/.local/share/solo-vps /data/coolify /var/lib/solo-vps /var/lib/docker /etc/docker /run/docker.sock /usr/bin/docker; do
     if test -e "$f" || test -L "$f"; then exit 2; fi
 done""", "CHECK_FRESH_HOST")

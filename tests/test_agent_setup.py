@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -241,6 +242,50 @@ class ConfigTests(unittest.TestCase):
 
 
 class FlowTests(unittest.TestCase):
+    def test_profile_is_checked_before_dns_and_before_preparing_source(self):
+        # Execute the actual shell, replacing only the host facts, not the allowlist.
+        conn = transport.Connection([], "root", "/unused")
+        for release, target, version, codename, machine, valid in (
+            ("v2.1.1", "ubuntu", "24.04", "noble", "x86_64", True),
+            ("v2.1.1", "ubuntu", "26.04", "resolute", "x86_64", False),
+            ("v2.2.0", "ubuntu", "26.04", "resolute", "x86_64", True),
+            ("v2.2.0", "ubuntu", "24.04", "noble", "x86_64", True),
+            ("v2.2.0", "ubuntu", "24.04", "resolute", "x86_64", False),
+            ("v2.2.0", "ubuntu", "26.04", "noble", "x86_64", False),
+            ("v2.2.0", "ubuntu", "26.04", "resolute", "aarch64", False),
+            ("v2.2.0", "debian", "26.04", "resolute", "x86_64", False),
+            ("v2.2.0", "ubuntu", "25.10", "questing", "x86_64", False),
+        ):
+            with self.subTest(release=release, version=version, machine=machine, codename=codename):
+                with patch.object(transport, "TAG", release), patch.object(conn, "command") as probe:
+                    conn.fresh()
+                script = probe.call_args.args[0].split("for f in ", 1)[0]
+                script = script.replace(". /etc/os-release", ":").replace("$(id -u)", "0")
+                script = script.replace("$(uname -m)", machine)
+                result = subprocess.run(["/bin/sh", "-c", script], capture_output=True,
+                                        env={"ID": target, "VERSION_ID": version, "VERSION_CODENAME": codename})
+                self.assertEqual(result.returncode == 0, valid)
+
+        with (patch.object(install, "release_source", return_value=(transport.UPSTREAMS[0], "a"*40)),
+              patch.object(install, "host_pin"), patch.object(install, "announce"),
+              patch.object(install, "connect", return_value=nullcontext(conn)),
+              patch.object(conn, "command", side_effect=config.Stop("CHECK_FRESH_HOST")) as probe,
+              patch.object(install, "ensure_dns") as dns, patch.object(conn, "prepare") as prepare):
+            with self.assertRaisesRegex(config.Stop, "CHECK_FRESH_HOST"):
+                install.provision(example(), key(b"a"), None, None, False)
+            probe.assert_called_once()
+            dns.assert_not_called()
+            prepare.assert_not_called()
+
+    @patch.object(bridge.platform, "machine", return_value="aarch64")
+    def test_agent_rejects_arm_even_though_wizard_accepts_it(self, _arch):
+        host = Mock()
+        with self.assertRaises(bridge.wizard.Stop):
+            bridge.step(host, dict.fromkeys(("stage", "commit", "host", "admin", "domain", "public_key",
+                                            "recovery", "login_proved")))
+        host.inspect.assert_not_called()
+        host.run.assert_not_called()
+
     def run_flow(self, finish=False, fail=None):
         seen = self.seen = []
         def open_connection(cfg, pin, name, tunnel=False):
@@ -285,7 +330,8 @@ class FlowTests(unittest.TestCase):
         self.run_flow(finish=True)
         self.assertEqual(self.seen, [("admin", True), "admin_login", "inspect", "login", "verify"])
 
-    def test_refuse_unrelated_target_or_existing_platform(self):
+    @patch.object(bridge.platform, "machine", return_value="x86_64")
+    def test_refuse_unrelated_target_or_existing_platform(self, _arch):
         host = Mock(caller="root")
         cfg = example()
         req = dict(admin="ops", host=cfg["VPS_IP"], domain=cfg["DASHBOARD_DOMAIN"], commit="a"*40,
@@ -293,14 +339,16 @@ class FlowTests(unittest.TestCase):
         instance = dict(ubuntu="24.04", machine="machine", commit=req["commit"], coolify="4.7.10")
         with patch.object(bridge, "usable_addresses", return_value=[req["host"]]):
             for identity, state in ((instance, {"existing": True}), ({**instance, "commit": "b"*40}, None),
-                                    ({**instance, "ubuntu": "26.04"}, None)):
+                                    ({**instance, "ubuntu": "25.10"}, None)):
                 host.inspect.return_value = identity, state
                 with self.assertRaises(bridge.wizard.Stop):
                     bridge.step(host, req)
             host.run.assert_not_called()
-            host.inspect.return_value = instance, None
             with patch.object(bridge, "new_admin", return_value=True):
-                self.assertEqual(bridge.step(host, req), "APPLIED")
+                for release in ("26.04", "24.04"):
+                    host.inspect.return_value = dict(instance, ubuntu=release), None
+                    self.assertEqual(bridge.step(host, req), "APPLIED")
+                    self.assertEqual(host.run.call_args.args[0]["identity"]["ubuntu"], release)
             session = host.run.call_args.args[0]
             host.inspect.return_value = instance, dict(session=session, completed="apply")
             with self.assertRaises(bridge.wizard.Stop):

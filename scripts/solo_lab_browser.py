@@ -29,7 +29,7 @@ def private_lookup(host, *args, **kwargs):
 
 
 def browser_setup(guest):
-    require(guest.version == "24.04", "The workstation skill requires Ubuntu 24.04.")
+    require(guest.version in ("24.04", "26.04"), "The workstation skill requires an approved Ubuntu guest.")
     require(shutil.which("certutil") and Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")).is_absolute(),
             "Install certutil and set an absolute PLAYWRIGHT_BROWSERS_PATH.")
     with patch.object(sys, "path", [str(ROOT / "skills/solo-vps-setup/scripts"), *sys.path]):
