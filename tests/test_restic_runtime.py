@@ -349,6 +349,13 @@ class ResticRuntimeTests(unittest.TestCase):
         self.assertNotIn("secret", message)
         self.assertNotIn("password", message)
 
+    def test_json_and_storage_errors_do_not_leak_into_backup_reports(self):
+        def runner(cmd, **kwargs):
+            return subprocess.CompletedProcess(cmd, 1, '{"path":"private/paths"}', "server reflected a key")
+        with self.patch_restic(), self.assertRaises(runtime.ResticRuntimeError) as ctx:
+            runtime.run_restic(["backup", "--json"], CONFIG, CREDS, runner=runner)
+        self.assertEqual(str(ctx.exception), "restic backup failed (exit 1)")
+
 
 if __name__ == "__main__":
     unittest.main()

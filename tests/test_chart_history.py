@@ -48,6 +48,8 @@ class Charts(unittest.TestCase):
         ctx.enter_context(patch.object(charts, "ARCHIVE", self.stage))
         ctx.enter_context(patch.object(rt, "RUNTIME_SECRET_ROOT", self.root))
         ctx.enter_context(patch.object(rt, "_require_private_cache"))
+        # Never enumerate or contact a controller's own viewer registry.
+        self.inventory = ctx.enter_context(patch.object(rt.edges, "inventory", return_value={}))
         self.config = replace(CONFIG, history=True, sources=(str(self.source),),
                               cache_dir=str(self.root / "cache"), repository=str(self.root / "repo"))
         (self.source / "original").write_bytes(b"required")
@@ -167,6 +169,56 @@ class Charts(unittest.TestCase):
                 rt.backup_now(self.config, CREDS, runner=calls)
         self.assertEqual([call[1] for call in calls.commands], ["snapshots"])
 
+    def test_child_does_not_inherit_privileges_or_site_credentials(self):
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"{}", b"")) as child:
+            rt.edges.collect("edge", rt.edges.Slot(60001, b"hash"))
+            opt = child.call_args.kwargs
+            self.assertEqual((opt["user"], opt["group"], opt["extra_groups"]), (60001, 60001, ()))
+            self.assertEqual(set(opt["env"]), {"PATH", "LANG"})
+            self.assertEqual(opt["stdin"], subprocess.DEVNULL)
+            self.assertEqual(opt["cwd"], "/")
+
+    def test_sensor_input_changes_before_file_publication(self):
+        slot = rt.edges.Slot(60001, b"old")
+        with patch.object(rt.edges, "slot", side_effect=[slot, rt.edges.Slot(60001, b"new")]), \
+                patch.object(rt.edges, "collect", return_value=b"{}"), patch.object(rt.edges, "summary") as verify:
+            target = self.root / "edge.json"
+            with self.assertRaises(charts.ChartError):
+                rt.edges.export(target, slot)
+            verify.assert_not_called()
+            self.assertFalse(target.exists())
+
+    @unittest.skipUnless(shutil.which("restic"), "restic is optional on the source controller")
+    def test_mixed_charts_and_partial_sensor_backup(self):
+        original = charts.project
+        self.ctx.enter_context(patch.object(rt, "RESTIC", Path(shutil.which("restic"))))
+        self.ctx.enter_context(patch.object(charts, "project", lambda a, b: original(a, b, self.uid)))
+        slots = {"west": rt.edges.Slot(60001, b"a"), "east": rt.edges.Slot(60002, b"b")}
+        self.inventory.return_value = slots
+        self.ctx.enter_context(patch.object(rt.edges, "slot", side_effect=lambda p: slots[p.name]))
+        files = {node: rt.edges.series.encode(dict(schema=1, node=node, now_ms=self.stamp, points=[
+            [self.stamp - 10000*i, 1000*i, slot.uid % 10000, "proc"] for i in (3, 2, 1)]))
+                 for node, slot in slots.items()}
+        self.ctx.enter_context(patch.object(rt.edges, "collect", side_effect=lambda name, _: files[name]))
+        rt.repository_init(self.config, CREDS)
+        first = rt.backup_now(self.config, CREDS)
+        self.assertEqual({Path(n).stem for n in first.sensors}, set(slots))
+        proofs = rt.readback(self.config, CREDS, subprocess.run, first)
+        for path in map(Path, first.sensors):
+            self.assertEqual(proofs[path], hashlib.sha256(files[path.stem]).hexdigest())
+        self.assertEqual(len(proofs), 3)
+        files["east"] = files["west"]  # right syntax, wrong machine
+        with self.assertRaisesRegex(rt.ResticRuntimeError, "CORE_SAVED_CHARTS_MISSING"):
+            rt.backup_now(self.config, CREDS)
+        with self.assertRaisesRegex(rt.ResticRuntimeError, "CHARTS_MISSING"):
+            rt.require_fresh_snapshot(self.config, CREDS)
+        second = rt.require_fresh_snapshot(self.config, CREDS, recovery=True)
+        self.assertTrue(second.has_charts)
+        self.assertNotEqual(first.snapshot_id, second.snapshot_id)
+        self.assertEqual([Path(n).stem for n in second.sensors], ["west"])
+        self.assertEqual(len(rt.readback(self.config, CREDS, subprocess.run, second)), 2)
+        self.assertFalse(list(self.stage.parent.glob("capture-*")))
+
     def test_newest_cannot_hide_missing_charts(self):
         now = datetime.now(timezone.utc)
         rows = [snapshot(when=now, paths=[str(self.source)]),
@@ -180,6 +232,22 @@ class Charts(unittest.TestCase):
             rows.append(rows[1])
             with self.assertRaisesRegex(rt.ResticRuntimeError, "ambiguous"):
                 rt.latest_snapshot(self.config, CREDS, exact="d"*64)
+
+    def test_lost_sensor_registry_cannot_make_a_partial_snapshot_complete(self):
+        now = datetime.now(timezone.utc)
+        prior = self.stage.parent / ("capture-" + "b"*32)
+        new = self.stage.parent / ("capture-" + "c"*32)
+        current = [str(self.source), str(new / "host.sqlite")]
+        old = [str(self.source), str(prior / "host.sqlite"), str(prior / "east.json")]
+        rows = [snapshot(when=now, paths=current),
+                snapshot(when=datetime.fromtimestamp(now.timestamp()-2, timezone.utc), sid="d"*64, paths=old)]
+        with patch.object(rt, "_snapshot_rows", return_value=rows), patch.object(rt.edges, "inventory", return_value={}):
+            with self.assertRaisesRegex(rt.ResticRuntimeError, "CHARTS_MISSING"):
+                rt.require_fresh_snapshot(self.config, CREDS)
+            self.assertTrue(rt.require_fresh_snapshot(self.config, CREDS, recovery=True).missing_prior_sensor)
+            self.assertFalse(rt.latest_snapshot(self.config, CREDS, exact="d"*64).missing_prior_sensor)
+            rows[1]["hostname"] = "another-host"
+            self.assertFalse(rt.require_fresh_snapshot(self.config, CREDS).missing_prior_sensor)
 
     @unittest.skipUnless(shutil.which("restic"), "restic is optional on the source controller")
     def test_encrypted_roundtrip_and_distinct_failed_attempt(self):

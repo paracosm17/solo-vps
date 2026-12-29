@@ -96,11 +96,8 @@ def verify(path, stamp):
     return summary(raw, path.stem, stamp)
 
 
-def export(path, approved):
+def collect(name, approved):
     """Child sees no restic environment and imports only the shipped standard-library script."""
-    name = path.stem
-    native.require(path.name == name + ".json" and series.NODE.fullmatch(name)
-                   and slot(SLOTS / name) == approved)
     try:
         result = subprocess.run(["/usr/bin/python3", "-IB", str(Path(series.__file__).resolve()), name],
                                 user=approved.uid, group=approved.uid, extra_groups=(), cwd="/",
@@ -108,14 +105,23 @@ def export(path, approved):
                                 capture_output=True, timeout=15)
     except subprocess.SubprocessError:
         raise native.ChartError("CHECK_SENSOR_ARCHIVE") from None
-    native.require(result.returncode == 0 and not result.stderr and slot(SLOTS / name) == approved)
+    native.require(result.returncode == 0 and not result.stderr)
+    return result.stdout
+
+
+def export(path, approved):
+    name = path.stem
+    native.require(path.name == name + ".json" and series.NODE.fullmatch(name)
+                   and slot(SLOTS / name) == approved)
+    raw = collect(name, approved)
+    native.require(slot(SLOTS / name) == approved)
     stamp = series.now()
-    proof = summary(result.stdout, name, stamp)
+    proof = summary(raw, name, stamp)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     st = os.fstat(fd)
     try:
         with os.fdopen(fd, "wb") as out:
-            out.write(result.stdout)
+            out.write(raw)
             out.flush()
             os.fsync(out.fileno())
         native.require(verify(path, stamp) == proof)

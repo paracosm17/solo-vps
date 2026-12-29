@@ -76,6 +76,7 @@ class SnapshotEvidence:
     age_hours: float
     archive: str | None = None
     sensors: tuple[str, ...] = ()
+    missing_prior_sensor: bool = False
 
     @property
     def has_charts(self) -> bool:
@@ -95,7 +96,7 @@ def _read_regular_private_file(path: Path, *, expected_mode: int = 0o600) -> byt
         meta = path.lstat()
     except FileNotFoundError as exc:
         raise ResticRuntimeError(f"required runtime file is missing: {path}") from exc
-    if stat.S_ISLNK(meta.st_mode) or not stat.S_ISREG(meta.st_mode):
+    if not stat.S_ISREG(meta.st_mode) or meta.st_nlink != 1:
         raise ResticRuntimeError(f"refusing non-regular runtime file: {path}")
     if meta.st_uid != 0 or meta.st_gid != 0:
         raise ResticRuntimeError(f"runtime file must be owned by root:root: {path}")
@@ -240,13 +241,6 @@ def _child_environment(config: RuntimeConfig, credentials: dict[str, str]):
         shutil.rmtree(temporary, ignore_errors=True)
 
 
-def _bounded_error(text: str, *, max_lines: int = 8) -> str:
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    if not lines:
-        return "no diagnostic output"
-    return " | ".join(lines[-max_lines:])[:2000]
-
-
 def _require_private_cache(config: RuntimeConfig) -> None:
     path = Path(config.cache_dir)
     try:
@@ -286,8 +280,11 @@ def run_restic(
     except subprocess.TimeoutExpired as exc:
         raise ResticRuntimeError(f"restic command timed out after {timeout}s") from exc
     if result.returncode != 0:
-        diagnostic = "passthrough command failed" if passthrough else _bounded_error((result.stderr or "") + "\n" + (result.stdout or ""))
-        raise ResticRuntimeError(f"restic operation failed (exit {result.returncode}): {diagnostic}")
+        # S3 errors and JSON progress events may contain private paths or server responses.
+        operation = args[0] if args and args[0] in {
+            "init", "snapshots", "backup", "restore", "check", "forget", "cat",
+        } else "operation"
+        raise ResticRuntimeError(f"restic {operation} failed (exit {result.returncode})")
     return result
 
 
@@ -312,6 +309,9 @@ def latest_snapshot(config: RuntimeConfig, credentials: dict[str, str], *, runne
                     now: datetime | None = None, exact: str | None = None) -> SnapshotEvidence:
     expected_paths = set(config.sources)
     candidates = []
+    # The viewer registry can be lost together with the machine. Preserve the
+    # last archived copy of every sensor in this host + tag + source scope.
+    retained_sensors = set()
     allowed = re.escape(str(charts.ARCHIVE.parent)) + r"/capture-[0-9a-f]{32}/"
     for row in _snapshot_rows(config, credentials, runner=runner):
         if row.get("hostname") != config.host:
@@ -339,6 +339,7 @@ def latest_snapshot(config: RuntimeConfig, credentials: dict[str, str], *, runne
                     raise ResticRuntimeError("CHECK_CHART_PATHS")
         raw_time = row.get("time")
         snapshot_id = row.get("id")
+        retained_sensors.update(Path(name).stem for name in sensors)
         if exact is not None and snapshot_id != exact:
             continue
         if not isinstance(raw_time, str) or not isinstance(snapshot_id, str) or not re.fullmatch("[0-9a-f]{64}", snapshot_id):
@@ -362,13 +363,14 @@ def latest_snapshot(config: RuntimeConfig, credentials: dict[str, str], *, runne
     if age_hours < -1.0:
         raise ResticRuntimeError("latest backup snapshot timestamp is unexpectedly in the future")
     return SnapshotEvidence(snapshot_id=snapshot_id, timestamp=timestamp, age_hours=max(age_hours, 0.0),
-                            archive=archive, sensors=sensors)
+                            archive=archive, sensors=sensors,
+                            missing_prior_sensor=bool(retained_sensors - {Path(name).stem for name in sensors}))
 
 
 def require_fresh_snapshot(config: RuntimeConfig, credentials: dict[str, str], *, runner: Runner = subprocess.run,
                            now: datetime | None = None, recovery: bool = False) -> SnapshotEvidence:
     evidence = latest_snapshot(config, credentials, runner=runner, now=now)
-    if not recovery and config.history and (not evidence.has_charts
+    if not recovery and config.history and (not evidence.has_charts or evidence.missing_prior_sensor
             or {Path(name).stem for name in evidence.sensors} != set(edges.inventory())):
         raise ResticRuntimeError("CHARTS_MISSING")
     if evidence.age_hours > config.freshness_hours:
@@ -498,8 +500,15 @@ def backup_with_charts(config, credentials, runner, archive=None):
             raise ResticRuntimeError("CHECK_BACKUP_RECEIPT")
         if readback(config, credentials, runner, evidence) != proofs:
             raise ResticRuntimeError("CHART_READBACK_MISMATCH")
-        if not complete or (config.history and edges.inventory() != slots):
-            raise ResticRuntimeError("CORE_SAVED_CHARTS_MISSING")
+        if config.history:
+            try:
+                consistent = complete and edges.inventory() == slots
+            except charts.ChartError:
+                consistent = False
+            if evidence.missing_prior_sensor or not consistent:
+                reason = ("PROJECTION" if not archive else "LOCAL" if archive not in proofs else
+                          "SENSOR_SET" if evidence.missing_prior_sensor else "SENSOR")
+                raise ResticRuntimeError(f"CORE_SAVED_CHARTS_MISSING {reason}")
         return evidence
     finally:
         for path, original in originals.items():

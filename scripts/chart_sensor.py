@@ -98,19 +98,39 @@ def pristine():
     require(not any(os.path.lexists(p) for p in (BASE, STATE, STATE.parent / "private" / NAME, RUNTIME, UNIT,
             UNIT.with_suffix(".service.d"), UNIT.parent / "multi-user.target.wants" / UNIT.name)),
             "INSPECT_INSTALL")
+    unassigned()
+    row = properties()
+    require(row["LoadState"] == "not-found" and not row["FragmentPath"] and not row["DropInPaths"]
+            and row["ActiveState"] == "inactive", "SERVICE_DRIFT")
+
+
+def unassigned():
+    # DynamicUser would silently reuse a static account with the same name.
     for lookup in (pwd.getpwnam, grp.getgrnam):
         try:
             lookup(NAME)
         except KeyError:
             continue
         raise Stop("USER_CONFLICT")
-    row = properties()
-    require(row["LoadState"] == "not-found" and not row["FragmentPath"] and not row["DropInPaths"]
-            and row["ActiveState"] == "inactive", "SERVICE_DRIFT")
+
+
+def process(row):
+    try:
+        user = pwd.getpwnam(NAME)
+        fields = Path("/proc", row["MainPID"], "status").read_text("ascii").splitlines()
+        values = {key: value.split() for key, _, value in (line.partition(":") for line in fields)}
+        require(user.pw_uid > 0 and user.pw_gid > 0 and values["Uid"] == [str(user.pw_uid)] * 4
+                and values["Gid"] == [str(user.pw_gid)] * 4 and values["NoNewPrivs"] == ["1"]
+                and int(values["CapEff"][0], 16) == 0, "CHECK_COLLECTOR")
+    except (KeyError, OSError, IndexError):
+        raise Stop("CHECK_COLLECTOR") from None
 
 
 def fixed(path, data):
-    st = path.lstat()
+    try:
+        st = path.lstat()
+    except FileNotFoundError:
+        raise Stop("INSPECT_UNIT" if path == UNIT else "SENSOR_FILES") from None
     require(stat.S_ISREG(st.st_mode) and stat.S_IMODE(st.st_mode) == 0o444
             and st.st_uid == st.st_gid == 0 and st.st_nlink == 1 and st.st_size == len(data)
             and path.read_bytes() == data, "SENSOR_FILES")
@@ -135,7 +155,9 @@ def effective(kit, ticket, *, running):
             and row["DynamicUser"] == "yes", "SERVICE_DRIFT")
     if running:
         require(row["UnitFileState"] == "enabled" and row["ActiveState"] == "active"
-                and row["SubState"] == "running" and int(row["MainPID"]) > 1, "CHECK_COLLECTOR")
+                and row["SubState"] == "running" and row["MainPID"].isdecimal()
+                and int(row["MainPID"]) > 1, "CHECK_COLLECTOR")
+        process(row)
     else:
         require(row["ActiveState"] == "inactive" and row["MainPID"] == "0", "SERVICE_DRIFT")
     return row
@@ -164,9 +186,11 @@ def install(kit, ticket, recheck):
         sync(UNIT.parent)
     system("daemon-reload")
     effective(kit, ticket, running=False)
+    unassigned()
     system("enable", UNIT.name)
-    require(effective(kit, ticket, running=False)["UnitFileState"] == "enabled", "CHECK_SYSTEMD")
     recheck()
+    require(effective(kit, ticket, running=False)["UnitFileState"] == "enabled", "CHECK_SYSTEMD")
+    unassigned()
     system("start", UNIT.name)
 
 
@@ -210,11 +234,12 @@ def sensor(kit, binding, action, approval, recheck):
         independent()
         new = not os.path.lexists(BASE)
         if new:
-            require(action != "status", "NOT_INSTALLED")
             pristine()
+            require(action != "status", "NOT_INSTALLED")
             ticket = dict(binding, unit=digest(unit(kit)))
         else:
             protected(BASE)
+            require(os.path.lexists(BASE / "private/intent"), "INSPECT_INSTALL")
             ticket = decode(read(BASE / "private/intent"))
             require(encode(ticket) == encode(dict(binding, boot=ticket["boot"], unit=digest(unit(kit)))),
                     "INSPECT_INSTALL")

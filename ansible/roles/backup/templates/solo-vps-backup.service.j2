@@ -5,8 +5,10 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=root
+# Keep the system manager's default UID. An explicit User= can drop
+# CAP_SETUID before this helper switches to each database owner.
 Group=root
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SETGID CAP_SETUID
 UMask=0077
 ExecStart=/usr/local/libexec/solo-vps/restic-runtime backup
 Nice=10

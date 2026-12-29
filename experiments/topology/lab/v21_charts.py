@@ -181,6 +181,64 @@ rm /run/chart-lab-sockets""")
     print("PASS no Docker, backup profile or listening socket on sensor, unprivileged process")
 
 
+def cards(php=None):
+    php = php or Path(__file__).with_name("v21_cards.php").read_bytes()
+    result = command("prod", "docker exec -i coolify php -d display_errors=0 -d log_errors=0",
+                     php, success=False)
+    check(result.returncode == 0 and result.stdout == b"PASS Dashboard, star and Links\n"
+          and not result.stderr, "panel card")
+    receipt = json.loads(command("prod", "cat /opt/solo-vps-charts/edge/receipt/created").stdout)
+    check(re.fullmatch("[a-z0-9]{12,64}", receipt["uuid"]), "invalid service identifier")
+    log = command("prod", "docker logs --tail 3 solo-charts-edge-" + receipt["uuid"])
+    rows = log.stdout.decode().splitlines()
+    check(not log.stderr and len(rows) == 3 and re.fullmatch(
+        r"edge · \d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ · proc", rows[0]), "live Logs")
+    for label, line in zip(("CPU", "RAM"), rows[1:]):
+        check(re.fullmatch(label + r" +\d{1,3}\.\d{2}% [·▁▂▃▄▅▆▇█]{19}[▁▂▃▄▅▆▇█] 1h", line), "trend")
+    print("PASS team dashboard card, star, Links href and two hourly sparklines")
+
+
+def reboot():
+    """Issue a single controlled reboot of the sensor, never of the panel."""
+    identity = """cat /proc/sys/kernel/random/boot_id
+systemctl is-active --quiet solo-vps-sensor
+systemctl show solo-vps-sensor -p InvocationID --value"""
+    before = command("edge", identity).stdout.splitlines()
+    check(len(before) == 2 and re.fullmatch(b"[a-f0-9-]{36}", before[0])
+          and re.fullmatch(b"[a-f0-9]{32}", before[1]), "sensor before reboot")
+    previous = cli("edge", "status", expected="SENDING")
+    data = """import json, sqlite3
+with sqlite3.connect("file:/var/lib/solo-vps-sensor/history.sqlite?mode=ro", uri=True) as db:
+    print(json.dumps(db.execute("SELECT * FROM history ORDER BY timestamp").fetchall()))"""
+
+    def saved():
+        rows = json.loads(command("edge", "/usr/bin/python3 -IBc " + shlex.quote(data)).stdout)
+        check(len(rows) >= 3, "sensor rows")
+        return rows
+
+    baseline = saved()
+    attempt = p.invoke("edge", "systemctl reboot", root=True, check=False, timeout=30)
+    check(attempt.returncode in (0, 255), "reboot refused")
+    until = time.monotonic() + 180
+    while True:
+        time.sleep(4)
+        check(time.monotonic() < until, "sensor restart timeout")
+        result = command("edge", identity, success=False)
+        check(result.returncode != 91, "guest marker")
+        after = result.stdout.splitlines()
+        if not result.returncode and len(after) == 2 and before[0] != after[0]:
+            break
+    check(re.fullmatch(b"[a-f0-9-]{36}", after[0]) and re.fullmatch(b"[a-f0-9]{32}", after[1])
+          and before[1] != after[1], "sensor restart")
+    p.pin("edge")
+    current = cli("edge", "status", expected="SENDING")
+    rows = saved()
+    check(len(rows) > len(baseline) and rows[:len(baseline)] == baseline
+          and current["latest_ms"] > previous["latest_ms"], "sensor recovery")
+    cli("prod", "status", expected="RECEIVING")
+    print("PASS sensor reboot, retained rows and resumed authenticated delivery", len(baseline), len(rows))
+
+
 def owner():
     # Only change the lab's resolver and trust anchor. The controller keeps
     # the password and uses the published viewer name and SNI throughout.
@@ -212,6 +270,8 @@ if __name__ == "__main__":
             p.start("edge", p.lab.image(p.HOME, "24.04")[0])
         elif stage == "boot26":
             p.start("edge", p.lab.image(p.HOME, "26.04")[0])
+        elif stage in ("cards", "reboot"):
+            {"cards": cards, "reboot": reboot}[stage]()
         elif stage == "owner":
             owner()
         else:
