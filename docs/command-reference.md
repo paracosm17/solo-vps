@@ -62,16 +62,16 @@ The official repository keeps GitHub ID `1385408074`. The v2.1.1 client checks t
 
 **Before the move**, a v2.1.0 controller can run `~/.local/bin/solo-vps install --fetch --tag v2.1.1 --commit "${COMMIT:?}"`. First set `COMMIT` to the full 40-character commit SHA from trusted release evidence. An annotated tag has its own SHA.
 
-**After the move**, an older client may reject the new address. On a Linux controller with Git, Python and PyYAML, set `OWNER=smisla-net` and the verified `COMMIT`. For a source install before the move use `OWNER=paracosm17`. Run the block in a private directory outside Git. The new path must be unused. Stop on error.
+**After the move**, an older client may reject the new address. On a Linux controller with Git, Python and PyYAML, set `SOLO_REPO_OWNER=smisla-net` and the verified `COMMIT`. For a source install before the move use `SOLO_REPO_OWNER=paracosm17`. Run the block in a private directory outside Git. The new path must be unused. Stop on error.
 
 ```bash
 (
   set -eu
   umask 077
-  case "${OWNER:?}" in paracosm17|smisla-net) ;; *) exit 1 ;; esac
+  case "${SOLO_REPO_OWNER:?}" in paracosm17|smisla-net) ;; *) exit 1 ;; esac
   test ! -e solo-vps-2.1.1 && test ! -L solo-vps-2.1.1 || exit 1
   git -c http.followRedirects=false clone --branch v2.1.1 --depth 1 \
-    "https://github.com/$OWNER/solo-vps.git" solo-vps-2.1.1
+    "https://github.com/$SOLO_REPO_OWNER/solo-vps.git" solo-vps-2.1.1
   cd solo-vps-2.1.1
   head=$(git rev-parse HEAD)
   test "$head" = "${COMMIT:?}"

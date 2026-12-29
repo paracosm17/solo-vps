@@ -62,16 +62,16 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 **迁移前**，已安装 v2.1.0 的控制端可以运行 `~/.local/bin/solo-vps install --fetch --tag v2.1.1 --commit "${COMMIT:?}"`。请先根据可信的发布记录，将 `COMMIT` 设为完整的 40 位提交 SHA。附注标签有独立的 SHA。
 
-**迁移后**，旧客户端可能会拒绝新地址。在安装了 Git、Python 和 PyYAML 的 Linux 控制端上设置 `OWNER=smisla-net` 和已核实的 `COMMIT`。如在迁移前从源码安装，请设为 `OWNER=paracosm17`。在 Git 仓库之外的私有目录中运行以下命令。新路径须未被占用。出错时请停止。
+**迁移后**，旧客户端可能会拒绝新地址。在安装了 Git、Python 和 PyYAML 的 Linux 控制端上设置 `SOLO_REPO_OWNER=smisla-net` 和已核实的 `COMMIT`。如在迁移前从源码安装，请设为 `SOLO_REPO_OWNER=paracosm17`。在 Git 仓库之外的私有目录中运行以下命令。新路径须未被占用。出错时请停止。
 
 ```bash
 (
   set -eu
   umask 077
-  case "${OWNER:?}" in paracosm17|smisla-net) ;; *) exit 1 ;; esac
+  case "${SOLO_REPO_OWNER:?}" in paracosm17|smisla-net) ;; *) exit 1 ;; esac
   test ! -e solo-vps-2.1.1 && test ! -L solo-vps-2.1.1 || exit 1
   git -c http.followRedirects=false clone --branch v2.1.1 --depth 1 \
-    "https://github.com/$OWNER/solo-vps.git" solo-vps-2.1.1
+    "https://github.com/$SOLO_REPO_OWNER/solo-vps.git" solo-vps-2.1.1
   cd solo-vps-2.1.1
   head=$(git rev-parse HEAD)
   test "$head" = "${COMMIT:?}"

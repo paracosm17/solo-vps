@@ -62,16 +62,16 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 **До переноса** на контроллере с клиентом v2.1.0 можно выполнить `~/.local/bin/solo-vps install --fetch --tag v2.1.1 --commit "${COMMIT:?}"`. Заранее задайте `COMMIT` по полному 40-значному SHA коммита из доверенного подтверждения выпуска. У аннотированного тега свой SHA.
 
-**После переноса** старый клиент может отклонить новый адрес. На контроллере Linux с Git, Python и PyYAML задайте `OWNER=smisla-net` и проверенный `COMMIT`. Для установки до переноса из исходников укажите `OWNER=paracosm17`. Запустите блок в личном каталоге вне Git. Для новой копии нужен свободный путь. При ошибке остановитесь.
+**После переноса** старый клиент может отклонить новый адрес. На контроллере Linux с Git, Python и PyYAML задайте `SOLO_REPO_OWNER=smisla-net` и проверенный `COMMIT`. Для установки до переноса из исходников укажите `SOLO_REPO_OWNER=paracosm17`. Запустите блок в личном каталоге вне Git. Для новой копии нужен свободный путь. При ошибке остановитесь.
 
 ```bash
 (
   set -eu
   umask 077
-  case "${OWNER:?}" in paracosm17|smisla-net) ;; *) exit 1 ;; esac
+  case "${SOLO_REPO_OWNER:?}" in paracosm17|smisla-net) ;; *) exit 1 ;; esac
   test ! -e solo-vps-2.1.1 && test ! -L solo-vps-2.1.1 || exit 1
   git -c http.followRedirects=false clone --branch v2.1.1 --depth 1 \
-    "https://github.com/$OWNER/solo-vps.git" solo-vps-2.1.1
+    "https://github.com/$SOLO_REPO_OWNER/solo-vps.git" solo-vps-2.1.1
   cd solo-vps-2.1.1
   head=$(git rev-parse HEAD)
   test "$head" = "${COMMIT:?}"
