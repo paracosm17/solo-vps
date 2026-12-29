@@ -11,11 +11,11 @@ import sys
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from experiments.topology.lab.v22_measure import NAMES, RATE, SECONDS, SETTLE
+from experiments.topology.lab.v22_measure import MEMORY_MIB, NAMES, RATE, SECONDS, SETTLE
 from scripts.solo_lab import require
 
 PLATFORMS = {"24.04": "ubuntu-24.04", "26.04": "ubuntu-26.04", "13": "debian-13"}
-GEOMETRY = {"vcpus": 4, "memory_mib": 3584, "seconds": SECONDS, "rate": RATE, "settle": SETTLE}
+GEOMETRY = {"vcpus": 4, "memory_mib": MEMORY_MIB, "seconds": SECONDS, "rate": RATE, "settle": SETTLE}
 MATCH = ("guest_commit", "docker", "images", "page_reporting", *GEOMETRY)
 FIELDS = {"cpu_pct", "ram_mib", "disk_mib", "min_available_mib", "peak_swap_mib"}
 
@@ -33,8 +33,9 @@ def aggregate(rounds, rate):
                 and row["requests"] == rate * SECONDS, "Incomplete request window")
         require(all(type(row[key]) in (int, float) and math.isfinite(row[key]) and row[key] >= 0
                     for key in fields) and row["cpu_pct"] <= 100
-                and 0 < row["min_available_mib"] <= 3584 and row["disk_mib"] > 0
-                and 0 < row["ram_mib"] <= 3584 and (not rate or row["p95_ms"] > 0),
+                and 0 < row["min_available_mib"] and 0 < row["disk_mib"] <= 50 * 1024
+                and row["min_available_mib"] + row["ram_mib"] <= MEMORY_MIB + 0.1
+                and 0 < row["ram_mib"] <= MEMORY_MIB and (not rate or row["p95_ms"] > 0),
                 "Invalid resource measurement")
     values = {key: median(r[key] for r in rounds) for key in fields}
     for key in ("cpu_pct", "ram_mib"):

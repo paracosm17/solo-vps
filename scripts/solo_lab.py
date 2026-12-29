@@ -183,7 +183,7 @@ def reporting_device():
 
 
 def create(root, version, *, memory_mib=6144):
-    require(memory_mib in (3584, 4096, 6144), "Unsupported guest memory.")
+    require(memory_mib in (3072, 3584, 4096, 6144), "Unsupported guest memory.")
     work = root / "current"
     require(not os.path.lexists(work) and not os.path.lexists(root / ".guest"),
             "A lab already exists. Inspect it before destroying it.")

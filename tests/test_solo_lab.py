@@ -28,12 +28,12 @@ class LabTests(unittest.TestCase):
 
     def test_comparison_requires_identical_sources_workloads_and_complete_windows(self):
         images = {name: "sha256:" + "e" * 64 for name in v22_measure.NAMES}
-        idle = dict(requests=0, ram_mib=900, cpu_pct=2, disk_mib=4500, min_available_mib=2200, peak_swap_mib=0)
+        idle = dict(requests=0, ram_mib=900, cpu_pct=2, disk_mib=4500, min_available_mib=2010, peak_swap_mib=0)
         load = dict(idle, requests=600, cpu_pct=10, p95_ms=8)
         rounds = [idle, load, idle, dict(load, cpu_pct=16, min_available_mib=1800),
                   idle, dict(load, cpu_pct=12)]
         reports = [dict(system=system, kernel="6.9.0", guest_commit="f"*40, docker="29.10.2",
-                        vcpus=4, memory_mib=3584, page_reporting=True, rate=5, seconds=120, settle=120,
+                        vcpus=4, memory_mib=3072, page_reporting=True, rate=5, seconds=120, settle=120,
                         images=images, rounds=rounds)
                    for system in ("24.04", "26.04", "13")]
         result = v22_compare.compare(reports)["debian-13"]["load"]
@@ -43,6 +43,7 @@ class LabTests(unittest.TestCase):
         self.assertEqual(result["min_available_mib"], 1800)
         for change in (dict(system="24.04"), dict(guest_commit="a"*40), dict(docker="29.10.1"), dict(page_reporting=False),
                        dict(memory_mib=4096), dict(settle=0), dict(images=dict(images, coolify="sha256:" + "a"*64)),
+                       dict(rounds=[dict(idle, min_available_mib=3000), load]*3),
                        dict(rounds=rounds[:4]), dict(rounds=rounds[::-1]), dict(rounds=[idle, load]*2 +
                             [idle, dict(load, requests=599)]), dict(rounds=[idle, dict(load, p95_ms=float("nan"))]*3)):
             with self.subTest(change=next(iter(change))), self.assertRaises(ValueError):

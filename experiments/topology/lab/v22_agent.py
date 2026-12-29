@@ -325,8 +325,9 @@ def main():
     with lab.lab() as root:
         need((root / ".own-lab").is_file() and root.name.startswith("solo-p2."), "Missing lab marker")
         if args.stage == "boot":
+            from experiments.topology.lab.v22_measure import MEMORY_MIB
             need(args.system is not None, "Missing guest system")
-            lab.create(root, args.system, memory_mib=3584)
+            lab.create(root, args.system, memory_mib=MEMORY_MIB)
         elif args.stage == "destroy":
             lab.destroy(root)
         elif args.stage == "agent":

@@ -20,6 +20,7 @@ from scripts.solo_lab import GUEST, monitor, private, require
 SETTLE = 120
 SECONDS = 120
 RATE = 5
+MEMORY_MIB = 3072
 HOST = "app.solo.test"
 NAMES = {"coolify", "coolify-db", "coolify-redis", "coolify-proxy", "coolify-sentinel",
          "coolify-proxy-error-pages", "solo-lab-app", "solo-lab-db"}
@@ -129,7 +130,7 @@ def benchmark(guest):
     before = inventory(guest)
     cpus = len(monitor(guest.work, "query-cpus-fast"))
     memory = monitor(guest.work, "query-memory-size-summary")["base-memory"] // 1048576
-    require(cpus == 4 and memory == 3584, "Unexpected lab geometry")
+    require(cpus == 4 and memory == MEMORY_MIB, "Unexpected lab geometry")
     reporting = (guest.work / "page-reporting").read_text()
     require(reporting in ("0", "1"), "Missing memory configuration")
     if reporting == "1":
