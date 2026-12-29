@@ -114,9 +114,13 @@ class ReadmeContractTests(unittest.TestCase):
     def test_localized_contract(self) -> None:
         changes = (
             ("README.md", "Проект студии смысла.нет", "Solo VPS"),
-            ("README.en.md", "](README.zh-CN.md)", "](README.zh.md)"),
+            ("README.md", '<p align="center">', "<p>"),
+            ("README.en.md", 'href="README.zh-CN.md"', 'href="README.zh.md"'),
+            ("README.zh-CN.md", "<strong>简体中文</strong>", "简体中文"),
             ("README.zh-CN.md", "验证管理员登录", "跳过登录验证"),
             ("README.zh-CN.md", "](docs/rebuild.zh.md)", "](docs/missing.md)"),
+            ("README.zh-CN.md", "delivery-flow.zh-CN.svg", "delivery-flow.svg"),
+            ("README.en.md", "fleet-en.svg", "fleet-ru.svg"),
             ("README.md", "make platform", "make other"),
             ("README.zh-CN.md", "bin/solo-vps agent --task worker", "bin/solo-vps agent"),
             ("docs/assets/brand/solo-vps-banner.zh-CN.svg", ">smisla.net 工作室出品</text>", ">Solo VPS</text>"),

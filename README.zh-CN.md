@@ -2,10 +2,13 @@
   <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.zh-CN.svg" width="100%" alt="Solo VPS · Ubuntu 与 Coolify"></a>
 </h1>
 
-[smisla.net 工作室出品](https://smisla.net/)<br>
-[Русский](README.md) · [English](README.en.md) · **简体中文**
+<p align="center">
+  <a href="https://smisla.net/">smisla.net 工作室出品</a><br>
+  <a href="README.md">Русский</a> &nbsp;·&nbsp; <a href="README.en.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong>
+</p>
 
-<p align="center"><strong>配置一台 VPS，用 Coolify 运行应用，让代理了解各节点的职责。</strong></p>
+<p align="center"><strong>配置 Ubuntu 服务器，用 Coolify 启动第一个应用。</strong></p>
+
 <p align="center">
   <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="仓库持续集成"></a>
   <a href="https://docs.solo-vps.smisla.net/zh/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="英文、俄文和简体中文文档"></a>
@@ -15,29 +18,35 @@
 </p>
 
 <p align="center">
-  <a href="https://docs.solo-vps.smisla.net/zh/quick-start/"><strong>快速入门</strong></a> ·
-  <a href="https://docs.solo-vps.smisla.net/zh/">文档</a> ·
-  <a href="https://github.com/paracosm17/solo-vps/issues">报告问题</a>
+  <a href="https://docs.solo-vps.smisla.net/zh/quick-start/"><strong>🚀 快速入门</strong></a> ·
+  <a href="https://docs.solo-vps.smisla.net/zh/">📚 文档</a> ·
+  <a href="https://github.com/paracosm17/solo-vps/issues">🐞 报告问题</a>
 </p>
 
-Solo VPS 可以在一台全新的 Ubuntu 服务器上安装并验证 Coolify。通过 HTTPS 登录面板后，你可以启动现成的服务、部署容器镜像，或将自己的应用接入 GitHub Actions。
+通过 HTTPS 面板运行现成的服务、部署 Docker 镜像，或接入 GitHub Actions 构建流程。
 
-**[Solo VPS v2.0.0](releases/v2.0.0.md) · 一个 Coolify 面板，清晰的主机职责。** [帮助代理了解基础设施](docs/orientation.zh.md)，无需先交出密钥或连接服务器。
+**[Solo VPS v2.0.0](releases/v2.0.0.md)** · 在同一面板管理多台服务器 · [让智能体了解各台服务器的职责](docs/orientation.zh.md)
 
-在 Linux 项目目录运行离线示例，使用模拟数据，无需服务器或密钥。
+### 🧪 无需服务器即可试用
 
-Linux 需要系统 Python 3.12 或更高版本以及 `python3-yaml`。
+在 Linux 上打开项目目录。请使用系统自带的 Python 3.12 或更高版本，并安装 `python3-yaml`。示例使用模拟数据，无需密钥或 VPS。
 
 ```bash
 bin/solo-vps agent --task worker
 bin/solo-vps nodes demo | bin/solo-vps agent --result -
 ```
 
+**示例结果**
+
 示例涵盖两个分组，其中有一个控制器、一个工作节点、一个入口节点和一台计划中的主机。代理会标出模拟数据，实际可用性仍然未知。
 
-![Coolify 中显示 primary、apps 和 future。入口 front 只在 Solo VPS 的清单中。](docs/assets/brand/fleet-zh.svg)
+<p align="center">
+  <img src="docs/assets/brand/fleet-zh.svg" width="100%" alt="Coolify 中显示 primary、apps 和 future。入口 front 只在 Solo VPS 的清单中。">
+</p>
 
 接入第二个工作节点后，Coolify 中会显示三台服务器。入口仍然只负责流量转发。
+
+### 🧭 接下来做什么
 
 | 下一步 | 从这里开始 |
 | --- | --- |
@@ -56,7 +65,9 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 ## 工作原理
 
-![GitHub Actions 构建镜像，GHCR 存储镜像，Coolify 负责部署](docs/assets/brand/delivery-flow.svg)
+<p align="center">
+  <img src="docs/assets/brand/delivery-flow.zh-CN.svg" width="100%" alt="GitHub Actions 构建镜像，GHCR 存储镜像，Coolify 负责部署">
+</p>
 
 先从**一台应用服务器**开始。Solo VPS 配置主机，Coolify 运行应用。需要第二台部署主机时，可按[工作节点指南](docs/workers.zh.md)将其接入同一面板。启用自动交付后，将代码推送到应用仓库的 `main` 分支即可启动上图所示的工作流。备份和监控按需启用。在写入重要数据前，请单独保存恢复所需的凭据并验证备份。
 
@@ -121,7 +132,7 @@ make setup → make apply → make secure → make platform → make verify
 [在本地构建文档](docs/documentation-site.zh.md)。
 
 <details>
-<summary>项目设计与开发</summary>
+<summary>🛠️ 项目设计与开发</summary>
 
 - [系统架构](docs/architecture.zh.md)和[产品边界](PROJECT_PASSPORT.md)
 - [路线图与验证记录](ROADMAP.md)

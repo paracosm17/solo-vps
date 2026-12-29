@@ -17,6 +17,8 @@ class Readme(NamedTuple):
     boundaries: tuple[str, ...]
 
 
+LANGUAGES = {"README.md": "Русский", "README.en.md": "English", "README.zh-CN.md": "简体中文"}
+
 EDITIONS = {
     "README.md": Readme(
         "docs/assets/brand/solo-vps-banner.svg",
@@ -159,16 +161,25 @@ def validate_edition(root: Path, name: str, edition: Readme, targets: set[str]) 
     readme = path.read_text(encoding="utf-8")
     header = "\n".join(readme.splitlines()[:15])
     if not re.match(
-        r'<h1(?:\s[^>]*)?>\s*<a href="https://smisla\.net/"><img src="'
+        r'<h1 align="center">\s*<a href="https://smisla\.net/"><img src="'
         + re.escape(edition.banner)
         + r'" width="100%" alt="Solo VPS · [^"<>]+"></a>\s*</h1>', header
     ):
         raise ContractError(f"{name} must open with the local Solo VPS banner and accessible title")
-    if f"[{edition.credit}](https://smisla.net/)" not in header:
+    nav = re.search(r'</h1>\s*<p align="center">(.*?)</p>', header, re.DOTALL)
+    if not nav:
+        raise ContractError(f"{name} must center the studio credit and language switcher below the banner")
+    if f'<a href="https://smisla.net/">{edition.credit}</a>' not in nav[1]:
         raise ContractError(f"{name} missing studio credit")
-    for other in EDITIONS.keys() - {name}:
-        if f"]({other})" not in header:
-            raise ContractError(f"{name} missing language link to {other}")
+    for other, label in LANGUAGES.items():
+        entry = f'<strong>{label}</strong>' if other == name else f'<a href="{other}">{label}</a>'
+        if entry not in nav[1]:
+            raise ContractError(f"{name} missing language entry for {other}")
+    locale = name.removeprefix("README").removesuffix(".md")
+    fleet = {"": "ru", ".en": "en", ".zh-CN": "zh"}[locale]
+    for diagram in (f"fleet-{fleet}.svg", f"delivery-flow{locale}.svg"):
+        if f'src="docs/assets/brand/{diagram}"' not in readme:
+            raise ContractError(f"{name} missing localized diagram {diagram}")
     validate_links(root, path, readme)
     svg = (root / edition.banner).read_text(encoding="utf-8")
     if f">{edition.credit}</text>" not in svg or 'href="https://smisla.net/"' not in svg:
