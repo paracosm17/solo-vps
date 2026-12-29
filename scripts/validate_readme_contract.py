@@ -22,7 +22,7 @@ LANGUAGES = {"README.md": "Русский", "README.en.md": "English", "README.z
 EDITIONS = {
     "README.md": Readme(
         "docs/assets/brand/solo-vps-banner.svg",
-        "Проект студии смысла.нет",
+        "смысла.нет",
         (
             "## Возможности",
             "## Как это работает",
@@ -49,7 +49,7 @@ EDITIONS = {
     ),
     "README.en.md": Readme(
         "docs/assets/brand/solo-vps-banner.en.svg",
-        "A project by smisla.net studio",
+        "smisla.net",
         (
             "## Features",
             "## How it works",
@@ -76,7 +76,7 @@ EDITIONS = {
     ),
     "README.zh-CN.md": Readme(
         "docs/assets/brand/solo-vps-banner.zh-CN.svg",
-        "smisla.net 工作室出品",
+        "smisla.net",
         (
             "## 主要功能",
             "## 工作原理",
@@ -169,8 +169,13 @@ def validate_edition(root: Path, name: str, edition: Readme, targets: set[str]) 
     nav = re.search(r'</h1>\s*<p align="center">(.*?)</p>', header, re.DOTALL)
     if not nav:
         raise ContractError(f"{name} must center the studio credit and language switcher below the banner")
-    if f'<a href="https://smisla.net/">{edition.credit}</a>' not in nav[1]:
-        raise ContractError(f"{name} missing studio credit")
+    mark = "docs/assets/brand/smisla-mark.svg"
+    credit = (
+        f'<a href="https://smisla.net/"><img src="{mark}" width="22" height="22" '
+        f'align="top" alt="">&nbsp;<strong>{edition.credit}</strong></a>'
+    )
+    if credit not in nav[1] or not (root / mark).is_file():
+        raise ContractError(f"{name} missing localized studio mark and link")
     for other, label in LANGUAGES.items():
         entry = f'<strong>{label}</strong>' if other == name else f'<a href="{other}">{label}</a>'
         if entry not in nav[1]:

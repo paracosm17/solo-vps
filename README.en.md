@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://smisla.net/">A project by smisla.net studio</a><br>
+  <a href="https://smisla.net/"><img src="docs/assets/brand/smisla-mark.svg" width="22" height="22" align="top" alt="">&nbsp;<strong>smisla.net</strong></a><br>
   <a href="README.md">Русский</a> &nbsp;·&nbsp; <strong>English</strong> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
 </p>
 

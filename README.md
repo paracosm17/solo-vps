@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://smisla.net/">Проект студии смысла.нет</a><br>
+  <a href="https://smisla.net/"><img src="docs/assets/brand/smisla-mark.svg" width="22" height="22" align="top" alt="">&nbsp;<strong>смысла.нет</strong></a><br>
   <strong>Русский</strong> &nbsp;·&nbsp; <a href="README.en.md">English</a> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
 </p>
 
