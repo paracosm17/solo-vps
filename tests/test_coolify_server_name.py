@@ -38,7 +38,7 @@ class ServerNameTests(unittest.TestCase):
             with self.subTest(enabled=enabled), patch('scripts.coolify_server_name.subprocess.run') as run:
                 run.return_value.returncode = 0
                 run.return_value.stdout = 'SOLO_VPS_SERVER_NAME:' + json.dumps(
-                    {'changed': True, 'history_seeded': True})
+                    {'changed': True, 'history_seeded': True, 'initial_history': True})
                 if enabled:
                     self.assertTrue(execute('/usr/bin/docker', 'ops', 'app-host', initialize_history=True)
                                     ['history_seeded'])

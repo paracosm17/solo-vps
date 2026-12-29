@@ -41,6 +41,7 @@ try {
         // The initial seeder can start a provisional agent. The owner's later HTTPS
         // onboarding starts Sentinel with these defaults. Do not queue a second start.
         $seeded=false;
+        $defaults=false;
         if ($input['initialize_history'] === true && !App\Models\User::exists()) {
             $settings=App\Models\ServerSetting::where('server_id',0)->lockForUpdate()->sole();
             if (!in_array($settings->is_metrics_enabled,[true,false,0,1],true)
@@ -55,8 +56,9 @@ try {
                 }
                 $seeded=true;
             }
+            $defaults=true;
         }
-        return ['changed'=>$changed || $seeded,'history_seeded'=>$seeded];
+        return ['changed'=>$changed || $seeded,'history_seeded'=>$seeded,'initial_history'=>$defaults];
     });
     echo 'SOLO_VPS_SERVER_NAME:'.json_encode($result);
 } catch (Throwable $error) { fwrite(STDERR,"Server name initialization failed; details suppressed\n"); exit(2); }
@@ -69,8 +71,9 @@ try {
         raise ValueError('Native server name initialization failed; inspect private platform logs')
     output = json.loads(result.stdout.split(marker, 1)[1])
     if (not isinstance(output, dict) or type(output.get('changed')) is not bool
-            or type(output.get('history_seeded')) is not bool
-            or output['history_seeded'] and not (initialize_history and output['changed'])):
+            or type(output.get('history_seeded')) is not bool or type(output.get('initial_history')) is not bool
+            or output['initial_history'] and not initialize_history
+            or output['history_seeded'] and not (output['initial_history'] and output['changed'])):
         raise ValueError('Missing native name evidence')
     return output
 

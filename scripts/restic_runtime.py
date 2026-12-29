@@ -72,7 +72,11 @@ class SnapshotEvidence:
     snapshot_id: str
     timestamp: datetime
     age_hours: float
-    has_charts: bool = False
+    archive: str | None = None
+
+    @property
+    def has_charts(self) -> bool:
+        return self.archive is not None
 
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]
@@ -163,6 +167,18 @@ def load_runtime_config(path: Path = DEFAULT_RUNTIME_CONFIG) -> RuntimeConfig:
         cache_dir=cache_dir,
         history=history,
     )
+
+
+def chart_default(runtime_path: Path) -> str:
+    """Preserve an existing v1 or explicit v2 policy when no override was requested."""
+    if os.path.lexists(runtime_path):
+        current = load_runtime_config(runtime_path).history
+        return "legacy" if current is None else "on" if current else "off"
+    if not os.path.lexists(charts.DEFAULT_POLICY):
+        return "off"
+    if _read_regular_private_file(charts.DEFAULT_POLICY) != b"cpu-ram-v1\n":
+        raise ResticRuntimeError("CHECK_CHART_POLICY")
+    return "on"
 
 
 def load_credentials(path: Path = DEFAULT_CREDENTIALS) -> dict[str, str]:
@@ -292,7 +308,9 @@ def _snapshot_rows(config: RuntimeConfig, credentials: dict[str, str], *, runner
 def latest_snapshot(config: RuntimeConfig, credentials: dict[str, str], *, runner: Runner = subprocess.run,
                     now: datetime | None = None, exact: str | None = None) -> SnapshotEvidence:
     expected_paths = set(config.sources)
-    candidates: list[tuple[datetime, str, bool]] = []
+    candidates: list[tuple[datetime, str, str | None]] = []
+    allowed = (re.escape(str(charts.ARCHIVE.parent)) + r"/capture-[0-9a-f]{32}/"
+               + re.escape(charts.ARCHIVE.name))
     for row in _snapshot_rows(config, credentials, runner=runner):
         if row.get("hostname") != config.host:
             continue
@@ -302,9 +320,14 @@ def latest_snapshot(config: RuntimeConfig, credentials: dict[str, str], *, runne
         paths = row.get("paths")
         if not isinstance(paths, list) or not all(type(x) is str for x in paths) or len(paths) != len(set(paths)):
             continue
-        has_charts = config.history is not None and set(paths) == expected_paths | {str(charts.ARCHIVE)}
-        if not has_charts and set(paths) != expected_paths:
-            continue
+        archive = None
+        if set(paths) != expected_paths:
+            extra = set(paths) - expected_paths
+            if config.history is None or len(extra) != 1 or not expected_paths.issubset(paths):
+                continue
+            archive, = extra
+            if not re.fullmatch(allowed, archive):
+                continue
         raw_time = row.get("time")
         snapshot_id = row.get("id")
         if exact is not None and snapshot_id != exact:
@@ -317,12 +340,12 @@ def latest_snapshot(config: RuntimeConfig, credentials: dict[str, str], *, runne
             continue
         if timestamp.tzinfo is None:
             timestamp = timestamp.replace(tzinfo=timezone.utc)
-        candidates.append((timestamp.astimezone(timezone.utc), snapshot_id, has_charts))
+        candidates.append((timestamp.astimezone(timezone.utc), snapshot_id, archive))
     if not candidates:
         raise ResticRuntimeError("no matching Solo VPS snapshot exists for this host/source/tag contract")
     if exact is not None and len(candidates) != 1:
         raise ResticRuntimeError("ambiguous snapshot")
-    timestamp, snapshot_id, has_charts = max(candidates, key=lambda item: item[0])
+    timestamp, snapshot_id, archive = max(candidates, key=lambda item: item[0])
     if sum(item[0] == timestamp for item in candidates) != 1:
         raise ResticRuntimeError("ambiguous snapshot")
     current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
@@ -330,7 +353,7 @@ def latest_snapshot(config: RuntimeConfig, credentials: dict[str, str], *, runne
     if age_hours < -1.0:
         raise ResticRuntimeError("latest backup snapshot timestamp is unexpectedly in the future")
     return SnapshotEvidence(snapshot_id=snapshot_id, timestamp=timestamp, age_hours=max(age_hours, 0.0),
-                            has_charts=has_charts)
+                            archive=archive)
 
 
 def require_fresh_snapshot(config: RuntimeConfig, credentials: dict[str, str], *, runner: Runner = subprocess.run,
@@ -345,14 +368,14 @@ def require_fresh_snapshot(config: RuntimeConfig, credentials: dict[str, str], *
     return evidence
 
 
-def _backup_args(config: RuntimeConfig, *, projected: bool = False) -> list[str]:
+def _backup_args(config: RuntimeConfig, *, projected: Path | None = None) -> list[str]:
     args = ["backup", *config.sources, "--host", config.host, "--tag", config.tag, "--group-by", config.group_by]
     for path in config.excludes:
         args.extend(["--exclude", path])
     if config.history is not None:
         args.extend(["--json", "--exclude", str(charts.LIVE.parent)])
     if projected:
-        args.append(str(charts.ARCHIVE))
+        args.append(str(projected))
     return args
 
 
@@ -406,14 +429,13 @@ def created_id(output: str) -> str:
 def verify_charts(root, evidence):
     if os.path.lexists(root / charts.LIVE.parent.relative_to("/")):
         raise ResticRuntimeError("LIVE_CHART_FILES")
-    return charts.verify(root / charts.ARCHIVE.relative_to("/"), int(evidence.timestamp.timestamp() * 1000))
+    return charts.verify(root / Path(evidence.archive).relative_to("/"), int(evidence.timestamp.timestamp() * 1000))
 
 
-def backup_with_charts(config, credentials, runner, *, can_stage=True):
-    archive = charts.ARCHIVE
+def backup_with_charts(config, credentials, runner, archive=None):
     summary = None
     original = None
-    if config.history and can_stage:
+    if config.history and archive:
         try:
             summary = charts.project(charts.LIVE, archive)
             original = archive.lstat()
@@ -422,11 +444,11 @@ def backup_with_charts(config, credentials, runner, *, can_stage=True):
             # adds the stage (even a prior, still-readable file) to the command.
             summary = None
     try:
-        result = run_restic(_backup_args(config, projected=summary is not None), config, credentials,
+        result = run_restic(_backup_args(config, projected=archive if summary else None), config, credentials,
                             runner=runner, timeout=7200)
         snapshot = created_id(result.stdout)
         evidence = latest_snapshot(config, credentials, runner=runner, exact=snapshot)
-        if evidence.has_charts != bool(summary) or evidence.age_hours > config.freshness_hours:
+        if evidence.archive != (str(archive) if summary else None) or evidence.age_hours > config.freshness_hours:
             raise ResticRuntimeError("CHECK_BACKUP_RECEIPT")
         if config.history and not summary:
             raise ResticRuntimeError("CORE_SAVED_CHARTS_MISSING")
@@ -447,19 +469,19 @@ def backup_now(config: RuntimeConfig, credentials: dict[str, str], *, runner: Ru
     _snapshot_rows(config, credentials, runner=runner)
     if config.history is not None:
         if not config.history:
-            return backup_with_charts(config, credentials, runner, can_stage=False)
+            return backup_with_charts(config, credentials, runner)
         # Never retry a command which might already have created a snapshot.
         started = False
         try:
-            with charts.stage(charts.ARCHIVE):
+            with charts.stage(charts.ARCHIVE) as archive:
                 started = True
-                return backup_with_charts(config, credentials, runner)
+                return backup_with_charts(config, credentials, runner, archive)
         except BlockingIOError:
             raise ResticRuntimeError("CHART_BACKUP_BUSY") from None
         except (OSError, charts.ChartError):
             if started:
                 raise
-            return backup_with_charts(config, credentials, runner, can_stage=False)
+            return backup_with_charts(config, credentials, runner)
     run_restic(_backup_args(config), config, credentials, runner=runner, timeout=7200)
     return require_fresh_snapshot(config, credentials, runner=runner)
 
@@ -532,7 +554,7 @@ def restore_staging(
     target = _require_recovery_staging_target(target)
     evidence = require_fresh_snapshot(config, credentials, runner=runner, recovery=True)
     run_restic(
-        ["restore", evidence.snapshot_id, "--target", str(target)],
+        ["restore", evidence.snapshot_id, "--target", str(target), "--verify", "--no-cache"],
         config,
         credentials,
         runner=runner,
@@ -553,6 +575,8 @@ def restore_staging(
             raise ResticRuntimeError(
                 f"staged recovery unexpectedly contains an excluded path: {excluded}"
             )
+    if evidence.has_charts:
+        verify_charts(target, evidence)
     return evidence
 
 
@@ -570,6 +594,7 @@ def main() -> int:
     parser.add_argument(
         "command",
         choices=(
+            "chart-policy",
             "repository-init",
             "repository-adopt",
             "repository-status",
@@ -590,6 +615,9 @@ def main() -> int:
 
     try:
         _require_root()
+        if args.command == "chart-policy":
+            print(chart_default(args.runtime_config))
+            return 0
         config = load_runtime_config(args.runtime_config)
         credentials = load_credentials(args.credentials)
         if args.command == "repository-init":

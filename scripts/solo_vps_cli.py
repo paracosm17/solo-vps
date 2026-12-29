@@ -344,7 +344,7 @@ def main(argv=None):
                 self.exit(2)
             if "--issue" in argv:
                 self.exit(2, _text("Invalid draft arguments. Choose one read-only query and check its --help.") + "\n")
-            if argv and (argv[:2] == ["autopilot", "maintenance"] or argv[0] in ("advisor", "rebuild", "maintenance", "migrate", "worker", "nodes", "custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management")):
+            if argv and (argv[:2] == ["autopilot", "maintenance"] or argv[0] in ("charts", "advisor", "rebuild", "maintenance", "migrate", "worker", "nodes", "custody", "fleet", "reader", "backup", "diagnose", "rehearse", "watch", "install", "recover-management")):
                 self.exit(2, _text("Invalid operator arguments. Check the command help.") + "\n")
             if argv and argv[0] == "move":
                 self.exit(2, _text("Invalid move arguments. Quote each file path and check solo-vps move --help.") + "\n")
@@ -376,6 +376,18 @@ def main(argv=None):
         print(query_output(document, issue=False))
         return document["exit_code"]
     commands.add_parser("agent", help="start offline, find local guides and interpret a result without credentials")
+    if argv[:1] == ["charts"]:
+        if not all((ROOT / name).is_file() for name in (
+                "metrics/receiver.py", "metrics/series.py", "metrics/sensor.py", "metrics/service.php",
+                "metrics/view/index.html", "metrics/view/charts.js", "metrics/view/charts.css",
+                "scripts/chart_local.py", "scripts/chart_history.py", "scripts/chart_service.py",
+                "scripts/chart_probe.py", "scripts/chart_sensor.py", "scripts/operator_charts.py")):
+            print('{"schema":"solo-vps.charts.v1","request_ok":false,"reason_code":"FULL_SOURCE","exit_code":2}')
+            return 2
+        from scripts import operator_charts
+        operator_charts.parser(commands)
+        return operator_charts.command(parser.parse_args(argv))
+    commands.add_parser("charts", help="CPU and RAM charts for the local server and independent sensors (full source)")
     if argv[:1] == ["advisor"]:
         if not all((ROOT / "scripts" / p).is_file() for p in (
                 "operator_advisor.py", "advisor_schema.py", "advisor_model.py", "advisor_sample.py",
@@ -720,6 +732,34 @@ _STABLE_TOOLS = (
     "For an incomplete client, reinstall from the full verified v2.0.0 checkout at the same commit."
 )
 _LABELS = {
+    "CPU and RAM charts for the local server and independent sensors (full source)": (
+        "графики CPU и RAM сервера и отдельных датчиков (полные исходники)", "本机和独立采集器的 CPU 与内存图表（需完整源码）"),
+    "verify local charts or pair an independent Linux sensor": (
+        "проверить местные графики или подключить отдельный датчик Linux", "检查本机图表或配对独立的 Linux 采集器"),
+    "compare Coolify CPU and RAM with the local Sentinel export": (
+        "сверить CPU и RAM в Coolify с локальной выгрузкой Sentinel", "将 Coolify 的 CPU 和内存读数与本机 Sentinel 导出比对"),
+    "generate two private node files and the owner password offline": (
+        "создать два закрытых файла узлов и пароль владельца без сети", "离线生成两个节点专用文件和所有者密码"),
+    "inspect one host and plan the chart service or outbound sensor": (
+        "проверить узел и спланировать установку графиков или датчика", "检查一台主机并规划图表服务或仅出站的采集器"),
+    "install the approved chart role on this host": (
+        "установить на этом узле согласованную роль мониторинга", "在此主机上安装已批准的监测角色"),
+    "check the installed role and recent samples": (
+        "проверить установленную роль и свежие точки", "检查已安装的角色及最近的采样"),
+    "verify private access, assets and new CPU and RAM pairs as owner": (
+        "от имени владельца проверить защиту, файлы и новые пары CPU и RAM", "以所有者身份检查访问控制、页面资源和最新成对的 CPU 与内存数据"),
+    "rebuild a separate sensor database from a private chart archive": (
+        "восстановить отдельную базу датчика из закрытой копии", "从私有图表副本还原独立的采集器数据库"),
+    "private solo-charts directory for this role": (
+        "закрытый каталог solo-charts для этой роли", "此角色专用的私有 solo-charts 目录"),
+    "short lowercase node alias, for example edge": (
+        "короткое имя узла строчными буквами, например edge", "节点短名，使用小写字母，例如 edge"),
+    "dedicated DNS name for the HTTPS viewer": (
+        "отдельное DNS-имя для страницы графиков по HTTPS", "HTTPS 图表页面专用的 DNS 名称"),
+    "role of this host": ("роль этого узла", "此主机的角色"),
+    "exact plan_id for this host": ("точный plan_id для этого узла", "此主机对应的完整 plan_id"),
+    "owner reserves this host and dedicated DNS name for this change": (
+        "владелец выделил узел и DNS-имя для этой операции", "所有者为此次变更独占预留主机及专用 DNS 名称"),
     _REPAIR_CLIENT: (
         "Клиент установлен не полностью. В проверенной полной копии v2.0.0 на том же коммите выполните "
         "bin/solo-vps install --fetch --tag v2.0.0 --commit SHA. Вместо SHA подставьте полный проверенный идентификатор коммита.",

@@ -8,6 +8,7 @@ import fcntl
 import hashlib
 import os
 from pathlib import Path
+import secrets
 import sqlite3
 import stat
 import time
@@ -15,6 +16,7 @@ import time
 
 LIVE = Path("/data/coolify/sentinel/metrics.sqlite")
 ARCHIVE = Path("/run/solo-vps-charts/host.sqlite")
+DEFAULT_POLICY = Path("/etc/solo-vps-chart-default")
 COLUMNS = {"cpu_usage": ("time", "percent"),
            "memory_usage": ("time", "total", "available", "used", "used_percent", "free")}
 MAX_BYTES = 64 << 20
@@ -51,7 +53,17 @@ def stage(path: Path):
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         require(locked == (os.fstat(fd).st_dev, os.fstat(fd).st_ino))
-        yield
+        # A hard interruption may leave an old projection in /run. Give each
+        # attempt a fresh name and never glob, upload or unlink an older one.
+        name = "capture-" + secrets.token_hex(16)
+        os.mkdir(name, 0o700, dir_fd=fd)
+        try:
+            yield path.parent / name / path.name
+        finally:
+            try:
+                os.rmdir(name, dir_fd=fd)
+            except OSError:
+                pass  # preserve unexpected contents
     finally:
         os.close(fd)
 
@@ -64,17 +76,22 @@ def schema(table):
     return f"CREATE TABLE {table} ({', '.join(fields)}) STRICT"
 
 
-def identity(path, uid, *, directory=False):
+def identity(path, uid, *, directory=False, sensor=False):
     info = path.lstat()
+    # Coolify 4.7.10 sets this directory to 9999:root 0750 at first
+    # onboarding. The SQLite files must still be private to the sensor.
+    private = not info.st_mode & 0o077
+    if directory and sensor and info.st_gid == 0 and uid == 9999:
+        private = private or stat.S_IMODE(info.st_mode) == 0o750
     require(path.is_absolute() and path.resolve(strict=True) == path and info.st_uid == uid
-            and info.st_mode & 0o077 == 0 and (stat.S_ISDIR(info.st_mode) if directory
+            and private and (stat.S_ISDIR(info.st_mode) if directory
             else stat.S_ISREG(info.st_mode) and info.st_nlink == 1), "UNSAFE_CHART_PATH")
     return info.st_dev, info.st_ino
 
 
 def live_files(path, uid):
     # Do not create missing SQLite sidecars under the backup operator's UID.
-    parent = identity(path.parent, uid, directory=True)
+    parent = identity(path.parent, uid, directory=True, sensor=True)
     require(not os.path.lexists(str(path) + "-journal"))
     return parent, tuple(identity(Path(str(path) + suffix), uid) for suffix in ("", "-wal", "-shm"))
 

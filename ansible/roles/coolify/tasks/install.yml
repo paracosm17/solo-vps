@@ -305,6 +305,16 @@
 - name: Verify the newly installed Coolify runtime before marking it managed
   ansible.builtin.import_tasks: verify-runtime.yml
 
+- name: Record chart defaults only for an unclaimed first installation
+  ansible.builtin.copy:
+    dest: /etc/solo-vps-chart-default
+    content: "cpu-ram-v1\n"
+    force: false
+    owner: root
+    group: root
+    mode: "0600"
+  when: (solo_vps_coolify_server_name_result.stdout | from_json).initial_history
+
 - name: Record successful Solo VPS ownership of this exact Coolify installation
   ansible.builtin.copy:
     dest: "{{ solo_vps_coolify_managed_marker }}"

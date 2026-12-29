@@ -138,6 +138,21 @@ class Charts(unittest.TestCase):
                         rt.load_runtime_config()
         self.assertNotIn(str(self.live.parent), rt._backup_args(CONFIG))
 
+    def test_chart_policy_is_sticky_and_defaults_to_existing_off(self):
+        config = self.root / "runtime.json"
+        with patch.object(charts, "DEFAULT_POLICY", self.root / "marker"):
+            self.assertEqual(rt.chart_default(config), "off")
+            charts.DEFAULT_POLICY.touch()
+            with patch.object(rt, "_read_regular_private_file", return_value=b"cpu-ram-v1\n"):
+                self.assertEqual(rt.chart_default(config), "on")
+            with patch.object(rt, "_read_regular_private_file", return_value=b"invalid"):
+                with self.assertRaisesRegex(rt.ResticRuntimeError, "CHECK_CHART_POLICY"):
+                    rt.chart_default(config)
+            config.touch()
+            for old, expected in [(None, "legacy"), (True, "on"), (False, "off")]:
+                with patch.object(rt, "load_runtime_config", return_value=replace(CONFIG, history=old)):
+                    self.assertEqual(rt.chart_default(config), expected)
+
     def test_receipt_requires_full_new_id(self):
         event = json.dumps(dict(message_type="summary", snapshot_id="a"*64))
         self.assertEqual(rt.created_id('{"message_type":"status"}\n' + event), "a"*64)
@@ -156,7 +171,7 @@ class Charts(unittest.TestCase):
         now = datetime.now(timezone.utc)
         rows = [snapshot(when=now, paths=[str(self.source)]),
                 snapshot(when=datetime.fromtimestamp(now.timestamp()-2, timezone.utc), sid="d"*64,
-                         paths=[str(self.source), str(self.stage)])]
+                         paths=[str(self.source), str(self.stage.parent / ("capture-" + "a"*32) / "host.sqlite")])]
         with patch.object(rt, "_snapshot_rows", return_value=rows):
             self.assertTrue(rt.latest_snapshot(self.config, CREDS, exact="d"*64).has_charts)
             with self.assertRaisesRegex(rt.ResticRuntimeError, "CHARTS_MISSING"):
@@ -187,6 +202,8 @@ class Charts(unittest.TestCase):
         self.assertIn("--no-cache", readback)
         self.assertEqual(first.snapshot_id, rt.restore_test(self.config, CREDS).snapshot_id)
         self.stage.write_bytes(b"abandoned")
+        self.assertTrue(rt.backup_now(self.config, CREDS).has_charts)
+        self.db.close()  # no live WAL sidecars
         with self.assertRaisesRegex(rt.ResticRuntimeError, "CORE_SAVED_CHARTS_MISSING"):
             rt.backup_now(self.config, CREDS)
         self.assertEqual(b"abandoned", self.stage.read_bytes())

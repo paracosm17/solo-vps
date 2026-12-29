@@ -45,7 +45,18 @@
     group: root
     mode: "0700"
 
+- name: Preserve previous backup scope unless explicitly changed
+  ansible.builtin.command:
+    argv: ["{{ solo_vps_backup_runtime_dir }}/restic-runtime", chart-policy]
+  changed_when: false
+  register: solo_vps_chart_default
+  failed_when: solo_vps_chart_default.rc != 0 or solo_vps_chart_default.stdout not in ['legacy', 'on', 'off']
+
 - name: Materialize non-secret backup runtime policy
+  vars:
+    solo_vps_chart_policy: >-
+      {{ ('on' if coolify.metrics_history else 'off') if coolify.metrics_history is defined
+           else solo_vps_chart_default.stdout }}
   ansible.builtin.copy:
     dest: "{{ solo_vps_backup_runtime_path }}"
     owner: root
@@ -54,8 +65,7 @@
     content: >-
       {{
         {
-          'version': 2,
-          'history': (coolify | default({})).get('metrics_history', true),
+          'version': 1 if solo_vps_chart_policy == 'legacy' else 2,
           'repository': 's3:' ~ (backup.repository.endpoint | regex_replace('/$', '')) ~ '/' ~ backup.repository.bucket ~ '/' ~ backup.repository.prefix ~ '/' ~ server.hostname,
           'region': backup.repository.region,
           'host': server.hostname,
@@ -66,7 +76,7 @@
           'retention': solo_vps_backup_retention,
           'freshness_hours': solo_vps_backup_freshness_hours,
           'cache_dir': solo_vps_backup_cache_dir
-        } | to_nice_json
+        } | combine({} if solo_vps_chart_policy == 'legacy' else {'history': solo_vps_chart_policy == 'on'}) | to_nice_json
       }}
 
 - name: Create the root-only restic cache directory
