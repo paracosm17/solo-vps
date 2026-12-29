@@ -11,6 +11,8 @@ Solo VPS 会启动一个独立的 Grafana Alloy 进程，采集少量 Linux 主�
 - 接收 Grafana 的测试邮件。
 - 验证磁盘告警进入 `Firing`、邮件能够送达，以及告警规则能恢复到正常状态。
 
+若只需要 CPU 和内存指标，可先查看 [Coolify 内置历史](../charts.md)。本章的 Grafana 集成为独立可选项。
+
 ## 开始之前
 
 你需要：

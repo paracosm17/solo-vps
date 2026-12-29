@@ -4,6 +4,8 @@
 
 一台 Ubuntu VPS 运行 Docker、Coolify 和应用。管理命令在控制端执行，安装期间 VPS 本身可以充当控制端。所有者需要在独立的工作站上保留登录主机和恢复数据的手段。
 
+普通主机通过 Sentinel 保存 CPU 和内存历史。独立[传感器](charts.md)通过 HTTPS 向专用 Coolify 服务发送成对采样，无权访问 Docker、面板 SSH 或 S3。接收端和本地 Sentinel 分别核验。
+
 ## 如何核实项目行为
 
 要确认实际行为，请查阅代码、测试和运行记录。`README.md` 介绍当前支持的使用方式，`PROJECT_PASSPORT.md` 定义产品和架构边界。下文的架构决策说明各项约束的原因。`ROADMAP.md` 记录开发进度和待完成的测试。
@@ -17,7 +19,7 @@
 - **GitHub Actions** 在 VPS 外构建并测试应用镜像，**GHCR** 存储镜像。
 - **SOPS 和 age** 保护基础设施凭据。**restic 和异地存储** 保护选定的文件。数据库转储和控制面板导出文件分别有自己的恢复流程。
 
-## v2.0.0 首次安装
+## v2.1.0 首次安装
 
 [工作站上的智能体技能](agents.md)在本机读取私有配置文件。服务器端仅接收公开的安装字段，并检查同一份安装历史。在尚未部署应用的主机上，程序按摘要锁定正在运行的代理镜像，并在任务完成前独占共享的操作位置。中断后必须先检查原因。此安装方式无法用于升级已有部署。
 
@@ -92,6 +94,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0018`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0018-placement.md) | 已采纳 | 按实测余量、响应时间和所有者提供的价格比较部署位置。 |
 | [`ADR-0019`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0019-receipts.md) | 已采纳 | 在不读取注册信息或恢复作业的情况下解释一份结果。 |
 | [`ADR-0020`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0020-orientation.md) | 已采纳 | 在接触凭据前确定负责人、定位本机指南并选择第一项检查。 |
+| [`ADR-0021`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0021-chart-history.md) | 已采纳 | 在面板主机保存 CPU 和内存历史，配对无需 Docker 的传感器并单独验证图表恢复。 |
 
 ## 信任边界和网络暴露范围
 

@@ -6,6 +6,26 @@ Published versions are listed in [GitHub Releases](https://github.com/paracosm17
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-29
+
+### Русский
+
+- Новая панель сразу собирает историю CPU и RAM. `charts local` проверяет свежие точки Coolify и SQLite. Переход с 2.0.0 сохраняет действующие настройки.
+- Для независимого сервера без Docker появились датчик и закреплённая карточка в Coolify. После одобрения планов у владельца есть защищённая страница, краткие графики в Logs и проверка `charts check`. Функция экспериментальная.
+- В новом профиле Restic графики входят в копию S3. `chart-list` и `restore-charts` позволяют проверить отдельное восстановление. [Инструкция](docs/charts.ru.md) · [Испытания](reviews/v2.1-acceptance.ru.md)
+
+### English
+
+- A new panel starts recording CPU and RAM history. `charts local` checks fresh samples in Coolify and SQLite. Moving from 2.0.0 preserves existing settings.
+- An independent server without Docker can use a sensor and starred Coolify service. After plan approval the owner has a protected page, trends in Logs and a `charts check` probe. This feature is experimental.
+- New Restic profiles include charts in S3 backups. `chart-list` and `restore-charts` support isolated restore checks. [Guide](docs/charts.md) · [Tests](reviews/v2.1-acceptance.md)
+
+### 简体中文
+
+- 新面板默认采集 CPU 和内存历史。`charts local` 检查 Coolify 和 SQLite 的最新采样。从 2.0.0 升级时保留现有设置。
+- 不运行 Docker 的独立服务器可使用传感器和 Coolify 置顶服务。计划获批后，所有者可使用受保护页面、Logs 趋势和 `charts check` 检查。此功能仍处于实验阶段。
+- 新 Restic 配置将图表存入 S3 备份。`chart-list` 和 `restore-charts` 支持隔离恢复检查。[指南](docs/charts.zh.md) · [测试](reviews/v2.1-acceptance.zh.md)
+
 ## [2.0.0] - 2026-12-28
 
 ### Русский

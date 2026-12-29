@@ -78,11 +78,13 @@ if test ! -d solo-maintenance; then
     git init -q solo-maintenance
     git -C solo-maintenance remote add origin https://github.com/paracosm17/solo-vps.git
 fi
-test -z "$(git -C solo-maintenance status --porcelain --ignored)"
+dirty=$(git -C solo-maintenance status --porcelain --ignored)
+test -z "$dirty"
 git -C solo-maintenance fetch -q --no-tags /root/maintenance.bundle HEAD
 test "$(git -C solo-maintenance rev-parse FETCH_HEAD)" = """ + revision + """
 git -C solo-maintenance checkout -q --detach FETCH_HEAD
-test -z "$(git -C solo-maintenance status --porcelain --ignored)"
+dirty=$(git -C solo-maintenance status --porcelain --ignored)
+test -z "$dirty"
 install -m 600 solo-maintenance/experiments/topology/lab/v15_probe.py /opt/solo-lab/tests/
 """
     invoke("sudo -n bash -euc " + shlex.quote(script), bundle.read_bytes())

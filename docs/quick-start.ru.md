@@ -6,6 +6,8 @@
 
 Форма **«Ваши значения для команд»** подставляет IP, имя администратора и домены в копируемые команды. Данные хранятся в текущей вкладке до её закрытия. Очистить их можно кнопкой в форме. Оставьте пароли, ключи и токены за пределами формы. При отключённом JavaScript команды запросят значения в терминале.
 
+На новой панели история CPU и RAM включена по умолчанию. [Проверьте графики, подключите датчик и настройте копирование в S3](charts.md).
+
 ## Перед началом
 
 - Чистый VPS с **Ubuntu 26.04 LTS** (рекомендуется) или **Ubuntu 24.04 LTS**, не менее **2 vCPU, 2 GiB оперативной памяти и 30 GiB свободного места**. Для будущих приложений и баз данных выделите дополнительное место.
@@ -52,23 +54,23 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
 Первая команда обновляет список пакетов. Вторая устанавливает инструменты для загрузки и настройки проекта.
 
-Для обоих выпусков Ubuntu используйте [Solo VPS v2.0.0](https://github.com/paracosm17/solo-vps/releases/tag/v2.0.0). Выберите Git или ZIP.
+Для обоих выпусков Ubuntu используйте [Solo VPS v2.1.0](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.0). Выберите Git или ZIP.
 
 === "Git"
 
     **На VPS под root:**
 
     ```bash
-    git clone --branch v2.0.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
+    git clone --branch v2.1.0 https://github.com/paracosm17/solo-vps.git solo-vps &&
     cd solo-vps &&
     git rev-parse HEAD
     ```
 
-    Сверьте все 40 символов последней строки с SHA коммита в [описании выпуска](https://github.com/paracosm17/solo-vps/releases/tag/v2.0.0). При несовпадении остановитесь. Сообщение о detached HEAD при выборе тега ожидаемо.
+    Сверьте все 40 символов последней строки с SHA коммита в [описании выпуска](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.0). При несовпадении остановитесь. Сообщение о detached HEAD при выборе тега ожидаемо.
 
 === "ZIP"
 
-    На рабочем компьютере сохраните [архив исходников v2.0.0](https://github.com/paracosm17/solo-vps/archive/refs/tags/v2.0.0.zip) как `solo-vps.zip`. В нём есть каталог `solo-vps-2.0.0`. Отдельный архив `solo-vps-setup.zip` содержит навык агента, тексты лицензий и ссылку на исходники.
+    На рабочем компьютере сохраните [архив исходников v2.1.0](https://github.com/paracosm17/solo-vps/archive/refs/tags/v2.1.0.zip) как `solo-vps.zip`. В нём есть каталог `solo-vps-2.1.0`. Отдельный архив `solo-vps-setup.zip` содержит навык агента, тексты лицензий и ссылку на исходники.
 
     **На VPS под root:**
 
@@ -99,9 +101,9 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
     ```bash
     test ! -e /root/solo-vps && test ! -L /root/solo-vps &&
-    test ! -e /root/solo-vps-2.0.0 && test ! -L /root/solo-vps-2.0.0 &&
+    test ! -e /root/solo-vps-2.1.0 && test ! -L /root/solo-vps-2.1.0 &&
     unzip -q /root/solo-vps-upload/solo-vps.zip -d /root &&
-    mv -T /root/solo-vps-2.0.0 /root/solo-vps &&
+    mv -T /root/solo-vps-2.1.0 /root/solo-vps &&
     cd /root/solo-vps && ls Makefile scripts ansible &&
     rm -- /root/solo-vps-upload/solo-vps.zip && rmdir /root/solo-vps-upload
     ```

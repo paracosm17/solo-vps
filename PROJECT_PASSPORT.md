@@ -64,6 +64,8 @@ Additional operations such as backup, recovery, upgrades, diagnostics, and optio
 
 ---
 
+[CPU and RAM history](docs/charts.md) starts with the local Sentinel on fresh ordinary hosts. A separate sensor can send samples to a dedicated card without joining the deployment fleet. An approved S3 backup includes history from the panel, independently of application recovery. [ADR-0021](docs/adr/0021-chart-history.md) defines the boundary.
+
 ## 2. Audience
 
 ### Primary audience

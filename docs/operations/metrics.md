@@ -11,6 +11,8 @@ By the end of the chapter you should be able to:
 - receive a test email notification from Grafana;
 - make a real disk alert enter `Firing`, receive the email and return the rule to a normal state.
 
+For CPU and RAM alone, start with [Coolify history](../charts.md). The Grafana integration in this chapter is optional and separate.
+
 ## Before you start
 
 You need:

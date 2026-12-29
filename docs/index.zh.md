@@ -4,6 +4,8 @@
 
 <div class="intro-actions" markdown="span">[快速入门](quick-start.md) [命令参考](command-reference.md)</div>
 
+新面板默认记录 CPU 和内存历史。[检查图表、接入传感器并设置 S3 备份](charts.md)。
+
 ## 选择任务
 
 - **了解现有主机**<br>

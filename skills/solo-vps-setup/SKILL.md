@@ -9,6 +9,8 @@ description: Установка Solo VPS v2.1.0 на один новый пус�
 
 ## Русский
 
+На новой панели после настройки HTTPS проверьте [историю CPU и RAM](https://github.com/paracosm17/solo-vps/blob/v2.1.0/docs/charts.ru.md) командой `sudo bin/solo-vps charts local` из полной проверенной копии. Подключение датчика, DNS и бакета S3 требует отдельного решения владельца.
+
 Запускайте навык на доверенной однопользовательской рабочей машине владельца с Linux или WSL. Solo VPS v2.1.0 поддерживает этот экспериментальный сценарий для одного пустого VPS с Ubuntu 24.04 amd64. Для Ubuntu 26.04 есть [отдельный мастер](https://docs.solo-vps.smisla.net/ru/setup/). Вход по SSH и работу браузера проверяли на частной ВМ. Полный запуск из закрытого файла с публичным DNS и выпуском сертификата ещё не подтверждён.
 
 ### Выберите подходящий сценарий
@@ -71,6 +73,8 @@ config="$HOME/.config/solo-vps/owner.env"
 - Только после `OWNER_SESSION` и подтверждённой завершённой платформы на исходно пустой машине при разрешённом продолжении замените `--apply` на `--finish`. Команда войдёт в существующую учётную запись владельца, перепроверит исходную идентичность и завершит настройку панели без повторной регистрации и записи DNS. Не передавайте ненужные данные начального входа и DNS. При неопределённости следуйте [порядку восстановления](https://docs.solo-vps.smisla.net/ru/setup/).
 
 ## English
+
+On a new panel after HTTPS setup, check [CPU and RAM history](https://github.com/paracosm17/solo-vps/blob/v2.1.0/docs/charts.md) with `sudo bin/solo-vps charts local` from the verified full checkout. Obtain the owner's decision before adding a sensor, DNS or S3 bucket.
 
 Run on the owner's trusted, single-user Linux workstation or WSL. This experimental installer targets one empty Ubuntu 24.04 amd64 VPS. Use the [guided wizard](https://docs.solo-vps.smisla.net/setup/) on Ubuntu 26.04. SSH and browser onboarding were exercised on a private VM. A full private-file installation with public DNS and certificate issuance remains unverified.
 
@@ -141,6 +145,8 @@ Keep the process running. The helper checks the official published tag, pins the
 - Only after `OWNER_SESSION` and a confirmed completed platform on an empty server, use `--finish` in place of `--apply` for an authorized continuation. It authenticates the existing owner, rechecks the original identity and completes outstanding dashboard work. It never signs up another user or writes DNS. Omit bootstrap and DNS credentials when no longer needed. For any uncertain result follow the [guided recovery steps](https://docs.solo-vps.smisla.net/setup/).
 
 ## 简体中文
+
+新面板配置 HTTPS 后，在已核验的完整源码目录运行 `sudo bin/solo-vps charts local`，检查 [CPU 和内存历史](https://github.com/paracosm17/solo-vps/blob/v2.1.0/docs/charts.zh.md)。接入传感器、DNS 或 S3 存储桶前须由所有者决定。
 
 请在所有者可信的单用户 Linux 工作站或 WSL 上运行。Solo VPS v2.1.0 的此实验安装流程只适用于一台空白的 Ubuntu 24.04 amd64 VPS。Ubuntu 26.04 请使用[安装向导](https://docs.solo-vps.smisla.net/zh/setup/)。SSH 和浏览器初始化已在私有虚拟机上演练。使用私有配置文件、公共 DNS 和真实证书签发的完整安装尚未验证。
 

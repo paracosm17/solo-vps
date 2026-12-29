@@ -12,6 +12,7 @@ Solo VPS uses normal three-component Semantic Versioning tags with a `v` prefix.
 v0.MINOR.PATCH   initial development
 v1.0.0           first stable supported baseline
 v2.0.0           operator interface and qualified deployment profiles
+v2.1.0           CPU and RAM history on new hosts, optional independent sensor and verified archives
 ```
 
 For `v0.x.y`, compatibility is not guaranteed. Project convention is:
@@ -47,6 +48,10 @@ printf '%s\n' "$OUT"
 ```
 
 Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
+
+## v2.1.0 verification
+
+Run `make release-dry-run RELEASE_VERSION=v2.1.0`. Compare with v2.0.0. Keep the gates below. Use the [chart lab](../experiments/topology/lab/CHARTS.md) to verify fresh installs on both Ubuntu versions, first-owner defaults, private TLS, card and link rendering, delivery after reboot, an interrupted install, backups by timer and a readback using the full snapshot ID. Check retention refusal with incomplete evidence without deleting any snapshots. Keep private S3 testing separate from live provider evidence. Verify Russian, English and Simplified Chinese help and pages. Build and compare both skill archives and checksums at the final source revision. Exercise the compact upgrade and rollback before publishing and repeat with the published tag. Check the registered selector separately on a disposable host with the two published tags.
 
 ## v2.0.0 verification
 
@@ -136,7 +141,7 @@ A public release is blocked unless all applicable checks below are true:
 10. the release notes preserve supported scope, known limitations and ROADMAP blockers;
 11. the exact set of Git refs/history intended for publication has been scanned for local state and private-key material, followed by an independent secret scanner such as Gitleaks before the first push;
 12. the requested tag does not already exist;
-13. `make release-dry-run RELEASE_VERSION=v2.0.0` passes for this release;
+13. `make release-dry-run RELEASE_VERSION=v2.1.0` passes for this release;
 14. the owner explicitly approves the actual tag/release/publish action.
 
 The v0.1.0 candidate also needs the ROADMAP gates that a source dry run cannot prove: an independent clean-host replay of the rendered public Quick Start, a successful GitHub Pages deployment with correct EN/RU links, and an enabled private vulnerability-reporting channel whose public **Report a vulnerability** entry point is visible. The [core clean-user replay](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-09-28-clean-user-replay.md) at `0fdba7f` passed: logged bootstrap, SSH hardening, `verify-coolify`, full `verify`, `audit`, and a second `make platform` with `changed=0`, plus owner-reported HTTPS application and automatic deployment. Changes through `659a5a7` affect documentation, CSS, release metadata and a documentation-validator test only; the core V4 evidence carries forward. Review later candidate diffs for operational equivalence and repeat affected clean-host evidence if operational behavior changes. Lost-VPS reconstruction and the `4.1.2` → `4.3.21` transition retain their separate V3 evidence.

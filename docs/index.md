@@ -4,6 +4,8 @@
 
 <div class="intro-actions" markdown="span">[Quick Start](quick-start.md) [Commands](command-reference.md)</div>
 
+A new panel records CPU and RAM history by default. [Check the charts, pair a sensor and set up S3 backups](charts.md).
+
 ## Pick your starting point
 
 - **Understand an existing host**<br>

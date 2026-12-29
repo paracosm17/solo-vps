@@ -2,7 +2,9 @@
 
 Use restic to save the Coolify filesystem files needed for recovery in S3-compatible storage. Off-site storage does not mean a second VPS. [Chapter 6: off-site backups](operations/offsite-backups.md) walks through the separate database copies and restore tests. Use this reference when operating an existing restic repository or configuring a different provider.
 
-## Guided setup in v2.0.0
+The new v2 profile includes [CPU and RAM history](charts.md#backup) as separate files. Check `chart-list` and `restore-charts`. `CORE_SAVED_CHARTS_MISSING` means the core snapshot exists but the chart set is incomplete. Existing v1 profiles require an explicit transition.
+
+## Guided setup in v2.1.0
 
 Preview on your controller from a full reviewed checkout. Run `bin/solo-vps backup` for questions or specify the choices directly.
 
@@ -37,6 +39,8 @@ with these exclusions:
 /data/coolify/databases
 /data/coolify/backups
 ```
+
+A v2 profile also excludes `/data/coolify/sentinel`. When history is on, a separate `/run/solo-vps-charts/capture-…/` directory in the same snapshot contains `host.sqlite` and registered sensor files. A v1 profile keeps its original set of paths. Follow the [restore procedure](charts.md#restore) to verify the first complete snapshot.
 
 This is **Coolify filesystem/control-plane recovery material**, not a complete application-data backup.
 

@@ -165,6 +165,30 @@ V20_CONTRACT = {
     "experiments/topology/lab/v20_cycle.py": ("def summarize(", "deployed-reboot", "def compare("),
     "experiments/topology/lab/v20_upgrade.py": ("def published(", 'executor="v2.0.0"'),
 }
+V21_CONTRACT = {
+    **V20_CONTRACT,
+    "releases/v2.1.0.md": ("4.7.10", "4.7.13", "FULL_SOURCE", "24.04", "26.04", "restore-charts"),
+    **{"reviews/v2.1-acceptance" + suffix + ".md": ("V3", "V2", "4.7.10", "RustFS")
+       for suffix in ("", ".ru", ".zh")},
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v2.1.0"',),
+    "skills/solo-vps-setup/SKILL.md": ("v2.1.0", "FULL_SOURCE", "worker status", "charts local"),
+    "skills/solo-vps-operator/SKILL.md": ("name: solo-vps-operator", "v2.1.0", "solo-vps agent --here",
+                                          "solo-vps agent --result -", "PRIVATE_VERIFIED", "charts check"),
+    **{"docs/orientation" + suffix + ".md": ("solo-vps agent", "--here", "--result -", "solo-vps.orientation.v1",
+        "SNAPSHOT_ONLY", "GUIDE_CONFLICT", "PRIVATE_VERIFIED", "v2.0.0", "--task charts")
+       for suffix in ("", ".ru", ".zh")},
+    **{"docs/charts" + suffix + ".md": ("LOCAL_CHARTS", "charts init", "charts check", "RECORD_VIEWER",
+        "HOLD_UNUSED_SLOT", "CORE_SAVED_CHARTS_MISSING", "restore-charts", "HISTORY_RESTORED")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/operator_next.py": ('CLIENT_RELEASE = "v2.1.0"', *V20_CONTRACT["scripts/operator_next.py"][1:],
+                                 "def charts_source(", "VERIFY_CHART_BACKUP"),
+    "scripts/chart_service.py": ("HOLD_UNUSED_SLOT", "VIEWER_RECORDED", "INSPECT_DISPATCH"),
+    "scripts/restic_runtime.py": ("def staging_lease(", "def restore_charts(", "CORE_SAVED_CHARTS_MISSING"),
+    "experiments/topology/lab/v21_client.py": ("PUBLISHED_FETCH", "SIMULATED_CANDIDATE", "v2.0.0", "v2.1.0"),
+    "experiments/topology/lab/v21_charts.py": ("def guided(", "def cards(", "def reboot("),
+    "experiments/topology/lab/v21_fault.py": ("def hold(", "def lost(", "def published("),
+    "experiments/topology/lab/v21_backup.py": ("def timer(", "def partial(", "def recover("),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
@@ -177,6 +201,7 @@ CONTRACTS = {
     "v1.8.0": V18_CONTRACT,
     "v1.9.0": V19_CONTRACT,
     "v2.0.0": V20_CONTRACT,
+    "v2.1.0": V21_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"

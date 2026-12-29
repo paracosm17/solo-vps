@@ -2,7 +2,9 @@
 
 使用 restic 将恢复 Coolify 所需的文件保存到兼容 S3 的存储中。异地存储无需第二台 VPS。[第 6 章：异地备份](operations/offsite-backups.md)介绍数据库单独备份及恢复验证。接入其他存储服务或维护现有 restic 仓库时，可查阅本页。
 
-## v2.0.0 向导
+新的 v2 配置会单独保存 [CPU 和内存历史](charts.md#backup)。请检查 `chart-list` 和 `restore-charts`。`CORE_SAVED_CHARTS_MISSING` 表示核心快照存在，但图表不完整。现有 v1 配置需要显式迁移。
+
+## v2.1.0 向导
 
 在控制端打开经过核验的完整项目副本。运行 `bin/solo-vps backup` 进入交互流程，也可以直接传入选项预览方案。
 
@@ -37,6 +39,8 @@ bin/solo-vps backup --repository existing --schedule daily --postgres --uploads 
 /data/coolify/databases
 /data/coolify/backups
 ```
+
+v2 配置还会排除 `/data/coolify/sentinel`。启用历史后，同一快照中单独的 `/run/solo-vps-charts/capture-…/` 目录会包含 `host.sqlite` 和已注册传感器的文件。v1 配置保留原路径集合。按[恢复步骤](charts.md#restore)核验首份完整快照。
 
 **这些文件用于恢复 Coolify 的文件和控制平面。** 应用数据需要单独备份。
 

@@ -2,6 +2,8 @@
 
 初次登录陌生的服务器时，你可能需要知道哪台机器运行 Coolify、谁负责网络、取得凭据前可以检查什么。从普通账户和受信任的 Solo VPS 客户端开始。
 
+使用 `solo-vps agent --task charts` 查看 [CPU 和内存历史](charts.md)的后续步骤。收到 `LOCAL_CHARTS`、`SENDING`、`RECEIVING` 或 `CHARTS_VERIFIED` 后，另行验证备份。代理响应不授予写入权限。
+
 ## 一分钟示例
 
 `--help` 默认显示俄语。可以为单次调用将 `SOLO_VPS_LANG` 设置为 `zh-CN`、`ru` 或 `en`。
@@ -92,9 +94,9 @@ solo-vps diagnose --brief --result - < response.json
 
 请保留 `--result -`。省略该参数的诊断可能连接服务器。架构不受支持、字段矛盾或输出不完整时，`CHECK_RECEIPT` 表示需要查看原始证据。请勿修改证据以通过检查。处于 `PRIVATE_VERIFIED` 时保持隔离。若安装结果未知，请勿重试安装。
 
-## 运维技能与从 v1.9.0 过渡
+## 运维技能与从 v2.0.0 过渡
 
-从 [v2.0.0 发布页](https://github.com/paracosm17/solo-vps/releases/tag/v2.0.0) 下载 `solo-vps-operator.zip` 和 `solo-vps-operator.zip.sha256` 到新目录。核对发布来源和校验和，然后列出压缩包内容。
+从 [v2.1.0 发布页](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.0) 下载 `solo-vps-operator.zip` 和 `solo-vps-operator.zip.sha256` 到新目录。核对发布来源和校验和，然后列出压缩包内容。
 
 ```bash
 sha256sum -c solo-vps-operator.zip.sha256
@@ -105,7 +107,7 @@ unzip -Z1 solo-vps-operator.zip
 
 使用原版本完成所有进行中的操作，包括 Mini 和工作节点的任务。保留准确的提交、两份已核实的源码、注册记录、SSH 主机密钥指纹和经过恢复测试的备份。请先确定要更新的对象。
 
-1. **仅更新已安装的客户端。** 运行 [`install --fetch`](command-reference.md#refresh-launcher)，指定 `--tag v2.0.0` 和已核实的提交。运行 `~/.local/bin/solo-vps agent` 检查。回退时使用 v1.9.0 标签及其准确提交重复操作。1.9 版本使用 `diagnose --brief --result -`。注册记录保持不变。
-2. **更新普通控制端注册指向的源码。** 旧目录保留在原处。从完整的 v2.0.0 源码运行 [`maintenance plan solo` 和 `maintenance apply solo`](maintenance.md#select-source)。如需返回 v1.9.0，仍用 v2.0.0 工具指定原路径，重新制定并批准计划。对于已恢复的安装，按[读取器选择流程](existing.md)操作。
+1. **仅更新已安装的客户端。** 运行 [`install --fetch`](command-reference.md#refresh-launcher)，指定 `--tag v2.1.0` 和已核实的提交。运行 `~/.local/bin/solo-vps agent` 检查。回退时使用 v2.0.0 标签及其准确提交重复操作。1.9 版本使用 `diagnose --brief --result -`。注册记录保持不变。
+2. **更新普通控制端注册指向的源码。** 旧目录保留在原处。从完整的 v2.1.0 源码运行 [`maintenance plan solo` 和 `maintenance apply solo`](maintenance.md#select-source)。如需返回 v2.0.0，仍用 v2.1.0 工具指定原路径，重新制定并批准计划。对于已恢复的安装，按[读取器选择流程](existing.md)操作。
 
 若显示 `COMPACT_OR_PARTIAL`，执行 `full_source_tasks` 中的任务需要完整且已验证的源码。`SOURCE` 也只表明文件存在。两种操作都会保留应用和数据库的更改。
