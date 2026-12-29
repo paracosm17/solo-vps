@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from experiments.topology.lab import v22_history, v22_measure
 from scripts import prove_disposable_clean_target as proof
 from scripts import solo_lab as lab
 from scripts import solo_lab_browser as browser
@@ -19,6 +20,31 @@ from tests import lab_guest, lab_guided
 
 
 class LabTests(unittest.TestCase):
+    def test_uniform_guest_windows_reject_missing_probes_and_counter_regression(self):
+        n = v22_measure.SECONDS
+        rate = v22_measure.RATE
+        rows = [[i, [i, i, 0, 7*i, i, 0, 0, 0], 2**21, 2**20, 10 << 20, 0] for i in range(n + 1)]
+        latencies = list(range(1, rate * n + 1))
+        sample = v22_measure.stats(rows, 29.9, latencies, rate)
+        self.assertEqual(sample["cpu_pct"], 20.0)
+        self.assertEqual(sample["ram_mib"], 1024)
+        self.assertEqual(sample["disk_mib"], 10)
+        self.assertEqual(sample["p95_ms"], 143)
+        for bad in ((rows, n, latencies), (rows[1:], 29.9, latencies), (rows, 29.9, latencies[1:])):
+            with self.assertRaises(ValueError):
+                v22_measure.stats(*bad, rate)
+        rows[0][1][1] = n + 1
+        with self.assertRaises(ValueError):
+            v22_measure.stats(rows, 0, [], 0)
+
+    def test_historical_feed_refuses_foreign_wrapper_before_write(self):
+        guest = Mock()
+        guest.ssh.return_value = "f" * 64 + "  " + v22_history.TOOL
+        with self.assertRaisesRegex(ValueError, "Foreign fixture"):
+            v22_history.historical(guest)
+        guest.stamp.assert_called_once_with()
+        guest.transfer.assert_not_called()
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -105,13 +131,29 @@ class LabTests(unittest.TestCase):
         self.assertTrue(first.startswith("tree-sha256:"))
 
     def test_browser_requires_matching_guest_and_isolated_browser_path(self):
-        guest = Mock(version="26.04")
-        with self.assertRaisesRegex(ValueError, "24.04"):
+        guest = Mock(version="25.10")
+        with self.assertRaisesRegex(ValueError, "approved Ubuntu"):
             browser.browser_setup(guest)
-        guest.version = "24.04"
-        with patch.dict(os.environ, PLAYWRIGHT_BROWSERS_PATH="relative"), self.assertRaisesRegex(ValueError, "certutil"):
-            browser.browser_setup(guest)
+        for guest.version in ("24.04", "26.04"):
+            with patch.dict(os.environ, PLAYWRIGHT_BROWSERS_PATH="relative"), self.assertRaisesRegex(ValueError, "certutil"):
+                browser.browser_setup(guest)
         guest.guided_platform.assert_not_called()
+
+    def test_replay_follows_verified_patch_instead_of_guest_version(self):
+        (self.work / "commit").touch()
+        finish = platform.Guest.finish_stable_recovery
+        for version in ("26.04", "24.04"):
+            guest = Mock(version=version, work=self.work)
+            with patch.object(platform, "Guest", return_value=guest), patch.object(lab, "evidence"):
+                lab.platform_action(self.root, "test-replay", "guided")
+                guest.guided_replay.assert_called_once_with()
+                guest.stable_replay.assert_not_called()
+                guest.stable_cli.return_value = '{"reason_code": "CURRENT", "installed": "4.7.11"}'
+                guest.read_backup.return_value = ({}, b"data")
+                finish(guest, self.root / "backup")
+                lab.platform_action(self.root, "test-replay", "guided")
+                guest.stable_replay.assert_called_once_with()
+                (self.work / "stable-verified").unlink()
 
     def test_browser_ca_writes_only_new_profile_databases(self):
         home = self.work / "profile"
@@ -336,6 +378,7 @@ class LabTests(unittest.TestCase):
             guests = [Mock(token=self.token, work=self.work) for _ in range(17)]
             guests[-1].work = self.root
             (self.root / "commit").touch()
+            (self.root / "stable-verified").write_text("4.7.11\n")
             stack.enter_context(patch.object(lab, "evidence"))
             stack.enter_context(patch.object(platform, "Guest", side_effect=guests))
             lab.suite(self.root, "full")

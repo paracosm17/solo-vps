@@ -188,7 +188,8 @@ def exercise(guest):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("stage", choices=["boot", "agent", "destroy", "replay", "reboot", "stable", "postcheck"])
+    parser.add_argument("stage", choices=["boot", "agent", "destroy", "replay", "reboot", "stable", "postcheck",
+                                         "historical", "measure"])
     parser.add_argument("--system", choices=lab.VERSIONS)
     args = parser.parse_args()
     need(not sys.flags.optimize and os.environ.get("LAB") and os.getuid() == os.geteuid() != 0, "Lab only")
@@ -203,6 +204,16 @@ def main():
         elif args.stage == "agent":
             exercise(Guest(root))
             lab.evidence(root, "workstation")
+        elif args.stage == "historical":
+            from experiments.topology.lab.v22_history import historical
+            guest = Guest(root)
+            historical(guest)
+            guest.stable()
+            lab.evidence(root, "historical-stable-4.7.11")
+        elif args.stage == "measure":
+            from experiments.topology.lab.v22_measure import benchmark
+            benchmark(Guest(root))
+            lab.evidence(root, "measured")
         else:
             lab.platform_action(root, "test-" + args.stage, "guided")
 

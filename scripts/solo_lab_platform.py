@@ -490,7 +490,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         self.upload()
         plan = json.loads(self.stable_cli("--plan", "--json"))
         key = qualified_plan(plan)
-        print("PASS live Stable metadata and exact patch plan", flush=True)
+        print("PASS Stable metadata and exact patch plan", flush=True)
         self.backup("4.7.10")
         require(qualified_plan(json.loads(self.stable_cli("--plan", "--json"))) == key, "Stable plan changed.")
         require(self.stable_cli("--approve-plan", key, status=2, interrupt=True).startswith("CHECK_OPERATION "),
@@ -606,4 +606,5 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         self.upload()
         self.restore_export(record, raw)
         self.ssh("cd /home/ops/solo-vps && make verify-coolify verify audit", timeout=1200)
+        (self.work / "stable-verified").write_text(plan["installed"] + "\n")
         print("PASS migrated control plane and application on separate Stable installation")
