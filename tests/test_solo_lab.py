@@ -20,6 +20,12 @@ from tests import lab_guest, lab_guided
 
 
 class LabTests(unittest.TestCase):
+    def test_unused_page_reporting_is_opt_in_for_the_disposable_lab(self):
+        for value in ("", "yes", "1", "0"):
+            with patch.dict(os.environ, SOLO_LAB_PAGE_REPORTING=value):
+                self.assertEqual(lab.reporting_device(), ("-device", "virtio-balloon-pci,free-page-reporting=on")
+                                 if value == "1" else ())
+
     def test_comparison_requires_identical_sources_workloads_and_complete_windows(self):
         images = {name: "sha256:" + "e" * 64 for name in v22_measure.NAMES}
         idle = dict(requests=0, ram_mib=900, cpu_pct=2, disk_mib=4500, min_available_mib=2200, peak_swap_mib=0)
@@ -27,14 +33,14 @@ class LabTests(unittest.TestCase):
         rounds = [idle, load, idle, dict(load, cpu_pct=16, min_available_mib=1800),
                   idle, dict(load, cpu_pct=12)]
         reports = [dict(system=system, kernel="6.9.0", guest_commit="f"*40, docker="29.10.2",
-                        vcpus=4, memory_mib=3584, rate=5, seconds=30, images=images, rounds=rounds)
+                        vcpus=4, memory_mib=3584, page_reporting=True, rate=5, seconds=30, images=images, rounds=rounds)
                    for system in ("24.04", "26.04", "13")]
         result = v22_compare.compare(reports)["debian-13"]["load"]
         self.assertEqual(result["requests"], 450)
         self.assertEqual(result["cpu_pct"], 12)
         self.assertEqual(result["cpu_pct_range"], [10, 16])
         self.assertEqual(result["min_available_mib"], 1800)
-        for change in (dict(system="24.04"), dict(guest_commit="a"*40), dict(docker="29.10.1"),
+        for change in (dict(system="24.04"), dict(guest_commit="a"*40), dict(docker="29.10.1"), dict(page_reporting=False),
                        dict(memory_mib=4096), dict(images=dict(images, coolify="sha256:" + "a"*64)),
                        dict(rounds=rounds[:4]), dict(rounds=rounds[::-1]), dict(rounds=[idle, load]*2 +
                             [idle, dict(load, requests=149)]), dict(rounds=[idle, dict(load, p95_ms=float("nan"))]*3)):

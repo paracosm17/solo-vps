@@ -1,0 +1,101 @@
+# Проверка ОС в KVM · OS qualification in KVM · KVM 系统验证
+
+**RU.** Выполняйте команды по очереди в одноразовой среде Linux amd64 с KVM. Используйте чистый коммит, вымышленные данные и отдельное сетевое пространство без доступа к рабочей инфраструктуре. Проверьте место и ОЗУ. Владелец тестовой папки и процесса QEMU должен быть обычным пользователем. Остановитесь при первой ошибке и сохраните причину до удаления ВМ.
+
+**EN.** Run the commands in sequence on an isolated disposable amd64 Linux controller with KVM. Use a clean commit, synthetic data and a separate network namespace without access to production. Check disk and RAM. The test directory and QEMU process must belong to an unprivileged user. Stop on the first error and record it before destroying the guest.
+
+**简体中文。** 在隔离的一次性 Linux amd64 控制器上使用 KVM，按顺序执行命令。使用干净的提交、模拟数据和无法访问生产环境的独立网络命名空间。先检查磁盘空间和内存。测试目录和 QEMU 进程应属于普通用户。遇到第一个错误时停止，记录原因后再销毁虚拟机。
+
+## 1. Контроллер · Controller · 控制器
+
+[Зависимости и TAP · Prerequisites and TAP · 依赖与 TAP](../../../docs/testing.md#solo-vps-test-lab) · [Парный стенд · Pair lab · 双机环境](README.md)
+
+- **RU.** В корне проверенного Git запустите первый блок один раз. Затем выполните только блок создания `svlab0` из руководства по TAP с уже заданным `SOLO_VPS_LAB_ROOT`. Для Chromium нужны системные библиотеки и `certutil`. Пакеты, образы и открытые метаданные GitHub загружаются через интернет.
+- **EN.** Run this first block once at the root of the reviewed Git checkout. Then run only the `svlab0` creation block in the TAP guide using the existing `SOLO_VPS_LAB_ROOT`. Install Chromium's system dependencies and `certutil`. Package downloads, images and public GitHub metadata require internet access.
+- **简体中文。** 在已审核的 Git 仓库根目录执行一次以下命令。然后沿用已设置的 `SOLO_VPS_LAB_ROOT`，仅执行 TAP 指南中创建 `svlab0` 的命令。安装 Chromium 的系统依赖和 `certutil`。下载软件包、镜像及 GitHub 公开元数据需要联网。
+
+```bash
+set -euo pipefail
+umask 077
+df -h "$HOME"
+free -h
+export LAB
+LAB=$(mktemp -d "$HOME/solo-p2.XXXXXXXX")
+touch "$LAB/.own-lab"
+export SOLO_VPS_LAB_ROOT="$LAB" SOLO_VPS_DATA_DIR="$LAB/control"
+export SOLO_LAB_PAGE_REPORTING=1
+export LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+export PLAYWRIGHT_BROWSERS_PATH="$LAB/chromium"
+git clone --local --no-hardlinks . "$LAB/src"
+cd "$LAB/src"
+python3 -m venv "$LAB/env"
+export PATH="$LAB/env/bin:$PATH"
+python -m pip install ansible-core==2.21.4 PyYAML playwright==1.66.0
+python -m playwright install chromium --only-shell
+git rev-parse HEAD
+dirty=$(git status --porcelain --ignored)
+test -z "$dirty"
+```
+
+## 2. Установка и измерения · Installation and measurements · 安装与测量
+
+**RU.** Повторяйте блок для каждой ОС в той же среде. Навык собирается из локального коммита. Проверка адреса и неверного ключа сначала отказывает. Затем драйвер подставляет частные DNS и адрес, ответы GitHub о тестовом теге, локальный Git-пакет и временное доверие к тестовому центру сертификации. Реальный Chromium входит в панель. Перед проверкой скрипт прерывает установку, продолжает её через `--finish` и ожидает отказа при следующем повторе.
+
+**EN.** Repeat the block for each OS in the same environment. The skill comes from the local commit. First verify refusal of the private address and an incorrect key. The driver then supplies private DNS and address, fixture GitHub replies for a test tag, a local Git pack and temporary trust in the test CA. Real Chromium signs in. The driver interrupts setup before verification, resumes with `--finish` and requires the next attempt to stop.
+
+**简体中文。** 在同一环境中为每个系统重复以下步骤。使用本地提交打包安装技能。先验证私有地址和错误密钥都会被拒绝。随后驱动程序提供私有 DNS 和地址、测试标签的 GitHub 模拟响应、本地 Git 包以及对测试 CA 的临时信任。使用真实的 Chromium 登录。驱动程序在验证前中断安装，通过 `--finish` 恢复，并要求下次重复操作被拒绝。
+
+```bash
+platform_step() {
+    python -Bu experiments/topology/lab/v22_agent.py "$@"
+}
+guest_system=24.04
+test ! -e "$LAB/source-$guest_system" && test ! -L "$LAB/source-$guest_system" || exit 2
+platform_step boot --system "$guest_system"
+platform_step agent
+platform_step replay
+platform_step reboot
+platform_step measure
+platform_step historical
+platform_step reboot
+platform_step postcheck
+source_guest=$(cat "$LAB/current/owner")
+(set -C; printf '%s\n' "$source_guest" > "$LAB/source-$guest_system")
+du -sh "$LAB"
+platform_step destroy
+```
+
+**RU.** Выберите `24.04` или `26.04`. Снимайте замеры после первой перезагрузки на Reviewed 4.7.10. Приложение и панель используют один образ. Шаг `historical` задаёт в тестовой обёртке ответ CDN с версией 4.7.11 и проверяет прерванное обновление. Проверки выпуска и образа требуют доступа к источникам. При ограничении запросов дождитесь его снятия и проверьте состояние операции перед продолжением.
+
+**EN.** Select `24.04` or `26.04`. Measure after the first reboot on Reviewed 4.7.10, while the application and panel use the same image. The `historical` step supplies the CDN selection 4.7.11 in the test wrapper and exercises an interrupted upgrade. Release and image verification still need upstream access. On a rate limit, wait for the reset and inspect the operation before resuming.
+
+**简体中文。** 选择 `24.04` 或 `26.04`。在 Reviewed 4.7.10 第一次重启后测量，此时应用和面板使用相同的镜像。`historical` 步骤在测试包装器中指定 CDN 版本 4.7.11，验证中断升级的恢复。检查版本和镜像仍需访问上游。若触发限流，等待配额恢复，核实操作状态后再继续。
+
+## 3. Другая машина · Replacement · 替换虚拟机
+
+**RU.** Оставьте исходные зашифрованные копии и журнал в `LAB`. Возьмите отдельную чистую ВМ с той же ОС и тот же Git-коммит. Для восстановления исходной 4.7.10 выберите `restore`, для обновлённой 4.7.11 — `restore-stable`. Для каждой ветки нужна своя новая ВМ. Не переносите журнал управления на замену.
+
+**EN.** Keep the encrypted source copies and evidence in `LAB`. Use a separate fresh guest of the same OS and the same commit. Choose `restore` for the original 4.7.10 or `restore-stable` for the upgraded 4.7.11. Each path requires a new guest. Keep the replacement's own control journal.
+
+**简体中文。** 将原始加密副本和记录保存在 `LAB` 中。使用相同的操作系统和 Git 提交，在独立的新虚拟机上恢复。原始 4.7.10 选择 `restore`，升级后的 4.7.11 选择 `restore-stable`。每条路径都要使用新的虚拟机。替换虚拟机保留自己的管理日志。
+
+```bash
+recovery_step=restore-stable
+source_guest=$(cat "$LAB/source-$guest_system")
+platform_step boot --system "$guest_system"
+platform_step "$recovery_step" --source-guest "$source_guest"
+platform_step replay
+platform_step reboot
+if test "$recovery_step" = restore-stable; then
+    platform_step postcheck
+else
+    platform_step replay
+fi
+platform_step destroy
+```
+
+## 4. Уборка · Cleanup · 清理
+
+- **RU.** Сверьте `results/*/lab.jsonl`, `resources.json` и контрольные суммы копий. Закройте свою ВМ через `platform_step destroy`. Для отдельного стенда worker используйте его [порядок удаления](README.md). После остановки всех гостей сверьте индекс и имя TAP по [инструкции](../../../docs/testing.md#solo-vps-test-lab), удалите только свой интерфейс. Сохраните обезличенные итоги, удалите собственные временные файлы и тестовые ключи. Проверьте место повторно.
+- **EN.** Verify `results/*/lab.jsonl`, `resources.json` and the backup checksums. Stop your VM with `platform_step destroy`. Use the [pair cleanup procedure](README.md) for the separate worker lab. With all guests stopped, verify the TAP index and alias in the [guide](../../../docs/testing.md#solo-vps-test-lab) and remove only your interface. Keep sanitized results and delete your own temporary files and test keys. Recheck disk usage.
+- **简体中文。** 核对 `results/*/lab.jsonl`、`resources.json` 和备份校验和。通过 `platform_step destroy` 停止自己的虚拟机。独立的 worker 环境使用[双机清理步骤](README.md)。所有虚拟机停止后按[指南](../../../docs/testing.md#solo-vps-test-lab)检查 TAP 的索引和别名，仅删除自己的接口。保留脱敏结果，清理自己的临时文件和测试密钥。再次检查磁盘空间。

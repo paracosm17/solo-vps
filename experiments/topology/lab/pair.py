@@ -108,8 +108,7 @@ def launch(node, *, routing=False, before_start=None, expansion=False):
             f"hostfwd=tcp:127.0.0.1:{port(node, True)}-:443",
             "-device", "virtio-net-pci,netdev=wan,mac=" + mac + "01",
             *links,
-            *(["-device", "virtio-balloon-pci,free-page-reporting=on"]
-              if os.environ.get("SOLO_LAB_PAGE_REPORTING") == "1" else []),
+            *lab.reporting_device(),
             "-chardev", "socket,id=console,path=console,server=on,wait=off,logfile=serial.log",
             "-serial", "chardev:console", "-qmp", "unix:qmp,server=on,wait=off",
             "-pidfile", "qemu.pid", "-daemonize", cwd=w)

@@ -127,6 +127,11 @@ def benchmark(guest):
     cpus = len(monitor(guest.work, "query-cpus-fast"))
     memory = monitor(guest.work, "query-memory-size-summary")["base-memory"] // 1048576
     require(cpus == 4 and memory == 3584, "Unexpected lab geometry")
+    reporting = (guest.work / "page-reporting").read_text()
+    require(reporting in ("0", "1"), "Missing memory configuration")
+    if reporting == "1":
+        require(monitor(guest.work, "query-balloon")["actual"] == memory * 1048576,
+                "Guest memory changed")
     ctx = ssl.create_default_context(cafile=str(guest.work / "ca.crt"))
     digest = guest.app_state()["file"]
     boot = guest.ssh("cat /proc/sys/kernel/random/boot_id")
@@ -138,7 +143,8 @@ def benchmark(guest):
             "Guest restarted or containers changed")
     record = dict(system=guest.version, guest_commit=(guest.work / "commit").read_text(),
                   kernel=guest.ssh("uname -r"), docker=guest.ssh("sudo -n docker version --format '{{.Server.Version}}'"),
-                  vcpus=cpus, memory_mib=memory, seconds=SECONDS, rate=RATE, rounds=rounds,
+                  vcpus=cpus, memory_mib=memory, page_reporting=reporting == "1",
+                  seconds=SECONDS, rate=RATE, rounds=rounds,
                   images={name: state[0] for name, state in before.items()})
     folder = private(private(guest.root / "results") / guest.token)
     with (folder / "resources.json").open("x") as out:

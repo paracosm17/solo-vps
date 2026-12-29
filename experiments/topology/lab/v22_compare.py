@@ -15,7 +15,8 @@ from experiments.topology.lab.v22_measure import NAMES, RATE, SECONDS
 from scripts.solo_lab import require
 
 PLATFORMS = {"24.04": "ubuntu-24.04", "26.04": "ubuntu-26.04", "13": "debian-13"}
-MATCH = ("guest_commit", "docker", "images", "vcpus", "memory_mib", "seconds", "rate")
+GEOMETRY = {"vcpus": 4, "memory_mib": 3584, "seconds": SECONDS, "rate": RATE}
+MATCH = ("guest_commit", "docker", "images", "page_reporting", *GEOMETRY)
 FIELDS = {"cpu_pct", "ram_mib", "disk_mib", "min_available_mib", "peak_swap_mib"}
 
 
@@ -57,9 +58,8 @@ def compare(reports):
     result = {k: base[k] for k in MATCH if k != "images"}
     result["image_table_sha256"] = hashlib.sha256(json.dumps(images, sort_keys=True).encode()).hexdigest()
     for report in reports:
-        require(all(report[k] == base[k] for k in MATCH)
-                and all(type(report[k]) is int and report[k] == v for k, v in
-                        zip(MATCH[3:], (4, 3584, SECONDS, RATE), strict=True)),
+        require(all(report[k] == base[k] for k in MATCH) and type(report["page_reporting"]) is bool
+                and all(type(report[k]) is int and report[k] == v for k, v in GEOMETRY.items()),
                 "Different source, geometry, engine, images or load")
         rounds = report["rounds"]
         require(len(rounds) == 6, "Expected three alternating idle and load windows")

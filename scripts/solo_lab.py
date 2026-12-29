@@ -175,6 +175,13 @@ def evidence(root, step):
         stream.write(json.dumps(row, sort_keys=True) + "\n")
 
 
+def reporting_device():
+    """Let a guest return unused pages without changing its configured RAM."""
+    if os.environ.get("SOLO_LAB_PAGE_REPORTING") == "1":
+        return ("-device", "virtio-balloon-pci,free-page-reporting=on")
+    return ()
+
+
 def create(root, version, *, memory_mib=6144):
     require(memory_mib in (3584, 4096, 6144), "Unsupported guest memory.")
     work = root / "current"
@@ -191,6 +198,8 @@ def create(root, version, *, memory_mib=6144):
         record.write(f"{info.st_dev}:{info.st_ino}:{token}")
     (work / "version").write_text(version)
     (work / "image-sha256").write_text(digest)
+    device = reporting_device()
+    (work / "page-reporting").write_text("1" if device else "0")
     seed(work, token)
     run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", base, work / "os.qcow2", "50G")
     run("qemu-system-x86_64", "-name", token, "-machine", "q35,accel=kvm", "-cpu", "host",
@@ -200,6 +209,7 @@ def create(root, version, *, memory_mib=6144):
         "-netdev", "user,id=wan,ipv6=off", "-device", "virtio-net-pci,netdev=wan,mac=52:54:00:57:11:01",
         "-netdev", f"tap,id=lab,ifname={TAP},script=no,downscript=no",
         "-device", "virtio-net-pci,netdev=lab,mac=52:54:00:57:11:02",
+        *device,
         "-chardev", "socket,id=console,path=console,server=on,wait=off,logfile=serial.log",
         "-serial", "chardev:console", "-qmp", "unix:qmp,server=on,wait=off",
         "-pidfile", "qemu.pid", "-daemonize", cwd=work)
