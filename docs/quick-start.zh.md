@@ -54,23 +54,23 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
 第一条命令更新软件包索引，第二条安装获取和配置项目所需的工具。
 
-两个 Ubuntu 版本均使用 [Solo VPS v2.1.1](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.1)。可以使用 Git 或 ZIP 安装。
+两个 Ubuntu 版本均使用 [Solo VPS v2.1.1](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1)。可以使用 Git 或 ZIP 安装。
 
 === "Git"
 
     **在 VPS 上以 root 身份运行：**
 
     ```bash
-    git clone --branch v2.1.1 https://github.com/paracosm17/solo-vps.git solo-vps &&
+    git clone --branch v2.1.1 https://github.com/smisla-net/solo-vps.git solo-vps &&
     cd solo-vps &&
     git rev-parse HEAD
     ```
 
-    将最后一行的全部 40 个字符与[发布说明](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.1)中的提交 SHA 对照。如果不一致，停止操作。检出标签时显示 detached HEAD 属正常情况。
+    将最后一行的全部 40 个字符与[发布说明](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1)中的提交 SHA 对照。如果不一致，停止操作。检出标签时显示 detached HEAD 属正常情况。
 
 === "ZIP"
 
-    在本地电脑上将 [v2.1.1 源码归档](https://github.com/paracosm17/solo-vps/archive/refs/tags/v2.1.1.zip)保存为 `solo-vps.zip`。其中包含 `solo-vps-2.1.1` 目录。另一个归档 `solo-vps-setup.zip` 包含智能体技能、许可证文本和源码链接。
+    在本地电脑上将 [v2.1.1 源码归档](https://github.com/smisla-net/solo-vps/archive/refs/tags/v2.1.1.zip)保存为 `solo-vps.zip`。其中包含 `solo-vps-2.1.1` 目录。另一个归档 `solo-vps-setup.zip` 包含智能体技能、许可证文本和源码链接。
 
     **在 VPS 上以 root 身份运行：**
 

@@ -58,20 +58,17 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 ### GitHub 仓库所有者变更
 
-官方仓库的 GitHub ID 始终为 `1385408074`。v2.1.1 客户端会核对 `paracosm17/solo-vps` 和 `smisla-net/solo-vps` 的仓库 ID 和对应所有者。注册记录保留原名称以兼容旧版本。请保留原工作副本、注册记录和报告。使用原版本完成进行中的操作。
+官方仓库为 [smisla-net/solo-vps](https://github.com/smisla-net/solo-vps)，ID 为 `1385408074`。本分支的新下载仅接受 ID 为 `375163361` 的组织 `smisla-net`。旧注册记录和指南可以保留原名称。请保留这些记录和已安装工作副本的 `origin` 地址，用原版本完成未结束的操作。
 
-**迁移前**，已安装 v2.1.0 的控制端可以运行 `~/.local/bin/solo-vps install --fetch --tag v2.1.1 --commit "${COMMIT:?}"`。请先根据可信的发布记录，将 `COMMIT` 设为完整的 40 位提交 SHA。附注标签有独立的 SHA。
-
-**迁移后**，旧客户端可能会拒绝新地址。在安装了 Git、Python 和 PyYAML 的 Linux 控制端上设置 `SOLO_REPO_OWNER=smisla-net` 和已核实的 `COMMIT`。如在迁移前从源码安装，请设为 `SOLO_REPO_OWNER=paracosm17`。在 Git 仓库之外的私有目录中运行以下命令。新路径须未被占用。出错时请停止。
+v2.1.0 客户端可能会拒绝新地址。要切换至已发布的 v2.1.1 客户端，请将 `COMMIT` 设为通过可信发布记录核实的完整 40 位提交 SHA。附注标签有独立的 SHA。在装有 Git、Python 和 PyYAML 的 Linux 控制端，在 Git 之外的私有目录运行以下命令。新路径必须未被占用。出错时请停止。
 
 ```bash
 (
   set -eu
   umask 077
-  case "${SOLO_REPO_OWNER:?}" in paracosm17|smisla-net) ;; *) exit 1 ;; esac
   test ! -e solo-vps-2.1.1 && test ! -L solo-vps-2.1.1 || exit 1
   git -c http.followRedirects=false clone --branch v2.1.1 --depth 1 \
-    "https://github.com/$SOLO_REPO_OWNER/solo-vps.git" solo-vps-2.1.1
+    "https://github.com/smisla-net/solo-vps.git" solo-vps-2.1.1
   cd solo-vps-2.1.1
   head=$(git rev-parse HEAD)
   test "$head" = "${COMMIT:?}"
@@ -83,7 +80,7 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 检查 `~/.local/bin/solo-vps agent` 返回的 `release`。在已注册的客户端上，`~/.local/bin/solo-vps versions --offline --json` 应返回 `LOCAL_ONLY` 和原注册版本。
 
-**回退顺序。** 如果已经切换注册记录，请先从完整的 v2.1.1 工作副本选择保留原地址 `paracosm17/solo-vps` 的 v2.1.0 同级目录。单独批准计划并检查 `maintenance status solo`、`status --json`、`next --json` 和 `diagnose --brief`。即使离线，v2.1.0 启动器也会拒绝新的 `origin`。迁移后请使用 v2.1.1 在线查询和下载版本。
+**回退顺序。** 如果已经切换注册记录，请先从完整的 v2.1.1 工作副本选择保留原地址 `origin` 的 v2.1.0 同级目录。单独批准计划并检查 `maintenance status solo`、`status --json`、`next --json` 和 `diagnose --brief`。即使离线，v2.1.0 启动器也会拒绝新的 `origin`。迁移后请使用 v2.1.1 在线查询和下载版本。
 
 如需恢复 v2.1.0 启动器，请在保留的 v2.1.1 工作副本中使用已核实的上一版 SHA 运行 `bin/solo-vps install --fetch --tag v2.1.0 --commit "${PREVIOUS:?}"`。
 
@@ -282,7 +279,7 @@ make ops-logs CONTAINER="$CONTAINER" TAIL=100
 
 ## 文档
 
-在装有 Node.js 24、npm 和 Python 的本地电脑上运行 `make docs` 启动本地预览。`make docs-build` 构建 COSS UI，并对各语言版本运行 `mkdocs build --strict`。详见[文档站开发](https://github.com/paracosm17/solo-vps/blob/main/docs/documentation-site.zh.md)。
+在装有 Node.js 24、npm 和 Python 的本地电脑上运行 `make docs` 启动本地预览。`make docs-build` 构建 COSS UI，并对各语言版本运行 `mkdocs build --strict`。详见[文档站开发](https://github.com/smisla-net/solo-vps/blob/main/docs/documentation-site.zh.md)。
 
 ## 项目验证
 

@@ -52,9 +52,9 @@ Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt` and `RELEASE
 
 ## v2.1.1 verification
 
-Run `make release-dry-run RELEASE_VERSION=v2.1.1`. Check the [launcher transition](command-reference.md#github-owner) on an unprivileged controller with a private temporary directory outside Git. Run `python3 -B experiments/topology/lab/v211_client.py --new "$COMMIT"` with the exact candidate commit. The test uses local Git objects for both versions. It simulates GitHub JSON and the host observation. Require exact restoration of the registration and unchanged SSH pin, inputs and reports. Retain the preceding host evidence after comparing the server files, playbooks and release manifest with v2.1.0. Repeat host checks if those inputs change.
+The v2.1.1 tag is immutable. Its pre-publication dry run applied only to the original release candidate. For the current tree run `make ci-fast-source`. Check the [launcher transition](command-reference.md#github-owner) on an unprivileged controller with a private temporary directory outside Git. Run `python3 -B experiments/topology/lab/v211_client.py --new "$COMMIT"` with the exact local compatibility commit. The test uses local Git objects for both versions. It simulates GitHub JSON and the host observation. Require exact restoration of the registration and unchanged SSH pin, inputs and reports. Retain the preceding host evidence after comparing the server files, playbooks and release manifest with v2.1.0. Repeat host checks if those inputs change.
 
-After publication and before transfer, repeat the command with `--published` to fetch both tags under the original owner. Verify both skill archives and checksums against the release commit. Once the repository moves, use `--transferred` instead. Check the new owner, both public tags and a simulated prior registration with the full v2.1.1 launcher. Both public modes exercise setup release resolution without SSH. Recheck the immutable refs and attachments separately. Verify the documentation site and legacy links separately. Keep existing remotes and registration records intact.
+To check the published v2.1.1 tag, run the same command with `--transferred` and the verified release commit. It uses the organization for both public tags and setup discovery without SSH. The previous registration is simulated. Verify the immutable refs, both skill archives and checksums, and the documentation domain separately. Keep existing remotes and registration records intact.
 
 ## v2.1.0 verification
 
@@ -102,11 +102,11 @@ Use `make release-dry-run RELEASE_VERSION=v1.1.0`. Keep all existing release gat
 
 ## v1.0.0 verification
 
-Keep the [guest evidence](../reviews/v1-acceptance.md) tied to its tested development revisions. Compare the shipped tree against each run and repeat affected checks. Verify source CI and the documentation artifact on the exact merge commit. Check the public site against that artifact before activating bookmark redirects. Download both the skill and the documentation archive from the release, compare SHA-256 values with the original files and check the skill resolves the published tag.
+Keep the [guest evidence](../reviews/v1-acceptance.md) tied to its tested development revisions. Compare the shipped tree against each run and repeat affected checks. Verify source CI and the documentation artifact on the exact merge commit. Check the public site against that artifact after an approved deployment. Download both the skill and the documentation archive from the release, compare SHA-256 values with the original files and check the skill resolves the published tag.
 
 ## v0.5.0 management recovery
 
-The [controlled cold move](https://github.com/paracosm17/solo-vps/blob/v0.5.0/reviews/2026-12-21-management-recovery.md) exercised the new behavior at `3a3d0d8` on private Ubuntu 24.04 amd64 guests. The separate Stable transition used the live channel, with encrypted backup and application checks. The earlier 4.7.11 setup used a historical feed selection. See the evidence for the address, certificate and unpublished-release fixtures.
+The [controlled cold move](https://github.com/smisla-net/solo-vps/blob/v0.5.0/reviews/2026-12-21-management-recovery.md) exercised the new behavior at `3a3d0d8` on private Ubuntu 24.04 amd64 guests. The separate Stable transition used the live channel, with encrypted backup and application checks. The earlier 4.7.11 setup used a historical feed selection. See the evidence for the address, certificate and unpublished-release fixtures.
 
 Compare the clean installation and Reviewed transition with the evidence below. There is no change to bootstrap, SSH hardening, Docker setup, firewall, the Reviewed manifest or the Reviewed upgrade sequence. The first-install guard now refuses a recovered host. The receipt readers can recognize its separate registration. Neither branch is reached on a clean installation or the Reviewed transition. Keep those earlier VM results tied to their tested revisions.
 
@@ -118,11 +118,11 @@ Prerequisites 6 and 9 have fresh V3 runs for the candidate host code at `3574e01
 
 A third Ubuntu 26.04 guest used the 4.7.8 integration from v0.2.8 with the candidate controller. The Reviewed 4.7.8 → 4.7.10 rehearsal covered an encrypted backup and byte comparison, preflight, interruption before promotion, checkpoint verification, forward resume, `verify-coolify`, `verify`, audit and a reboot. The lab verified TLS, fresh Sentinel data, the test file and PostgreSQL data. The lab used a private network and test CA.
 
-The new guard input applies only to observations. The follow-up at `efbe1ff` adjusts how a missing observation is displayed and tests that case. The host tasks and workers match the tested revision. The registered Stable check ran separately on Ubuntu 24.04 with the patched controller. Verify the [skill and release assets](https://github.com/paracosm17/solo-vps/releases/tag/v0.4.1) against the published commit. Keep public provider and recovery exercises separate.
+The new guard input applies only to observations. The follow-up at `efbe1ff` adjusts how a missing observation is displayed and tests that case. The host tasks and workers match the tested revision. The registered Stable check ran separately on Ubuntu 24.04 with the patched controller. Verify the [skill and release assets](https://github.com/smisla-net/solo-vps/releases/tag/v0.4.1) against the published commit. Keep public provider and recovery exercises separate.
 
 ## v0.4.0 publication with controlled VM evidence
 
-For v0.4.0 only, the owner accepted the [private Ubuntu Test Lab](https://github.com/paracosm17/solo-vps/blob/v0.4.0/reviews/2026-12-17-solo-vps-test-lab.md) for prerequisites 6 and 9. Those V3 runs cover development revisions on private amd64 guests. The Reviewed transition used the current controller with an older manifest. Public routing, a fresh provider replay and an independent user walkthrough remain open. Retain the earlier CRIT-015 evidence separately. All source, hosted and publication checks still apply.
+For v0.4.0 only, the owner accepted the [private Ubuntu Test Lab](https://github.com/smisla-net/solo-vps/blob/v0.4.0/reviews/2026-12-17-solo-vps-test-lab.md) for prerequisites 6 and 9. Those V3 runs cover development revisions on private amd64 guests. The Reviewed transition used the current controller with an older manifest. Public routing, a fresh provider replay and an independent user walkthrough remain open. Retain the earlier CRIT-015 evidence separately. All source, hosted and publication checks still apply.
 
 Package the seven tracked files under `skills/solo-vps-setup` from the release tree. Check extracted contents, metadata, tests and the Ubuntu 24.04 amd64 scope. Attach `solo-vps-setup.zip` and `solo-vps-setup.zip.sha256` to the same release, include the full release commit in the notes, then verify both downloads and the skill's tag resolution. List the limits of Stable recovery and unattended installation.
 
@@ -148,10 +148,10 @@ A public release is blocked unless all applicable checks below are true:
 10. the release notes preserve supported scope, known limitations and ROADMAP blockers;
 11. the exact set of Git refs/history intended for publication has been scanned for local state and private-key material, followed by an independent secret scanner such as Gitleaks before the first push;
 12. the requested tag does not already exist;
-13. `make release-dry-run RELEASE_VERSION=v2.1.1` passes for this release;
+13. `make release-dry-run RELEASE_VERSION="$CANDIDATE_TAG"` passes with the proposed, unpublished tag for this release;
 14. the owner explicitly approves the actual tag/release/publish action.
 
-The v0.1.0 candidate also needs the ROADMAP gates that a source dry run cannot prove: an independent clean-host replay of the rendered public Quick Start, a successful GitHub Pages deployment with correct EN/RU links, and an enabled private vulnerability-reporting channel whose public **Report a vulnerability** entry point is visible. The [core clean-user replay](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-09-28-clean-user-replay.md) at `0fdba7f` passed: logged bootstrap, SSH hardening, `verify-coolify`, full `verify`, `audit`, and a second `make platform` with `changed=0`, plus owner-reported HTTPS application and automatic deployment. Changes through `659a5a7` affect documentation, CSS, release metadata and a documentation-validator test only; the core V4 evidence carries forward. Review later candidate diffs for operational equivalence and repeat affected clean-host evidence if operational behavior changes. Lost-VPS reconstruction and the `4.1.2` → `4.3.21` transition retain their separate V3 evidence.
+The v0.1.0 candidate also needs the ROADMAP gates that a source dry run cannot prove: an independent clean-host replay of the rendered public Quick Start, a successful documentation deployment with correct EN/RU links, and an enabled private vulnerability-reporting channel whose public **Report a vulnerability** entry point is visible. The [core clean-user replay](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-09-28-clean-user-replay.md) at `0fdba7f` passed: logged bootstrap, SSH hardening, `verify-coolify`, full `verify`, `audit`, and a second `make platform` with `changed=0`, plus owner-reported HTTPS application and automatic deployment. Changes through `659a5a7` affect documentation, CSS, release metadata and a documentation-validator test only; the core V4 evidence carries forward. Review later candidate diffs for operational equivalence and repeat affected clean-host evidence if operational behavior changes. Lost-VPS reconstruction and the `4.1.2` → `4.3.21` transition retain their separate V3 evidence.
 
 The dry-run does not weaken these gates merely to make publishing easier.
 
@@ -166,7 +166,7 @@ Retain that host-layer V3 evidence only for those equivalent operations; qualify
 the new Coolify/Traefik runtime with the separate existing-host patch replay.
 This does not prove a fresh Coolify 4.4.2 installation or an uninterrupted V4
 new-user walkthrough. Release notes must disclose those limits. See the
-[patch runtime record](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-10-08-coolify-442-runtime.md).
+[patch runtime record](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-10-08-coolify-442-runtime.md).
 
 Keep ongoing work under:
 
@@ -212,7 +212,7 @@ This command is intentionally read-only with respect to Git history and external
 
 The built-in history check is intentionally narrow and deterministic. The first public push was scanned with Gitleaks against the exported repository and its new history. Before each release tag, run an independent maintained secret scanner against the complete ref set again and review every finding. If only a curated subset of local refs will be published, scan the exact rewritten/exported repository that will be pushed, not a different working copy.
 
-`release-dry-run` depends on `make validate`. It does **not** run network requests, query GitHub branch protection/status APIs, create a tag, push Git state, create a GitHub Release, or upload an asset. The required remote Solo VPS `fast-source` status therefore remains an explicit GitHub release prerequisite rather than something an offline dry run can fabricate. The upstream repository is `https://github.com/paracosm17/solo-vps`; `main` requires `fast-source`, and the eventual release commit must pass it. A green consumer-application workflow cannot substitute for it.
+`release-dry-run` depends on `make validate`. It does **not** run network requests, query GitHub branch protection/status APIs, create a tag, push Git state, create a GitHub Release, or upload an asset. The required remote Solo VPS `fast-source` status therefore remains an explicit GitHub release prerequisite rather than something an offline dry run can fabricate. The upstream repository is `https://github.com/smisla-net/solo-vps`; `main` requires `fast-source`, and the eventual release commit must pass it. A green consumer-application workflow cannot substitute for it.
 
 Ship both the root `LICENSE` and `LICENSES/Apache-2.0.txt` with mixed releases. Preserve component notices and identify modified files. Before v0.1.0, a dated changelog entry, a clean release commit, and available pinned QA tooling are still required; hosted and runtime evidence remain separate prerequisites.
 
@@ -250,4 +250,4 @@ The [v1 acceptance record](../reviews/v1-acceptance.md) and [compatibility matri
 
 A verified single host is the default. Mini supports only its documented inputs, eight-step transition and private readiness procedure. Keep the versioned CLI response schemas and reason codes compatible within this baseline. An operator must retain the exact controller code until an unfinished operation closes. A later compatible release can add fields or commands. Removing an existing public operation or changing ownership requires migration guidance and a new major version.
 
-For this release, build the canonical documentation for the domain root. Verify the published revision against its immutable workflow artifact before changing legacy redirects. Keep the previous Worker revision and documentation download available for rollback. Recheck search, localized deep links and a real 404.
+For this release, build the canonical documentation for the domain root. Verify the published revision against its immutable workflow artifact. Keep the previous Worker revision and documentation download available for rollback. Recheck search, localized deep links and a real 404.

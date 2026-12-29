@@ -2,7 +2,7 @@
 
 ## Scope
 
-The operational baseline was [fa46839](https://github.com/paracosm17/solo-vps/commit/fa468398f7e79c9337102d3f54e1f5916c40b30e). The test harness and disposable proof changes were developed during these runs. Each guest had its own KVM disk overlay, cloud-init identity, network stack, SSH keys and systemd. One private TAP connected the controller to each guest in turn. QEMU user networking supplied outbound downloads. The controller checked the Ed25519 fingerprint against the VM serial console. All credentials and workloads were synthetic. No production hosts, DNS records or public ports were involved.
+The operational baseline was [fa46839](https://github.com/smisla-net/solo-vps/commit/fa468398f7e79c9337102d3f54e1f5916c40b30e). The test harness and disposable proof changes were developed during these runs. Each guest had its own KVM disk overlay, cloud-init identity, network stack, SSH keys and systemd. One private TAP connected the controller to each guest in turn. QEMU user networking supplied outbound downloads. The controller checked the Ed25519 fingerprint against the VM serial console. All credentials and workloads were synthetic. No production hosts, DNS records or public ports were involved.
 
 | Canonical amd64 cloud image | SHA-256 checked against the signed manifest |
 | --- | --- |
@@ -13,11 +13,11 @@ The operational baseline was [fa46839](https://github.com/paracosm17/solo-vps/co
 
 Separate clean guests on both releases passed bootstrap, a fresh workstation-key login, SSH hardening, another login, direct root denial, host verification and audit. The second bootstrap had zero changes, unreachable hosts and failures on each release. The [core runbook](../docs/disposable-clean-target.md) discards its temporary admin keys. The following scenarios use fresh overlays.
 
-The baseline and [4cae95b](https://github.com/paracosm17/solo-vps/commit/4cae95b35d8d652a5e366ad838bcc3cb6016eb31) each passed on both Ubuntu releases. Every first bootstrap reported 137 successful tasks and 25 changes. Each rerun reported 136 successful tasks and zero changes. Final verification and audit passed in all four runs. For the second pair, both proof files matched the SHA-256 recorded in the lab's per-guest results. The lab removed each proof guest after success.
+The baseline and [4cae95b](https://github.com/smisla-net/solo-vps/commit/4cae95b35d8d652a5e366ad838bcc3cb6016eb31) each passed on both Ubuntu releases. Every first bootstrap reported 137 successful tasks and 25 changes. Each rerun reported 136 successful tasks and zero changes. Final verification and audit passed in all four runs. For the second pair, both proof files matched the SHA-256 recorded in the lab's per-guest results. The lab removed each proof guest after success.
 
 ## Reviewed on Ubuntu 26.04 · V3
 
-The [v0.2.8 controller](https://github.com/paracosm17/solo-vps/commit/777da8cbba93644cac5d541cddf1fde53db50e35) correctly refused Ubuntu 26.04. To install Coolify 4.7.8, a temporary copy of the current controller used that tag's integration manifest. The actual upgrade used the current 4.7.10 manifest.
+The [v0.2.8 controller](https://github.com/smisla-net/solo-vps/commit/777da8cbba93644cac5d541cddf1fde53db50e35) correctly refused Ubuntu 26.04. To install Coolify 4.7.8, a temporary copy of the current controller used that tag's integration manifest. The actual upgrade used the current 4.7.10 manifest.
 
 1. Private TLS, Traefik 3.7.16, a new Sentinel 1.1.5 report, a synthetic owner and closed registration were observed. A separate container served a random file and a second container held 42 PostgreSQL rows. The controller checked the route and the panel over HTTPS with an ephemeral CA.
 2. Preflight passed with 48 successful tasks and zero changes. A fresh control-plane checkpoint, application dump and file were encrypted outside the VM. Decryption reproduced the archive byte for byte.
@@ -49,7 +49,7 @@ Candidate verification, panel verification, host verification and audit passed w
 
 ## Replacement after the Stable patch · Ubuntu 24.04 · V3
 
-The next guest fetched [1e80eab](https://github.com/paracosm17/solo-vps/commit/1e80eab182eb18c60abfc507ff46690aec220636). It reached `DASHBOARD_READY` on the private test network with no owner or application. After an encrypted export and plan comparison, the real Stable worker completed an uninterrupted 4.7.10 → 4.7.11 upgrade. Before recovery the panel had zero users and 535 migrations. The replacement had its own installation history and Stable receipt.
+The next guest fetched [1e80eab](https://github.com/smisla-net/solo-vps/commit/1e80eab182eb18c60abfc507ff46690aec220636). It reached `DASHBOARD_READY` on the private test network with no owner or application. After an encrypted export and plan comparison, the real Stable worker completed an uninterrupted 4.7.10 → 4.7.11 upgrade. Before recovery the panel had zero users and 535 migrations. The replacement had its own installation history and Stable receipt.
 
 The lab invoked the product recovery helper with the explicit matching version 4.7.11. The standard Make targets still select the Reviewed version. The helper checked the effective Compose model, the local image cache and the running panel before stopping services. It recreated the stack using cached images. The original owner, closed registration, localhost SSH, one team and 535 migrations were verified. The replacement key stayed active and the original key appeared in `APP_PREVIOUS_KEYS`. The fixture rebuilt the private routes and requested a new Sentinel container with the restored settings. The controller required a report later than its start time.
 
@@ -75,19 +75,19 @@ The first dashboard check returned `HTTPS_PENDING` and the read-only next action
 
 After replacing the test certificates and refreshing Sentinel trust, the guest's default Python TLS context negotiated TLS 1.3. The original workload still passed. The administrator repeated only the verification stage. The terminal returned `Dashboard ready` and the JSON check returned `OPEN_DASHBOARD` with a successful verification record.
 
-A fresh guest fetched [f3e4213](https://github.com/paracosm17/solo-vps/commit/f3e4213e825c07c95462a84ffb3bd03b7735bb85). Both requested pauses, the separate administrator login, root denial, strict certificate checks for both names, fresh Sentinel report, controller HTTPS checks and first verification all passed. Terminal and JSON results agreed without any certificate repair.
+A fresh guest fetched [f3e4213](https://github.com/smisla-net/solo-vps/commit/f3e4213e825c07c95462a84ffb3bd03b7735bb85). Both requested pauses, the separate administrator login, root denial, strict certificate checks for both names, fresh Sentinel report, controller HTTPS checks and first verification all passed. Terminal and JSON results agreed without any certificate repair.
 
 The controller observed the guest reboot and verified the original SSH host key, both HTTPS routes, a new Sentinel report, the file and all 42 ordered rows. Reapplying the platform made zero changes and preserved the control-plane and workload container IDs.
 
 ## Workstation SSH and browser onboarding · Ubuntu 24.04 · V3
 
-A fresh guest fetched [99464f7](https://github.com/paracosm17/solo-vps/commit/99464f790b6b1d8925240c8a868eb5a53eb60dbd). The controller used the skill's SSH transport and Chromium code with generated inputs. Three issues surfaced outside the original synthetic form tests.
+A fresh guest fetched [99464f7](https://github.com/smisla-net/solo-vps/commit/99464f790b6b1d8925240c8a868eb5a53eb60dbd). The controller used the skill's SSH transport and Chromium code with generated inputs. Three issues surfaced outside the original synthetic form tests.
 
 1. OpenSSH 10.2p1 returned a comment and one Ed25519 key on standard output. The original helper stopped with `HOST_KEY` even though the key matched the serial console. The corrected parser ignored the comment. Tests still reject extra keys, malformed data, other hosts, other algorithms and a wrong fingerprint.
 2. Chromium registered the first owner through the private tunnel. Coolify 4.7.10 rendered two links to the same server. The first was hidden. The corrected helper waited for a visible link and checked that both targets agreed. It signed in to the existing account, saved the URL and signed in again in a new HTTPS context.
 3. The Sentinel page repeated its status in three places. The corrected helper checks the visible Sentinel overview. It can request one sync after a persistent warning. The fixture separately tested delayed rendering and a misleading navigation label. A guest check confirmed the HTTPS push endpoint before the lab supplied private certificate trust and a network alias. A new Sentinel report, browser confirmation and the guided `DASHBOARD_READY` check passed.
 
-This first run resumed on the same VM after corrections. It did not repeat registration. The skill changes and a dedicated browser lab target are in [3e6ccc1](https://github.com/paracosm17/solo-vps/commit/3e6ccc15dcd8bffa17c4154c608484141fdaa061).
+This first run resumed on the same VM after corrections. It did not repeat registration. The skill changes and a dedicated browser lab target are in [3e6ccc1](https://github.com/smisla-net/solo-vps/commit/3e6ccc15dcd8bffa17c4154c608484141fdaa061).
 
 A separate clean 24.04 guest fetched `3e6ccc1` for `make lab-test-browser`. The controller pinned the SSH host key to the serial console. Chromium registered the first owner through the tunnel, saved the panel URL, verified HTTPS and signed in again. The fixture attached the private network alias and CA only after the browser configured the Sentinel endpoint. The skill returned `SENTINEL_IN_SYNC`, and the guest confirmed a report newer than the container start. The test did not require the conditional proxy restart in the browser flow.
 

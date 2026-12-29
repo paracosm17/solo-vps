@@ -37,7 +37,7 @@ Ansible 负责维护带版本号的私有交接记录。只有当目标主机上
 
 ## 冷迁移后重新注册
 
-[恢复管理能力的流程](move.md#recover-management)会保留由 Ansible 角色维护的标记和[共享操作保护机制](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md)。应用已批准的计划时，程序在持锁期间创建一个仅 root 可读的新文件 `recovered.json`。这份注册记录与本地向导历史不能并存。记录将新主机及其 SSH 主机密钥关联到已核实的 Stable 安装来源，并保存输入的哈希值。它不授予继续执行旧任务的权限。
+[恢复管理能力的流程](move.md#recover-management)会保留由 Ansible 角色维护的标记和[共享操作保护机制](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md)。应用已批准的计划时，程序在持锁期间创建一个仅 root 可读的新文件 `recovered.json`。这份注册记录与本地向导历史不能并存。记录将新主机及其 SSH 主机密钥关联到已核实的 Stable 安装来源，并保存输入的哈希值。它不授予继续执行旧任务的权限。
 
 管理员用当前发布版本对应的提交注册独立控制端。控制端的安装 ID 与主机的安装 ID 相互独立。首次在新主机上更新 Stable 时，会在新主机 ID 下写入独立的 `stable.json`。若有未完成的操作，必须优先处理。Reviewed 通道的适用条件保持不变。
 
@@ -75,30 +75,30 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 
 | ADR | 状态 | 决策 |
 | --- | --- | --- |
-| [`ADR-0001`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0001-coolify-installation-boundary.md) | 已采纳 | 由 Ansible 负责主机和 Docker 基础配置，集成指定版本的 Coolify |
-| [`ADR-0002`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0002-controller-side-sops-decryption.md) | 已采纳 | 生产环境的 age 私钥保留在操作者的工作站上，无需第二台控制服务器 |
-| [`ADR-0003`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0003-coolify-native-database-backups.md) | 已采纳 | 对 Coolify 管理的 PostgreSQL 使用原生逻辑备份，避免设置重复的转储计划 |
-| [`ADR-0004`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0004-external-operator-state.md) | 已采纳 | 每次安装的控制端状态存放在可替换的 Git 源码目录之外 |
-| [`ADR-0005`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0005-coolify-sentinel-trust-boundary.md) | 已采纳 | 必须先在临时环境验证运行行为，才能在已审核的 Coolify 高信任范围内接入强制启用的 Sentinel |
-| [`ADR-0006`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0006-reviewed-update-channels.md) | 已采纳 | 分开处理版本发现、按指定标签准备源码和经过审核的 Coolify 运行环境升级 |
-| [`ADR-0007`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | 已采纳 | 提供稳定的运维 CLI，保留现有 Make 入口，`make update` 只生成计划 |
-| [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | 已采纳 | 将更新操作绑定到已注册的安装、目标主机上的操作保留记录以及已记录的源码和运行环境标识 |
-| [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | 已采纳 | 操作结果包含格式版本，过滤隐私信息，区分操作结论、主机变更和观测结果 |
-| [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | 已采纳 | 可选入口节点、受限的代理权限和独立的恢复检查 |
-| [`ADR-0011`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0011-existing-observer.md) | 已采纳 | 观察已有基础设施并保留原有管理边界 |
+| [`ADR-0001`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0001-coolify-installation-boundary.md) | 已采纳 | 由 Ansible 负责主机和 Docker 基础配置，集成指定版本的 Coolify |
+| [`ADR-0002`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0002-controller-side-sops-decryption.md) | 已采纳 | 生产环境的 age 私钥保留在操作者的工作站上，无需第二台控制服务器 |
+| [`ADR-0003`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0003-coolify-native-database-backups.md) | 已采纳 | 对 Coolify 管理的 PostgreSQL 使用原生逻辑备份，避免设置重复的转储计划 |
+| [`ADR-0004`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0004-external-operator-state.md) | 已采纳 | 每次安装的控制端状态存放在可替换的 Git 源码目录之外 |
+| [`ADR-0005`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0005-coolify-sentinel-trust-boundary.md) | 已采纳 | 必须先在临时环境验证运行行为，才能在已审核的 Coolify 高信任范围内接入强制启用的 Sentinel |
+| [`ADR-0006`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0006-reviewed-update-channels.md) | 已采纳 | 分开处理版本发现、按指定标签准备源码和经过审核的 Coolify 运行环境升级 |
+| [`ADR-0007`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | 已采纳 | 提供稳定的运维 CLI，保留现有 Make 入口，`make update` 只生成计划 |
+| [`ADR-0008`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | 已采纳 | 将更新操作绑定到已注册的安装、目标主机上的操作保留记录以及已记录的源码和运行环境标识 |
+| [`ADR-0009`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | 已采纳 | 操作结果包含格式版本，过滤隐私信息，区分操作结论、主机变更和观测结果 |
+| [`ADR-0010`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | 已采纳 | 可选入口节点、受限的代理权限和独立的恢复检查 |
+| [`ADR-0011`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0011-existing-observer.md) | 已采纳 | 观察已有基础设施并保留原有管理边界 |
 
 | ADR | 状态 | 提案 |
 | --- | --- | --- |
-| [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | 已采纳 | 在一个团队中[注册应用主机](nodes.md)，入口由原负责人管理 |
-| [`ADR-0013`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | 已采纳 | 准备和停用专用的部署节点，不改变入口 |
-| [`ADR-0014`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0014-portable-services.md) | 已采纳 | 在单一写入权限下迁移应用、文件和 PostgreSQL |
-| [`ADR-0015`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0015-maintenance.md) | 已采纳 | 逐项批准更新，保留安装结果并复核运行中的服务。 |
-| [`ADR-0016`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0016-rebuild.md) | 已采纳 | 在隔离状态下从指定的备份恢复一台主机。 |
-| [`ADR-0017`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | 已采纳 | 所有者签署一次 Ubuntu 软件包更新，智能体在授权范围内执行。 |
-| [`ADR-0018`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0018-placement.md) | 已采纳 | 按实测余量、响应时间和所有者提供的价格比较部署位置。 |
-| [`ADR-0019`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0019-receipts.md) | 已采纳 | 在不读取注册信息或恢复作业的情况下解释一份结果。 |
-| [`ADR-0020`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0020-orientation.md) | 已采纳 | 在接触凭据前确定负责人、定位本机指南并选择第一项检查。 |
-| [`ADR-0021`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0021-chart-history.md) | 已采纳 | 在面板主机保存 CPU 和内存历史，配对无需 Docker 的传感器并单独验证图表恢复。 |
+| [`ADR-0012`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | 已采纳 | 在一个团队中[注册应用主机](nodes.md)，入口由原负责人管理 |
+| [`ADR-0013`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | 已采纳 | 准备和停用专用的部署节点，不改变入口 |
+| [`ADR-0014`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0014-portable-services.md) | 已采纳 | 在单一写入权限下迁移应用、文件和 PostgreSQL |
+| [`ADR-0015`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0015-maintenance.md) | 已采纳 | 逐项批准更新，保留安装结果并复核运行中的服务。 |
+| [`ADR-0016`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0016-rebuild.md) | 已采纳 | 在隔离状态下从指定的备份恢复一台主机。 |
+| [`ADR-0017`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | 已采纳 | 所有者签署一次 Ubuntu 软件包更新，智能体在授权范围内执行。 |
+| [`ADR-0018`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0018-placement.md) | 已采纳 | 按实测余量、响应时间和所有者提供的价格比较部署位置。 |
+| [`ADR-0019`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0019-receipts.md) | 已采纳 | 在不读取注册信息或恢复作业的情况下解释一份结果。 |
+| [`ADR-0020`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0020-orientation.md) | 已采纳 | 在接触凭据前确定负责人、定位本机指南并选择第一项检查。 |
+| [`ADR-0021`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0021-chart-history.md) | 已采纳 | 在面板主机保存 CPU 和内存历史，配对无需 Docker 的传感器并单独验证图表恢复。 |
 
 ## 信任边界和网络暴露范围
 

@@ -131,7 +131,7 @@ class Planner(unittest.TestCase):
         self.assertEqual(check(doc, 2)["reason"], "PROOF_REQUIRED")
         item["proofs"].append("signed_webhook")
         result = check(doc, argv=["--preview"])
-        self.assertIn("github.com/paracosm17/solo-vps", result["preview"]["AGENTS.md"])
+        self.assertIn("github.com/smisla-net/solo-vps", result["preview"]["AGENTS.md"])
         self.assertIn("solo-vps status --json", result["preview"]["AGENTS.md"])
         row.update(service="panel")
         self.assertEqual(check(doc, 2)["reason"], "CONTROL_EXPOSURE")

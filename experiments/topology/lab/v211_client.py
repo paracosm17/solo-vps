@@ -87,20 +87,16 @@ assert transport.release_source() == ("https://github.com/" + sys.argv[2] + "/so
     run(home, "/usr/bin/python3", "-IB", "-c", code, tree / "skills/solo-vps-setup/scripts", owner, revision)
 
 
-def exercise(home, revision, published, transferred):
+def exercise(home, revision, transferred):
     (home / "tmp").mkdir()
     old = checkout(home, OLD, BASE)
-    before = checkout(home, NEW, revision)
     after = checkout(home, NEW, revision, moved=True)
 
     def driver(root, owner, action):
         return "/usr/bin/python3", "-IB", "-c", DRIVER, root, owner, BASE, revision, action
 
-    initial = register(home, old, BASE, OLD, launcher=None if published else driver(old, PERSON, "cli"))
-    if published:
-        run(home, old / BINARY, "install", "--tag", OLD, "--commit", BASE)
-    else:
-        run(home, *driver(old, PERSON, "install"), old, OLD)
+    initial = register(home, old, BASE, OLD, launcher=driver(old, PERSON, "cli"))
+    run(home, *driver(old, PERSON, "install"), old, OLD)
     binary = verify_layout(home, old, BASE, initial)
     offline(home, binary, OLD)
     diagnostic = brief(home, binary)
@@ -120,19 +116,6 @@ def exercise(home, revision, published, transferred):
             need(brief(home, binary) == diagnostic and witness(home) == initial, "receipt drift")
         print("PASS PUBLISHED_TRANSFERRED_FETCH SIMULATED_PRIOR_REGISTRATION", BASE, revision)
         return
-
-    if published:
-        setup_lookup(home, before, PERSON, revision)
-
-    # The old client can update before transfer. The new client can restore the old launcher.
-    for tree, tag, pin in ((before, NEW, revision), (old, OLD, BASE)):
-        if published:
-            run(home, binary, "install", "--fetch", "--tag", tag, "--commit", pin)
-        else:
-            run(home, *driver(binary.resolve().parents[1], PERSON, "install"), tree, tag)
-        verify_layout(home, tree, pin, initial)
-        offline(home, binary, OLD)
-        need(brief(home, binary) == diagnostic and witness(home) == initial, "changed receipt")
 
     # Exercise recovery from the new checkout while the registration still points at the old owner.
     run(home, *driver(after, ORG, "cli"), "install", "--tag", NEW, "--commit", revision)
@@ -157,19 +140,17 @@ def exercise(home, revision, published, transferred):
     verify_layout(home, old, BASE, restored)
     offline(home, binary, OLD)
     need(brief(home, binary) == diagnostic and witness(home) == restored, "old launcher rollback drift")
-    print("PASS", "PUBLISHED_FETCH" if published else "SIMULATED_FETCH_IDENTITY",
+    print("PASS", "SIMULATED_FETCH_IDENTITY",
           "SIMULATED_TRANSFER_AND_HOST", BASE, revision)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--new", required=True)
-    public = parser.add_mutually_exclusive_group()
-    public.add_argument("--published", action="store_true", help="public tags under the original owner")
-    public.add_argument("--transferred", action="store_true", help="public tags under the new owner")
+    parser.add_argument("--transferred", action="store_true", help="public tags under the organization")
     args = parser.parse_args()
     need(os.geteuid() == os.getuid() != 0 and not sys.flags.optimize and PIN.fullmatch(args.new),
          "unprivileged home and full revision required")
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="solo-owner-client-") as directory:
-        exercise(Path(directory), args.new, args.published, args.transferred)
+        exercise(Path(directory), args.new, args.transferred)

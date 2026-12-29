@@ -67,7 +67,7 @@ bin/solo-vps nodes status --state "$d"
 
 ## 接入第二个工作节点
 
-假设 blue 组的 `apps` 已注册，green 组为 `future` 预留了名称。在 [2.0 演练](https://github.com/paracosm17/solo-vps/blob/v2.1.1/reviews/v2.0-acceptance.zh.md)中，两组共用**一个** Coolify 4.7.13 面板。每个工作节点都有自己的私网链路、主机密钥和部署密钥。
+假设 blue 组的 `apps` 已注册，green 组为 `future` 预留了名称。在 [2.0 演练](https://github.com/smisla-net/solo-vps/blob/v2.1.1/reviews/v2.0-acceptance.zh.md)中，两组共用**一个** Coolify 4.7.13 面板。每个工作节点都有自己的私网链路、主机密钥和部署密钥。
 
 ![Coolify 中显示 primary、apps 和 future。入口 front 只在 Solo VPS 的清单中。](assets/brand/fleet-zh.svg)
 

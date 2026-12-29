@@ -10,7 +10,7 @@
 <p align="center"><strong>配置 Ubuntu 服务器，用 Coolify 启动第一个应用。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="仓库持续集成"></a>
+  <a href="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="仓库持续集成"></a>
   <a href="https://docs.solo-vps.smisla.net/zh/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="英文、俄文和简体中文文档"></a>
   <a href="https://docs.solo-vps.smisla.net/zh/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://docs.solo-vps.smisla.net/zh/quick-start/"><strong>🚀&nbsp;快速入门</strong></a><br>
   <a href="https://docs.solo-vps.smisla.net/zh/">📚&nbsp;文档</a> ·
-  <a href="https://github.com/paracosm17/solo-vps/issues">🐞&nbsp;报告问题</a>
+  <a href="https://github.com/smisla-net/solo-vps/issues">🐞&nbsp;报告问题</a>
 </p>
 
 通过 HTTPS 面板运行现成的服务、部署 Docker 镜像，或接入 GitHub Actions 构建流程。
@@ -52,7 +52,7 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 | 下一步 | 从这里开始 |
 | --- | --- |
-| 了解现有环境 | 下载[运维技能](https://github.com/paracosm17/solo-vps/releases/download/v2.1.1/solo-vps-operator.zip)，[核对内容](docs/orientation.zh.md)。代理只需一份获准查看的结果，无需 SSH 或 Docker 访问权限。 |
+| 了解现有环境 | 下载[运维技能](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-operator.zip)，[核对内容](docs/orientation.zh.md)。代理只需一份获准查看的结果，无需 SSH 或 Docker 访问权限。 |
 | 增加容量 | 查看[节点清单](docs/nodes.zh.md)、[准备工作节点](docs/workers.zh.md)并[比较主机](docs/advisor.zh.md)。 |
 | 迁移应用 | 核对[服务要求](docs/portable.zh.md)、数据库、文件和唯一写入者，预留停机时间。 |
 | 授权维护 | [规划单项变更](docs/maintenance.zh.md)。若由代理安装安全更新，请为[具体事务签名](docs/delegation.zh.md)。 |
@@ -101,7 +101,7 @@ make setup → make apply → make secure → make platform → make verify
 
 默认的 **Reviewed** 通道安装 [Coolify 4.7.10](config/coolify-release.yml)。实验性的**智能体安装技能和 Coolify Stable 通道仅支持 Ubuntu 24.04 amd64**。Stable 仅用于可随时重建的测试主机。[私有虚拟机测试](reviews/2026-12-17-solo-vps-test-lab.md)覆盖了从 4.7.10 到 4.7.11 的补丁升级。如果已对正常运行的 4.7.11 面板执行冷迁移，请核对[恢复管理能力的前提条件](https://docs.solo-vps.smisla.net/zh/move/#recover-management)。
 
-若要用新的测试 VPS 试用安装技能，请[下载 v2.1.1 安装包](https://github.com/paracosm17/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip)，然后[验证文件并准备私有配置](docs/agents.zh.md)。只向智能体提供文件路径。使用公网 DNS 的完整 `--apply` 流程仍待验证。
+若要用新的测试 VPS 试用安装技能，请[下载 v2.1.1 安装包](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip)，然后[验证文件并准备私有配置](docs/agents.zh.md)。只向智能体提供文件路径。使用公网 DNS 的完整 `--apply` 流程仍待验证。
 
 可以先用示例数据运行[离线演示](experiments/topology/README.md)。操作实际部署前，请先核对 [Mini 的要求](https://docs.solo-vps.smisla.net/zh/mini/)。
 

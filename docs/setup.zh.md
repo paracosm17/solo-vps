@@ -22,11 +22,11 @@ apt-get update && apt-get install -y --no-install-recommends make git python3 py
 在 VPS 上的同一会话中运行：
 
 ```bash
-git clone --branch v2.1.1 --single-branch https://github.com/paracosm17/solo-vps.git /root/solo-vps &&
+git clone --branch v2.1.1 --single-branch https://github.com/smisla-net/solo-vps.git /root/solo-vps &&
 git -C /root/solo-vps rev-parse HEAD
 ```
 
-将完整的提交 SHA 与 [v2.1.1 发布说明](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.1)中的值对照。源码应由 root 所有，其他用户只读。验证完成前，请保持两份项目副本原样。
+将完整的提交 SHA 与 [v2.1.1 发布说明](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1)中的值对照。源码应由 root 所有，其他用户只读。验证完成前，请保持两份项目副本原样。
 
 ## 1. 准备服务器
 

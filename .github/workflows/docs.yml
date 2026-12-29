@@ -1,19 +1,13 @@
 name: Documentation
 
 on:
-  workflow_dispatch:
-    inputs:
-      build_run:
-        description: Successful main Documentation run containing the exact published site
-        required: true
-        type: string
   pull_request:
     paths:
       - "docs/**"
       - "docs-ui/**"
       - "config/coolify-release.yml"
       - "scripts/coolify_release.py"
-      - "scripts/docs_redirects.py"
+      - "scripts/docs_site.py"
       - "scripts/release_assets.py"
       - "LICENSE"
       - "LICENSES/Apache-2.0.txt"
@@ -30,7 +24,7 @@ on:
       - "docs-ui/**"
       - "config/coolify-release.yml"
       - "scripts/coolify_release.py"
-      - "scripts/docs_redirects.py"
+      - "scripts/docs_site.py"
       - "scripts/release_assets.py"
       - "LICENSE"
       - "LICENSES/Apache-2.0.txt"
@@ -76,8 +70,8 @@ jobs:
         run: mkdocs build --strict
       - name: Include both license texts and the UI notice
         run: python -IB scripts/release_assets.py docs site --revision "$GITHUB_SHA"
-      - name: Check canonical links and build legacy redirects
-        run: python scripts/docs_redirects.py site redirects --revision "$GITHUB_SHA"
+      - name: Verify canonical pages and record the site revision
+        run: python scripts/docs_site.py site --revision "$GITHUB_SHA"
       - name: Retain static site for publication
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v6
@@ -85,46 +79,3 @@ jobs:
           name: documentation-${{ github.sha }}
           path: site
           retention-days: 14
-  deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      actions: read
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Require a successful push build of this revision
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUILD_RUN: ${{ inputs.build_run }}
-        run: |
-          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
-            jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .path == ".github/workflows/docs.yml" and .conclusion == "success"'
-      - uses: actions/download-artifact@v7
-        with:
-          name: documentation-${{ github.sha }}
-          path: published
-          run-id: ${{ inputs.build_run }}
-          github-token: ${{ github.token }}
-      - name: Verify all articles and assets against the published artifact
-        run: python3 scripts/docs_redirects.py published verified --revision "$GITHUB_SHA" --verify-live
-      - name: Upload redirects only
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: verified
-
-      - name: Recheck the public marker immediately before activation
-        run: curl --fail --silent --show-error --max-time 20 https://docs.solo-vps.smisla.net/revision.txt | cmp - published/revision.txt
-      - name: Forward old GitHub Pages bookmarks
-        id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

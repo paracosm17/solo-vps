@@ -18,7 +18,7 @@ bin/solo-vps maintenance plan docker --json
 软件包流程读取系统本地 APT 索引并检查来源。请在计划前自行刷新索引。`index_freshness` 保持 `UNKNOWN`。需要系统 Python、`python3-apt` 和向导使用的 Deb822 Ubuntu 与 Docker 软件源。检查 `blocked`、`ubuntu_security_outside_profile`、目标版本及 `reboot_pending`。
 
 - `docker` 涵盖已安装的 Docker CE 29、CLI、rootless extras、containerd 2、Compose 2 或 5、Buildx 0，且保持相同主版本。引擎重启可能影响所有应用。
-- `ubuntu` 仅处理[指定工具和库](https://github.com/paracosm17/solo-vps/blob/v2.1.1/scripts/maintenance_packages.py)中含 `noble-security` 候选项的更新。新增依赖、移除、锁定或版本冲突需要单独审核。另行安排内核更新和重启。
+- `ubuntu` 仅处理[指定工具和库](https://github.com/smisla-net/solo-vps/blob/v2.1.1/scripts/maintenance_packages.py)中含 `noble-security` 候选项的更新。新增依赖、移除、锁定或版本冲突需要单独审核。另行安排内核更新和重启。
 - `coolify` 使用 [Stable](upgrades.md)。检查迁移和兼容性。用原仓库完成已开始的 Stable 任务。
 
 **批准 Docker 更新前请核对 `reconnect_if_stale`。** 引擎更换套接字后，运行中的代理与 Sentinel 可能仍连接旧套接字。授权包括按精确 ID 对每个过期客户端最多尝试一次重启，先处理代理。HTTPS 可能中断。最终检查核对活动套接字、通过 TLS 检查面板并等待新的 Sentinel 报告。请另行测试应用路由。其他直接使用套接字的客户端、不受支持的挂载或工作负载变化均需人工审核。

@@ -1,10 +1,10 @@
 # v0.2.8 publication and installed tag
 
-Date: 2026-11-26. [Release v0.2.8](https://github.com/paracosm17/solo-vps/releases/tag/v0.2.8), published by the owner at 04:20:14 UTC, is Latest, not a draft or prerelease. The GitHub-created lightweight tag resolves directly to `777da8cbba93644cac5d541cddf1fde53db50e35`; do not replace it with an annotated tag. [PR #41](https://github.com/paracosm17/solo-vps/pull/41) merged by squash; the resulting Git tree matches the tested release candidate exactly.
+Date: 2026-11-26. [Release v0.2.8](https://github.com/smisla-net/solo-vps/releases/tag/v0.2.8), published by the owner at 04:20:14 UTC, is Latest, not a draft or prerelease. The GitHub-created lightweight tag resolves directly to `777da8cbba93644cac5d541cddf1fde53db50e35`; do not replace it with an annotated tag. [PR #41](https://github.com/smisla-net/solo-vps/pull/41) merged by squash; the resulting Git tree matches the tested release candidate exactly.
 
 ## Publication gates
 
-- The merged commit passed [Repository CI / fast-source](https://github.com/paracosm17/solo-vps/actions/runs/45753066461) and [strict documentation build / Pages deployment](https://github.com/paracosm17/solo-vps/actions/runs/45753065609).
+- The merged commit passed [Repository CI / fast-source](https://github.com/smisla-net/solo-vps/actions/runs/45753066461) and [strict documentation build / Pages deployment](https://github.com/smisla-net/solo-vps/actions/runs/45753065609).
 - Operator-run `make qa-tools` and `make release-dry-run RELEASE_VERSION=v0.2.8` completed on a clean checkout of the exact merged commit: built-in inspection of 60 locally reachable revisions and 681 archive entries, pinned QA, syntax tests and ansible-lint production profile (183 processed files, zero lint failures/warnings). No release mutation occurred during the dry run.
 - Independent Gitleaks 8.30.1, archive SHA-256 verified, scanned local reachable history (`--all`, 58 commits reported) and the exact Git archive with redaction; no leaks found in either scan. This describes the operator's local ref set and snapshot, not an independent scan of every remote branch.
 - GitHub confirms the published tag/commit and Latest release; release body matches the committed notes (normalized line endings), and the API exposes source ZIP and tarball URLs. Source archives were not independently downloaded.

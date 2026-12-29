@@ -10,12 +10,13 @@ import sys
 import tempfile
 
 import pair as p
+from archive_source import checked, local_origin
 from v11_history import LEGACY, guest, need
 from scripts import operator_custody as custody
 from scripts.existing_common import digest, encode, save
 
 V1 = "c561fe1a6f9491dfa4690eead37638ac890107b1"
-REPO = "https://github.com/paracosm17/solo-vps.git"
+REPO = "https://github.com/smisla-net/solo-vps.git"
 LAB = p.HOME.parent
 BUNDLE = LAB / "candidate.bundle"
 
@@ -27,6 +28,7 @@ def head():
 
 
 def upload():
+    checked({"v1.0.0": V1})
     rev = head()
     print("Testing", rev)
     guest(f"""base="$HOME/lab-{rev}"
@@ -45,7 +47,9 @@ if test ! -d "$base"; then
     test "$(git rev-parse HEAD)" = {rev}'
 fi
 if test ! -d "$HOME/reader-1"; then
-    git clone --depth 1 --branch v1.0.0 {REPO} "$HOME/reader-1"
+    git -c http.followRedirects=false clone --depth 1 --branch v1.0.0 {REPO} "$HOME/reader-1"
+    test "$(git -C "$HOME/reader-1" rev-parse HEAD)" = {V1}
+    {local_origin("$HOME/reader-1")}
 fi
 test "$(git -C "$HOME/reader-1" rev-parse HEAD)" = {V1}
 sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -qq -y --no-install-recommends install age restic sqlite3

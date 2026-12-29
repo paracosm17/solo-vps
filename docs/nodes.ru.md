@@ -67,7 +67,7 @@ bin/solo-vps nodes status --state "$d"
 
 ## Подключить второй рабочий сервер
 
-Предположим, `apps` из группы blue уже зарегистрирован, а для `future` в группе green пока зарезервировано имя. На [стенде версии 2.0](https://github.com/paracosm17/solo-vps/blob/v2.1.1/reviews/v2.0-acceptance.ru.md) обе группы работали с **одной** панелью Coolify 4.7.13. У каждого узла свой приватный канал, ключ хоста и ключ для выкладки.
+Предположим, `apps` из группы blue уже зарегистрирован, а для `future` в группе green пока зарезервировано имя. На [стенде версии 2.0](https://github.com/smisla-net/solo-vps/blob/v2.1.1/reviews/v2.0-acceptance.ru.md) обе группы работали с **одной** панелью Coolify 4.7.13. У каждого узла свой приватный канал, ключ хоста и ключ для выкладки.
 
 ![В Coolify видны primary, apps и future. Вход front учтён только в Solo VPS.](assets/brand/fleet-ru.svg)
 

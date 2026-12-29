@@ -10,7 +10,7 @@
 <p align="center"><strong>Set up an Ubuntu server and launch your first app in Coolify.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
+  <a href="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://docs.solo-vps.smisla.net/en/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="Documentation in English, Russian and Simplified Chinese"></a>
   <a href="https://docs.solo-vps.smisla.net/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://docs.solo-vps.smisla.net/quick-start/"><strong>🚀&nbsp;Get&nbsp;started</strong></a><br>
   <a href="https://docs.solo-vps.smisla.net/en/">📚&nbsp;Documentation</a> ·
-  <a href="https://github.com/paracosm17/solo-vps/issues">🐞&nbsp;Report&nbsp;a&nbsp;bug</a>
+  <a href="https://github.com/smisla-net/solo-vps/issues">🐞&nbsp;Report&nbsp;a&nbsp;bug</a>
 </p>
 
 Use the HTTPS dashboard to run a ready-made service, deploy a Docker image or connect a GitHub Actions build.
@@ -52,7 +52,7 @@ After the second worker joins, three servers appear in Coolify. The gateway keep
 
 | Your next step | Where to start |
 | --- | --- |
-| Work on an existing installation | Download the [operator skill](https://github.com/paracosm17/solo-vps/releases/download/v2.1.1/solo-vps-operator.zip) and [check its contents](docs/orientation.md). Give the agent one approved response. Keep SSH and Docker access separate. |
+| Work on an existing installation | Download the [operator skill](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-operator.zip) and [check its contents](docs/orientation.md). Give the agent one approved response. Keep SSH and Docker access separate. |
 | Add capacity | Check the [registry](docs/nodes.md), [prepare a worker](docs/workers.md) and [compare hosts](docs/advisor.md). |
 | Move an application | Review [Portable requirements](docs/portable.md), including the database, files, single writer and downtime. |
 | Authorize maintenance | [Plan one change](docs/maintenance.md), then [sign one eligible security transaction](docs/delegation.md) if an agent will run it. |
@@ -101,7 +101,7 @@ On a registered Linux controller, run `bin/solo-vps next` from a verified v2.1.1
 
 The default **Reviewed** channel installs [Coolify 4.7.10](config/coolify-release.yml). The experimental **setup skill and Coolify Stable require Ubuntu 24.04 amd64**. Use Stable only on disposable hosts. [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) covered the 4.7.10 → 4.7.11 patch. After a cold move of a working 4.7.11 panel, check the [management recovery prerequisites](docs/move.md#recover-management-after-a-cold-move).
 
-For a new test VPS, [download the v2.1.1 skill](https://github.com/paracosm17/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip), [verify it and prepare a private file](docs/agents.md). Share only the file path with the agent. A full `--apply` with public DNS remains unverified.
+For a new test VPS, [download the v2.1.1 skill](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip), [verify it and prepare a private file](docs/agents.md). Share only the file path with the agent. A full `--apply` with public DNS remains unverified.
 
 For a quick tour, use the [offline demo](experiments/topology/README.md) with sample data. To operate a deployment, start with the [Mini requirements](https://docs.solo-vps.smisla.net/mini/).
 

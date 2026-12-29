@@ -35,7 +35,7 @@ Browser login and workstation access are operator confirmations. The wizard veri
 
 ## Registration after a cold move
 
-The [recovery workflow](move.md#recover-management-after-a-cold-move) preserves the role-owned marker and the [shared operation guard](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md). Applying an approved plan writes one new, root-only `recovered.json` under the reservation lock. This registration and a local wizard history are mutually exclusive. The registration binds the new machine and SSH host key to the observed Stable origin and retains hashes of the inputs. It grants no authority to resume old jobs.
+The [recovery workflow](move.md#recover-management-after-a-cold-move) preserves the role-owned marker and the [shared operation guard](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md). Applying an approved plan writes one new, root-only `recovered.json` under the reservation lock. This registration and a local wizard history are mutually exclusive. The registration binds the new machine and SSH host key to the observed Stable origin and retains hashes of the inputs. It grants no authority to resume old jobs.
 
 The administrator registers a separate controller against the current published commit. Its installation ID is independent of the host's. The first new Stable update writes its own `stable.json` under the new host ID. A pending operation takes precedence over either record. Reviewed eligibility remains unchanged.
 
@@ -73,30 +73,30 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 
 | ADR | Status | Decision |
 | --- | --- | --- |
-| [`ADR-0001`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0001-coolify-installation-boundary.md) | **Accepted** | Keep Ansible ownership of the host/Docker baseline and use a pinned Coolify integration |
-| [`ADR-0002`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0002-controller-side-sops-decryption.md) | **Accepted** | Keep the production age private key on the operator workstation; no second controller server is required |
-| [`ADR-0003`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0003-coolify-native-database-backups.md) | **Accepted** | Use Coolify-native logical backups for Coolify-managed PostgreSQL rather than a competing dump scheduler |
-| [`ADR-0004`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0004-external-operator-state.md) | **Accepted** | Keep per-installation controller state outside the disposable Git checkout |
-| [`ADR-0005`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0005-coolify-sentinel-trust-boundary.md) | **Accepted** | Accept mandatory Sentinel only inside the reviewed high-trust Coolify boundary after disposable runtime proof |
-| [`ADR-0006`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0006-reviewed-update-channels.md) | **Accepted** | Separate release discovery, exact-tag source preparation and reviewed Coolify runtime upgrades |
-| [`ADR-0007`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | **Accepted** | Add a stable operator CLI while preserving plan-only `make update` and existing Make entry points |
-| [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | **Accepted** | Bind update operations to a registered installation, a target reservation and the recorded source/runtime identity |
-| [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | **Accepted** | Use a versioned, privacy-filtered operation result that separates outcome, host change and observation |
-| [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | **Accepted** | One optional ingress, scoped agent authority and independent recovery gates |
-| [`ADR-0011`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0011-existing-observer.md) | **Accepted** | Observe existing infrastructure and preserve the current owners |
+| [`ADR-0001`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0001-coolify-installation-boundary.md) | **Accepted** | Keep Ansible ownership of the host/Docker baseline and use a pinned Coolify integration |
+| [`ADR-0002`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0002-controller-side-sops-decryption.md) | **Accepted** | Keep the production age private key on the operator workstation; no second controller server is required |
+| [`ADR-0003`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0003-coolify-native-database-backups.md) | **Accepted** | Use Coolify-native logical backups for Coolify-managed PostgreSQL rather than a competing dump scheduler |
+| [`ADR-0004`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0004-external-operator-state.md) | **Accepted** | Keep per-installation controller state outside the disposable Git checkout |
+| [`ADR-0005`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0005-coolify-sentinel-trust-boundary.md) | **Accepted** | Accept mandatory Sentinel only inside the reviewed high-trust Coolify boundary after disposable runtime proof |
+| [`ADR-0006`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0006-reviewed-update-channels.md) | **Accepted** | Separate release discovery, exact-tag source preparation and reviewed Coolify runtime upgrades |
+| [`ADR-0007`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | **Accepted** | Add a stable operator CLI while preserving plan-only `make update` and existing Make entry points |
+| [`ADR-0008`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | **Accepted** | Bind update operations to a registered installation, a target reservation and the recorded source/runtime identity |
+| [`ADR-0009`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | **Accepted** | Use a versioned, privacy-filtered operation result that separates outcome, host change and observation |
+| [`ADR-0010`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | **Accepted** | One optional ingress, scoped agent authority and independent recovery gates |
+| [`ADR-0011`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0011-existing-observer.md) | **Accepted** | Observe existing infrastructure and preserve the current owners |
 
 | ADR | Status | Proposal |
 | --- | --- | --- |
-| [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | **Accepted** | [Register application hosts](nodes.md) in one team while preserving ingress ownership |
-| [`ADR-0013`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | **Accepted** | Prepare and retire private deployment workers without moving the gateway |
-| [`ADR-0014`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0014-portable-services.md) | **Accepted** | Move a compatible application, uploads and PostgreSQL under a single writer decision |
-| [`ADR-0015`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0015-maintenance.md) | **Accepted** | Approve one component, retain installer evidence and recheck the running services. |
-| [`ADR-0016`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0016-rebuild.md) | **Accepted** | Recover one declared host from a verified generation under quarantine. |
-| [`ADR-0017`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | **Accepted** | Authorize one Ubuntu package transaction and separate the agent from its signer. |
-| [`ADR-0018`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0018-placement.md) | **Accepted** | Compare application placements using observed headroom, response times and owner-supplied costs. |
-| [`ADR-0019`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0019-receipts.md) | **Accepted** | Explain a supplied result without loading a registration or resuming a job. |
-| [`ADR-0020`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0020-orientation.md) | **Accepted** | Locate the owner, local guides and next check before using any credentials. |
-| [`ADR-0021`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0021-chart-history.md) | **Accepted** | Keep CPU and RAM history on the panel host, pair a sensor without Docker and verify chart recovery separately. |
+| [`ADR-0012`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | **Accepted** | [Register application hosts](nodes.md) in one team while preserving ingress ownership |
+| [`ADR-0013`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | **Accepted** | Prepare and retire private deployment workers without moving the gateway |
+| [`ADR-0014`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0014-portable-services.md) | **Accepted** | Move a compatible application, uploads and PostgreSQL under a single writer decision |
+| [`ADR-0015`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0015-maintenance.md) | **Accepted** | Approve one component, retain installer evidence and recheck the running services. |
+| [`ADR-0016`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0016-rebuild.md) | **Accepted** | Recover one declared host from a verified generation under quarantine. |
+| [`ADR-0017`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | **Accepted** | Authorize one Ubuntu package transaction and separate the agent from its signer. |
+| [`ADR-0018`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0018-placement.md) | **Accepted** | Compare application placements using observed headroom, response times and owner-supplied costs. |
+| [`ADR-0019`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0019-receipts.md) | **Accepted** | Explain a supplied result without loading a registration or resuming a job. |
+| [`ADR-0020`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0020-orientation.md) | **Accepted** | Locate the owner, local guides and next check before using any credentials. |
+| [`ADR-0021`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0021-chart-history.md) | **Accepted** | Keep CPU and RAM history on the panel host, pair a sensor without Docker and verify chart recovery separately. |
 
 ## Trust and exposure boundaries
 

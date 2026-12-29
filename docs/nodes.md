@@ -67,7 +67,7 @@ For Coolify to validate the worker over SSH, include `--validate` on **both** pl
 
 ## Add a second worker
 
-Start with a registered `apps` worker in the blue group and an unused `future` declaration in green. In the [2.0 lab](https://github.com/paracosm17/solo-vps/blob/v2.1.1/reviews/v2.0-acceptance.md), both groups shared **one** Coolify 4.7.13 panel. Each worker had its own private link, host key and deployment key.
+Start with a registered `apps` worker in the blue group and an unused `future` declaration in green. In the [2.0 lab](https://github.com/smisla-net/solo-vps/blob/v2.1.1/reviews/v2.0-acceptance.md), both groups shared **one** Coolify 4.7.13 panel. Each worker had its own private link, host key and deployment key.
 
 ![Coolify manages primary, apps and future. The front gateway is recorded only in Solo VPS.](assets/brand/fleet-en.svg)
 

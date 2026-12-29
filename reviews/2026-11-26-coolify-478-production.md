@@ -2,10 +2,10 @@
 
 ## Source and environment
 
-- Exact tested Solo VPS runtime source: `e159635615d106645c23744c112ae6f79d96b046`, clean detached checkout, PR [#41](https://github.com/paracosm17/solo-vps/pull/41). Existing maintained production VPS, not a fresh or disposable target.
+- Exact tested Solo VPS runtime source: `e159635615d106645c23744c112ae6f79d96b046`, clean detached checkout, PR [#41](https://github.com/smisla-net/solo-vps/pull/41). Existing maintained production VPS, not a fresh or disposable target.
 - Exact managed transition **4.7.3 → 4.7.8**; Docker Engine 29.9.3, Compose 5.7.1, Ubuntu 24.04 x86_64.
 - Integration fingerprint `sha256:2c5181882e4b541ed8827a0f7db3fa502018fccf6356204387d74b1b1cdd89ad`; unchanged Sentinel 1.1.5 and Traefik 3.7.16. See [source review](2026-11-26-coolify-478-source.md) for artifact provenance and migration risks.
-- The exact tested runtime source passed hosted [fast-source](https://github.com/paracosm17/solo-vps/actions/runs/45744682711) and [strict docs build](https://github.com/paracosm17/solo-vps/actions/runs/45744682800). The evidence-only follow-up must pass its own checks.
+- The exact tested runtime source passed hosted [fast-source](https://github.com/smisla-net/solo-vps/actions/runs/45744682711) and [strict docs build](https://github.com/smisla-net/solo-vps/actions/runs/45744682800). The evidence-only follow-up must pass its own checks.
 
 ## Preparation and guarded upgrade
 

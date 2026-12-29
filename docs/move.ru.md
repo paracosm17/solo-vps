@@ -96,7 +96,7 @@ bin/solo-vps move --brief \
 - Сначала проверьте подлинность резервной копии. Сверьте **всё содержимое** каталога `/var/lib/solo-vps/operation-guard` в архиве, включая скрытые файлы. В нём должны быть `setup.json` и `stable.json`. Допустимы ещё только `setup.log` и `.reservation.json.lock`. Если есть другие записи, остановитесь. Не исключайте их для обхода проверки. Две записи сами по себе не подтверждают подлинность копии.
 - Если состав совпал, передайте по защищённому каналу **только оригиналы `setup.json` и `stable.json`**. На новом сервере поместите их в отдельный каталог `/root/solo-vps-evidence` за пределами рабочего каталога Solo VPS. Назначьте владельцем root, установите права `0700` для каталога и `0600` для файлов. Журнал и старую блокировку оставьте в архиве. Служебные записи содержат данные о сервере, поэтому храните их вне чатов и репозиториев.
 - Сохраните закрытый каталог администратора `~/.local/share/solo-vps/state/cli` с исходной регистрацией. Проверьте файлы `config/config.yml` и `config/hosts.yml` и инструменты Ansible в том же каталоге данных. Адрес и администратор в обоих файлах должны совпадать и относиться к новому серверу. Проверьте вход по ключу через `127.0.0.1:22` и `sudo -n true`. Не переносите на новый сервер идентификаторы старой машины и установки, закрытые ключи хоста и закреплённый отпечаток SSH.
-- В консоли провайдера выполните `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Сохраните отпечаток с префиксом `SHA256:` в переменной Bash `FINGERPRINT`. В `COMMIT` укажите полный хеш из [выпуска](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.1), в `NEW_IP` — локально назначенный публичный IPv4 нового VPS.
+- В консоли провайдера выполните `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Сохраните отпечаток с префиксом `SHA256:` в переменной Bash `FINGERPRINT`. В `COMMIT` укажите полный хеш из [выпуска](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1), в `NEW_IP` — локально назначенный публичный IPv4 нового VPS.
 
 ### 2. Зарегистрируйте новый контроллер
 
@@ -111,7 +111,7 @@ umask 077
 export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/state-recovered"
 src="$HOME/solo-vps-controller-2.1.1"
 root_src=/root/solo-vps-management-2.1.1
-repo=https://github.com/paracosm17/solo-vps.git
+repo=https://github.com/smisla-net/solo-vps.git
 git clone --depth 1 --branch v2.1.1 "$repo" "$src"
 sudo git clone --depth 1 --branch v2.1.1 "$repo" "$root_src"
 test "$(git -C "$src" rev-parse HEAD)" = "$COMMIT" &&

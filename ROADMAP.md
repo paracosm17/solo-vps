@@ -144,7 +144,7 @@ CLI-11/12 remain open. [D4](reviews/2026-12-01-cli12-dynamic-network-admission-p
 - A browser triggered a real deployment of a pinned Nginx image through Coolify. The private network exercises do not cover public DNS and certificate issuance, the application GitHub Actions/GHCR pipeline, off-site backup service delivery, provider rescue or independent alert delivery.
 - The [release process](docs/release-process.md) retains the earlier V3 scope for unchanged host operations. Confirm tag resolution and the installed launcher after publication.
 - Repeat affected clean-host scenarios before extending support. Keep the [original V4 replay](reviews/2026-09-28-clean-user-replay.md) distinct from later controlled tests.
-- Require hosted CI, the documentation domain, verified legacy redirects, exact-source history and archive checks including independent secret scanning, release dry-run and review before tagging a new release.
+- Require hosted CI, the documentation domain, verified canonical links, exact-source history and archive checks including independent secret scanning, release dry-run and review before tagging a new release.
 - The setup skill pins the corresponding release for Ubuntu 24.04 amd64 only. Check the packaged files, checksum and tag resolution separately from the full private-file installation.
 - Keep recovery, optional services, IPv6 reachability and browser walkthrough evidence separate. Historical [backup export](reviews/2026-10-10-coolify-backup-export-runtime.md) and [local capture](reviews/2026-10-10-local-coolify-backup-runtime.md) qualify only those scenarios.
 

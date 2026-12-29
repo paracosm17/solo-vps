@@ -1,6 +1,6 @@
 # Guided setup on Ubuntu 24.04
 
-An assisted run of the [setup wizard](../docs/setup.md) reached **Dashboard ready** on a fresh Ubuntu 24.04 VPS. This is controlled integration evidence (V3) for [`2e51e4a`](https://github.com/paracosm17/solo-vps/commit/2e51e4a5161cedf95346b5fc3b7be19841f4c645). The source stayed unchanged throughout installation. The owner created the account and signed in. An agent operated the installer and dashboard.
+An assisted run of the [setup wizard](../docs/setup.md) reached **Dashboard ready** on a fresh Ubuntu 24.04 VPS. This is controlled integration evidence (V3) for [`2e51e4a`](https://github.com/smisla-net/solo-vps/commit/2e51e4a5161cedf95346b5fc3b7be19841f4c645). The source stayed unchanged throughout installation. The owner created the account and signed in. An agent operated the installer and dashboard.
 
 ## Verified on the host
 

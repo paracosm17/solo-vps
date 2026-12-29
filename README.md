@@ -10,7 +10,7 @@
 <p align="center"><strong>Настройте сервер Ubuntu и запустите первое приложение в Coolify.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/paracosm17/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
+  <a href="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://docs.solo-vps.smisla.net/ru/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="Документация на русском, английском и китайском"></a>
   <a href="https://docs.solo-vps.smisla.net/ru/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://docs.solo-vps.smisla.net/ru/quick-start/"><strong>🚀&nbsp;Начать&nbsp;установку</strong></a><br>
   <a href="https://docs.solo-vps.smisla.net/ru/">📚&nbsp;Справка</a> ·
-  <a href="https://github.com/paracosm17/solo-vps/issues">🐞&nbsp;Нашли&nbsp;ошибку?</a>
+  <a href="https://github.com/smisla-net/solo-vps/issues">🐞&nbsp;Нашли&nbsp;ошибку?</a>
 </p>
 
 В панели с HTTPS можно запустить готовый сервис, развернуть Docker-образ или подключить сборку из GitHub Actions.
@@ -52,7 +52,7 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 | Следующая задача | С чего начать |
 | --- | --- |
-| Разобраться в действующей установке | Скачайте [навык оператора](https://github.com/paracosm17/solo-vps/releases/download/v2.1.1/solo-vps-operator.zip) и [проверьте содержимое](docs/orientation.ru.md). Агенту для разбора достаточно одного разрешённого ответа. Доступ к SSH и Docker ему не нужен. |
+| Разобраться в действующей установке | Скачайте [навык оператора](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-operator.zip) и [проверьте содержимое](docs/orientation.ru.md). Агенту для разбора достаточно одного разрешённого ответа. Доступ к SSH и Docker ему не нужен. |
 | Добавить мощности | Проверьте [реестр](docs/nodes.ru.md), [подготовьте узел](docs/workers.ru.md) и [сравните серверы](docs/advisor.ru.md). |
 | Перенести приложение | Сверьте [требования к сервису](docs/portable.ru.md), базу и файлы. Запланируйте перерыв и определите, какой экземпляр может записывать данные. |
 | Разрешить обслуживание | [Подготовьте одно изменение](docs/maintenance.ru.md). Если установку исправлений безопасности выполнит агент, [подпишите конкретную операцию](docs/delegation.ru.md). |
@@ -109,7 +109,7 @@ make setup → make apply → make secure → make platform → make verify
 
 По умолчанию канал **Reviewed** устанавливает [Coolify 4.7.10](config/coolify-release.yml). Экспериментальные **навык установки и Coolify Stable требуют Ubuntu 24.04 amd64**. Применяйте Stable только на одноразовых серверах. Переход 4.7.10 → 4.7.11 проверяли [на частных виртуальных машинах](reviews/2026-12-17-solo-vps-test-lab.md). Если действующую панель 4.7.11 уже перенесли, проверьте [условия восстановления управления](https://docs.solo-vps.smisla.net/ru/move/#recover-management).
 
-Для нового тестового VPS можно [скачать навык v2.1.1](https://github.com/paracosm17/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip), [проверить его и подготовить приватный файл](docs/agents.ru.md). Передайте агенту только путь к файлу. Полную установку с `--apply` и публичным DNS ещё предстоит проверить.
+Для нового тестового VPS можно [скачать навык v2.1.1](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip), [проверить его и подготовить приватный файл](docs/agents.ru.md). Передайте агенту только путь к файлу. Полную установку с `--apply` и публичным DNS ещё предстоит проверить.
 
 Попробуйте [офлайн-демо](experiments/topology/README.md) на вымышленных данных. Для действующей установки сначала проверьте [условия Mini](https://docs.solo-vps.smisla.net/ru/mini/).
 

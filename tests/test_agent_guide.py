@@ -62,6 +62,43 @@ class GuideTests(unittest.TestCase):
         with self.assertRaises(guide.Conflict):
             guide.reconcile(self.fd, "single", True)
 
+    def test_historical_guides_remain_readable_without_rewriting(self):
+        from scripts import operator_notes as external
+        from scripts.operator_release import REPOSITORY
+        self.root.chmod(0o755)
+        for role in (*guide.ROLES, *external.ROLES):
+            with self.subTest(role=role):
+                for path in self.root.iterdir():
+                    path.unlink()
+                panel = role in external.ROLES
+                docs = external.documents(role) if panel else guide.notes(role)
+                self.assertIn(b"smisla-net/solo-vps", docs["AGENTS.md"])
+                docs["AGENTS.md"] = docs["AGENTS.md"].replace(b"smisla-net/solo-vps", REPOSITORY.encode())
+                if panel:
+                    marker = external.encode({k: external.digest(v) for k, v in docs.items()})
+                    docs[external.OWNER] = marker
+                for name, data in docs.items():
+                    path = self.root / name
+                    path.write_bytes(data)
+                    path.chmod(0o644)
+
+                def snapshot():
+                    return {p: (p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in self.root.iterdir()}
+
+                before = snapshot()
+                self.assertEqual(external.inspect()["role"], "external-" + role if panel else role)
+                self.assertEqual(snapshot(), before)
+                if panel:
+                    self.assertEqual(external.matched_marker(self.fd, role), marker)
+                    (self.root / external.OWNER).write_bytes(external.files(role)[external.OWNER])
+                    self.assertEqual(external.inspect()["reason_code"], "GUIDE_CONFLICT")
+                    (self.root / external.OWNER).write_bytes(marker)
+                else:
+                    self.assertFalse(guide.reconcile(self.fd, role, True))
+                    self.assertEqual(snapshot(), before)
+                (self.root / "AGENTS.md").write_bytes(docs["AGENTS.md"] + b" ")
+                self.assertEqual(external.inspect()["reason_code"], "GUIDE_CONFLICT")
+
     def test_modified_note_prevents_transition(self):
         guide.reconcile(self.fd, "single", True)
         note = self.root / "AGENTS.md"

@@ -63,10 +63,10 @@ remain unproven. Optional integrations retain their own qualification.
 
 ## Publication and exact source
 
-The [v0.2.1 annotated release](https://github.com/paracosm17/solo-vps/releases/tag/v0.2.1)
+The [v0.2.1 annotated release](https://github.com/smisla-net/solo-vps/releases/tag/v0.2.1)
 was published from `d2dc56a1f881b243e837d7499f268387193a735d` after required
-[Repository CI](https://github.com/paracosm17/solo-vps/actions/runs/37714360140)
-and [Pages deployment](https://github.com/paracosm17/solo-vps/actions/runs/37714360238)
+[Repository CI](https://github.com/smisla-net/solo-vps/actions/runs/37714360140)
+and [Pages deployment](https://github.com/smisla-net/solo-vps/actions/runs/37714360238)
 passed at that exact commit. Full release dry-run/pinned QA and independent
 Gitleaks scanning of 68 reachable commits passed with no findings. Both targets
 then verified this exact snapshot (`ok=163 changed=0 failed=0`) and checked out

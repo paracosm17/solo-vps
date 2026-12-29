@@ -76,7 +76,7 @@ set -C
 cat > maintenance.bundle
 if test ! -d solo-maintenance; then
     git init -q solo-maintenance
-    git -C solo-maintenance remote add origin https://github.com/paracosm17/solo-vps.git
+    git -C solo-maintenance remote add origin https://github.com/smisla-net/solo-vps.git
 fi
 dirty=$(git -C solo-maintenance status --porcelain --ignored)
 test -z "$dirty"

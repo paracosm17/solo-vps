@@ -401,7 +401,7 @@ apt-get -y --no-remove --no-upgrade --no-install-recommends install make git pyt
 mkdir /root/solo-vps
 cd /root/solo-vps
 git init -q
-git remote add origin https://github.com/paracosm17/solo-vps.git
+git remote add origin https://github.com/smisla-net/solo-vps.git
 git fetch -q --depth 1 --no-tags origin {commit}
 git checkout -q --detach {commit}
 test "$(git rev-parse HEAD)" = {commit}

@@ -100,8 +100,10 @@ def published(revision):
     import v15_source as selector
     import v17_agent
     import v21_client
-    check(revision == p.lab.output("git", "rev-parse", "HEAD", cwd=p.ROOT), "tag mismatch")
+    import archive_source
+    archive_source.released(v21_client.RELEASE, revision)
     v17_agent.real_guest()
+    command("prod", 'test "$(git -C /root/solo-vps rev-parse HEAD)" = ' + revision)
     command("prod", """for path in /etc/sudoers.d/solo-agent-lab /var/lib/solo-vps-agent/permission.json \\
 /var/lib/solo-vps/operation-guard/{reservation,stable-job,ansible-writer}.json; do
  test ! -e "$path" && test ! -L "$path" || exit 1

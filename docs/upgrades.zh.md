@@ -32,7 +32,7 @@ Solo VPS 源码和 Coolify 分别更新。小范围兼容性修复可以随 Solo
 
 为已审核的版本**新建独立源码目录**。不要在正在使用的目录中运行 `git pull`。每套安装的配置、主机清单和加密状态均位于源码目录之外，新旧版本使用相同的持久化状态。
 
-本流程适用于两个正式发布的版本。从 [GitHub Releases](https://github.com/paracosm17/solo-vps/releases) 选择目标版本，在**旧源码目录**中执行以下命令，把示例标签替换为所选的正式标签。
+本流程适用于两个正式发布的版本。从 [GitHub Releases](https://github.com/smisla-net/solo-vps/releases) 选择目标版本，在**旧源码目录**中执行以下命令，把示例标签替换为所选的正式标签。
 
 ```bash
 read -r -p 'Published Solo VPS tag: ' RELEASE_VERSION
@@ -113,7 +113,7 @@ make audit
 
 **维护者检查。** 在开发目录中运行 `python3 -m scripts.review_coolify_source --help`。提供包含两个标签的官方 Coolify 仓库本地副本、分别核实过的提交 ID 和新标签。离线报告将清单中的当前目标与新标签进行比较，列出文件哈希、迁移变更和原生适配器差异。加上 `--json` 可以生成一份机器可读的结果。比较成功不代表允许安装。改变支持的版本组合之前，先在临时主机上检查数据变化、备份、HTTPS、API 交付和恢复。
 
-**发布状态为 {{ solo_vps_coolify_qualification }}。** 本版审核了以下补丁升级路径。实时通信仍由容器内的 Reverb 提供。请查阅[当前验证记录](https://github.com/paracosm17/solo-vps/blob/main/{{ solo_vps_coolify_evidence }})和[上游发行说明](https://github.com/coollabsio/coolify/releases/tag/v{{ solo_vps_coolify_target }})。
+**发布状态为 {{ solo_vps_coolify_qualification }}。** 本版审核了以下补丁升级路径。实时通信仍由容器内的 Reverb 提供。请查阅[当前验证记录](https://github.com/smisla-net/solo-vps/blob/main/{{ solo_vps_coolify_evidence }})和[上游发行说明](https://github.com/coollabsio/coolify/releases/tag/v{{ solo_vps_coolify_target }})。
 
 使用下方的 Solo VPS 升级命令。Coolify 的 **Update** 按钮和自动更新会绕过检查点、已审核的文件哈希和事务续执行检查，因此不适用于本安装方式。
 

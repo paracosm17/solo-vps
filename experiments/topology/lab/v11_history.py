@@ -8,6 +8,7 @@ import time
 
 import copy_data
 import pair as p
+import archive_source as history
 
 need = p.lab.require
 LEGACY = "dce771cf9cb6c706d14c91189b59390ad33959da"
@@ -19,18 +20,22 @@ def guest(command, data=b""):
 
 
 def register(recovered):
+    pins = {"v0.5.0": LEGACY}
+    history.checked(pins)
     state = "state-recovered" if recovered else "state"
     pin = p.lab.output("ssh-keygen", "-lf", str(p.lab.owned(p.work("prod")) / "pins")).split()[1]
     need(re.fullmatch("SHA256:[a-zA-Z0-9+/]{43}", pin), "pin")
     guest(f"""
 src="$HOME/reader-old"
 if ! test -e "$src"; then
-    git clone --depth 1 --branch v0.5.0 https://github.com/paracosm17/solo-vps.git "$src"
+    git -c http.followRedirects=false clone --depth 1 --branch v0.5.0 {history.UPSTREAM} "$src"
+    test "$(git -C "$src" rev-parse HEAD)" = {LEGACY}
+    {history.local_origin("$src")}
 fi
 test "$(git -C "$src" rev-parse HEAD)" = {LEGACY}
 test -f "$HOME/.ssh/id_ed25519"
 export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/{state}"
-"$src/bin/solo-vps" register --source "$src" --tag v0.5.0 --commit {LEGACY} \
+{history.guest_cli("$src", pins)} register --source "$src" --tag v0.5.0 --commit {LEGACY} \
     --host-public-key /etc/ssh/ssh_host_ed25519_key.pub --confirm-host-key {pin} \
     --connect-host 127.0.0.1 --connect-port 22
 """)
