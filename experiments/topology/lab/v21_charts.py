@@ -22,12 +22,17 @@ PROGRAM = "/root/charts-source"
 IP = "192.168.247.2"
 
 
-def guided(version, bundle):
+def guided(version, bundle, *, released=None):
     """Same wizard on either signed Ubuntu base. The second role runs on the other base."""
     import v13_single
     check(version in ("24.04", "26.04") and re.fullmatch("[a-z]+", bundle), "base or bundle")
     archive = p.HOME / (bundle + ".bundle")
-    sha = p.lab.output("git", "rev-parse", "HEAD", cwd=p.ROOT)
+    if released is not None:
+        import archive_source
+        archive_source.released("v2.1.0", released)
+        sha = released
+    else:
+        sha = p.lab.output("git", "rev-parse", "HEAD", cwd=p.ROOT)
     check(p.lab.output("git", "bundle", "list-heads", archive, cwd=p.ROOT) == sha + " HEAD", "source")
     p.BASE = sha
     p.start("prod", p.lab.image(p.HOME, version)[0], expansion=True)

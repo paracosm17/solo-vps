@@ -1,10 +1,10 @@
 # v0.2.5 publication and installed tag
 
-Date: 2026-10-25. Annotated tag v0.2.5 resolves to `3f8cef4c20fb1c7d5846dc15ec1717003f2d9d53`. [Release](https://github.com/paracosm17/solo-vps/releases/tag/v0.2.5); [PR #30](https://github.com/paracosm17/solo-vps/pull/30).
+Date: 2026-10-25. Annotated tag v0.2.5 resolves to `3f8cef4c20fb1c7d5846dc15ec1717003f2d9d53`. [Release](https://github.com/smisla-net/solo-vps/releases/tag/v0.2.5); [PR #30](https://github.com/smisla-net/solo-vps/pull/30).
 
 ## Publication gates
 
-Independent upstream/source/release review found no unresolved defect. The release candidate passed source tests and strict EN/RU docs build. On the merged release commit, [required fast-source](https://github.com/paracosm17/solo-vps/actions/runs/40179496646) and [Pages deployment](https://github.com/paracosm17/solo-vps/actions/runs/40179496634) passed. Clean exact-main release-dry-run with pinned real QA passed. Gitleaks scanned all 100 locally reachable revisions with redaction and no leaks before tagging. The annotated tag and prepared GitHub Release were then published.
+Independent upstream/source/release review found no unresolved defect. The release candidate passed source tests and strict EN/RU docs build. On the merged release commit, [required fast-source](https://github.com/smisla-net/solo-vps/actions/runs/40179496646) and [Pages deployment](https://github.com/smisla-net/solo-vps/actions/runs/40179496634) passed. Clean exact-main release-dry-run with pinned real QA passed. Gitleaks scanned all 100 locally reachable revisions with redaction and no leaks before tagging. The annotated tag and prepared GitHub Release were then published.
 
 ## Installed source and recovery inputs
 

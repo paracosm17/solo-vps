@@ -1,6 +1,6 @@
 # v0.2.6 candidate status — publication not completed
 
-As of 2026-10-25, runtime work is complete and [PR #32](https://github.com/paracosm17/solo-vps/pull/32) is prepared. No v0.2.6 tag or GitHub Release has been published. The immutable candidate installed on both controllers is `e665e2c52d6c08c489253eeb04b86b7144e62419`; subsequent status-only documentation does not alter its integration fingerprint or execution code.
+As of 2026-10-25, runtime work is complete and [PR #32](https://github.com/smisla-net/solo-vps/pull/32) is prepared. No v0.2.6 tag or GitHub Release has been published. The immutable candidate installed on both controllers is `e665e2c52d6c08c489253eeb04b86b7144e62419`; subsequent status-only documentation does not alter its integration fingerprint or execution code.
 
 ## Passed evidence
 
@@ -11,6 +11,6 @@ As of 2026-10-25, runtime work is complete and [PR #32](https://github.com/parac
 
 ## External blocker
 
-Hosted required fast-source passed its source tests but failed downloading the exact pinned community.general 13.0.1 artifact from Ansible Galaxy. [Run](https://github.com/paracosm17/solo-vps/actions/runs/40184442959) failed with HTTP 500 on its initial attempt and two bounded reruns. A direct request to the same official artifact URL also returned 500. The documentation build passed.
+Hosted required fast-source passed its source tests but failed downloading the exact pinned community.general 13.0.1 artifact from Ansible Galaxy. [Run](https://github.com/smisla-net/solo-vps/actions/runs/40184442959) failed with HTTP 500 on its initial attempt and two bounded reruns. A direct request to the same official artifact URL also returned 500. The documentation build passed.
 
 No dependency version was loosened, no artifact was substituted, and branch protection was not bypassed. Publishing remains conditional on a successful hosted check, protected merge, exact-main QA/dry-run, independent history scan and successful Pages deployment. Recheck the external artifact/CI before proceeding; local success does not establish hosted success.

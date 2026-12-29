@@ -22,11 +22,11 @@ apt-get update && apt-get install -y --no-install-recommends make git python3 py
 In the same session on the VPS:
 
 ```bash
-git clone --branch v2.1.1 --single-branch https://github.com/paracosm17/solo-vps.git /root/solo-vps &&
+git clone --branch v2.1.1 --single-branch https://github.com/smisla-net/solo-vps.git /root/solo-vps &&
 git -C /root/solo-vps rev-parse HEAD
 ```
 
-Compare the full commit SHA with the one in the [v2.1.1 release notes](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.1). Keep the source owned by root and read-only to other users. Keep both project copies unchanged until verification finishes.
+Compare the full commit SHA with the one in the [v2.1.1 release notes](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1). Keep the source owned by root and read-only to other users. Keep both project copies unchanged until verification finishes.
 
 ## 1. Prepare the server
 

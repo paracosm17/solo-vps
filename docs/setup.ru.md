@@ -22,11 +22,11 @@ apt-get update && apt-get install -y --no-install-recommends make git python3 py
 В том же сеансе на VPS:
 
 ```bash
-git clone --branch v2.1.1 --single-branch https://github.com/paracosm17/solo-vps.git /root/solo-vps &&
+git clone --branch v2.1.1 --single-branch https://github.com/smisla-net/solo-vps.git /root/solo-vps &&
 git -C /root/solo-vps rev-parse HEAD
 ```
 
-Сверьте полный SHA коммита с указанным в [описании выпуска v2.1.1](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.1). Файлы исходников должны принадлежать root и запрещать запись другим пользователям. До завершения проверок сохраните обе копии проекта без изменений.
+Сверьте полный SHA коммита с указанным в [описании выпуска v2.1.1](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1). Файлы исходников должны принадлежать root и запрещать запись другим пользователям. До завершения проверок сохраните обе копии проекта без изменений.
 
 ## 1. Подготовьте сервер
 

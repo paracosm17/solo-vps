@@ -148,7 +148,7 @@ class ConfigTests(unittest.TestCase):
         tag = transport.TAG
         self.assertIn(f"## [{tag.removeprefix('v')}] - ", (root / "CHANGELOG.md").read_text())
         self.assertIn(f"Solo VPS {tag} ", (SKILL / "SKILL.md").read_text())
-        url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{SKILL.name}.zip"
+        url = f"https://github.com/{ORG}/releases/download/{tag}/{SKILL.name}.zip"
         editions = {".ru.md": "README.md", ".md": "README.en.md", ".zh.md": "README.zh-CN.md"}
         for suffix, readme in editions.items():
             with self.subTest(language=suffix):
@@ -165,7 +165,8 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(transport.REPOSITORY_ID, operator_release.REPOSITORY_ID)
         self.assertEqual(transport.OWNERS, operator_release.REPOSITORY_OWNERS)
         ref = "refs/tags/" + transport.TAG
-        for name in (REPOSITORY, ORG):
+        self.assertEqual(set(transport.OWNERS), {ORG})
+        for name in transport.OWNERS:
             row = repository_row(name)
             source = f"https://github.com/{name}.git"
             with self.subTest(name=name), patch.object(transport, "HTTPSConnection") as client, \
@@ -195,7 +196,8 @@ class ConfigTests(unittest.TestCase):
 
     def test_refuses_foreign_owner_duplicate_identity_redirect_or_name_reuse(self):
         row = repository_row(ORG)
-        for invalid in (dict(row, id=1394654023), dict(row, owner=repository_row()["owner"]),
+        for invalid in (repository_row(REPOSITORY), dict(row, id=1394654023),
+                        dict(row, owner=repository_row(REPOSITORY)["owner"]),
                         dict(row, owner=dict(row["owner"], id=375163361.0)),
                         dict(row, full_name="other/solo-vps"), dict(row, private=True), dict(row, fork=True)):
             with patch.object(transport, "_github", return_value=invalid), \
@@ -210,7 +212,7 @@ class ConfigTests(unittest.TestCase):
                 transport.release_source()
         ref = ("b"*40 + "\trefs/tags/" + transport.TAG + "\n").encode()
         for data in (ref, b"", ref + ref, ref.replace(b"tags/", b"heads/")):
-            with patch.object(transport, "_github", side_effect=[row, self.release(ORG), repository_row()]), \
+            with patch.object(transport, "_github", side_effect=[row, self.release(ORG), repository_row(REPOSITORY)]), \
                     patch.object(transport, "run", return_value=data), self.assertRaises(config.Stop):
                 transport.release_source()
 

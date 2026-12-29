@@ -58,20 +58,17 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 ### Смена владельца GitHub
 
-У официального репозитория при смене владельца сохраняется ID `1385408074`. Клиент v2.1.1 проверяет этот ID и владельца для `paracosm17/solo-vps` и `smisla-net/solo-vps`. Старое имя в регистрации остаётся ключом совместимости. Сохраните исходную копию, регистрацию и отчёты. Завершите незаконченные операции исходной версией.
+Официальный репозиторий — [smisla-net/solo-vps](https://github.com/smisla-net/solo-vps), ID `1385408074`. Новые загрузки из этой ветки требуют организацию `smisla-net` с ID `375163361`. Прежние регистрации и памятки могут содержать исходное имя. Сохраните их и `origin` установленных копий. Завершите незаконченные операции исходной версией.
 
-**До переноса** на контроллере с клиентом v2.1.0 можно выполнить `~/.local/bin/solo-vps install --fetch --tag v2.1.1 --commit "${COMMIT:?}"`. Заранее задайте `COMMIT` по полному 40-значному SHA коммита из доверенного подтверждения выпуска. У аннотированного тега свой SHA.
-
-**После переноса** старый клиент может отклонить новый адрес. На контроллере Linux с Git, Python и PyYAML задайте `SOLO_REPO_OWNER=smisla-net` и проверенный `COMMIT`. Для установки до переноса из исходников укажите `SOLO_REPO_OWNER=paracosm17`. Запустите блок в личном каталоге вне Git. Для новой копии нужен свободный путь. При ошибке остановитесь.
+Клиент v2.1.0 может отклонить новый адрес. Для перехода на опубликованную v2.1.1 задайте `COMMIT` по полному 40-значному SHA коммита из доверенного подтверждения выпуска. У аннотированного тега свой SHA. На контроллере Linux с Git, Python и PyYAML выполните команды в личном каталоге вне Git. Для новой копии нужен свободный путь. При ошибке остановитесь.
 
 ```bash
 (
   set -eu
   umask 077
-  case "${SOLO_REPO_OWNER:?}" in paracosm17|smisla-net) ;; *) exit 1 ;; esac
   test ! -e solo-vps-2.1.1 && test ! -L solo-vps-2.1.1 || exit 1
   git -c http.followRedirects=false clone --branch v2.1.1 --depth 1 \
-    "https://github.com/$SOLO_REPO_OWNER/solo-vps.git" solo-vps-2.1.1
+    "https://github.com/smisla-net/solo-vps.git" solo-vps-2.1.1
   cd solo-vps-2.1.1
   head=$(git rev-parse HEAD)
   test "$head" = "${COMMIT:?}"
@@ -83,7 +80,7 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 Проверьте `release` в ответе `~/.local/bin/solo-vps agent`. У зарегистрированного клиента команда `~/.local/bin/solo-vps versions --offline --json` должна вернуть `LOCAL_ONLY` и исходную версию регистрации.
 
-**Порядок возврата.** Если переключали регистрацию, сначала из полной копии v2.1.1 верните её на сохранённую соседнюю копию v2.1.0 с прежним адресом `paracosm17/solo-vps`. Подтвердите отдельный план, проверьте `maintenance status solo`, `status --json`, `next --json` и `diagnose --brief`. Клиент v2.1.0 отклонит новый `origin` даже при локальной проверке. После переноса используйте v2.1.1 для сетевой проверки выпусков и загрузки кода.
+**Порядок возврата.** Если переключали регистрацию, сначала из полной копии v2.1.1 верните её на сохранённую соседнюю копию v2.1.0 с прежним адресом `origin`. Подтвердите отдельный план, проверьте `maintenance status solo`, `status --json`, `next --json` и `diagnose --brief`. Клиент v2.1.0 отклонит новый `origin` даже при локальной проверке. После переноса используйте v2.1.1 для сетевой проверки выпусков и загрузки кода.
 
 Для возврата к клиенту v2.1.0 запустите из сохранённой копии v2.1.1 команду `bin/solo-vps install --fetch --tag v2.1.0 --commit "${PREVIOUS:?}"` с проверенным SHA прежнего выпуска.
 
@@ -282,7 +279,7 @@ make ops-logs CONTAINER="$CONTAINER" TAIL=100
 
 ## Сборка документации
 
-На рабочем компьютере с Node.js 24, npm и Python запустите `make docs` для локального просмотра. `make docs-build` собирает COSS UI и выполняет `mkdocs build --strict` для всех трёх языков. См. [инструкцию по сборке сайта](https://github.com/paracosm17/solo-vps/blob/main/docs/documentation-site.ru.md).
+На рабочем компьютере с Node.js 24, npm и Python запустите `make docs` для локального просмотра. `make docs-build` собирает COSS UI и выполняет `mkdocs build --strict` для всех трёх языков. См. [инструкцию по сборке сайта](https://github.com/smisla-net/solo-vps/blob/main/docs/documentation-site.ru.md).
 
 ## Проверка проекта
 

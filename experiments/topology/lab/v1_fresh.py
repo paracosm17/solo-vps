@@ -26,7 +26,7 @@ apt-get -y --no-install-recommends install make git python3 python3-yaml sudo ca
 mkdir /root/solo-vps
 cd /root/solo-vps
 git init -q
-git remote add origin https://github.com/paracosm17/solo-vps.git
+git remote add origin https://github.com/smisla-net/solo-vps.git
 git fetch -q --no-tags /root/candidate.bundle HEAD
 git checkout -q --detach {p.BASE}
 rm /root/candidate.bundle

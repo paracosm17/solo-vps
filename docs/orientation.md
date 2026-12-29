@@ -98,7 +98,7 @@ Keep `--result -`. Diagnosis without that argument may contact a server. On an u
 
 ## Operator skill and transition from v2.0.0
 
-Download `solo-vps-operator.zip` and `solo-vps-operator.zip.sha256` from the [v2.1.1 release](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.1) into a new directory. Check the release source and checksum, then list the contents.
+Download `solo-vps-operator.zip` and `solo-vps-operator.zip.sha256` from the [v2.1.1 release](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1) into a new directory. Check the release source and checksum, then list the contents.
 
 ```bash
 sha256sum -c solo-vps-operator.zip.sha256

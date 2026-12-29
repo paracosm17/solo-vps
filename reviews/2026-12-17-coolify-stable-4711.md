@@ -1,6 +1,6 @@
 # Coolify Stable 4.7.10 → 4.7.11 on Ubuntu 24.04
 
-**17 December 2026 · V3**. The development CLI at [fde2937](https://github.com/paracosm17/solo-vps/commit/fde29370e05c455b0b1957c787e01999c5a0fc2a) completed one confirmed update on a guided, pre-production Ubuntu 24.04 amd64 VPS without application workloads. The Reviewed manifest and released v0.3.0 remain unchanged.
+**17 December 2026 · V3**. The development CLI at [fde2937](https://github.com/smisla-net/solo-vps/commit/fde29370e05c455b0b1957c787e01999c5a0fc2a) completed one confirmed update on a guided, pre-production Ubuntu 24.04 amd64 VPS without application workloads. The Reviewed manifest and released v0.3.0 remain unchanged.
 
 ## What passed
 

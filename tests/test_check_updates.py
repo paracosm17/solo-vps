@@ -15,6 +15,15 @@ class UpdateCheckTests(unittest.TestCase):
         release = value["upstream"]["solo-vps"]
         self.assertEqual(release["release_notes"], "https://github.com/smisla-net/solo-vps/releases/tag/v2.1.0")
 
+    def test_registration_identity_cannot_trigger_a_network_request(self):
+        from scripts.check_updates import fetch_release
+        from scripts.operator_release import REPOSITORY
+        with patch("scripts.check_updates.urlopen") as raw, patch("scripts.check_updates.published_history") as history:
+            with self.assertRaises(ValueError):
+                fetch_release(REPOSITORY)
+            raw.assert_not_called()
+            history.assert_not_called()
+
     def test_unreadable_git_is_not_reported_as_clean(self):
         with patch('scripts.check_updates.subprocess.run', return_value=subprocess.CompletedProcess(['git'], 1, '', '')):
             source = source_identity(ROOT)

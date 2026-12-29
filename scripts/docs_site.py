@@ -1,4 +1,4 @@
-"""Check the public build and create only fixed-destination legacy bookmarks."""
+"""Validate the documentation artifact for the studio domain and optionally check its public copy."""
 
 import argparse
 import hashlib
@@ -20,7 +20,7 @@ class DirectOnly(HTTPRedirectHandler):
 
 def verify(site: Path, paths: set[str]) -> None:
     def get(url):
-        request = Request(url, headers={"User-Agent": "SoloVPS-Documentation/1.0 (+https://github.com/paracosm17/solo-vps)"})
+        request = Request(url, headers={"User-Agent": "SoloVPS-Documentation/1.0 (+https://github.com/smisla-net/solo-vps)"})
         return build_opener(DirectOnly).open(request, timeout=20)
 
     def check(path):
@@ -43,7 +43,7 @@ def verify(site: Path, paths: set[str]) -> None:
     check("revision.txt")
 
 
-def build(site: Path, output: Path, revision=None, live=False) -> None:
+def build(site: Path, revision=None, live=False) -> None:
     paths = {page.relative_to(site).as_posix() for page in site.rglob("index.html")}
     expected = {"index.html", "en/index.html", "ru/index.html", "zh/index.html", "quick-start/index.html"}
     if not expected <= paths or not (site / "search/search_index.json").is_file():
@@ -51,7 +51,6 @@ def build(site: Path, output: Path, revision=None, live=False) -> None:
     sitemap = ElementTree.parse(site / "sitemap.xml")
     urls = {node.text for node in sitemap.findall(".//{*}loc")}
     languages = {"ru": "Документация Solo VPS", "en": "Solo VPS documentation", "zh": "Solo VPS 文档"}
-    pages = {}
     for path in sorted(paths):
         if not re.fullmatch(r"(?:[a-zA-Z0-9_-]+/)*index\.html", path):
             raise ValueError(f"Unexpected article path {path}")
@@ -63,7 +62,6 @@ def build(site: Path, output: Path, revision=None, live=False) -> None:
         lang = lang if lang in languages else "en"
         if f'<html lang="{lang}">' not in page or 'href="https://smisla.net/"' not in page:
             raise ValueError(f"Wrong language or missing studio credit for {path}")
-        pages[path] = (url, lang)
     files = paths | {"search/search_index.json", "assets/ui/main.css", "assets/ui/docs.js",
                      "javascripts/operator-values.js", "javascripts/planners.js", "assets/ui/icons.svg",
                      "assets/brand/solo-vps-mark.svg", "sitemap.xml"}
@@ -86,30 +84,13 @@ def build(site: Path, output: Path, revision=None, live=False) -> None:
                 stream.write(marker)
     elif live:
         raise ValueError("Live verification needs a revision")
-    output.mkdir()
-    # The original Pages root was the English entry point. Keep that bookmark
-    # and its fragments in English while the studio domain opens in Russian.
-    pages["index.html"] = pages["en/index.html"]
-    for path, (url, lang) in pages.items():
-        target = output / path
-        target.parent.mkdir(exist_ok=True, parents=True)
-        target.write_text(
-            f'<!doctype html><html lang="{lang}"><meta charset="utf-8">'
-            '<meta name="referrer" content="no-referrer"><title>Solo VPS</title>'
-            f'<link rel="canonical" href="{url}">'
-            f'<script>location.replace("{url}"+location.hash)</script>'
-            f'<meta http-equiv="refresh" content="0;url={url}">'
-            f'<a href="{url}">{languages[lang]}</a></html>\n',
-            encoding="utf-8",
-        )
-    print(f"Verified {len(pages)} canonical articles and prepared legacy redirects")
+    print(f"Verified {len(paths)} canonical articles on {ROOT}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", type=Path)
-    parser.add_argument("output", type=Path)
     parser.add_argument("--revision")
     parser.add_argument("--verify-live", action="store_true")
     args = parser.parse_args()
-    build(args.site, args.output, args.revision, args.verify_live)
+    build(args.site, args.revision, args.verify_live)

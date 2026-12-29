@@ -98,7 +98,7 @@ solo-vps diagnose --brief --result - < response.json
 
 ## Навык и переход с v2.0.0
 
-В [выпуске v2.1.1](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.1) скачайте `solo-vps-operator.zip` и `solo-vps-operator.zip.sha256` в новый каталог. Проверьте источник выпуска и контрольную сумму, затем состав архива.
+В [выпуске v2.1.1](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1) скачайте `solo-vps-operator.zip` и `solo-vps-operator.zip.sha256` в новый каталог. Проверьте источник выпуска и контрольную сумму, затем состав архива.
 
 ```bash
 sha256sum -c solo-vps-operator.zip.sha256

@@ -192,10 +192,10 @@ V21_CONTRACT = {
 V211_CONTRACT = {
     **V21_CONTRACT,
     "releases/v2.1.1.md": ("smisla-net/solo-vps", "1385408074", "v2.1.0", "v2.1.1", "FULL_SOURCE"),
-    "scripts/operator_release.py": ("1385408074", "85677238", "375163361", "smisla-net/solo-vps",
+    "scripts/operator_release.py": ("1385408074", "375163361", "smisla-net/solo-vps",
                                     "def _verify_origin(", "def _repository_scope("),
     "scripts/operator_next.py": ('CLIENT_RELEASE = "v2.1.1"', *V21_CONTRACT["scripts/operator_next.py"][1:]),
-    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v2.1.1"', "1385408074", "def release_source(",
+    "skills/solo-vps-setup/scripts/transport.py": ('TAG = "v2.1.1"', "1385408074", "375163361", "smisla-net/solo-vps", "def release_source(",
                                                     "http.followRedirects=false"),
     "skills/solo-vps-setup/SKILL.md": ("v2.1.1", "FULL_SOURCE", "worker status", "charts local"),
     "skills/solo-vps-operator/SKILL.md": ("v2.1.1", "name: solo-vps-operator",

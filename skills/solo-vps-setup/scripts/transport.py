@@ -20,8 +20,7 @@ TAG = "v2.1.1"
 # The downloadable setup skill runs without a Solo VPS checkout. Keep its
 # repository contract in sync with scripts/operator_release.py.
 REPOSITORY_ID = 1385408074
-OWNERS = {"paracosm17/solo-vps": (85677238, "User"),
-          "smisla-net/solo-vps": (375163361, "Organization")}
+OWNERS = {"smisla-net/solo-vps": (375163361, "Organization")}
 UPSTREAMS = tuple(f"https://github.com/{name}.git" for name in OWNERS)
 ROOT = "/root/solo-vps"
 LAUNCH = "/usr/bin/python3 -IB /root/solo-vps/scripts/setup_agent.py"

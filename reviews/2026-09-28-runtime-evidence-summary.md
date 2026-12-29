@@ -15,6 +15,6 @@ This record preserves the completed integration results from the retired release
 | Planned reboot | SSH, Coolify, application endpoints, host verification/audit, logs, metrics and backup checks recovered. | V3 |
 | Coolify lifecycle and lost-VPS reconstruction | The `4.1.2` → `4.3.21` interruption/resume and later replacement-host exercises passed. Recovery reconstructed Coolify identity, application database state and the immutable demo from off-site inputs. | V3; see [evaluation record](../docs/coolify-4.3.21-evaluation.md) |
 
-The earlier chapter exercises were performed during September 2026 and recorded in the [release-readiness plan at the previous candidate](https://github.com/paracosm17/solo-vps/blob/4a95dba85b730427a5234457d5427d65c01a8bbb/RELEASE_READINESS_PLAN.md). The Coolify evaluation record and core replay record retain their own scope and limitations.
+The earlier chapter exercises were performed during September 2026 and recorded in the [release-readiness plan at the previous candidate](https://github.com/smisla-net/solo-vps/blob/4a95dba85b730427a5234457d5427d65c01a8bbb/RELEASE_READINESS_PLAN.md). The Coolify evaluation record and core replay record retain their own scope and limitations.
 
 Removing obsolete plans and development banners does not change these evidence levels. Optional integrations remain separately exercised capabilities, not prerequisites for the core installation or a production reliability guarantee.

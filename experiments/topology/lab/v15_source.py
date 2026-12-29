@@ -5,13 +5,15 @@ import re
 import sys
 
 from v15_control import containers, invoke, need, p
+import archive_source as archive
 
 RELEASE = {"v1.3.0": "5e9a9f9278248ae91749f9ef195baa5c59f5a33e", "v1.4.0": "107e740b77fb39691bded23c5b8ce55f9be7f3a6"}
-REMOTE = "https://github.com/paracosm17/solo-vps.git"
+REMOTE = "https://github.com/smisla-net/solo-vps.git"
 STATE = "$HOME/.local/share/solo-vps/state/cli/installation.json"
 
 
 def stage():
+    archive.checked(RELEASE)
     original = next(iter(RELEASE))
     for tag, commit in RELEASE.items():
         need(re.fullmatch(r"v(?:1[.][0-9]|2[.][01])[.]0", tag) and re.fullmatch("[a-f0-9]{40}", commit),
@@ -20,7 +22,9 @@ def stage():
     for tag, expected in RELEASE.items():
         invoke(f"""
 if ! test -e "$HOME/{tag}"; then
-    git clone -q --depth 1 --branch {tag} -- {REMOTE} "$HOME/{tag}"
+    git -c http.followRedirects=false clone -q --depth 1 --branch {tag} -- {REMOTE} "$HOME/{tag}"
+    test "$(git -C "$HOME/{tag}" rev-parse HEAD)" = {expected}
+    {archive.local_origin("$HOME/" + tag)}
 fi
 test "$(git -C "$HOME/{tag}" rev-parse HEAD)" = {expected}
 dirty=$(git -C "$HOME/{tag}" status --porcelain --ignored)
@@ -31,7 +35,7 @@ test -z "$dirty"
     invoke(f"""
 test ! -e "{STATE}"
 test -f "$HOME/.ssh/id_ed25519"
-"$HOME/{original}/bin/solo-vps" register --source "$HOME/{original}" --tag {original} --commit {RELEASE[original]} \
+{archive.guest_cli("$HOME/" + original, RELEASE)} register --source "$HOME/{original}" --tag {original} --commit {RELEASE[original]} \
 --host-public-key /etc/ssh/ssh_host_ed25519_key.pub --confirm-host-key {pin} \
 --connect-host 127.0.0.1 --connect-port 22
 """)
@@ -81,7 +85,9 @@ def probe(tag, executor="admin-candidate"):
 
 def run(action, version=None, key=None, expected=None, *, executor="admin-candidate"):
     need(executor == "admin-candidate" or executor in RELEASE, "untrusted selector")
-    cmd = f'"$HOME/{executor}/bin/solo-vps" maintenance ' + action + " solo"
+    cli = (archive.guest_cli("$HOME/" + executor, RELEASE) if executor in RELEASE
+           else '"$HOME/admin-candidate/bin/solo-vps"')
+    cmd = cli + " maintenance " + action + " solo"
     if version:
         need(version in RELEASE, "unverified release")
         cmd += ' --tag ' + version + ' --checkout "$HOME/' + version + '"'
@@ -96,6 +102,8 @@ def run(action, version=None, key=None, expected=None, *, executor="admin-candid
 
 
 def exercise(*, executor="admin-candidate", check_guidance=False):
+    if executor in RELEASE:
+        archive.checked(RELEASE)
     from functools import partial
     select = partial(run, executor=executor)
     old, new = RELEASE

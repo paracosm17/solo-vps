@@ -2,7 +2,7 @@
 
 This file records user-visible Solo VPS changes intended for tagged releases.
 
-Published versions are listed in [GitHub Releases](https://github.com/paracosm17/solo-vps/releases).
+Published versions are listed in [GitHub Releases](https://github.com/smisla-net/solo-vps/releases).
 
 ## [Unreleased]
 

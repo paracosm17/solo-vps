@@ -60,7 +60,7 @@ class PrepareSourceUpdateTests(unittest.TestCase):
         raise AssertionError(arguments)
 
     def resolver(self, tag):
-        return {**IDENTITY, "tag": tag}
+        return {**IDENTITY, "tag": tag, "repository": "smisla-net/solo-vps"}
 
     def verifier(self, source, tag, expected_commit=None):
         if expected_commit != COMMIT:
@@ -111,7 +111,7 @@ class PrepareSourceUpdateTests(unittest.TestCase):
         clone = next(call for call in self.git_calls if call[0] == "clone")
         self.assertIn("--no-checkout", clone)
         self.assertIn("--depth", clone)
-        self.assertEqual(clone[-2], "https://github.com/paracosm17/solo-vps.git")
+        self.assertEqual(clone[-2], "https://github.com/smisla-net/solo-vps.git")
         self.assertEqual(clone[-1], str(target))
         checkout = next(call for call in self.git_calls if call[0] == "-C" and "checkout" in call)
         self.assertEqual(checkout[-1], COMMIT)
@@ -123,7 +123,7 @@ class PrepareSourceUpdateTests(unittest.TestCase):
         self.assertEqual(candidate_state(self.current, "v0.2.8", resolver=self.resolver, verifier=self.verifier),
                          "SOURCE_STAGED")
         with self.assertRaises(SourceUpdateError):
-            candidate_state(self.current, "v0.2.8", resolver=lambda tag: {**IDENTITY, "commit": "e" * 40})
+            candidate_state(self.current, "v0.2.8", resolver=lambda tag: {**self.resolver(tag), "commit": "e" * 40})
 
     def test_reuses_only_its_own_complete_candidate_after_reverification(self):
         target = prepare_candidate(
@@ -145,21 +145,27 @@ class PrepareSourceUpdateTests(unittest.TestCase):
         self.assertFalse(any(call[0] == "clone" for call in self.git_calls))
 
     def test_transfer_preserves_completed_marker_and_uses_current_name_for_fresh_clones(self):
-        moved = lambda tag: dict(self.resolver(tag), repository="smisla-net/solo-vps")
-        for tag, resolver in (("v0.2.8", self.resolver), ("v0.2.9", moved)):
-            target = prepare_candidate(self.current, tag, git_runner=self.fake_git, release_resolver=resolver,
-                                       release_verifier=self.verifier)
-            clone = next(cmd for cmd in self.git_calls if cmd[0] == "clone")
-            self.assertEqual(clone[-2], "https://github.com/" + resolver(tag)["repository"] + ".git")
-            marker = self.parent / f".solo-vps-{tag}.candidate.json"
-            before = (marker.read_bytes(), marker.stat().st_ino)
-            self.assertEqual(json.loads(before[0])["repository"], IDENTITY["repository"])
-            self.git_calls.clear()
-            self.assertEqual(candidate_state(self.current, tag, resolver=moved, verifier=self.verifier), "SOURCE_STAGED")
-            self.assertEqual(prepare_candidate(self.current, tag, git_runner=self.fake_git,
-                                               release_resolver=moved, release_verifier=self.verifier), target)
-            self.assertFalse(any(cmd[0] == "clone" for cmd in self.git_calls))
-            self.assertEqual((marker.read_bytes(), marker.stat().st_ino), before)
+        tag = "v0.2.9"
+        target = prepare_candidate(self.current, tag, git_runner=self.fake_git, release_resolver=self.resolver,
+                                   release_verifier=self.verifier)
+        clone = next(cmd for cmd in self.git_calls if cmd[0] == "clone")
+        self.assertEqual(clone[-2], "https://github.com/smisla-net/solo-vps.git")
+        marker = self.parent / f".solo-vps-{tag}.candidate.json"
+        before = (marker.read_bytes(), marker.stat().st_ino)
+        self.assertEqual(json.loads(before[0])["repository"], IDENTITY["repository"])
+        self.git_calls.clear()
+        self.assertEqual(candidate_state(self.current, tag, resolver=self.resolver, verifier=self.verifier),
+                         "SOURCE_STAGED")
+        self.assertEqual(prepare_candidate(self.current, tag, git_runner=self.fake_git,
+                                           release_resolver=self.resolver, release_verifier=self.verifier), target)
+        self.assertFalse(any(cmd[0] == "clone" for cmd in self.git_calls))
+        self.assertEqual((marker.read_bytes(), marker.stat().st_ino), before)
+
+    def test_old_schema_key_is_not_a_download_target(self):
+        with self.assertRaises(SourceUpdateError):
+            prepare_candidate(self.current, "v0.2.8", git_runner=self.fake_git, release_resolver=lambda tag: IDENTITY)
+        self.assertFalse(any(cmd[0] == "clone" for cmd in self.git_calls))
+        self.assertEqual(list(self.parent.iterdir()), [self.current])
 
     def test_other_repository_is_refused_before_marker_and_clone(self):
         with self.assertRaises(SourceUpdateError):

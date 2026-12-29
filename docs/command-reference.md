@@ -58,20 +58,17 @@ From a full verified v2.1.1 checkout, `bin/solo-vps install --fetch` resolves th
 
 ### GitHub ownership change
 
-The official repository keeps GitHub ID `1385408074`. The v2.1.1 client checks that ID and the exact owner for `paracosm17/solo-vps` and `smisla-net/solo-vps`. The original name remains a compatibility key in registrations. Keep the original checkout, registration and reports. Finish pending operations with their original version.
+The official repository is [smisla-net/solo-vps](https://github.com/smisla-net/solo-vps), ID `1385408074`. New downloads from this branch require the `smisla-net` organization with ID `375163361`. Existing registrations and guides can retain the original name. Preserve them and the installed checkouts’ `origin` URLs. Finish pending operations with their original code.
 
-**Before the move**, a v2.1.0 controller can run `~/.local/bin/solo-vps install --fetch --tag v2.1.1 --commit "${COMMIT:?}"`. First set `COMMIT` to the full 40-character commit SHA from trusted release evidence. An annotated tag has its own SHA.
-
-**After the move**, an older client may reject the new address. On a Linux controller with Git, Python and PyYAML, set `SOLO_REPO_OWNER=smisla-net` and the verified `COMMIT`. For a source install before the move use `SOLO_REPO_OWNER=paracosm17`. Run the block in a private directory outside Git. The new path must be unused. Stop on error.
+A v2.1.0 client may reject the new address. To switch to the published v2.1.1 client, set `COMMIT` to the full 40-character commit SHA from trusted release evidence. An annotated tag has its own SHA. On a Linux controller with Git, Python and PyYAML, run the block in a private directory outside Git. The new path must be unused. Stop on error.
 
 ```bash
 (
   set -eu
   umask 077
-  case "${SOLO_REPO_OWNER:?}" in paracosm17|smisla-net) ;; *) exit 1 ;; esac
   test ! -e solo-vps-2.1.1 && test ! -L solo-vps-2.1.1 || exit 1
   git -c http.followRedirects=false clone --branch v2.1.1 --depth 1 \
-    "https://github.com/$SOLO_REPO_OWNER/solo-vps.git" solo-vps-2.1.1
+    "https://github.com/smisla-net/solo-vps.git" solo-vps-2.1.1
   cd solo-vps-2.1.1
   head=$(git rev-parse HEAD)
   test "$head" = "${COMMIT:?}"
@@ -83,7 +80,7 @@ The official repository keeps GitHub ID `1385408074`. The v2.1.1 client checks t
 
 Check `release` in the output of `~/.local/bin/solo-vps agent`. On a registered client `~/.local/bin/solo-vps versions --offline --json` should return `LOCAL_ONLY` with the original registered version.
 
-**Rollback order.** If the registration changed, first use the full v2.1.1 checkout to select the preserved v2.1.0 sibling with its original `paracosm17/solo-vps` URL. Approve a separate plan and check `maintenance status solo`, `status --json`, `next --json` and `diagnose --brief`. The v2.1.0 launcher rejects the new `origin` even offline. After the move use v2.1.1 for online release discovery and downloads.
+**Rollback order.** If the registration changed, first use the full v2.1.1 checkout to select the preserved v2.1.0 sibling with its original `origin` URL. Approve a separate plan and check `maintenance status solo`, `status --json`, `next --json` and `diagnose --brief`. The v2.1.0 launcher rejects the new `origin` even offline. After the move use v2.1.1 for online release discovery and downloads.
 
 To restore the v2.1.0 launcher, run `bin/solo-vps install --fetch --tag v2.1.0 --commit "${PREVIOUS:?}"` from the saved v2.1.1 checkout with the verified previous SHA.
 
@@ -282,7 +279,7 @@ Configure storage and credentials in the [restic guide](backups-restic.md) first
 
 ## Documentation
 
-On your workstation with Node.js 24, npm and Python, `make docs` starts a local preview. `make docs-build` builds COSS UI and runs `mkdocs build --strict` for all three languages. See [site development](https://github.com/paracosm17/solo-vps/blob/main/docs/documentation-site.md).
+On your workstation with Node.js 24, npm and Python, `make docs` starts a local preview. `make docs-build` builds COSS UI and runs `mkdocs build --strict` for all three languages. See [site development](https://github.com/smisla-net/solo-vps/blob/main/docs/documentation-site.md).
 
 ## Project validation
 

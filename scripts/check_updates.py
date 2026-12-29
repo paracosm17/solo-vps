@@ -4,10 +4,10 @@ from __future__ import annotations
 
 try:
     from scripts.coolify_release import load_release, load_defaults, variables
-    from scripts.operator_release import REPOSITORY, published_history
+    from scripts.operator_release import PUBLISHER, published_history
 except ModuleNotFoundError:
     from coolify_release import load_release, load_defaults, variables
-    from operator_release import REPOSITORY, published_history
+    from operator_release import PUBLISHER, published_history
 import argparse
 import json
 from pathlib import Path
@@ -17,7 +17,7 @@ import sys
 from urllib.request import Request, urlopen
 import yaml
 
-REPOSITORIES = {"solo-vps": REPOSITORY, "coolify": "coollabsio/coolify"}
+REPOSITORIES = {"solo-vps": PUBLISHER, "coolify": "coollabsio/coolify"}
 VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
 
 def version(value: str) -> tuple[int, ...]:
@@ -37,11 +37,13 @@ def select_release(items: object) -> dict:
     return {"version": item["tag_name"], "prerelease": bool(item.get("prerelease"))}
 
 def fetch_release(repository: str) -> dict:
-    if repository == REPOSITORY:
+    if repository == PUBLISHER:
         name, tags = published_history()
         selected = select_release([{"tag_name": tag} for tag in tags])
         selected["release_notes"] = f"https://github.com/{name}/releases/tag/{selected['version']}"
         return selected
+    if repository != REPOSITORIES["coolify"]:
+        raise ValueError("Unknown release source")
     request = Request(f"https://api.github.com/repos/{repository}/releases?per_page=100", headers={"Accept": "application/vnd.github+json", "User-Agent": "solo-vps-update-check"})
     with urlopen(request, timeout=15) as response:
         body = response.read(2_000_001)

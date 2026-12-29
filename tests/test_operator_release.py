@@ -27,7 +27,7 @@ TAG = "v0.2.8"
 COMMIT = "a" * 40
 
 
-def repository_row(name=REPOSITORY):
+def repository_row(name=ORG):
     owner_id, kind = (85677238, "User") if name == REPOSITORY else (375163361, "Organization")
     return dict(id=1385408074, name="solo-vps", full_name=name, private=False, visibility="public",
                 fork=False, disabled=False, archived=False,
@@ -45,7 +45,7 @@ class OperatorReleaseTests(unittest.TestCase):
         self.git("init", "-q")
         self.git("config", "user.name", "Release test")
         self.git("config", "user.email", "release@example.invalid")
-        self.git("remote", "add", "origin", f"https://github.com/{REPOSITORY}.git")
+        self.git("remote", "add", "origin", f"https://github.com/{ORG}.git")
         manifest = Path(__file__).resolve().parents[1] / "config/coolify-release.yml"
         (self.root / "config").mkdir()
         (self.root / "config/coolify-release.yml").write_bytes(manifest.read_bytes())
@@ -59,14 +59,14 @@ class OperatorReleaseTests(unittest.TestCase):
         self.secure_tree(self.root)
         self.responses = {
             BY_ID: repository_row(),
-            f"https://api.github.com/repos/{REPOSITORY}": repository_row(),
-            f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{TAG}": {
+            f"https://api.github.com/repos/{ORG}": repository_row(),
+            f"https://api.github.com/repos/{ORG}/releases/tags/{TAG}": {
                 "tag_name": TAG,
                 "draft": False,
                 "prerelease": False,
-                "html_url": f"https://github.com/{REPOSITORY}/releases/tag/{TAG}",
+                "html_url": f"https://github.com/{ORG}/releases/tag/{TAG}",
             },
-            f"https://api.github.com/repos/{REPOSITORY}/git/ref/tags/{TAG}": {
+            f"https://api.github.com/repos/{ORG}/git/ref/tags/{TAG}": {
                 "ref": f"refs/tags/{TAG}",
                 "object": {"type": "commit", "sha": self.commit},
             },
@@ -94,17 +94,8 @@ class OperatorReleaseTests(unittest.TestCase):
         body = self.responses[request.full_url]
         return io.BytesIO(json.dumps(body).encode("utf-8"))
 
-    def transfer(self):
-        self.responses = {url.replace(REPOSITORY, ORG): row for url, row in self.responses.items()}
-        self.responses[BY_ID] = repository_row(ORG)
-        self.responses[f"https://api.github.com/repos/{ORG}"] = repository_row(ORG)
-        for url, row in self.responses.items():
-            if "/releases/" in url:
-                row["html_url"] = row["html_url"].replace(REPOSITORY, ORG)
-
     def test_transfer_uses_live_owner_for_fetch_and_preserves_v1_identity(self):
         old = verify_release(self.root, TAG, self.commit, opener=self.opener)
-        self.transfer()
         self.assertEqual(resolve_release(TAG, opener=self.opener),
                          dict(repository=ORG, tag=TAG, commit=self.commit))
         self.assertEqual(verify_release(self.root, TAG, self.commit, opener=self.opener), old)
@@ -119,16 +110,26 @@ class OperatorReleaseTests(unittest.TestCase):
                 self.assertEqual(verify_release(self.root, TAG, self.commit, opener=self.opener), old)
                 self.assertEqual(self.git("remote", "get-url", "origin"), url)
 
+    def test_archived_identity_is_offline_only(self):
+        from scripts.operator_release import clone_url
+        with self.assertRaises(ReleaseError):
+            clone_url(REPOSITORY)
+        fetch = Mock(return_value=io.BytesIO(json.dumps(repository_row(REPOSITORY)).encode()))
+        with self.assertRaises(ReleaseError):
+            resolve_release(TAG, opener=fetch)
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(fetch.call_args.args[0].full_url, BY_ID)
+
     def test_repository_lookup_fails_closed_before_name_based_requests(self):
         row = repository_row()
         for change in (dict(id=1394654023), dict(id=float(row["id"])), dict(id=True), dict(id=None),
-                       dict(name="solo-vps-demo"), dict(full_name=ORG), dict(full_name="smisla-net/solo-vps/"),
+                       dict(name="solo-vps-demo"), dict(full_name=REPOSITORY), dict(full_name="smisla-net/solo-vps/"),
                        dict(full_name="other/solo-vps"), dict(full_name=[]), dict(visibility="private"),
                        dict(private=True), dict(archived=True), dict(disabled=True), dict(fork=True),
-                       dict(owner={}), dict(owner=dict(row["owner"], id=375163361)),
+                       dict(owner={}), dict(owner=dict(row["owner"], id=85677238)),
                        dict(owner=dict(row["owner"], id=float(row["owner"]["id"]))),
-                       dict(owner=dict(row["owner"], login="smisla-net")),
-                       dict(owner=dict(row["owner"], type="Organization"))):
+                       dict(owner=dict(row["owner"], login=REPOSITORY.split("/")[0])),
+                       dict(owner=dict(row["owner"], type="User"))):
             fetch = Mock(return_value=io.BytesIO(json.dumps(dict(row, **change)).encode()))
             with self.subTest(change=change), self.assertRaises(ReleaseError):
                 resolve_release(TAG, opener=fetch)
@@ -139,17 +140,16 @@ class OperatorReleaseTests(unittest.TestCase):
         good = json.dumps(repository_row()).encode()
         duplicate = io.BytesIO(b'{"id":1,' + good[1:])
         redirected = io.BytesIO(good)
-        redirected.url = f"https://api.github.com/repos/{REPOSITORY}"
+        redirected.url = f"https://api.github.com/repos/{ORG}"
         for response in (redirected, duplicate):
             with self.assertRaises(ReleaseError):
                 resolve_release(TAG, opener=Mock(return_value=response))
             self.assertTrue(response.closed)
 
     def test_name_reassignment_or_switch_mid_read_fails_closed(self):
-        self.transfer()
         root = f"https://api.github.com/repos/{ORG}"
-        for stale in (repository_row(), dict(repository_row(ORG), id=1394654023),
-                      dict(repository_row(ORG), owner=repository_row()["owner"])):
+        for stale in (repository_row(REPOSITORY), dict(repository_row(ORG), id=1394654023),
+                      dict(repository_row(ORG), owner=repository_row(REPOSITORY)["owner"])):
             self.responses[root] = stale
             with self.subTest(stale=stale), self.assertRaises(ReleaseError):
                 resolve_release(TAG, opener=self.opener)
@@ -171,7 +171,7 @@ class OperatorReleaseTests(unittest.TestCase):
         with self.assertRaises(ReleaseError):
             verify_checkout(self.root, self.commit)
         self.git("config", "--replace-all", "remote.origin.url", good)
-        self.git("config", "url.https://github.com/paracosm17/.insteadOf", "https://github.com/smisla-net/")
+        self.git("config", "url.https://github.com/rewritten/.insteadOf", "https://github.com/smisla-net/")
         with self.assertRaises(ReleaseError):
             verify_checkout(self.root, self.commit)
 
@@ -263,7 +263,7 @@ class OperatorReleaseTests(unittest.TestCase):
     def test_shallow_checkout_does_not_need_unavailable_commit_parents(self):
         shallow = self.parent_path / "shallow"
         self.git("clone", "-q", "--depth=1", "--branch", TAG, self.root.as_uri(), str(shallow))
-        self.git("-C", str(shallow), "remote", "set-url", "origin", f"https://github.com/{REPOSITORY}.git")
+        self.git("-C", str(shallow), "remote", "set-url", "origin", f"https://github.com/{ORG}.git")
         self.secure_tree(shallow)
         self.assertTrue((shallow / ".git/shallow").is_file())
         self.assertEqual(verify_release(shallow, TAG, opener=self.opener)["commit"], self.commit)
@@ -297,11 +297,11 @@ class OperatorReleaseTests(unittest.TestCase):
         self.git("tag", "-d", TAG)
         self.git("tag", "-a", TAG, "-m", "fixture release")
         annotated = self.git("rev-parse", f"refs/tags/{TAG}")
-        self.responses[f"https://api.github.com/repos/{REPOSITORY}/git/ref/tags/{TAG}"] = {
+        self.responses[f"https://api.github.com/repos/{ORG}/git/ref/tags/{TAG}"] = {
             "ref": f"refs/tags/{TAG}",
             "object": {"type": "tag", "sha": annotated},
         }
-        self.responses[f"https://api.github.com/repos/{REPOSITORY}/git/tags/{annotated}"] = {
+        self.responses[f"https://api.github.com/repos/{ORG}/git/tags/{annotated}"] = {
             "object": {"type": "commit", "sha": self.commit},
         }
         result = verify_release(self.root, TAG, opener=self.opener)
@@ -320,11 +320,11 @@ class OperatorReleaseTests(unittest.TestCase):
             {"tag_name": "v0.2.9-rc.1"},
         ):
             response = dict(self.responses[
-                f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{TAG}"
+                f"https://api.github.com/repos/{ORG}/releases/tags/{TAG}"
             ])
             response.update(changes)
             self.responses[
-                f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{TAG}"
+                f"https://api.github.com/repos/{ORG}/releases/tags/{TAG}"
             ] = response
             with self.subTest(changes=changes), self.assertRaises(ReleaseError):
                 verify_release(self.root, TAG, opener=self.opener)
@@ -360,7 +360,7 @@ class OperatorReleaseTests(unittest.TestCase):
             verify_release(self.root, TAG, opener=self.opener)
 
     def test_rejects_non_commit_reference_and_invalid_github_response(self):
-        self.responses[f"https://api.github.com/repos/{REPOSITORY}/git/ref/tags/{TAG}"] = {
+        self.responses[f"https://api.github.com/repos/{ORG}/git/ref/tags/{TAG}"] = {
             "ref": "refs/tags/v0.2.7",
             "object": {"type": "blob", "sha": "d" * 40},
         }
@@ -374,7 +374,7 @@ class OperatorReleaseTests(unittest.TestCase):
             "tag_name": TAG,
             "draft": False,
             "prerelease": False,
-            "html_url": f"https://github.com/{REPOSITORY}/releases/tag/{TAG}",
+            "html_url": f"https://github.com/{ORG}/releases/tag/{TAG}",
         }
         contents = {
             "path": "config/coolify-release.yml",
@@ -383,33 +383,30 @@ class OperatorReleaseTests(unittest.TestCase):
             "sha": blob_id,
             "content": __import__("base64").b64encode(manifest_bytes).decode(),
         }
-        self.responses[f"https://api.github.com/repos/{REPOSITORY}/releases/latest"] = latest
+        self.responses[f"https://api.github.com/repos/{ORG}/releases/latest"] = latest
         self.responses[
-            f"https://api.github.com/repos/{REPOSITORY}/contents/config/coolify-release.yml?ref={self.commit}"
+            f"https://api.github.com/repos/{ORG}/contents/config/coolify-release.yml?ref={self.commit}"
         ] = contents
         identity, manifest = target_release(opener=self.opener)
         self.assertEqual(identity["tag"], TAG)
         self.assertEqual(identity["commit"], self.commit)
         self.assertEqual(identity["manifest_sha256"], hashlib.sha256(manifest_bytes).hexdigest())
         self.assertEqual(identity["coolify_version"], manifest["version"])
-        self.transfer()
-        current, result = target_release(opener=self.opener)
-        self.assertEqual(current, dict(identity, repository=ORG))
-        self.assertEqual(result, manifest)
-        self.responses[f"https://api.github.com/repos/{ORG}"] = repository_row()
+        self.assertEqual(identity["repository"], ORG)
+        self.responses[f"https://api.github.com/repos/{ORG}"] = repository_row(REPOSITORY)
         with self.assertRaises(ReleaseError):
             target_release(TAG, opener=self.opener)
 
     def test_target_release_rejects_manifest_blob_mismatch(self):
         manifest_bytes = (Path(__file__).resolve().parents[1] / "config/coolify-release.yml").read_bytes()
-        self.responses[f"https://api.github.com/repos/{REPOSITORY}/releases/latest"] = {
+        self.responses[f"https://api.github.com/repos/{ORG}/releases/latest"] = {
             "tag_name": TAG,
             "draft": False,
             "prerelease": False,
-            "html_url": f"https://github.com/{REPOSITORY}/releases/tag/{TAG}",
+            "html_url": f"https://github.com/{ORG}/releases/tag/{TAG}",
         }
         self.responses[
-            f"https://api.github.com/repos/{REPOSITORY}/contents/config/coolify-release.yml?ref={self.commit}"
+            f"https://api.github.com/repos/{ORG}/contents/config/coolify-release.yml?ref={self.commit}"
         ] = {
             "path": "config/coolify-release.yml",
             "encoding": "base64",
@@ -442,7 +439,7 @@ class OperatorReleaseTests(unittest.TestCase):
     def test_api_errors_do_not_disclose_response_body(self):
         private = "private-github-response"
         error = HTTPError(
-            f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{TAG}",
+            f"https://api.github.com/repos/{ORG}/releases/tags/{TAG}",
             403,
             "Forbidden",
             {},

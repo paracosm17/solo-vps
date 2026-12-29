@@ -3,7 +3,7 @@
 ## Source and target
 
 - Existing maintained production VPS; operator-authorized direct test through the configured SSH alias. No new server, clone directory, or published-tag mutation.
-- Exact Solo VPS candidate source: `8c82ebf5dafc48a2c92958eca80bbd60a0fce5f7`, PR [#44](https://github.com/paracosm17/solo-vps/pull/44).
+- Exact Solo VPS candidate source: `8c82ebf5dafc48a2c92958eca80bbd60a0fce5f7`, PR [#44](https://github.com/smisla-net/solo-vps/pull/44).
 - Managed transition: Coolify **4.7.8 → 4.7.10**. Sentinel remains **1.1.5**; Traefik remains **3.7.16**.
 - See [source review](2026-11-29-coolify-4710-source.md) for official upstream changes, artifact hashes, no-migration finding and compatibility boundaries.
 

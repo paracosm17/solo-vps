@@ -137,16 +137,33 @@ python3 -Bu v21_backup.py recover
 
 ## 4 · Клиент и интерфейс · Client and UI · 客户端与界面
 
-На отдельном непривилегированном ПК с обеими ревизиями Git выполните команды из каталога лаборатории. Нужны локальные Playwright Core и Chrome. Для проверки кандидата подставляется только его тег. После публикации на точном коммите повторите с `--published`. Для смены регистрации используйте ещё одну чистую панель 24.04, подготовленную только через `guided` из раздела 1 на опубликованной ревизии. Выполните `python3 -Bu v21_fault.py published "$revision"`.
+Запускайте актуальный драйвер из чистой копии `main` под отдельной непривилегированной учётной записью. Нужны теги 2.0.0, 2.1.0 и 2.1.1, локальные Playwright Core и Chrome. Задайте `revision` независимо проверенным полным SHA 2.1.0. Сверка тегов идёт через организацию, загрузка через проверенный клиент 2.1.1. Для старых программ адрес и сверенные SHA воспроизводятся локально. Браузер проверяет интерфейс текущего дерева.
 
-Use an independent unprivileged client with both Git revisions. Run from the lab directory with local Playwright Core and Chrome. Only the candidate tag lookup is simulated before release. Repeat with `--published` at the exact published revision. For registered selection start another fresh 24.04 guest with only `guided` from section 1 at the published revision and run `python3 -Bu v21_fault.py published "$revision"`.
+Run the current driver from a clean `main` checkout on a separate unprivileged account with tags 2.0.0, 2.1.0 and 2.1.1, local Playwright Core and Chrome. Set `revision` to the independently verified full 2.1.0 commit. Tags are checked against the organization and downloads use the verified 2.1.1 bridge. Legacy programs receive the historical origin and verified tag results offline. The browser checks the current tree.
 
-在包含两个 Git 版本的独立非特权客户端上，使用本地 Playwright Core 和 Chrome，从实验目录执行命令。发布前仅模拟候选标签解析。发布后，在准确的发布提交上加 `--published` 复测。测试已注册版本切换时，在发布提交上新建 24.04 主机，仅执行第 1 节的 `guided`，然后运行 `python3 -Bu v21_fault.py published "$revision"`。
+请在独立的非特权账户中使用干净 `main` 副本中的当前驱动程序。需要 2.0.0、2.1.0 和 2.1.1 标签、本地 Playwright Core 及 Chrome。将 `revision` 设为独立核验的 2.1.0 完整提交 SHA。标签通过组织核验，下载使用已核验的 2.1.1 客户端。旧程序离线获取旧源标识和核验结果。浏览器检查当前版本的界面。
 
 ```bash
-revision=$(git rev-parse HEAD)
-python3 -Bu v21_client.py --new "$revision"
+python3 -Bu v21_client.py --new "$revision" --published
 CHROME=/usr/bin/google-chrome node v21_browser.cjs
+```
+
+Для отдельной проверки регистрации начните с нового пустого стенда по разделу 1. Вместо создания `candidate.bundle` и запуска двух ВМ выполните только следующие команды.
+
+For the separate registration check, start with a new marked lab as in section 1. Replace the `candidate.bundle` step and both VM starts with the commands below.
+
+单独验证注册时，按照第 1 节新建带标记的空环境。使用以下命令替代创建 `candidate.bundle` 和启动两台虚拟机的步骤。
+
+```bash
+python3 -Bu - "$revision" <<'PY'
+import sys
+import archive_source
+import v21_charts as charts
+revision = sys.argv[1]
+archive_source.bundle("v2.1.0", revision)
+charts.guided("24.04", "published", released=revision)
+PY
+python3 -Bu v21_fault.py published "$revision"
 ```
 
 ## 5 · Очистка · Cleanup · 清理

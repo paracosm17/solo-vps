@@ -1,6 +1,6 @@
 # Solo VPS product ideas
 
-The [delivery plan](ROADMAP.md) owns priorities and evidence. [README](README.md) describes what the owner can use today. This index keeps the 14 ideas from the [original founder proposal](https://github.com/paracosm17/solo-vps/blob/eb06c3d976d340ad96c3921b23753c7c3033a39b/BACKLOG.md) with their current scope. Development features require a working checkout until a release includes them.
+The [delivery plan](ROADMAP.md) owns priorities and evidence. [README](README.md) describes what the owner can use today. This index keeps the 14 ideas from the [original founder proposal](https://github.com/smisla-net/solo-vps/blob/eb06c3d976d340ad96c3921b23753c7c3033a39b/BACKLOG.md) with their current scope. Development features require a working checkout until a release includes them.
 
 ## First installation and regular use
 
@@ -29,4 +29,4 @@ The [delivery plan](ROADMAP.md) owns priorities and evidence. [README](README.md
 | OBS-01 | Self-hosted dashboards, metrics and logs | [Resource and recovery comparison](docs/operations/after-basic-setup.md) documented. Keep the managed option. A self-hosted stack stays deferred. |
 | OPS-01 | Simpler backups and external checks | [Guide off-site setup](docs/backups-restic.md) and [order the move rehearsal](docs/move.md) before a rehearsal. The [recovery worksheet](docs/operations/after-basic-setup.md) separates off-site access, restored data age and alert delivery. Test the provider path independently of the VPS. |
 | SHELL-01 | Optional terminal profiles | Keep interactive preferences independent of non-interactive automation. Deferred. |
-| OLD-01 | Earlier proposals | Retain the [original list](https://github.com/paracosm17/solo-vps/blob/eb06c3d976d340ad96c3921b23753c7c3033a39b/BACKLOG.md#4-other-retained-earlier-ideas) for future decisions. The maintained compute topology remains one VPS. |
+| OLD-01 | Earlier proposals | Retain the [original list](https://github.com/smisla-net/solo-vps/blob/eb06c3d976d340ad96c3921b23753c7c3033a39b/BACKLOG.md#4-other-retained-earlier-ideas) for future decisions. The maintained compute topology remains one VPS. |

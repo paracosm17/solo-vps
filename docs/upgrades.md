@@ -32,7 +32,7 @@ Updating Solo VPS source and updating Coolify are separate actions. Small review
 
 Solo VPS source is updated by opening a **new checkout of a reviewed release**, not by running `git pull` in the active checkout. Installation-specific config, inventory and encrypted operator state live outside the source tree, so both checkouts use the same persistent state.
 
-This procedure updates between published releases. Choose a target from [GitHub Releases](https://github.com/paracosm17/solo-vps/releases), then run the following in the **old checkout**, replacing the example with that published tag:
+This procedure updates between published releases. Choose a target from [GitHub Releases](https://github.com/smisla-net/solo-vps/releases), then run the following in the **old checkout**, replacing the example with that published tag:
 
 ```bash
 read -r -p 'Published Solo VPS tag: ' RELEASE_VERSION
@@ -111,7 +111,7 @@ Use the exact origin and target below. A newer announcement can include database
 
 **For maintainers.** From the development checkout, run `python3 -m scripts.review_coolify_source --help`. Supply a local copy of the official Coolify repository with both tags, their independently checked commit IDs and the newer tag. The offline report compares the current manifest target with that tag. It lists artifact hashes, migration changes and native adapter differences. Add `--json` for one machine-readable result. A successful comparison grants no installation approval. Review data changes, backups, HTTPS, API delivery and recovery on a disposable machine before changing the supported pair.
 
-**Release status: {{ solo_vps_coolify_qualification }}.** This revision reviews the patch transition shown below; realtime remains in-container Reverb. Read [the current evidence record](https://github.com/paracosm17/solo-vps/blob/main/{{ solo_vps_coolify_evidence }}) and [upstream release notes](https://github.com/coollabsio/coolify/releases/tag/v{{ solo_vps_coolify_target }}).
+**Release status: {{ solo_vps_coolify_qualification }}.** This revision reviews the patch transition shown below; realtime remains in-container Reverb. Read [the current evidence record](https://github.com/smisla-net/solo-vps/blob/main/{{ solo_vps_coolify_evidence }}) and [upstream release notes](https://github.com/coollabsio/coolify/releases/tag/v{{ solo_vps_coolify_target }}).
 
 Use Solo VPS upgrade commands below. The Coolify **Update** button and automatic upgrades bypass its checkpoint, reviewed artifact hashes and transaction/resume checks; they are not a qualified upgrade path for this installation.
 

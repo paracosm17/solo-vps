@@ -98,7 +98,7 @@ solo-vps diagnose --brief --result - < response.json
 
 ## 运维技能与从 v2.0.0 过渡
 
-从 [v2.1.1 发布页](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.1) 下载 `solo-vps-operator.zip` 和 `solo-vps-operator.zip.sha256` 到新目录。核对发布来源和校验和，然后列出压缩包内容。
+从 [v2.1.1 发布页](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1) 下载 `solo-vps-operator.zip` 和 `solo-vps-operator.zip.sha256` 到新目录。核对发布来源和校验和，然后列出压缩包内容。
 
 ```bash
 sha256sum -c solo-vps-operator.zip.sha256
