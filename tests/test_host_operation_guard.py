@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
+import hashlib
 import importlib.util
 import json
 import multiprocessing
@@ -80,6 +82,42 @@ class HostOperationGuardTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_stable_reader_checks_os_and_version_against_the_guided_session(self):
+        marker = b"e" * 32 + b"\n"
+        identity = dict(ubuntu="26.04", machine=hashlib.sha256(marker).hexdigest(), manifest="ok")
+        session = dict(identity=identity)
+        lease = types.SimpleNamespace(session=session, active={"schema": 1}, job=None, operation=None)
+        utils = types.ModuleType("ansible.module_utils")
+        utils.solo_vps_stable = types.SimpleNamespace(
+            ACTIVE="stable.json", JOB="job", RECOVERED="recovered",
+            lease=lambda **kw: contextlib.nullcontext(lease), active_release=lambda *args: "verified")
+        (self.directory / "stable.json").touch()
+        base = dict(version="4.7.10", artifacts={}, manifest_sha256="ok")
+
+        def read():
+            return _MODULE.stable_identity(base, str(self.path), owner_uid=os.getuid())
+
+        with patch.dict(sys.modules, {utils.__name__: utils}), patch.object(Path, "read_bytes", return_value=marker), \
+                patch.object(_MODULE.platform, "machine", return_value="x86_64") as arch, \
+                patch.object(_MODULE.platform, "freedesktop_os_release") as distro:
+            for version, codename in (("24.04", "noble"), ("26.04", "resolute")):
+                identity["ubuntu"] = version
+                release = dict(ID="ubuntu", VERSION_ID=version, VERSION_CODENAME=codename)
+                distro.return_value = release
+                self.assertEqual(read(), "verified")
+                for change in [dict(ID="debian"), dict(VERSION_ID="22.04"), dict(VERSION_CODENAME="wrong")]:
+                    distro.return_value = release | change
+                    self.assertEqual(read(), "invalid")
+            distro.return_value = release
+            arch.return_value = "aarch64"
+            self.assertEqual(read(), "invalid")
+            arch.return_value = "x86_64"
+            session["recovery"] = {}
+            self.assertEqual(read(), "invalid")
+            del session["recovery"]
+            identity["ubuntu"] = "24.04"
+            self.assertEqual(read(), "invalid")
 
     def test_recover_only_interrupted_child_not_its_guided_parent(self):
         guard = _GUARD_UTIL

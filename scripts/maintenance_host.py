@@ -141,6 +141,8 @@ def locked(write_access=False, *, allow_unpaired=False):
                     and not {"recovery", "edge", "connector"}.intersection(history["session"])
                     and (history["verification"] or {}).get("reason_code") == "OK", "GUIDED_REQUIRED")
             session = history["session"]
+            # A Stable panel upgrade does not qualify a new APT distribution.
+            require(session["identity"].get("ubuntu") == "24.04", "HOST_MISMATCH")
             host.check_identity(session)
             active = guard.read_private_json(fd, reservation.ACTIVE, 0)
             if active or reservation.ACTIVE in names:

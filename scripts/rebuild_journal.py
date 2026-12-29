@@ -168,6 +168,8 @@ def locked(write):
             session = history["session"]
             require(not {"recovery", "edge", "connector"}.intersection(session) and session["admin"] == "ops",
                     "GUIDED_REQUIRED")
+            # The isolated rebuild profile still requires the Noble base.
+            require(session["identity"].get("ubuntu") == "24.04", "HOST_MISMATCH")
             host.check_identity(session)
             job = maintenance.receipt()
             require(not job or job["state"] in ("CANCELLED", "VERIFIED"), "MAINTENANCE_PENDING")

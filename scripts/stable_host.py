@@ -165,8 +165,11 @@ def check_edge(admin):
 
 def check_identity(session):
     release = platform.freedesktop_os_release()
-    require(release.get("ID") == "ubuntu" and release.get("VERSION_ID") == "24.04"
-            and platform.machine() == "x86_64" and session["identity"]["ubuntu"] == "24.04"
+    version_id = release.get("VERSION_ID")
+    require(release.get("ID") == "ubuntu" and version_id in ("24.04", "26.04")
+            and release.get("VERSION_CODENAME") == {"24.04": "noble", "26.04": "resolute"}[version_id]
+            and platform.machine() == "x86_64" and session["identity"].get("ubuntu") == version_id
+            and ("recovery" not in session or version_id == "24.04")
             and session["identity"]["machine"] == setup_host.digest(Path("/etc/machine-id").read_bytes())
             and session["host"] in setup_host.usable_addresses()
             and setup_host.valid_domain(session["domain"])

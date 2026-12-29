@@ -115,9 +115,13 @@ def stable_identity(base, path: str = DEFAULT_PATH, *, owner_uid: int = 0):
                     return "invalid"
             identity = lease.session["identity"]
             os_info = platform.freedesktop_os_release()
+            version_id = os_info.get("VERSION_ID")
             if (not lease.active or type(lease.active["schema"]) is not int
-                    or os_info.get("ID") != "ubuntu" or os_info.get("VERSION_ID") != "24.04"
-                    or identity["ubuntu"] != "24.04" or identity["manifest"] != base["manifest_sha256"]
+                    or os_info.get("ID") != "ubuntu" or version_id not in ("24.04", "26.04")
+                    or os_info.get("VERSION_CODENAME") != {"24.04": "noble", "26.04": "resolute"}[version_id]
+                    or platform.machine() != "x86_64" or identity.get("ubuntu") != version_id
+                    or ("recovery" in lease.session and version_id != "24.04")
+                    or identity["manifest"] != base["manifest_sha256"]
                     or identity["machine"] != hashlib.sha256(Path("/etc/machine-id").read_bytes()).hexdigest()):
                 return "invalid"
             return stable.active_release(lease.active, lease.session, base["version"], base["artifacts"])

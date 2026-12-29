@@ -452,7 +452,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         self.guided_dashboard(replacement=replacement)
 
     def guided_platform(self):
-        require(self.version == "24.04", "The current Stable qualification requires Ubuntu 24.04.")
+        require(self.version in ("24.04", "26.04"), "The guided lab requires a reviewed Ubuntu image.")
         self.guided_source()
         self.guided_stage("prepare", "APPLIED")
         proof.exact_admin_login(self.admin, self.hosts, "ops", GUEST, "Independent workstation login")
@@ -486,7 +486,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         return result
 
     def stable(self):
-        require(self.version == "24.04" and (self.work / "commit").is_file(), "Missing guided source.")
+        require(self.version in ("24.04", "26.04") and (self.work / "commit").is_file(), "Missing guided source.")
         self.upload()
         plan = json.loads(self.stable_cli("--plan", "--json"))
         key = qualified_plan(plan)
@@ -509,6 +509,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         require(current["reason_code"] == "CURRENT" and current["installed"] == "4.7.11", "Stable drift.")
         self.check_app()
         self.ssh("cd /home/ops/solo-vps && make verify-coolify verify audit", timeout=1200)
+        (self.work / "stable-verified").write_text(current["installed"] + "\n")
         print("PASS Stable resume, current status and independent verification", flush=True)
 
     def postcheck(self):

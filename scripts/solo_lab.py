@@ -175,7 +175,8 @@ def evidence(root, step):
         stream.write(json.dumps(row, sort_keys=True) + "\n")
 
 
-def create(root, version):
+def create(root, version, *, memory_mib=6144):
+    require(memory_mib in (3584, 4096, 6144), "Unsupported guest memory.")
     work = root / "current"
     require(not os.path.lexists(work) and not os.path.lexists(root / ".guest"),
             "A lab already exists. Inspect it before destroying it.")
@@ -193,7 +194,7 @@ def create(root, version):
     seed(work, token)
     run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", base, work / "os.qcow2", "50G")
     run("qemu-system-x86_64", "-name", token, "-machine", "q35,accel=kvm", "-cpu", "host",
-        "-smp", "4", "-m", "6144", "-display", "none", "-monitor", "none",
+        "-smp", "4", "-m", str(memory_mib), "-display", "none", "-monitor", "none",
         "-drive", "file=os.qcow2,if=virtio,format=qcow2",
         "-drive", "file=seed.iso,if=virtio,format=raw,readonly=on",
         "-netdev", "user,id=wan,ipv6=off", "-device", "virtio-net-pci,netdev=wan,mac=52:54:00:57:11:01",
@@ -262,10 +263,10 @@ def platform_action(root, action, profile):
     elif action == "test-replay":
         if not (guest.work / "commit").exists():
             guest.replay()
-        elif guest.version == "26.04":
-            guest.guided_replay()
-        else:
+        elif (guest.work / "stable-verified").is_file():
             guest.stable_replay()
+        else:
+            guest.guided_replay()
     elif action == "test-guided":
         guest.guided()
     elif action == "test-wizard":
