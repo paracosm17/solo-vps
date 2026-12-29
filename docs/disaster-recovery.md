@@ -89,18 +89,13 @@ Do not overlay the old `/data/coolify` tree on top of a running fresh installati
 
 Use the original `backup.enc.yaml` and age key on the workstation to [deliver runtime credentials](backups-restic.md). On the replacement VPS, install the backup runtime and check access with `make backup-repository-adopt`. A repository access failure calls for checking the endpoint, host name and credentials. The repository already exists.
 
-On the replacement VPS, as the administrator in the project directory, create a fresh root-owned private staging directory. Use the same shell in step 5 so `RECOVERY_STAGING_ROOT` stays set.
+On the replacement VPS, open the project directory as the administrator. Choose a new name for each attempt. Ansible checks that the path is unused and creates a private root-owned directory with mode `0700`. If the command fails, stop and preserve any partial data for inspection. On success, use the same shell for step 5 so `RECOVERY_STAGING_ROOT` stays set.
 
 ```bash
-sudo install -d -o root -g root -m 0700 /var/tmp/solo-vps-disaster-recovery &&
-  RECOVERY_STAGING_ROOT=$(sudo mktemp -d /var/tmp/solo-vps-disaster-recovery/recovery-XXXXXXXX)
-```
-
-Once the new directory exists:
-
-```bash
-make backup-restore-staging RECOVERY_STAGING_ROOT="$RECOVERY_STAGING_ROOT" \
-  RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
+read -r RECOVERY_SUFFIX < /proc/sys/kernel/random/uuid &&
+  RECOVERY_STAGING_ROOT="/var/tmp/solo-vps-disaster-recovery/recovery-$RECOVERY_SUFFIX" &&
+  make backup-restore-staging RECOVERY_STAGING_ROOT="$RECOVERY_STAGING_ROOT" \
+    RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
 ```
 
 The command retains the latest fresh matching snapshot in this directory. Compare the printed snapshot identity and time with your Coolify backup records. If the chosen copy is stale, mismatched or missing essential files, stop and review your recovery inputs. Keep the staged files separate from `/data/coolify`.

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -19,6 +21,34 @@ class DisasterRecoveryContractTests(unittest.TestCase):
         self.assertIn("Ubuntu 26.04", docs)
         self.assertIn("Ubuntu 24.04", docs)
         self.assertIn("same Ubuntu LTS release", docs)
+
+    @unittest.skipUnless(Path("/proc/sys/kernel/random/uuid").is_file(), "Linux UUID source required")
+    def test_full_restore_example_leaves_directory_creation_to_ansible(self):
+        paths = set()
+        for suffix in ("", ".ru", ".zh"):
+            with self.subTest(suffix=suffix):
+                guide = (ROOT / f"docs/disaster-recovery{suffix}.md").read_text(encoding="utf-8")
+                snippets = re.findall(r"^```bash\n(.*?)\n```$", guide, re.M | re.S)
+                snippet, = (s for s in snippets if "make backup-restore-staging " in s)
+                self.assertNotIn("mktemp -d /var/tmp/solo-vps-disaster-recovery", guide)
+                # Only shell builtins are available. No Ansible, sudo or real restore.
+                stub = "make() { printf '%s\\n' \"$@\"; }\n"
+                with tempfile.TemporaryDirectory() as folder:
+                    output = subprocess.run(
+                        ["/bin/bash", "--noprofile", "--norc", "-eu", "-c",
+                         stub + snippet + '\nprintf "%s\\n" "$RECOVERY_STAGING_ROOT"'],
+                        env={"PATH": folder}, cwd=folder, stdin=subprocess.DEVNULL, timeout=10,
+                        capture_output=True, text=True, check=True,
+                    )
+                    self.assertFalse(list(Path(folder).iterdir()))
+                command, target, consent, retained = output.stdout.splitlines()
+                self.assertEqual(command, "backup-restore-staging")
+                self.assertEqual(target, "RECOVERY_STAGING_ROOT=" + retained)
+                self.assertRegex(retained, r"^/var/tmp/solo-vps-disaster-recovery/recovery-[0-9a-f-]{36}$")
+                self.assertEqual(consent, "RECOVERY_STAGING_CONFIRM="
+                                 "I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY")
+                paths.add(retained)
+        self.assertEqual(len(paths), 3)
 
     def copy_repo_slice(self, target: Path) -> None:
         for rel in (

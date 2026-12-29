@@ -89,18 +89,13 @@ make platform
 
 На компьютере возьмите исходные `backup.enc.yaml` и ключ age и [передайте учётные данные](backups-restic.md). На новом VPS установите службу копирования и проверьте доступ командой `make backup-repository-adopt`. При ошибке сверяйте адрес хранилища, имя сервера и учётные данные. Репозиторий уже существует.
 
-На новом VPS откройте каталог проекта под администратором и создайте новую закрытую временную папку с владельцем root. Для шага 5 оставайтесь в том же терминале, чтобы сохранить `RECOVERY_STAGING_ROOT`.
+На новом VPS откройте каталог проекта под администратором. Выберите новое имя для каждой попытки. Ansible проверит, что путь свободен, и сам создаст закрытый каталог с владельцем root и правами `0700`. При ошибке остановитесь и сохраните частично восстановленные данные для разбора. После успеха оставайтесь в том же терминале для шага 5, чтобы сохранить `RECOVERY_STAGING_ROOT`.
 
 ```bash
-sudo install -d -o root -g root -m 0700 /var/tmp/solo-vps-disaster-recovery &&
-  RECOVERY_STAGING_ROOT=$(sudo mktemp -d /var/tmp/solo-vps-disaster-recovery/recovery-XXXXXXXX)
-```
-
-После создания папки выполните:
-
-```bash
-make backup-restore-staging RECOVERY_STAGING_ROOT="$RECOVERY_STAGING_ROOT" \
-  RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
+read -r RECOVERY_SUFFIX < /proc/sys/kernel/random/uuid &&
+  RECOVERY_STAGING_ROOT="/var/tmp/solo-vps-disaster-recovery/recovery-$RECOVERY_SUFFIX" &&
+  make backup-restore-staging RECOVERY_STAGING_ROOT="$RECOVERY_STAGING_ROOT" \
+    RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
 ```
 
 Команда сохраняет в этой папке последний свежий снимок, соответствующий настройкам. Сопоставьте выведенные идентификатор и время с записями к копии Coolify. Если снимок устарел, относится к другой копии или в нём нет важных файлов, остановитесь и проверьте исходные данные. Держите подготовленные файлы отдельно от `/data/coolify`.
