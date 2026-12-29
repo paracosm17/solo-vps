@@ -101,8 +101,14 @@ Run the following once from the controller. Each guest uses a new bucket. The `t
 在控制端执行以下命令一次。每台新虚拟机使用新存储桶。`timer` 步骤只在虚拟机的 `/run` 中临时修改调度。`partial` 在测试进程中模拟导出错误，并拦截任何删除快照的尝试。失败时检查实际状态，切勿盲目重试初始化。
 
 ```bash
-python3 -Bu v21_backup.py vault provision wizard rerun timer recover partial
+python3 -Bu v21_backup.py vault provision wizard rerun timer recover partial lease
 ```
+
+`lease` запускает установленный Restic с вымышленной описью и отдельным HTTP-ответчиком на loopback. До ответа проверка имитирует отказ родителя и закрывает его дескриптор, проверяет занятую блокировку, завершает только тестового потомка и проверяет снятие блокировки.
+
+`lease` runs the installed Restic with synthetic evidence and a separate loopback HTTP stub. Before any response the test simulates a supervisor error, closes its descriptor, checks contention, stops only the test child and verifies release.
+
+`lease` 使用已安装的 Restic、合成记录和独立回环 HTTP 端点。在响应前模拟父进程异常，关闭其描述符，验证锁仍被占用，仅终止测试子进程并核对锁已释放。
 
 ### Недельная выборка · One week of samples · 一周样本
 

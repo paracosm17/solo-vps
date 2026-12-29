@@ -274,8 +274,80 @@ print('verified')
     print("PASS incomplete snapshot, no forget, exact older ID, isolated chart recovery and fresh complete point")
 
 
+def lease():
+    """Use a real Restic child with synthetic evidence and a blocked loopback HTTP response."""
+    import v17_agent
+    v17_agent.real_guest()
+    result = installed("""
+from dataclasses import replace
+from datetime import datetime, timezone
+import socket
+from unittest.mock import patch
+
+def check_child(charts_only):
+    fake = {name: 'lab-placeholder' for name in ('RESTIC_PASSWORD', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY')}
+    evidence = rt['SnapshotEvidence']('a'*64, datetime.now(timezone.utc), 0, '/test/host.sqlite')
+    child = peer = None
+    def disconnect(cmd, **opts):
+        nonlocal child, peer
+        assert cmd[1] == 'restore' and len(opts['pass_fds']) == 1
+        opts.pop('timeout')
+        opts.pop('check')
+        child = subprocess.Popen(cmd, **opts)
+        peer, addr = block.accept()
+        assert addr[0] == '127.0.0.1'
+        peer.settimeout(10)
+        assert peer.recv(4, socket.MSG_WAITALL) in (b'GET ', b'HEAD')
+        raise InterruptedError('simulated supervisor exit')
+
+    with socket.create_server(('127.0.0.1', 0)) as block, tempfile.TemporaryDirectory(dir=parent) as folder:
+        block.settimeout(15)
+        target = Path(folder)
+        private = replace(config, repository='rest:http://127.0.0.1:%d/' % block.getsockname()[1])
+        proof = 'latest_snapshot' if charts_only else 'require_fresh_snapshot'
+        try:
+            with patch.dict(rt['restore_charts'].__globals__, {proof:lambda *args, **kwargs:evidence}):
+                try:
+                    if charts_only:
+                        rt['restore_charts'](private, fake, evidence.snapshot_id, target, runner=disconnect)
+                    else:
+                        rt['restore_staging'](private, fake, target=target, runner=disconnect,
+                                              confirmation=rt['RECOVERY_STAGING_CONFIRMATION'])
+                except InterruptedError:
+                    assert child.poll() is None and not any(target.iterdir())
+                else:
+                    raise AssertionError('interruption missing')
+            try:
+                with rt['staging_lease'](target):
+                    raise AssertionError('lease lost')
+            except rt['ResticRuntimeError'] as busy:
+                assert str(busy) == 'STAGING_BUSY' and child.poll() is None
+        finally:
+            if child is not None:
+                if child.poll() is None:
+                    child.terminate()
+                try:
+                    child.communicate(timeout=8)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.communicate(timeout=4)
+            if peer is not None:
+                peer.close()
+        with rt['staging_lease'](target) as recheck:
+            assert recheck() >= 0
+
+parent = rt['RECOVERY_STAGING_PARENT']
+parent.mkdir(mode=0o700, exist_ok=True)
+for charts_only in (False, True):
+    check_child(charts_only)
+print('retained')
+""")
+    check(result == b"retained\n", "lost restore descriptor")
+    print("PASS both empty targets held by Restic after supervisor cleanup, then available after exit")
+
+
 if __name__ == "__main__":
     check(not sys.flags.optimize and sys.argv[1:], "actions and assertions required")
     for action in sys.argv[1:]:
         {"vault": vault, "provision": provision, "wizard": wizard, "rerun": rerun, "recover": recover,
-         "timer": timer, "partial": partial}[action]()
+         "timer": timer, "partial": partial, "lease": lease}[action]()
