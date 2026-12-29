@@ -67,7 +67,7 @@ Coolify 的通知只表明官方发布了新版本。通过 **Reviewed** 更新�
 
 ## 2. 选择发布版本并准备恢复
 
-打开 [Solo VPS GitHub Releases](https://github.com/paracosm17/solo-vps/releases)。查看支持的升级起点、变更的组件及所需操作。当前版本不在支持列表中时，请按文档列出的中间版本逐步更新。
+打开 [Solo VPS GitHub Releases](https://github.com/smisla-net/solo-vps/releases)。查看支持的升级起点、变更的组件及所需操作。当前版本不在支持列表中时，请按文档列出的中间版本逐步更新。
 
 更改运行环境之前，完成以下准备。
 
@@ -145,7 +145,7 @@ make verify-coolify
 
 这次从 4.7.8 开始的升级只涉及 Coolify，无需更换 Sentinel、代理、端口或 Compose 文件，也没有数据库迁移。保留现有的事务记录、检查点和继续升级流程。恢复应用部署前，验证 Coolify、PostgreSQL、Redis、Sentinel 和代理状态。
 
-受管理的生产主机记录对 4.7.8 → 4.7.10 的平台更新提供了范围有限的 V5 证据。它不涵盖全新安装的 V4 检查、特定应用的 API 或部署基本验证，也不涵盖独立恢复。 [4.7.10 源码审核](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-11-29-coolify-4710-source.md) · [上游 4.7.9](https://github.com/coollabsio/coolify/releases/tag/v4.7.9) · [上游 4.7.10](https://github.com/coollabsio/coolify/releases/tag/v4.7.10) · [生产主机验证记录](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-11-29-coolify-4710-production.md)
+受管理的生产主机记录对 4.7.8 → 4.7.10 的平台更新提供了范围有限的 V5 证据。它不涵盖全新安装的 V4 检查、特定应用的 API 或部署基本验证，也不涵盖独立恢复。 [4.7.10 源码审核](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-11-29-coolify-4710-source.md) · [上游 4.7.9](https://github.com/coollabsio/coolify/releases/tag/v4.7.9) · [上游 4.7.10](https://github.com/coollabsio/coolify/releases/tag/v4.7.10) · [生产主机验证记录](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-11-29-coolify-4710-production.md)
 
 对于 **4.7.3 → 4.7.8**，直接升级到 4.7.8，无需先安装 4.7.7。4.7.6 和 4.7.7 更新了 PHP、nginx 和 Node.js 的安全依赖，并限制 PHP-FPM 只能通过容器内的回环地址访问。更新后的生产 Compose 配置为 Redis 启用身份验证，并为 PostgreSQL 明确定义健康检查。Solo VPS 会在升级完成前验证这两个控制平面容器。Sentinel 保持 **1.1.5**（两个已审核的 x86_64 镜像标识），Traefik 保持 **3.7.16**，无需另行升级代理。
 
@@ -156,7 +156,7 @@ make verify-coolify
 - 公开 PR 预览不再收到解析为生产值的变量。请为预览设置独立值。Compose 也更改了从仓库处理 `env_file` 和 `include` 的方式。下次部署时验证 Compose 应用。该 include 功能需要 Compose 2.25 或更高版本，Solo VPS 自己的控制平面不依赖它。
 - 确认自定义 API 客户端适配更严格的秘密访问限制及新的 Compose 校验（422），并核对受邀账户的单点登录关联和各数据库独立的备份保留策略。已有的一键部署服务继续使用原有镜像。
 
-生产主机记录对观察到的 4.7.3 → 4.7.8 更新提供了范围有限的 V5 证据，另需验证全新安装、特定应用部署及恢复。 [源码审核](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-11-26-coolify-478-source.md) · [上游 4.7.8 发布版](https://github.com/coollabsio/coolify/releases/tag/v4.7.8) · [生产主机验证记录](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-11-26-coolify-478-production.md)
+生产主机记录对观察到的 4.7.3 → 4.7.8 更新提供了范围有限的 V5 证据，另需验证全新安装、特定应用部署及恢复。 [源码审核](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-11-26-coolify-478-source.md) · [上游 4.7.8 发布版](https://github.com/coollabsio/coolify/releases/tag/v4.7.8) · [生产主机验证记录](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-11-26-coolify-478-production.md)
 
 对于旧版 **4.6.0 → 4.7.3**，从 Coolify 4.7.0 开始，新的推送会自动取消队列中已过时的 **Webhook 部署**。Solo VPS 已有的 GitHub Actions API 部署和镜像回滚不会自动取消；`/api/v1/deploy` 的默认值是 `cancel_previous=none`。如果需要保留每个排队构建，在**升级后、恢复 Webhook 推送前**，到对应应用的 `Advanced → Deployment` 中禁用队列任务自动取消功能。API 字段是 `is_auto_cancel_queued_deployments_enabled`。在了解影响之前，不要启用取消正在构建的部署。
 

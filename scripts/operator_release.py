@@ -31,10 +31,10 @@ else:
 # Stable key in schema v1 registrations, custody manifests and candidate receipts.
 # This field is part of existing fingerprints. Never use it as a network locator.
 REPOSITORY = "paracosm17/solo-vps"
+PUBLISHER = "smisla-net/solo-vps"
 REPOSITORY_ID = 1385408074
 REPOSITORY_OWNERS = {
-    REPOSITORY: (85677238, "User"),
-    "smisla-net/solo-vps": (375163361, "Organization"),
+    PUBLISHER: (375163361, "Organization"),
 }
 GITHUB_API = "https://api.github.com"
 TAG_PATTERN = re.compile(r"v?(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
@@ -170,9 +170,12 @@ def _verify_origin(source: Path) -> None:
     # Require one literal fetch URL. Git expands insteadOf for remote get-url.
     raw = _git_bytes(source, "config", "--null", "--get-all", "remote.origin.url")
     effective = _git_bytes(source, "remote", "get-url", "--all", "origin")
-    for name in REPOSITORY_OWNERS:
-        for url in (clone_url(name), clone_url(name).removesuffix(".git")):
-            if raw == url.encode() + b"\0" and effective == url.encode() + b"\n":
+    # Old registrations name an immutable checkout. Recognise that origin
+    # offline only. It must never pass clone_url or publisher discovery.
+    for name in (*REPOSITORY_OWNERS, REPOSITORY):
+        for suffix in ("", ".git"):
+            url = f"https://github.com/{name}{suffix}".encode()
+            if raw == url + b"\0" and effective == url + b"\n":
                 return
     raise ReleaseError("registered source origin is not the canonical Solo VPS repository")
 

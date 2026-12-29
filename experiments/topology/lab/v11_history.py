@@ -25,7 +25,7 @@ def register(recovered):
     guest(f"""
 src="$HOME/reader-old"
 if ! test -e "$src"; then
-    git clone --depth 1 --branch v0.5.0 https://github.com/paracosm17/solo-vps.git "$src"
+    git clone --depth 1 --branch v0.5.0 https://github.com/smisla-net/solo-vps.git "$src"
 fi
 test "$(git -C "$src" rev-parse HEAD)" = {LEGACY}
 test -f "$HOME/.ssh/id_ed25519"

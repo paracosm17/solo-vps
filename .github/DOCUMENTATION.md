@@ -94,14 +94,14 @@ When user feedback exposes a missing command or ambiguous UI location, correct t
 
 ## Publication
 
-The public site is [docs.solo-vps.smisla.net](https://docs.solo-vps.smisla.net/). GitHub Pages serves redirects for old article bookmarks only. Each redirect has a fixed destination and preserves the section anchor in browsers with JavaScript enabled. Query strings are discarded.
+The public site is [docs.solo-vps.smisla.net](https://docs.solo-vps.smisla.net/).
 
 1. Preview the reviewed revision with `make docs-build DOCS_SITE_DIR="$PWD/site"` and the browser check in [the build guide](../docs/documentation-site.md). Use only `documentation-<commit>` from the successful Documentation push run on `main` for the exact revision when publishing the website or release ZIP. Verify the downloaded archive against the run digest. The workflow adds both licenses, the UI notice and the source reference before computing the revision marker. Extract into a new empty `site/` directory.
 2. Publish only the contents of the extracted `site/` to the dedicated Cloudflare Workers Static Assets project, using [direct upload](https://developers.cloudflare.com/workers/static-assets/direct-upload/) with directory indexes, trailing slashes and a real 404 page. Keep credentials outside the repository. Record the deployed version and previous version for rollback.
-3. Check HTTPS, the three home pages, search, deep links, canonical URLs and a missing path on the public domain. Revert to the previous Worker version if a check fails. Confirm legacy bookmark redirects separately. A successful GitHub workflow alone does not publish the Cloudflare site.
-4. Only after the new site is live, run the Documentation workflow manually on the same main revision. Supply the numeric ID of the successful push run as `build_run`. Keep the Worker unchanged until activation finishes. The workflow downloads the original artifact, compares the public marker, every article, scripts, styles, fonts, the sitemap and search index and checks the 404 body. A mismatch leaves the previous bookmarks in place. The compressed sitemap is an optional duplicate.
+3. Check HTTPS, the three home pages, search, deep links, canonical URLs and a missing path on the public domain. Revert to the previous Worker version if a check fails.
+4. Run `python3 scripts/docs_site.py site --revision "$GITHUB_SHA" --verify-live` with the extracted artifact and its exact commit. This compares both revision markers, articles, styles, scripts, fonts, the sitemap, search and the 404 body. The compressed sitemap is an optional duplicate. Record regional reachability separately. A failed check requires restoring the previous Worker version and verifying that version against its own artifact.
 
-For the initial move, deploy and validate the reviewed site before merging the new public links. Keep the original Pages revision and an offline copy of the public build. To recover during a Cloudflare outage, restore the last known-good pre-migration site URL and full-site Pages workflow together in a reviewed revert on main. Check the resulting legacy links before resuming the migration. For a content regression, use the previous Worker deployment with the corresponding verified bookmarks. A regional reachability check remains separate from hosted CI.
+The workflow produces one artifact for the studio domain. Publication requires a separate approved operation.
 
 Use this host-specific Workers Static Assets `_headers` setting in `assets.config` on every deployment. It keeps HTML byte-identical in regions with automatic analytics injection. Leave zone-wide settings untouched.
 

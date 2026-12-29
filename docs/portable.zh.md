@@ -4,7 +4,7 @@
 
 ## 检查兼容性
 
-此实验流程适用于使用[服务模板](https://github.com/paracosm17/solo-vps/blob/v2.1.1/templates/portable/compose.yaml)的应用。现有应用如采用不同布局，请先[清点部署内容](move.md)。现有部署的初次导入、环境变量、路由和后台任务需要单独处理。
+此实验流程适用于使用[服务模板](https://github.com/smisla-net/solo-vps/blob/v2.1.1/templates/portable/compose.yaml)的应用。现有应用如采用不同布局，请先[清点部署内容](move.md)。现有部署的初次导入、环境变量、路由和后台任务需要单独处理。
 
 - 已验证的组合是通过向导安装并更新到 Stable Coolify 4.7.13 的 Ubuntu 24.04 amd64 主机，以及该面板中[已注册](nodes.md)的[工作节点](workers.md)。不适用于 Mini、入口服务器或其他主机配置。分别检查工作节点和面板，先完成所有主机操作。
 - 只允许一个受信任的前台 Web 进程，UID 和 GID 均为 `10001`。镜像须有 Python 3、`/usr/bin/psql`、只读根文件系统和模板中的两个挂载。`GET http://127.0.0.1:8080/health` 须返回 HTTP 200，正文恰为 `ready`。迁移期间禁止其他写入、公网端口、后台任务、自动迁移及表结构变更。

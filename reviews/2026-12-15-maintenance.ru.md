@@ -4,20 +4,20 @@
 
 ## Что можно рассмотреть независимо
 
-Базовый коммит для патчей — [опубликованный v0.2.9](https://github.com/paracosm17/solo-vps/commit/51b33cff8a9afdd4c653916e7c45ba93eff80bd1). Контрольные идентификаторы ниже относятся к Git-деревьям после каждого шага. Каждый следующий патч рассчитан на результат предыдущего.
+Базовый коммит для патчей — [опубликованный v0.2.9](https://github.com/smisla-net/solo-vps/commit/51b33cff8a9afdd4c653916e7c45ba93eff80bd1). Контрольные идентификаторы ниже относятся к Git-деревьям после каждого шага. Каждый следующий патч рассчитан на результат предыдущего.
 
 | Порядок | Исходное предложение и результат | Префикс дерева |
 | --- | --- | --- |
-| 01 | [#45](https://github.com/paracosm17/solo-vps/pull/45). Сохранена [запись о публикации и установленном теге](2026-11-29-release-029-publication.md). Объект тега, коммит и дерево совпали с записью. | `79a1f9c944` |
-| 02 | [#1](https://github.com/paracosm17/solo-vps/pull/1) и [#2](https://github.com/paracosm17/solo-vps/pull/2). Только сборка документации использует [checkout v7](https://github.com/actions/checkout/releases/tag/v7.0.0) и [upload-pages-artifact v5](https://github.com/actions/upload-pages-artifact/releases/tag/v5.0.0). Шаблон CI приложений сохранён. | `eae46b7f87` |
-| 03 | [#37](https://github.com/paracosm17/solo-vps/pull/37). Базовый образ примера `python:3.13.18-slim-bookworm` и обе страницы о зависимостях. | `ea52f46afe` |
-| 04 | [#5](https://github.com/paracosm17/solo-vps/pull/5) и [#4](https://github.com/paracosm17/solo-vps/pull/4). [ansible-core 2.21.4](https://github.com/ansible/ansible/blob/v2.21.4/changelogs/CHANGELOG-v2.21.rst) в обоих окружениях, [ansible-lint 26.8.0](https://github.com/ansible/ansible-lint/releases/tag/v26.8.0) только для QA. Добавлена проверка совпадения версий при установке и в исходниках. | `b18c1dbcb5` |
-| 05 | [#46](https://github.com/paracosm17/solo-vps/pull/46), первая часть. Поддержка Ubuntu 26.04 и 24.04 поверх v0.2.9, с исправленными ссылками на выпуск и актуальной версией Coolify. | `58265cb958` |
+| 01 | [#45](https://github.com/smisla-net/solo-vps/pull/45). Сохранена [запись о публикации и установленном теге](2026-11-29-release-029-publication.md). Объект тега, коммит и дерево совпали с записью. | `79a1f9c944` |
+| 02 | [#1](https://github.com/smisla-net/solo-vps/pull/1) и [#2](https://github.com/smisla-net/solo-vps/pull/2). Только сборка документации использует [checkout v7](https://github.com/actions/checkout/releases/tag/v7.0.0) и [upload-pages-artifact v5](https://github.com/actions/upload-pages-artifact/releases/tag/v5.0.0). Шаблон CI приложений сохранён. | `eae46b7f87` |
+| 03 | [#37](https://github.com/smisla-net/solo-vps/pull/37). Базовый образ примера `python:3.13.18-slim-bookworm` и обе страницы о зависимостях. | `ea52f46afe` |
+| 04 | [#5](https://github.com/smisla-net/solo-vps/pull/5) и [#4](https://github.com/smisla-net/solo-vps/pull/4). [ansible-core 2.21.4](https://github.com/ansible/ansible/blob/v2.21.4/changelogs/CHANGELOG-v2.21.rst) в обоих окружениях, [ansible-lint 26.8.0](https://github.com/ansible/ansible-lint/releases/tag/v26.8.0) только для QA. Добавлена проверка совпадения версий при установке и в исходниках. | `b18c1dbcb5` |
+| 05 | [#46](https://github.com/smisla-net/solo-vps/pull/46), первая часть. Поддержка Ubuntu 26.04 и 24.04 поверх v0.2.9, с исправленными ссылками на выпуск и актуальной версией Coolify. | `58265cb958` |
 | 06 | Вторая часть #46. CLI для работающего сервера, отдельная регистрация, версия, статус, история, предварительный план, опись переезда, отчёт для агента и документация. | `02145e537d` |
 
 В пакете для рассмотрения нет мастера первоначальной установки, контроллера изменения прокси или экспериментального адаптера PHP. Проверена идентичность исходному `main` манифеста Coolify и сценариев установки, обновления, продолжения обновления, восстановления панели и обновления прокси. Регистрация, создание локальной описи и подтверждение `NO_OP` по-прежнему могут менять состояние контроллера. Применение обновлений на VPS через CLI недоступно.
 
-Полная рабочая версия отдельно включает мастер, экспериментальные компоненты из исходной ветки и [инструмент сравнения Coolify](2026-12-15-coolify-4711-source.ru.md). В [списке предложений основателя](../BACKLOG.md) сохранены 14 направлений из [#43](https://github.com/paracosm17/solo-vps/pull/43). Статус работ взят из текущей ветки. Старый ROADMAP из #43 не переносился.
+Полная рабочая версия отдельно включает мастер, экспериментальные компоненты из исходной ветки и [инструмент сравнения Coolify](2026-12-15-coolify-4711-source.ru.md). В [списке предложений основателя](../BACKLOG.md) сохранены 14 направлений из [#43](https://github.com/smisla-net/solo-vps/pull/43). Статус работ взят из текущей ветки. Старый ROADMAP из #43 не переносился.
 
 ## Что проверено
 

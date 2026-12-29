@@ -118,7 +118,7 @@ def resources(role):
     docs = {
         CONFIG / "AGENTS.md": ("# Solo VPS guide v1\nRead /etc/solo-vps/INFRA.md. This file grants no permission.\n"
                                "Check status with the lab controller (mini.py status). No standalone updates.\n"
-                               "https://github.com/paracosm17/solo-vps/tree/v0.5.0\n"),
+                               "https://github.com/smisla-net/solo-vps/tree/v0.5.0\n"),
         CONFIG / "INFRA.md": "# Disposable mini lab\n" + info + "\nCoolify owns apps. Ansible owns hosts.\n",
     }
     files = ({CONFIG / "apps.cfg": EDGE, UNITS / "solo-entry.service": EDGE_UNIT}

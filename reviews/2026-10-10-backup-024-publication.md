@@ -1,10 +1,10 @@
 # v0.2.4 publication and bounded installed-tag evidence
 
-Date: 2026-10-10. Published annotated tag: `v0.2.4`, commit `2748df373282ca77c191f9037b4b2da5837c7295`. [Release](https://github.com/paracosm17/solo-vps/releases/tag/v0.2.4); [PR #27](https://github.com/paracosm17/solo-vps/pull/27).
+Date: 2026-10-10. Published annotated tag: `v0.2.4`, commit `2748df373282ca77c191f9037b4b2da5837c7295`. [Release](https://github.com/smisla-net/solo-vps/releases/tag/v0.2.4); [PR #27](https://github.com/smisla-net/solo-vps/pull/27).
 
 ## Publication gates
 
-The candidate passed focused backup tests, source checks, strict EN/RU documentation build, pinned real Ansible QA, clean release dry-run and independent security/recovery review. On the merged release commit, [required fast-source](https://github.com/paracosm17/solo-vps/actions/runs/38034071777) and [Pages publication](https://github.com/paracosm17/solo-vps/actions/runs/38034071759) passed. Exact merged-head `release-dry-run` with pinned QA passed; Gitleaks scanned all 88 locally reachable revisions with no leaks. The release tag was then published with the prepared notes, without changing platform pins.
+The candidate passed focused backup tests, source checks, strict EN/RU documentation build, pinned real Ansible QA, clean release dry-run and independent security/recovery review. On the merged release commit, [required fast-source](https://github.com/smisla-net/solo-vps/actions/runs/38034071777) and [Pages publication](https://github.com/smisla-net/solo-vps/actions/runs/38034071759) passed. Exact merged-head `release-dry-run` with pinned QA passed; Gitleaks scanned all 88 locally reachable revisions with no leaks. The release tag was then published with the prepared notes, without changing platform pins.
 
 ## Installed source and backup
 

@@ -35,7 +35,7 @@
 
 ## Регистрация после холодного переноса
 
-[Восстановление управления](move.md#recover-management) сохраняет маркер роли и использует [общую блокировку операций](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md). После подтверждения плана команда под блокировкой создаёт один файл `recovered.json`, доступный только root. Локальная история мастера и эта регистрация несовместимы. Запись связывает новую машину и ключ SSH с проверенной установкой Stable и хранит хеши входных данных. Продолжить старую операцию по ней нельзя.
+[Восстановление управления](move.md#recover-management) сохраняет маркер роли и использует [общую блокировку операций](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md). После подтверждения плана команда под блокировкой создаёт один файл `recovered.json`, доступный только root. Локальная история мастера и эта регистрация несовместимы. Запись связывает новую машину и ключ SSH с проверенной установкой Stable и хранит хеши входных данных. Продолжить старую операцию по ней нельзя.
 
 Администратор регистрирует отдельный контроллер на опубликованном коммите. Идентификаторы контроллера и сервера независимы. Первое новое обновление Stable создаёт собственный `stable.json` с новым идентификатором сервера. Если есть незавершённая операция, сначала нужно разобраться с ней. Требования Reviewed сохраняются.
 
@@ -73,30 +73,30 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 
 | ADR | Статус | Решение |
 | --- | --- | --- |
-| [`ADR-0001`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0001-coolify-installation-boundary.md) | **Accepted** | Оставить настройку сервера и Docker за Ansible, закрепить версию Coolify |
-| [`ADR-0002`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0002-controller-side-sops-decryption.md) | **Accepted** | Хранить закрытый ключ age на рабочем компьютере владельца |
-| [`ADR-0003`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0003-coolify-native-database-backups.md) | **Accepted** | Поручить логические копии PostgreSQL встроенному планировщику Coolify |
-| [`ADR-0004`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0004-external-operator-state.md) | **Accepted** | Хранить данные контроллера отдельно от исходников |
-| [`ADR-0005`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0005-coolify-sentinel-trust-boundary.md) | **Accepted** | Считать обязательный Sentinel доверенной частью Coolify после проверки на одноразовом сервере |
-| [`ADR-0006`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0006-reviewed-update-channels.md) | **Accepted** | Разделить поиск версий, подготовку исходников и обновление Coolify |
-| [`ADR-0007`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | **Accepted** | Сохранить команды Make и режим планирования для `make update` при добавлении CLI |
-| [`ADR-0008`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | **Accepted** | Связать обновление с установкой, блокировкой операции и проверенными версиями исходников и запущенных компонентов |
-| [`ADR-0009`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | **Accepted** | Различать результат операции, изменение сервера и наблюдение за его состоянием в отчёте с версией формата |
-| [`ADR-0010`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | **Accepted** | Отдельный вход, ограниченные полномочия агента и независимые проверки восстановления |
-| [`ADR-0011`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0011-existing-observer.md) | **Accepted** | Наблюдение действующей инфраструктуры с сохранением прежних владельцев |
+| [`ADR-0001`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0001-coolify-installation-boundary.md) | **Accepted** | Оставить настройку сервера и Docker за Ansible, закрепить версию Coolify |
+| [`ADR-0002`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0002-controller-side-sops-decryption.md) | **Accepted** | Хранить закрытый ключ age на рабочем компьютере владельца |
+| [`ADR-0003`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0003-coolify-native-database-backups.md) | **Accepted** | Поручить логические копии PostgreSQL встроенному планировщику Coolify |
+| [`ADR-0004`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0004-external-operator-state.md) | **Accepted** | Хранить данные контроллера отдельно от исходников |
+| [`ADR-0005`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0005-coolify-sentinel-trust-boundary.md) | **Accepted** | Считать обязательный Sentinel доверенной частью Coolify после проверки на одноразовом сервере |
+| [`ADR-0006`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0006-reviewed-update-channels.md) | **Accepted** | Разделить поиск версий, подготовку исходников и обновление Coolify |
+| [`ADR-0007`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0007-public-cli-and-make-compatibility.md) | **Accepted** | Сохранить команды Make и режим планирования для `make update` при добавлении CLI |
+| [`ADR-0008`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0008-installation-identity-serialization-and-resume.md) | **Accepted** | Связать обновление с установкой, блокировкой операции и проверенными версиями исходников и запущенных компонентов |
+| [`ADR-0009`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0009-versioned-operation-result.md) | **Accepted** | Различать результат операции, изменение сервера и наблюдение за его состоянием в отчёте с версией формата |
+| [`ADR-0010`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0010-mini-and-agent-control.md) | **Accepted** | Отдельный вход, ограниченные полномочия агента и независимые проверки восстановления |
+| [`ADR-0011`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0011-existing-observer.md) | **Accepted** | Наблюдение действующей инфраструктуры с сохранением прежних владельцев |
 
 | ADR | Статус | Предложение |
 | --- | --- | --- |
-| [`ADR-0012`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | **Accepted** | [Реестр серверов приложений](nodes.md) в одной команде с отдельным управлением входом |
-| [`ADR-0013`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | **Accepted** | Подготовка и вывод из эксплуатации рабочих узлов с отдельным входом |
-| [`ADR-0014`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0014-portable-services.md) | **Accepted** | Перенос приложения, файлов и PostgreSQL с правом записи у одного сервиса |
-| [`ADR-0015`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0015-maintenance.md) | **Accepted** | Обновлять один компонент за раз, сохранять результат установки и сверять запущенные службы. |
-| [`ADR-0016`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0016-rebuild.md) | **Accepted** | Восстановление одного сервера из выбранной копии с проверкой карантина. |
-| [`ADR-0017`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | **Accepted** | Одно разрешение на точный набор обновлений Ubuntu. Подписывает владелец, выполняет агент. |
-| [`ADR-0018`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0018-placement.md) | **Accepted** | Сравнение узлов по запасу ресурсов, времени ответа и тарифам владельца. |
-| [`ADR-0019`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0019-receipts.md) | **Accepted** | Разобрать полученный ответ без чтения регистрации и возобновления операции. |
-| [`ADR-0020`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0020-orientation.md) | **Accepted** | Определить владельца, найти памятки и выбрать первую проверку без ключей. |
-| [`ADR-0021`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0021-chart-history.md) | **Accepted** | Сохранять историю CPU и RAM на узле панели, подключать датчик без Docker и отдельно проверять восстановление графиков. |
+| [`ADR-0012`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0012-application-hosts.md) | **Accepted** | [Реестр серверов приложений](nodes.md) в одной команде с отдельным управлением входом |
+| [`ADR-0013`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0013-dedicated-workers.md) | **Accepted** | Подготовка и вывод из эксплуатации рабочих узлов с отдельным входом |
+| [`ADR-0014`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0014-portable-services.md) | **Accepted** | Перенос приложения, файлов и PostgreSQL с правом записи у одного сервиса |
+| [`ADR-0015`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0015-maintenance.md) | **Accepted** | Обновлять один компонент за раз, сохранять результат установки и сверять запущенные службы. |
+| [`ADR-0016`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0016-rebuild.md) | **Accepted** | Восстановление одного сервера из выбранной копии с проверкой карантина. |
+| [`ADR-0017`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | **Accepted** | Одно разрешение на точный набор обновлений Ubuntu. Подписывает владелец, выполняет агент. |
+| [`ADR-0018`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0018-placement.md) | **Accepted** | Сравнение узлов по запасу ресурсов, времени ответа и тарифам владельца. |
+| [`ADR-0019`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0019-receipts.md) | **Accepted** | Разобрать полученный ответ без чтения регистрации и возобновления операции. |
+| [`ADR-0020`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0020-orientation.md) | **Accepted** | Определить владельца, найти памятки и выбрать первую проверку без ключей. |
+| [`ADR-0021`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0021-chart-history.md) | **Accepted** | Сохранять историю CPU и RAM на узле панели, подключать датчик без Docker и отдельно проверять восстановление графиков. |
 
 ## Доступ и сетевые ограничения
 

@@ -4,6 +4,7 @@ import re
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from scripts.validate_readme_contract import ContractError, link_targets, validate_readme
@@ -51,16 +52,15 @@ class ReadmeContractTests(unittest.TestCase):
                     if "v200" in section:
                         self.assertIn("v2.1.1", following.strip().splitlines()[0])
 
-    def test_legacy_pages_preserve_language_and_fragments(self):
-        from scripts import docs_redirects
+    def test_documentation_is_single_origin_and_preserves_revision_verification(self):
+        from scripts import docs_site
 
         routes = {"": "ru", "en/": "en", "ru/": "ru", "zh/": "zh", "quick-start/": "en"}
         with tempfile.TemporaryDirectory() as folder:
             site = Path(folder) / "site"
-            output = Path(folder) / "redirects"
             urls = []
             for route, lang in routes.items():
-                url = docs_redirects.ROOT + route
+                url = docs_site.ROOT + route
                 urls.append(f"<url><loc>{url}</loc></url>")
                 page = site / route / "index.html"
                 page.parent.mkdir(parents=True, exist_ok=True)
@@ -71,17 +71,36 @@ class ReadmeContractTests(unittest.TestCase):
             (site / "sitemap.xml").write_text("<urlset>" + "".join(urls) + "</urlset>", encoding="utf-8")
             (site / "search").mkdir()
             (site / "search/search_index.json").write_bytes(b"{}")
-            docs_redirects.build(site, output)
-            for route, lang in routes.items():
-                with self.subTest(route=route):
-                    original = (site / route / "index.html").read_text(encoding="utf-8")
-                    self.assertIn(f'<html lang="{lang}">', original)
-                    page = (output / route / "index.html").read_text(encoding="utf-8")
-                    destination = docs_redirects.ROOT + (route or "en/")
-                    self.assertIn(f'<html lang="{lang if route else "en"}">', page)
-                    self.assertIn(f'location.replace("{destination}"+location.hash)', page)
-                    self.assertIn(f'content="0;url={destination}"', page)
-                    self.assertIn(f'<a href="{destination}">', page)
+            for path in ("assets/ui/main.css", "assets/ui/docs.js", "assets/ui/icons.svg",
+                         "assets/brand/solo-vps-mark.svg", "javascripts/operator-values.js",
+                         "javascripts/planners.js", "404.html"):
+                file = site / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(b"test")
+            before = {f: f.read_bytes() for f in site.rglob("*") if f.is_file()}
+            docs_site.build(site, revision="b"*40)
+            self.assertEqual(list(Path(folder).iterdir()), [site])
+            self.assertEqual(set(before) | {site / "revision.txt"}, {f for f in site.rglob("*") if f.is_file()})
+            self.assertTrue(all(f.read_bytes() == data for f, data in before.items()))
+            self.assertRegex((site / "revision.txt").read_text(), r"^b{40}\n[0-9a-f]{64}\n$")
+            with unittest.mock.patch.object(docs_site, "verify") as verify:
+                docs_site.build(site, revision="b"*40, live=True)
+                verify.assert_called_once()
+                (site / "404.html").write_bytes(b"other")
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    docs_site.build(site, revision="b"*40, live=True)
+                verify.assert_called_once()
+            (site / "en/index.html").write_text("wrong address")
+            with self.assertRaisesRegex(ValueError, "Wrong public origin"):
+                docs_site.build(site)
+
+    def test_documentation_workflow_is_artifact_only(self):
+        workflow = (ROOT / ".github/workflows/docs.yml").read_text()
+        for unexpected in ("deploy-pages", "upload-pages", "pages: write", "id-token: write",
+                           "workflow_dispatch:", "github-pages", "docs_redirects"):
+            self.assertNotIn(unexpected, workflow)
+        self.assertIn("uses: actions/upload-artifact@", workflow)
+        self.assertIn('scripts/docs_site.py site --revision "$GITHUB_SHA"', workflow)
 
     def make_fixture(self) -> Path:
         temp = Path(tempfile.mkdtemp(prefix="solo-vps-readme-test-"))

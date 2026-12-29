@@ -11,7 +11,7 @@ The **Your values for commands** form fills copyable commands with your IP addre
 Your workstation needs Git, Python 3.12 or newer, and the full Solo VPS source at the same revision you installed on the server. If you already have it, open the directory containing `Makefile` and `scripts`. For a v2.1.1 installation, get a clean copy using Git:
 
 ```bash
-git clone --branch v2.1.1 https://github.com/paracosm17/solo-vps.git solo-vps
+git clone --branch v2.1.1 https://github.com/smisla-net/solo-vps.git solo-vps
 ```
 
 If that directory already exists, choose an unused destination. You can also extract a reviewed source archive into a separate directory.

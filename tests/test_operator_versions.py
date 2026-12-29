@@ -489,7 +489,7 @@ class PublishedVersionTests(unittest.TestCase):
                         dict(coolify, html_url="https://example.com"), row("coollabsio/coolify", "v4.7.11-rc.1")):
             with patch.object(releases, "_request_json", return_value=invalid), self.assertRaises(releases.ReleaseError):
                 releases.upstream_coolify()
-        valid = row(releases.REPOSITORY, "v0.2.8")
+        valid = row(ORG, "v0.2.8")
         rows = [valid, dict(valid, draft=True), dict(valid, prerelease=True)]
         with patch.object(releases, "_request_json", side_effect=[repository_row(), rows, repository_row()]):
             self.assertEqual(releases.published_tags(), ["v0.2.8"])
@@ -497,7 +497,8 @@ class PublishedVersionTests(unittest.TestCase):
         moved = repository_row(ORG)
         with patch.object(releases, "_request_json", side_effect=[moved, mixed, [row(ORG, "v0.2.7")], moved]):
             self.assertEqual(releases.published_tags(), ["v0.2.8", "v0.2.7"])
-        for wrong in ([moved, mixed, [valid]], [moved, mixed, [], repository_row()]):
+        for wrong in ([moved, mixed, [row(releases.REPOSITORY, "v0.2.7")]],
+                      [moved, mixed, [], repository_row(releases.REPOSITORY)]):
             with patch.object(releases, "_request_json", side_effect=wrong), self.assertRaises(releases.ReleaseError):
                 releases.published_tags()
         with patch.object(releases, "_request_json", side_effect=[moved] + [mixed] * 3), self.assertRaisesRegex(

@@ -15,7 +15,7 @@ from scripts import operator_custody as custody
 from scripts.existing_common import digest, encode, save
 
 V1 = "c561fe1a6f9491dfa4690eead37638ac890107b1"
-REPO = "https://github.com/paracosm17/solo-vps.git"
+REPO = "https://github.com/smisla-net/solo-vps.git"
 LAB = p.HOME.parent
 BUNDLE = LAB / "candidate.bundle"
 

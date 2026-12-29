@@ -7,7 +7,7 @@ import sys
 from v15_control import containers, invoke, need, p
 
 RELEASE = {"v1.3.0": "5e9a9f9278248ae91749f9ef195baa5c59f5a33e", "v1.4.0": "107e740b77fb39691bded23c5b8ce55f9be7f3a6"}
-REMOTE = "https://github.com/paracosm17/solo-vps.git"
+REMOTE = "https://github.com/smisla-net/solo-vps.git"
 STATE = "$HOME/.local/share/solo-vps/state/cli/installation.json"
 
 

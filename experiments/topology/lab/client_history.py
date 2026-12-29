@@ -8,7 +8,9 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
-UPSTREAM = "https://github.com/paracosm17/solo-vps.git"
+# Pinned old launchers compare this local metadata byte for byte. The
+# only source for these historical checkouts is the local object store.
+PRIOR_ORIGIN = "paracosm17/solo-vps"
 PIN = re.compile("[a-f0-9]{40}")
 BINARY = "bin/solo-vps"
 
@@ -39,7 +41,8 @@ def run(home, *argv, data=b"", timeout=180, status=0):
 def checkout(home, tag, pin, *, moved=False):
     need(PIN.fullmatch(pin) and (re.fullmatch(r"v[12]\.\d\.0", tag) or tag == "v2.1.1"), "unverified pin")
     tree = home / (tag + "-org" if moved else tag)
-    upstream = "https://github.com/smisla-net/solo-vps.git" if moved else UPSTREAM
+    owner = "smisla-net/solo-vps" if moved else PRIOR_ORIGIN
+    upstream = f"https://github.com/{owner}.git"
     run(home, "git", "init", "-q", tree)
     run(home, "git", "-C", tree, "remote", "add", "origin", upstream)
     run(home, "git", "-C", tree, "fetch", "--no-tags", "-q", "--depth", "1", str(ROOT), pin)

@@ -185,7 +185,7 @@ def preview(roles):
     lines = {"ingress": "TLS routing only. No Docker or Coolify.",
              "controller": "Application host and Coolify controller. Check reservations.",
              "prod": "Application host managed by the Coolify controller."}
-    return {"AGENTS.md": "Solo VPS v1 guide https://github.com/paracosm17/solo-vps | Read /etc/solo-vps/INFRA.md. Check live solo-vps status --json on the operator station. Ansible owns hosts. Coolify owns apps. No permissions granted.",
+    return {"AGENTS.md": "Solo VPS v1 guide https://github.com/smisla-net/solo-vps | Read /etc/solo-vps/INFRA.md. Check live solo-vps status --json on the operator station. Ansible owns hosts. Coolify owns apps. No permissions granted.",
             "INFRA.md": {role: lines[role] for role in sorted(roles)}}
 
 

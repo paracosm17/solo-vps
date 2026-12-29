@@ -96,7 +96,7 @@ Exit 2 lists repairs only for a readable inventory. At exit 0 isolate a replacem
 - Authenticate the original backup first. Inspect **every entry**, including hidden files, under the archived `/var/lib/solo-vps/operation-guard`. Expect `setup.json` and `stable.json`. Only `setup.log` and `.reservation.json.lock` may also be present. Stop if anything else appears. Never filter out a conflicting record to make a check pass. The two records alone cannot authenticate the backup.
 - Once the inventory matches, transfer **only the original `setup.json` and `stable.json`** over a trusted private connection. Keep them outside the active guard in a separate, root-owned `/root/solo-vps-evidence` directory (`0700`) as root-owned files (`0600`). Leave the log and old lock in the backup. The records contain private host details. Keep them out of chats and repositories.
 - Preserve the administrator's original registration under `~/.local/share/solo-vps/state/cli`. Check the current `config/config.yml`, `config/hosts.yml` and Ansible tools under the same data root. Both files must identify the new host and administrator. Check key login at `127.0.0.1:22` and `sudo -n true`. Never restore the old machine identity, installation ID, private host keys or SSH pin as the new host's identity.
-- Run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in the provider console. Set Bash variable `FINGERPRINT` to the confirmed fingerprint including `SHA256:`. Set `COMMIT` to the full [release commit](https://github.com/paracosm17/solo-vps/releases/tag/v2.1.1) and `NEW_IP` to the new VPS's locally assigned public IPv4.
+- Run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in the provider console. Set Bash variable `FINGERPRINT` to the confirmed fingerprint including `SHA256:`. Set `COMMIT` to the full [release commit](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1) and `NEW_IP` to the new VPS's locally assigned public IPv4.
 
 ### 2. Register the new controller
 
@@ -111,7 +111,7 @@ umask 077
 export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/state-recovered"
 src="$HOME/solo-vps-controller-2.1.1"
 root_src=/root/solo-vps-management-2.1.1
-repo=https://github.com/paracosm17/solo-vps.git
+repo=https://github.com/smisla-net/solo-vps.git
 git clone --depth 1 --branch v2.1.1 "$repo" "$src"
 sudo git clone --depth 1 --branch v2.1.1 "$repo" "$root_src"
 test "$(git -C "$src" rev-parse HEAD)" = "$COMMIT" &&

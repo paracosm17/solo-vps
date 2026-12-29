@@ -67,7 +67,7 @@ Your installed checkout continues to use its reviewed version even when upstream
 
 ## 2. Choose a release and prepare recovery
 
-Open [Solo VPS GitHub Releases](https://github.com/paracosm17/solo-vps/releases). Read the supported origins, changed components and required actions. If your current version differs, follow the documented intermediate releases.
+Open [Solo VPS GitHub Releases](https://github.com/smisla-net/solo-vps/releases). Read the supported origins, changed components and required actions. If your current version differs, follow the documented intermediate releases.
 
 Before changing runtime:
 
@@ -145,7 +145,7 @@ Compatibility and behavior to review:
 
 No new Sentinel update, proxy update, port change, Compose artifact change or database migration is required for this Coolify-only transition. Preserve the existing transaction/checkpoint/forward-resume path and verify the Coolify, PostgreSQL, Redis, Sentinel and proxy health before resuming application deployments.
 
-See the [4.7.10 source review](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-11-29-coolify-4710-source.md), [upstream 4.7.9](https://github.com/coollabsio/coolify/releases/tag/v4.7.9), and [upstream 4.7.10](https://github.com/coollabsio/coolify/releases/tag/v4.7.10). The [maintained-host production record](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-11-29-coolify-4710-production.md) records bounded V5 for the 4.7.8 → 4.7.10 managed platform transition. It does not establish fresh-install V4, application-specific API/deployment smoke or independent restore evidence.
+See the [4.7.10 source review](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-11-29-coolify-4710-source.md), [upstream 4.7.9](https://github.com/coollabsio/coolify/releases/tag/v4.7.9), and [upstream 4.7.10](https://github.com/coollabsio/coolify/releases/tag/v4.7.10). The [maintained-host production record](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-11-29-coolify-4710-production.md) records bounded V5 for the 4.7.8 → 4.7.10 managed platform transition. It does not establish fresh-install V4, application-specific API/deployment smoke or independent restore evidence.
 
 For the **4.7.3 → 4.7.8** transition, go directly to 4.7.8; do not install 4.7.7 first. The 4.7.6/4.7.7 security changes update the PHP/nginx/Node.js dependencies and restrict PHP-FPM to loopback inside the container. The updated production Compose file uses authenticated Redis and explicit PostgreSQL healthchecks; Solo VPS verifies both control-plane containers before completing the upgrade. Sentinel stays at **1.1.5** (both reviewed x86_64 identities), Traefik stays at **3.7.16**; no separate proxy upgrade is needed.
 
@@ -156,7 +156,7 @@ Before resuming deployments, review these upstream compatibility changes:
 - Public PR previews no longer receive variables resolving to production values; give previews distinct values. Compose repository `env_file` and `include` handling changes; verify Compose applications on their next deployment. The include feature requires Compose 2.25 or later; it is not required for the Solo VPS control-plane Compose.
 - Review custom API clients for narrower secret access and new Compose validation (422), invited-account SSO linking, and database backup retention per database. Existing one-click service images are not automatically upgraded.
 
-See the [source review](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-11-26-coolify-478-source.md) and the [upstream 4.7.8 release](https://github.com/coollabsio/coolify/releases/tag/v4.7.8). The [maintained-host production record](https://github.com/paracosm17/solo-vps/blob/main/reviews/2026-11-26-coolify-478-production.md) qualifies the observed 4.7.3 → 4.7.8 transition at bounded V5; it does not establish fresh-install, application-specific deployment or restore evidence.
+See the [source review](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-11-26-coolify-478-source.md) and the [upstream 4.7.8 release](https://github.com/coollabsio/coolify/releases/tag/v4.7.8). The [maintained-host production record](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-11-26-coolify-478-production.md) qualifies the observed 4.7.3 → 4.7.8 transition at bounded V5; it does not establish fresh-install, application-specific deployment or restore evidence.
 
 For the historical **4.6.0 → 4.7.3** transition, Coolify 4.7.0 makes queued **webhook** deployments auto-cancel when a newer push supersedes them. The existing Solo VPS GitHub Actions API deployment and image rollback paths are not automatically cancelled; `/api/v1/deploy` defaults to `cancel_previous=none`. To keep all queued webhook builds, disable the queued-deployment auto-cancel setting in `Advanced → Deployment` for each application **after the upgrade but before resuming webhook pushes** (the API field is `is_auto_cancel_queued_deployments_enabled`). Do not opt in to cancelling building deployments without reviewing its effects.
 

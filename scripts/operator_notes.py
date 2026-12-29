@@ -29,8 +29,8 @@ Never apply Mini, standalone setup, DNS, proxy, SSH, firewall, backup retention 
 database restore from these notes. Stop on conflicting evidence or pending work.
 Ask the responsible owner for a fresh export and an approved maintenance window.
 
-https://github.com/paracosm17/solo-vps/blob/v1.1.0/docs/existing.md
-https://github.com/paracosm17/solo-vps/tree/v1.1.0
+https://github.com/smisla-net/solo-vps/blob/v1.1.0/docs/existing.md
+https://github.com/smisla-net/solo-vps/tree/v1.1.0
 """,
         "INFRA.md": f"""# Solo VPS {RELEASE} / external guide v1
 
@@ -56,16 +56,27 @@ def files(role):
     return dict(docs, **{OWNER: encode({k: digest(v) for k, v in docs.items()})})
 
 
-def match(fd, role):
-    expected = files(role)
-    return (stat.S_IMODE(os.fstat(fd).st_mode) == 0o755 and set(os.listdir(fd)) == set(expected)
-            and all(guide.read(fd, k) == v for k, v in expected.items()))
+# Only the pinned v1.1.0 AGENTS.md text may accompany an older marker.
+_PRIOR_EXTERNAL = "7c1e6f32a296943fc6f1555b336bf636a4da0f8d253691746027dd36c581f1a0"
+
+
+def matched_marker(fd, role):
+    docs = documents(role)
+    if stat.S_IMODE(os.fstat(fd).st_mode) != 0o755 or set(os.listdir(fd)) != {*docs, OWNER}:
+        return None
+    actual = {key: guide.read(fd, key) for key in docs}
+    if actual["INFRA.md"] != docs["INFRA.md"] or not actual["AGENTS.md"]:
+        return None
+    if actual != docs and digest(actual["AGENTS.md"]) != _PRIOR_EXTERNAL:
+        return None
+    marker = encode({k: digest(v) for k, v in actual.items()})
+    return marker if guide.read(fd, OWNER) == marker else None
 
 
 def inspect():
     def external(fd):
         for role in ROLES:
-            if match(fd, role):
+            if matched_marker(fd, role) is not None:
                 return "external-" + role, RELEASE
         raise guide.Conflict()
 
@@ -104,9 +115,11 @@ def operation(args):
             fcntl.flock(parent, fcntl.LOCK_EX | fcntl.LOCK_NB)
             present = os.path.lexists(folder)
             observed = None
+            marker = files(role)[OWNER]
             if present:
                 with guide.directory(folder) as fd:
-                    require(match(fd, role), "GUIDE_CONFLICT")
+                    marker = matched_marker(fd, role)
+                    require(marker is not None, "GUIDE_CONFLICT")
                     observed = os.fstat(fd).st_ino
             homes = pointers(args.admin)
             states = {name: pointer_state(*where) for name, where in homes.items()}
@@ -120,7 +133,7 @@ def operation(args):
             require(not (remove or link) or present, "GUIDE_MISSING")
             def token(inode):
                 return digest(encode([digest(machine), role, args.admin, remove, link, inode,
-                                      states, digest(files(role)[OWNER])]))
+                                      states, digest(marker)]))
 
             plan = token(observed)
             info = dict(role="external-" + role, **guide.reference(), guide_release=RELEASE,
@@ -142,10 +155,10 @@ def operation(args):
             if remove:
                 retired = folder.parent / (".retired-guide-" + secrets.token_hex(12))
                 with guide.directory(folder) as fd:
-                    require(match(fd, role) and os.fstat(fd).st_ino == observed, "GUIDE_CONFLICT")
+                    require(matched_marker(fd, role) == marker and os.fstat(fd).st_ino == observed, "GUIDE_CONFLICT")
                     publish(folder, retired)
                     os.fsync(parent)
-                    require(os.path.samestat(os.fstat(fd), retired.lstat()) and match(fd, role), "GUIDE_CONFLICT")
+                    require(os.path.samestat(os.fstat(fd), retired.lstat()) and matched_marker(fd, role) == marker, "GUIDE_CONFLICT")
                     for name in files(role):
                         os.unlink(name, dir_fd=fd)
                     retired.rmdir()
@@ -158,7 +171,7 @@ def operation(args):
                     for name, data in files(role).items():
                         guide.create_new(fd, name, data)
                     os.fchmod(fd, 0o755)
-                    require(match(fd, role), "GUIDE_CONFLICT")
+                    require(matched_marker(fd, role) == marker, "GUIDE_CONFLICT")
                     os.fsync(fd)
                 publish(Path(tmp), folder)
                 os.fsync(parent)

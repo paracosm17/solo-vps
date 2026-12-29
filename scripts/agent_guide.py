@@ -1,6 +1,7 @@
 """Non-secret, deterministic node documentation. Also runs via stdin as root."""
 
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -32,7 +33,7 @@ The guide describes intended ownership. It cannot prove health or grant permissi
 - On a conflict or interrupted change, preserve the journal and check with the owner.
 
 https://docs.solo-vps.smisla.net/agents/
-https://github.com/paracosm17/solo-vps/tree/{RELEASE}
+https://github.com/smisla-net/solo-vps/tree/{RELEASE}
 """
 ROLES = {
     "worker": "Deployment worker. The only Coolify controller is on a separate machine.",
@@ -134,13 +135,28 @@ def create_new(fd, name, data):
     os.fsync(fd)
 
 
+# Exact AGENTS.md bytes from existing installations. These are never
+# written to a new host. Role-specific INFRA.md still has to match in full.
+_PRIOR_STANDARD = "70ca02b40244481c0126c7f141a2c08e37c70e116f4d2897a867ea05260dcc29"
+_PRIOR_WORKER = "a09700e5217188b1006b3fe7aedc1858f0eae2f1e41d5ad4c297d18a025a7a09"
+
+
+def _expected(role, actual):
+    canonical = notes(role)
+    data = actual.get("AGENTS.md")
+    previous = _PRIOR_WORKER if role == "worker" else _PRIOR_STANDARD
+    if data is not None and hashlib.sha256(data).hexdigest() == previous:
+        canonical["AGENTS.md"] = data
+    return canonical
+
+
 def reconcile(fd, role, write):
     """Only a byte-identical, root-owned single guide may be promoted."""
     if read(fd, EXTERNAL_MARKER) is not None:
         raise Conflict()
-    desired = notes(role)
-    current = {key: read(fd, key) for key in desired}
-    predecessor = notes("single")
+    current = {key: read(fd, key) for key in notes(role)}
+    desired = _expected(role, current)
+    predecessor = _expected("single", current)
     promote = role == "prod" and current == predecessor
     if not promote and any(current[k] not in (None, v) for k, v in desired.items()):
         raise Conflict()
@@ -233,7 +249,7 @@ def inspect(*, external=None):
             if all(value is None for value in actual.values()):
                 raise FileNotFoundError()
             for role in ROLES:
-                if actual == notes(role):
+                if actual == _expected(role, actual):
                     return dict(result, reason_code="GUIDE_OK", role=role, guide_release="v1.3.0" if role == "worker" else RELEASE,
                                 request_ok=True, exit_code=0, runtime="UNKNOWN")
     except FileNotFoundError:

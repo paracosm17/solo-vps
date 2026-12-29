@@ -30,7 +30,7 @@ Application-specific vulnerabilities in software merely deployed through Coolify
 
 **Do not put exploit details, live IP addresses, tokens, private keys, credentials, or production configuration in a public issue.**
 
-For [this repository](https://github.com/paracosm17/solo-vps/security), **Private vulnerability reporting** is enabled. Use GitHub's **Report a vulnerability** flow so the report reaches maintainers privately. If the flow is unavailable, open only a minimal public issue asking for a private security contact; do not include vulnerability details in that issue.
+For [this repository](https://github.com/smisla-net/solo-vps/security), **Private vulnerability reporting** is enabled. Use GitHub's **Report a vulnerability** flow so the report reaches maintainers privately. If the flow is unavailable, open only a minimal public issue asking for a private security contact; do not include vulnerability details in that issue.
 
 A useful private report should contain:
 
