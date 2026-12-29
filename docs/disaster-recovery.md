@@ -92,10 +92,15 @@ Use the original `backup.enc.yaml` and age key on the workstation to [deliver ru
 On the replacement VPS, open the project directory as the administrator. Choose a new name for each attempt. Ansible checks that the path is unused and creates a private root-owned directory with mode `0700`. If the command fails, stop and preserve any partial data for inspection. On success, use the same shell for step 5 so `RECOVERY_STAGING_ROOT` stays set.
 
 ```bash
-read -r RECOVERY_SUFFIX < /proc/sys/kernel/random/uuid &&
-  RECOVERY_STAGING_ROOT="/var/tmp/solo-vps-disaster-recovery/recovery-$RECOVERY_SUFFIX" &&
-  make backup-restore-staging RECOVERY_STAGING_ROOT="$RECOVERY_STAGING_ROOT" \
-    RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
+unset RECOVERY_STAGING_ROOT && read -r RECOVERY_SUFFIX < /proc/sys/kernel/random/uuid &&
+  RECOVERY_STAGING_ROOT="/var/tmp/solo-vps-disaster-recovery/recovery-${RECOVERY_SUFFIX:?}"
+```
+
+Once the new name is set, start the restore in this shell.
+
+```bash
+make backup-restore-staging RECOVERY_STAGING_ROOT="${RECOVERY_STAGING_ROOT:?}" \
+  RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
 ```
 
 The command retains the latest fresh matching snapshot in this directory. Compare the printed snapshot identity and time with your Coolify backup records. If the chosen copy is stale, mismatched or missing essential files, stop and review your recovery inputs. Keep the staged files separate from `/data/coolify`.

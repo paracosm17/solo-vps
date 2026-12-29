@@ -29,7 +29,9 @@ class DisasterRecoveryContractTests(unittest.TestCase):
             with self.subTest(suffix=suffix):
                 guide = (ROOT / f"docs/disaster-recovery{suffix}.md").read_text(encoding="utf-8")
                 snippets = re.findall(r"^```bash\n(.*?)\n```$", guide, re.M | re.S)
-                snippet, = (s for s in snippets if "make backup-restore-staging " in s)
+                restore, = (s for s in snippets if "make backup-restore-staging " in s)
+                setup = snippets[snippets.index(restore) - 1]
+                snippet = setup + "\n" + restore
                 self.assertNotIn("mktemp -d /var/tmp/solo-vps-disaster-recovery", guide)
                 # Only shell builtins are available. No Ansible, sudo or real restore.
                 stub = "make() { printf '%s\\n' \"$@\"; }\n"

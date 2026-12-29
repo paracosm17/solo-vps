@@ -92,10 +92,15 @@ make platform
 以管理员身份进入新 VPS 的项目目录。每次尝试都使用新名称。Ansible 会先检查路径未被占用，再创建由 root 拥有、权限为 `0700` 的私有目录。命令失败时请停止，保留已还原的部分数据供检查。成功后请在同一终端继续第 5 步，以保留 `RECOVERY_STAGING_ROOT`。
 
 ```bash
-read -r RECOVERY_SUFFIX < /proc/sys/kernel/random/uuid &&
-  RECOVERY_STAGING_ROOT="/var/tmp/solo-vps-disaster-recovery/recovery-$RECOVERY_SUFFIX" &&
-  make backup-restore-staging RECOVERY_STAGING_ROOT="$RECOVERY_STAGING_ROOT" \
-    RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
+unset RECOVERY_STAGING_ROOT && read -r RECOVERY_SUFFIX < /proc/sys/kernel/random/uuid &&
+  RECOVERY_STAGING_ROOT="/var/tmp/solo-vps-disaster-recovery/recovery-${RECOVERY_SUFFIX:?}"
+```
+
+设置新名称成功后，在当前终端中开始还原。
+
+```bash
+make backup-restore-staging RECOVERY_STAGING_ROOT="${RECOVERY_STAGING_ROOT:?}" \
+  RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
 ```
 
 命令会在此目录保留最新且符合时效要求的匹配快照。核对命令输出的快照 ID 和创建时间与 Coolify 备份记录是否一致。如果快照过期、不匹配或缺少关键文件，请停下来检查恢复材料。暂存目录应独立于 `/data/coolify`。

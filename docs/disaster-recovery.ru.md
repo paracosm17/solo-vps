@@ -92,10 +92,15 @@ make platform
 На новом VPS откройте каталог проекта под администратором. Выберите новое имя для каждой попытки. Ansible проверит, что путь свободен, и сам создаст закрытый каталог с владельцем root и правами `0700`. При ошибке остановитесь и сохраните частично восстановленные данные для разбора. После успеха оставайтесь в том же терминале для шага 5, чтобы сохранить `RECOVERY_STAGING_ROOT`.
 
 ```bash
-read -r RECOVERY_SUFFIX < /proc/sys/kernel/random/uuid &&
-  RECOVERY_STAGING_ROOT="/var/tmp/solo-vps-disaster-recovery/recovery-$RECOVERY_SUFFIX" &&
-  make backup-restore-staging RECOVERY_STAGING_ROOT="$RECOVERY_STAGING_ROOT" \
-    RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
+unset RECOVERY_STAGING_ROOT && read -r RECOVERY_SUFFIX < /proc/sys/kernel/random/uuid &&
+  RECOVERY_STAGING_ROOT="/var/tmp/solo-vps-disaster-recovery/recovery-${RECOVERY_SUFFIX:?}"
+```
+
+Только после успешного выбора имени запустите восстановление в этом терминале.
+
+```bash
+make backup-restore-staging RECOVERY_STAGING_ROOT="${RECOVERY_STAGING_ROOT:?}" \
+  RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
 ```
 
 Команда сохраняет в этой папке последний свежий снимок, соответствующий настройкам. Сопоставьте выведенные идентификатор и время с записями к копии Coolify. Если снимок устарел, относится к другой копии или в нём нет важных файлов, остановитесь и проверьте исходные данные. Держите подготовленные файлы отдельно от `/data/coolify`.
