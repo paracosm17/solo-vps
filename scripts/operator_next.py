@@ -572,7 +572,13 @@ def read_receipt(stream):
 
 # Keep the offline entry point in a file shipped by both generations of
 # the compact installer. No discovery operation grants write authority.
-CLIENT_RELEASE = "v2.0.0"
+CLIENT_RELEASE = "v2.1.0"
+CHART_FILES = (
+    "metrics/receiver.py", "metrics/series.py", "metrics/sensor.py", "metrics/service.php",
+    "metrics/view/index.html", "metrics/view/charts.js", "metrics/view/charts.css",
+    "scripts/chart_local.py", "scripts/chart_history.py", "scripts/chart_service.py",
+    "scripts/chart_probe.py", "scripts/chart_sensor.py", "scripts/operator_charts.py",
+)
 TOPICS = {
     # role, first check, manual, help command, full-source prerequisite
     "single": ("CONTROLLER_OWNER", "CONFIRM_REGISTRATION", "operations/status-and-logs", "status", False),
@@ -582,6 +588,7 @@ TOPICS = {
     "nodes": ("PANEL_OWNER", "CHECK_SERVER_ROLES", "nodes", "nodes", True),
     "worker": ("CONTROLLER_OWNER", "VERIFY_WORKER_RECEIPT", "workers", "worker", True),
     "backup": ("BACKUP_OWNER", "VERIFY_EXACT_SNAPSHOT", "backups-restic", "backup", False),
+    "charts": ("PANEL_OWNER", "CHECK_CHART_ROLES", "charts", "charts", True),
     "migrate": ("APPLICATION_OWNER", "CHECK_BOTH_WRITERS", "portable", "migrate", True),
     "maintenance": ("HOST_ADMIN", "REVIEW_HOST", "maintenance", "maintenance", True),
     "rebuild": ("RECOVERY_OWNER", "CHECK_ISOLATION", "rebuild", "rebuild", True),
@@ -1011,6 +1018,34 @@ def mini_source(doc):
 
 
 
+def charts_source(receipt):
+    """Accept only the four read-only live responses. No plans, credentials or stored snapshots."""
+    import re
+    doc, code = receipt.doc, receipt.reason
+    receipt.check(code in ("LOCAL_CHARTS", "SENDING", "RECEIVING", "CHARTS_VERIFIED"))
+    receipt.check(doc["offsite"] == "UNCHECKED")
+    if code == "LOCAL_CHARTS":
+        receipt.shape("first second matched archive_pairs step_seconds history_days offsite", failed=False)
+        receipt.check(all(type(doc[k]) is int for k in ("first", "second", "matched", "archive_pairs",
+                                                         "step_seconds", "history_days"))
+                      and 3 <= doc["first"] <= 512 and 3 <= doc["second"] <= 512
+                      and doc["second"] == doc["matched"] <= doc["archive_pairs"] <= 650000
+                      and doc["step_seconds"] == 10 and doc["history_days"] == 7)
+    else:
+        receipt.check(re.fullmatch("[a-z][a-z0-9-]{0,30}[a-z0-9]", doc["node"])
+                      and type(doc["latest_ms"]) is int and 10**12 <= doc["latest_ms"] < 10**13)
+        if code == "CHARTS_VERIFIED":
+            receipt.shape("node latest_ms first second offsite", failed=False)
+            receipt.check(all(type(doc[k]) is int and 3 <= doc[k] <= 65000 for k in ("first", "second")))
+        else:
+            key = "inbound_ports" if code == "SENDING" else "starred"
+            receipt.shape("node latest_ms recent offsite plan_id " + key, failed=False)
+            receipt.check(receipt.token(doc["plan_id"]) and type(doc["recent"]) is int
+                          and 3 <= doc["recent"] <= 65000)
+            receipt.check((type(doc[key]) is int and doc[key] == 0) if code == "SENDING" else doc[key] is True)
+    return dict(task="charts", code=code, check="VERIFY_CHART_BACKUP")
+
+
 def snapshot_topic(stream, complete):
     # Interpret an envelope. This is not an audit of the data inside that
     # envelope. Do not reflect free text, filenames, command lines or identifiers.
@@ -1032,6 +1067,8 @@ def snapshot_topic(stream, complete):
             view = observer_source(doc)
         elif schema == "solo-vps.advisor.v1":
             view = advisor_source(doc)
+        elif schema == "solo-vps.charts.v1":
+            view = charts_source(envelope)
         else:
             decoded = envelope.decode()
             name = {"MAINTENANCE": "maintenance", "DELEGATION": "delegation",
@@ -1065,7 +1102,7 @@ def orient(root, args, stream):
             "scripts/operator_nodes.py", "scripts/operator_worker.py", "scripts/operator_maintenance.py",
             "scripts/operator_delegation.py", "scripts/operator_advisor.py", "scripts/operator_rebuild.py",
             "templates/portable/runner.py", "ansible/playbooks/worker.yml", "scripts/worker_target.py",
-            "scripts/maintenance_arguments.py",
+            "scripts/maintenance_arguments.py", *CHART_FILES,
         ))
         if args.here:
             return local_topic(full)

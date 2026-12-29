@@ -4,6 +4,8 @@ For externally operated ingress, [inspect the supplied owner snapshot](existing.
 
 One Ubuntu VPS runs Docker, Coolify and the applications. A controller runs the management commands. It can be the VPS itself during setup. The owner keeps an independent way to log in and recover data from a workstation.
 
+Sentinel keeps CPU and RAM history on the ordinary host. An independent [sensor](charts.md) sends pairs over HTTPS to a dedicated Coolify service. It has no Docker, panel SSH or S3 access. The receiver and local Sentinel have separate checks.
+
 ## Source-of-truth hierarchy
 
 Check the code, tests and recorded runs for actual behavior. `README.md` describes the **current user-facing supported contract**. `PROJECT_PASSPORT.md` defines the **north-star product/architecture boundary**. The decisions below explain individual constraints. `ROADMAP.md` tracks progress and the tests still needed.
@@ -17,7 +19,9 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 - **GitHub Actions** builds and tests application images outside the VPS. **GHCR** stores the images.
 - **SOPS + age** protects infrastructure credentials. **restic + off-site storage** protects selected files. Database dumps and control-panel exports have separate recovery paths.
 
-## First installation in v2.0.0
+<a id="first-installation-in-v200"></a>
+
+## First installation in v2.1.0
 
 The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
 
@@ -90,6 +94,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0018`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0018-placement.md) | **Accepted** | Compare application placements using observed headroom, response times and owner-supplied costs. |
 | [`ADR-0019`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0019-receipts.md) | **Accepted** | Explain a supplied result without loading a registration or resuming a job. |
 | [`ADR-0020`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0020-orientation.md) | **Accepted** | Locate the owner, local guides and next check before using any credentials. |
+| [`ADR-0021`](https://github.com/paracosm17/solo-vps/blob/main/docs/adr/0021-chart-history.md) | **Accepted** | Keep CPU and RAM history on the panel host, pair a sensor without Docker and verify chart recovery separately. |
 
 ## Trust and exposure boundaries
 

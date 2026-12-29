@@ -17,6 +17,8 @@
 
 如果账户或地区不适合使用 Backblaze，可以用 [Cloudflare R2](../backup-storage-cloudflare-r2.md)。这里选用 B2，是为了让默认流程无需绑定国际支付卡。
 
+将[图表备份到 Yandex Object Storage](../charts.md#backup) 时请使用自己的存储桶，按完整快照 ID 测试恢复。每个配置只选择一个存储目的地。
+
 ## 准备工作
 
 请准备以下条件。

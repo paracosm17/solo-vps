@@ -1,5 +1,29 @@
 ---
 # New installs require readiness; known protocol-2 transactions may resume here.
+- name: Check the first-install chart marker without following symbolic links
+  ansible.builtin.stat:
+    path: /etc/solo-vps-chart-default
+    follow: false
+    get_mime: false
+    get_attributes: false
+    checksum_algorithm: sha256
+  register: solo_vps_chart_marker
+
+- name: Accept a previous chart marker only during an exact interrupted installation
+  vars:
+    solo_vps_initial_policy: "cpu-ram-v1\n"
+  ansible.builtin.assert:
+    that:
+      - solo_vps_coolify_install_pending_marker.stat.exists
+      - (coolify | default({})).get('metrics_history', true) is sameas true
+      - solo_vps_chart_marker.stat.isreg | default(false)
+      - solo_vps_chart_marker.stat.nlink == 1
+      - solo_vps_chart_marker.stat.uid == 0 and solo_vps_chart_marker.stat.gid == 0
+      - solo_vps_chart_marker.stat.mode == '0600'
+      - solo_vps_chart_marker.stat.checksum == (solo_vps_initial_policy | hash('sha256'))
+    fail_msg: CHECK_CHART_POLICY
+  when: solo_vps_chart_marker.stat.exists
+
 - name: Look up the configured administrator account
   ansible.builtin.getent:
     database: passwd
@@ -299,9 +323,21 @@
 
 - name: Persist the native proxy edge policy before first-install verification
   ansible.builtin.import_tasks: reconcile-proxy.yml
+  vars:
+    solo_vps_initial_charts: "{{ (coolify | default({})).get('metrics_history', true) }}"
 
 - name: Verify the newly installed Coolify runtime before marking it managed
   ansible.builtin.import_tasks: verify-runtime.yml
+
+- name: Record chart defaults only for an unclaimed first installation
+  ansible.builtin.copy:
+    dest: /etc/solo-vps-chart-default
+    content: "cpu-ram-v1\n"
+    force: false
+    owner: root
+    group: root
+    mode: "0600"
+  when: (solo_vps_coolify_server_name_result.stdout | from_json).initial_history
 
 - name: Record successful Solo VPS ownership of this exact Coolify installation
   ansible.builtin.copy:

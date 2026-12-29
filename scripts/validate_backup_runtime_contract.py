@@ -68,6 +68,11 @@ def validate(root: pathlib.Path) -> None:
     for marker in (
         "scripts/restic_runtime.py",
         "scripts/backup_credentials_common.py",
+        "scripts/chart_history.py",
+        "metrics/series.py",
+        "scripts/chart_archive.py",
+        "'history': solo_vps_chart_policy == 'on'",
+        "solo_vps_chart_default.stdout",
         "solo-vps-backup.service.j2",
         "solo-vps-backup.timer.j2",
         "solo-vps-backup-maintenance.service.j2",
@@ -98,8 +103,15 @@ def validate(root: pathlib.Path) -> None:
                 f"backup operation tasks line {line_number} exceeds the M20 yamllint 240-character limit"
             )
 
+    # The system service inherits root. Do not let the helper open a
+    # viewer database as root when it cannot change UID.
+    if re.search(r"(?m)^\s*(?:User|AmbientCapabilities)\s*=", service):
+        raise ContractError("unexpected backup service identity or ambient capabilities")
+    if re.findall(r"(?m)^\s*CapabilityBoundingSet\s*=(.*)$", service) != [
+            "CAP_DAC_READ_SEARCH CAP_SETGID CAP_SETUID"]:
+        raise ContractError("backup service capability boundary")
     for marker in (
-        "User=root",
+        "Group=root",
         "ExecStart=/usr/local/libexec/solo-vps/restic-runtime backup",
         "NoNewPrivileges=true",
         "PrivateTmp=true",

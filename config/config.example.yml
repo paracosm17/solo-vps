@@ -18,6 +18,7 @@ admin:
 # Optional for the operator CLI when planning a Coolify version change.
 # coolify:
 #   sentinel_url: https://dashboard.example.com
+#   metrics_history: true  # Графики CPU/RAM · CPU/RAM charts · CPU/内存图表
 
 firewall:
   # Current M5 core scope supports only public HTTP/HTTPS edge ingress.

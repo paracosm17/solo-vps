@@ -14,7 +14,7 @@ STATE = "$HOME/.local/share/solo-vps/state/cli/installation.json"
 def stage():
     original = next(iter(RELEASE))
     for tag, commit in RELEASE.items():
-        need(re.fullmatch(r"v(?:1[.][0-9]|2[.]0)[.]0", tag) and re.fullmatch("[a-f0-9]{40}", commit),
+        need(re.fullmatch(r"v(?:1[.][0-9]|2[.][01])[.]0", tag) and re.fullmatch("[a-f0-9]{40}", commit),
              "release identity")
     p.login("prod")
     for tag, expected in RELEASE.items():

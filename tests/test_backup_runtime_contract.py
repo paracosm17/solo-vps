@@ -3,6 +3,7 @@ from __future__ import annotations
 import pathlib
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts.validate_backup_runtime_contract import ContractError, validate
 
@@ -12,6 +13,26 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 class BackupRuntimeContractTests(unittest.TestCase):
     def test_committed_runtime_contract_is_valid(self) -> None:
         validate(ROOT)
+
+    def test_backup_can_change_database_owner_with_only_the_expected_capabilities(self) -> None:
+        original = pathlib.Path.read_text
+        for change in (
+            "User=root\n", "AmbientCapabilities=CAP_SETUID\n",
+            "CapabilityBoundingSet=CAP_SYS_ADMIN\n", "missing-setuid", "missing-nnp",
+        ):
+            def read(path, *args, **kwargs):
+                text = original(path, *args, **kwargs)
+                if path.name != "solo-vps-backup.service.j2":
+                    return text
+                if change == "missing-setuid":
+                    return text.replace(" CAP_SETUID\n", "\n")
+                if change == "missing-nnp":
+                    return text.replace("NoNewPrivileges=true", "NoNewPrivileges=false")
+                return text.replace("Group=root", change + "Group=root")
+
+            with self.subTest(change=change), patch.object(pathlib.Path, "read_text", read):
+                with self.assertRaises(ContractError):
+                    validate(ROOT)
 
     def test_operation_yaml_respects_m20_line_length(self) -> None:
         operation = (ROOT / "ansible/roles/backup/tasks/operation.yml").read_text(encoding="utf-8")

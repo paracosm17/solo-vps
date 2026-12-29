@@ -73,6 +73,7 @@ plugins:
             Uptime alerts: Доступность сайта
             Log history: История логов
             Host metrics: Метрики VPS
+            Coolify charts: Графики CPU и RAM
             Backups and recovery: Копии и восстановление
             PostgreSQL: Копии PostgreSQL
             Coolify export: Экспорт Coolify
@@ -150,6 +151,7 @@ plugins:
             Uptime alerts: 可用性告警
             Log history: 历史日志
             Host metrics: 主机指标
+            Coolify charts: CPU 与内存图表
             Backups and recovery: 备份与恢复
             PostgreSQL: PostgreSQL 备份
             Coolify export: 导出 Coolify
@@ -236,7 +238,7 @@ validation:
     anchors: warn
 
 extra:
-  version: v2.0.0
+  version: v2.1.0
   icons:
     index: BookOpen
     quick-start: Rocket
@@ -272,6 +274,7 @@ extra:
     upgrades: PackageOpen
     secrets-sops-age: LockKeyhole
     backups-restic: HardDrive
+    charts: Activity
     database-backups: DatabaseZap
     backup-storage-backblaze-b2: Cloud
     backup-storage-cloudflare-r2: Cloud
@@ -298,6 +301,7 @@ nav:
       - Incidents and maintenance: operations/incidents-and-maintenance.md
       - Uptime alerts: operations/external-uptime.md
       - Log history: operations/observability.md
+      - Coolify charts: charts.md
       - Host metrics: operations/metrics.md
   - Backups and recovery:
       - PostgreSQL: operations/postgresql-backups.md

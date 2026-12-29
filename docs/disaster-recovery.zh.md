@@ -89,17 +89,17 @@ make platform
 
 在工作电脑上使用原有的 `backup.enc.yaml` 和 age 私钥[下发运行凭据](backups-restic.md)。在新 VPS 上安装备份服务，再用 `make backup-repository-adopt` 检查仓库访问权限。如果访问失败，核对端点、主机名和凭据。此步骤使用已有仓库。
 
-以管理员身份在新 VPS 的项目目录下创建一个新的私有暂存目录，由 root 拥有。第 5 步继续使用同一终端，使 `RECOVERY_STAGING_ROOT` 保持有效。
+以管理员身份进入新 VPS 的项目目录。每次尝试都使用新名称。Ansible 会先检查路径未被占用，再创建由 root 拥有、权限为 `0700` 的私有目录。命令失败时请停止，保留已还原的部分数据供检查。成功后请在同一终端继续第 5 步，以保留 `RECOVERY_STAGING_ROOT`。
 
 ```bash
-sudo install -d -o root -g root -m 0700 /var/tmp/solo-vps-disaster-recovery &&
-  RECOVERY_STAGING_ROOT=$(sudo mktemp -d /var/tmp/solo-vps-disaster-recovery/recovery-XXXXXXXX)
+unset RECOVERY_STAGING_ROOT && read -r RECOVERY_SUFFIX < /proc/sys/kernel/random/uuid &&
+  RECOVERY_STAGING_ROOT="/var/tmp/solo-vps-disaster-recovery/recovery-${RECOVERY_SUFFIX:?}"
 ```
 
-新目录创建成功后，运行以下命令。
+设置新名称成功后，在当前终端中开始还原。
 
 ```bash
-make backup-restore-staging RECOVERY_STAGING_ROOT="$RECOVERY_STAGING_ROOT" \
+make backup-restore-staging RECOVERY_STAGING_ROOT="${RECOVERY_STAGING_ROOT:?}" \
   RECOVERY_STAGING_CONFIRM=I_HAVE_VERIFIED_A_PRIVATE_DISASTER_RECOVERY_STAGING_DIRECTORY
 ```
 

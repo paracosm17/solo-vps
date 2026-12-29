@@ -76,12 +76,17 @@ class Orientation(unittest.TestCase):
         )
         for lang, credit, label, message in languages:
             with self.subTest(lang=lang):
-                for args in (("--help",), ("agent", "--help"), ("autopilot", "maintenance", "--help")):
+                for args in (("--help",), ("agent", "--help"), ("autopilot", "maintenance", "--help"),
+                             ("charts", "apply", "--help")):
                     cli = invoke(lang, *args)
                     self.assertEqual((cli.returncode, cli.stderr), (0, b""))
                     help_text = " ".join(cli.stdout.decode().split())
                     self.assertIn(credit, help_text)
                     self.assertIn("https://smisla.net/", help_text)
+                    if args[0] == "charts":
+                        self.assertIn("--confirm-absent", help_text)
+                        self.assertIn({"ru": "владелец подтвердил отсутствие", "en": "owner confirms",
+                                       "zh-CN": "所有者已确认"}[lang], help_text)
                     if args[0] == "agent":
                         self.assertIn(label, help_text)
                         self.assertIn("--result", help_text)
@@ -99,7 +104,7 @@ class Orientation(unittest.TestCase):
     def test_no_account_or_yaml(self):
         doc = self.check(run("agent"), "OFFLINE")
         self.assertEqual(doc["layout"], "SOURCE")
-        self.assertEqual(doc["release"], "v2.0.0")
+        self.assertEqual(doc["release"], "v2.1.0")
         self.assertEqual(doc["tasks"], list(guide.TOPICS))
         self.assertEqual(doc["infrastructure"], "/etc/solo-vps/INFRA.md")
         self.assertEqual(doc, run("agent", "--json"))
@@ -109,6 +114,31 @@ class Orientation(unittest.TestCase):
             self.assertEqual(info["full_source_required"], name in doc["full_source_tasks"])
             self.assertIsInstance(info["help_argv"], list)
             self.verify_help(ROOT, info)
+
+    def test_charts_reading_is_never_backup_or_live_proof(self):
+        common = dict(schema="solo-vps.charts.v1", exit_code=0, request_ok=True, changes=0,
+                      live_probe=True, offsite="UNCHECKED")
+        peer = dict(common, node="private-label", latest_ms=1800000000000)
+        site = dict(peer, recent=4, plan_id="f"*64)
+        for doc in (
+            dict(common, reason_code="LOCAL_CHARTS", first=20, second=22, matched=22,
+                 archive_pairs=30, step_seconds=10, history_days=7),
+            dict(peer, reason_code="CHARTS_VERIFIED", first=21, second=25),
+            dict(site, reason_code="RECEIVING", starred=True),
+            dict(site, reason_code="SENDING", inbound_ports=0),
+        ):
+            hint = self.offer(doc)
+            self.assertEqual(hint["check"], "VERIFY_CHART_BACKUP")
+            self.assertEqual(hint["task"], "charts")
+            self.assertEqual(hint["freshness"], "UNKNOWN")
+            self.assertNotIn("private-label", json.dumps(hint))
+            self.assertNotIn("f"*64, json.dumps(hint))
+            self.assertIsNone(hint["simulated"])
+            self.offer(dict(doc, offsite="VERIFIED"), fail=True)
+            self.offer(dict(doc, changes=1), fail=True)
+        self.offer(dict(doc, inbound_ports=False), fail=True)
+        self.offer(dict(doc, recent=2), fail=True)
+        self.offer(dict(doc, reason_code="SENSOR_READY"), fail=True)
 
     def test_runtime_needs_yaml_even_after_help(self):
         for argv, schema in ((["maintenance", "status"], "maintenance"),
@@ -171,7 +201,7 @@ class Orientation(unittest.TestCase):
                     )
                     self.assertEqual((result.returncode, result.stdout), (2, b""))
                     self.assertIn(text, result.stderr.decode())
-                    self.assertIn(b"bin/solo-vps install --fetch --tag v2.0.0 --commit SHA", result.stderr)
+                    self.assertIn(b"bin/solo-vps install --fetch --tag v2.1.0 --commit SHA", result.stderr)
                     self.assertNotIn(b"v1 checkout", result.stderr)
 
 

@@ -97,11 +97,12 @@ class ResticRuntimeTests(unittest.TestCase):
 
         def lstat_with_owner(path: Path):
             metadata = real_lstat(path)
-            if path == resolved_target:
+            if path == resolved_target or path == target.parent:
                 return types.SimpleNamespace(
                     st_mode=metadata.st_mode,
-                    st_uid=uid,
-                    st_gid=gid,
+                    st_uid=uid if path == resolved_target else 0,
+                    st_gid=gid if path == resolved_target else 0,
+                    st_dev=metadata.st_dev, st_ino=metadata.st_ino,
                 )
             return metadata
 
@@ -265,6 +266,101 @@ class ResticRuntimeTests(unittest.TestCase):
                     runtime.restore_staging(CONFIG, CREDS, target=target, confirmation="wrong", runner=fake)
         self.assertEqual(fake.commands, [])
 
+    def test_chart_restore_never_follows_a_parent_or_leaf_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            real = Path(tmp) / "real"
+            real.mkdir(mode=0o700)
+            (real / "leaf").mkdir(mode=0o700)
+            alias = Path(tmp) / "link"
+            alias.symlink_to(real)
+            (real / "alias").symlink_to(real / "leaf")
+            for target in (alias / "leaf", real / "alias", real / "nested/../leaf", Path("leaf")):
+                fake = FakeRunner()
+                with self.subTest(target=target), mock.patch.object(runtime, "RECOVERY_STAGING_PARENT", target.parent), \
+                        self.patch_staging_owner(target, uid=0, gid=0), self.assertRaises(runtime.ResticRuntimeError):
+                    runtime.restore_charts(CONFIG, CREDS, "a"*64, target, runner=fake)
+                self.assertFalse(fake.commands)
+
+    def test_two_restores_cannot_share_one_empty_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "leaf"
+            target.mkdir(mode=0o700)
+            with mock.patch.object(runtime, "RECOVERY_STAGING_PARENT", target.parent), \
+                    self.patch_staging_owner(target, uid=0, gid=0), runtime.staging_lease(target), \
+                    mock.patch.object(runtime, "run_restic") as run:
+                with self.assertRaisesRegex(runtime.ResticRuntimeError, "STAGING_BUSY"):
+                    runtime.restore_staging(CONFIG, CREDS, target=target, confirmation=runtime.RECOVERY_STAGING_CONFIRMATION)
+                with self.assertRaisesRegex(runtime.ResticRuntimeError, "STAGING_BUSY"):
+                    runtime.restore_charts(CONFIG, CREDS, "a"*64, target)
+                run.assert_not_called()
+
+    def test_restore_child_keeps_the_lock_if_the_supervisor_loses_its_descriptor(self):
+        # The substitute restore process waits without writing a first file.
+        helper = """import os, sys
+assert os.path.samestat(os.fstat(int(sys.argv[1])), os.stat(sys.argv[2]))
+print('inherited', flush=True)
+sys.stdin.read()
+"""
+        evidence = types.SimpleNamespace(snapshot_id="a"*64, archive="/test/host.sqlite", sensors=())
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "leaf"
+            target.mkdir(mode=0o700)
+
+            def leave_child(cmd, **options):
+                nonlocal child
+                self.assertEqual(cmd[1], "restore")
+                fd, = options["pass_fds"]
+                child = subprocess.Popen(
+                    [sys.executable, "-IB", "-c", helper, str(fd), str(target)],
+                    pass_fds=(fd,), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                )
+                self.assertEqual(child.stdout.readline(), "inherited\n")
+                raise InterruptedError("supervisor closed")
+
+            with mock.patch.object(runtime, "RECOVERY_STAGING_PARENT", target.parent), \
+                    self.patch_staging_owner(target, uid=0, gid=0), self.patch_restic(), \
+                    mock.patch.object(runtime, "latest_snapshot", return_value=evidence), \
+                    mock.patch.object(runtime, "require_fresh_snapshot", return_value=evidence):
+                for charts_only in (True, False):
+                    child = None
+                    with self.subTest(charts_only=charts_only):
+                        try:
+                            with self.assertRaises(InterruptedError):
+                                if charts_only:
+                                    runtime.restore_charts(CONFIG, CREDS, evidence.snapshot_id, target,
+                                                           runner=leave_child)
+                                else:
+                                    runtime.restore_staging(CONFIG, CREDS, target=target, runner=leave_child,
+                                                            confirmation=runtime.RECOVERY_STAGING_CONFIRMATION)
+                            with self.assertRaisesRegex(runtime.ResticRuntimeError, "STAGING_BUSY"):
+                                with runtime.staging_lease(target):
+                                    self.fail("locked directory acquired")
+                        finally:
+                            if child is not None:
+                                child.communicate(timeout=5)
+                        self.assertEqual(child.returncode, 0)
+                        with runtime.staging_lease(target) as recheck:
+                            self.assertGreaterEqual(recheck(), 0)
+
+    def test_restore_rechecks_leaf_after_snapshot_query(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            target = parent / "leaf"
+            target.mkdir(mode=0o700)
+
+            def replace_leaf(*args, **kwargs):
+                target.rename(parent / "moved")
+                target.mkdir(mode=0o700)
+                return object()
+
+            with mock.patch.object(runtime, "RECOVERY_STAGING_PARENT", parent), \
+                    self.patch_staging_owner(target, uid=0, gid=0), \
+                    mock.patch.object(runtime, "latest_snapshot", side_effect=replace_leaf), \
+                    mock.patch.object(runtime, "run_restic") as run, self.assertRaisesRegex(
+                        runtime.ResticRuntimeError, "STAGING_CHANGED"):
+                runtime.restore_charts(CONFIG, CREDS, "a"*64, target)
+            run.assert_not_called()
+
     def test_restore_staging_rejects_non_root_owned_target(self):
         now = datetime.now(timezone.utc)
         fake = FakeRunner([snapshot(when=now - timedelta(hours=1))])
@@ -348,6 +444,13 @@ class ResticRuntimeTests(unittest.TestCase):
         self.assertIn("check failed", message)
         self.assertNotIn("secret", message)
         self.assertNotIn("password", message)
+
+    def test_json_and_storage_errors_do_not_leak_into_backup_reports(self):
+        def runner(cmd, **kwargs):
+            return subprocess.CompletedProcess(cmd, 1, '{"path":"private/paths"}', "server reflected a key")
+        with self.patch_restic(), self.assertRaises(runtime.ResticRuntimeError) as ctx:
+            runtime.run_restic(["backup", "--json"], CONFIG, CREDS, runner=runner)
+        self.assertEqual(str(ctx.exception), "restic backup failed (exit 1)")
 
 
 if __name__ == "__main__":

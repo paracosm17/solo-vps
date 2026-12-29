@@ -2,7 +2,7 @@
 
 如果使用全新的专用主机，请先[准备部署节点](workers.md)。注册时填写该配置中的私有部署端口。如果主机已符合前提条件，请继续本页的操作。
 
-在 Linux 上使用 **v2.0.0 完整源码**。安装版 CLI 返回 `FULL_SOURCE`。此实验功能将准备好的应用主机注册到同一个 Coolify 4.7.13 团队。面板在一台控制器上运行。分组仅表示部署位置。网络隔离、调度和可用性由基础设施负责人管理。[观察流程](existing.md)保持独立。
+在 Linux 上使用 **v2.1.0 完整源码**。安装版 CLI 返回 `FULL_SOURCE`。此实验功能将准备好的应用主机注册到同一个 Coolify 4.7.13 团队。面板在一台控制器上运行。分组仅表示部署位置。网络隔离、调度和可用性由基础设施负责人管理。[观察流程](existing.md)保持独立。
 
 ## 离线查看
 
@@ -67,7 +67,7 @@ bin/solo-vps nodes status --state "$d"
 
 ## 接入第二个工作节点
 
-假设 blue 组的 `apps` 已注册，green 组为 `future` 预留了名称。在 [2.0 演练](https://github.com/paracosm17/solo-vps/blob/v2.0.0/reviews/v2.0-acceptance.zh.md)中，两组共用**一个** Coolify 4.7.13 面板。每个工作节点都有自己的私网链路、主机密钥和部署密钥。
+假设 blue 组的 `apps` 已注册，green 组为 `future` 预留了名称。在 [2.0 演练](https://github.com/paracosm17/solo-vps/blob/v2.1.0/reviews/v2.0-acceptance.zh.md)中，两组共用**一个** Coolify 4.7.13 面板。每个工作节点都有自己的私网链路、主机密钥和部署密钥。
 
 ![Coolify 中显示 primary、apps 和 future。入口 front 只在 Solo VPS 的清单中。](assets/brand/fleet-zh.svg)
 

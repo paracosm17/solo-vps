@@ -149,7 +149,7 @@ class DiagnosticTests(unittest.TestCase):
         from datetime import datetime, timezone
 
         _, active, record, obs = fixture(8)
-        record["source"] = str(ROOT)
+        record["source"] = self.enterContext(tempfile.TemporaryDirectory())
         target, manifest, _, _ = fixture(9)
         obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         with patch.object(cli, "journal_phase", return_value=None), \

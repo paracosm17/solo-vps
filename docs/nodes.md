@@ -2,7 +2,7 @@
 
 For a clean dedicated host, follow [Prepare a deployment worker](workers.md). Use the private listener port from that profile when entering the worker below. Continue with this page if your host already meets the prerequisites.
 
-Use the **full v2.0.0 source** on Linux. The installed launcher returns `FULL_SOURCE`. This experiment adds prepared application servers to one Coolify 4.7.13 team. A single controller runs the panel. Each group describes placement. The operator owns isolation, scheduling and availability. Keep [observation](existing.md) separate.
+Use the **full v2.1.0 source** on Linux. The installed launcher returns `FULL_SOURCE`. This experiment adds prepared application servers to one Coolify 4.7.13 team. A single controller runs the panel. Each group describes placement. The operator owns isolation, scheduling and availability. Keep [observation](existing.md) separate.
 
 ## Inspect groups offline
 
@@ -67,7 +67,7 @@ For Coolify to validate the worker over SSH, include `--validate` on **both** pl
 
 ## Add a second worker
 
-Start with a registered `apps` worker in the blue group and an unused `future` declaration in green. In the [2.0 lab](https://github.com/paracosm17/solo-vps/blob/v2.0.0/reviews/v2.0-acceptance.md), both groups shared **one** Coolify 4.7.13 panel. Each worker had its own private link, host key and deployment key.
+Start with a registered `apps` worker in the blue group and an unused `future` declaration in green. In the [2.0 lab](https://github.com/paracosm17/solo-vps/blob/v2.1.0/reviews/v2.0-acceptance.md), both groups shared **one** Coolify 4.7.13 panel. Each worker had its own private link, host key and deployment key.
 
 ![Coolify manages primary, apps and future. The front gateway is recorded only in Solo VPS.](assets/brand/fleet-en.svg)
 

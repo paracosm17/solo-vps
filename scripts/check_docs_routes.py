@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 
 LOCALES = {"ru": "ru/", "en": "", "zh": "zh/"}
 CREDITS = {"ru": "Проект студии смысла.нет", "en": "A project by smisla.net studio", "zh": "smisla.net 工作室出品"}
-ROUTES = ("quick-start/", "setup/", "agents/", "mini/", "existing/", "nodes/", "workers/", "portable/", "maintenance/", "rebuild/", "delegation/", "advisor/", "receipts/", "orientation/", "command-reference/", "operations/status-and-logs/", "operations/updates/", "move/", "disaster-recovery/")
+ROUTES = ("quick-start/", "setup/", "agents/", "mini/", "existing/", "nodes/", "workers/", "portable/", "maintenance/", "rebuild/", "delegation/", "advisor/", "receipts/", "orientation/", "charts/", "command-reference/", "operations/status-and-logs/", "operations/updates/", "move/", "disaster-recovery/")
 
 
 @contextmanager
@@ -92,12 +92,19 @@ def exercise(browser, base, width, height, language):
         expect(page.locator("html")).to_have_attribute("lang", language)
         expect(article.locator("h1")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), target
+        if target == "charts/":
+            for section in ("local", "sensor", "backup", "restore", "interrupted"):
+                expect(article.locator("#" + section)).to_have_count(1)
+            article.locator('a[href="#restore"]').first.click()
+            expect(page).to_have_url(home + "charts/#restore")
+            expect(article).to_contain_text("restore-charts")
+            expect(article).to_contain_text("HISTORY_RESTORED")
         if target == "nodes/":
             diagram = article.locator(f'img[src$="assets/brand/fleet-{language}.svg"]')
             expect(diagram).to_be_visible()
             assert diagram.get_attribute("alt")
-            assert diagram.evaluate("async el => { await el.decode(); return el.naturalWidth === 780 "
-                                    "&& el.naturalHeight === 312 && el.clientWidth <= innerWidth }"), language
+            assert diagram.evaluate("async el => { await el.decode(); return el.naturalWidth === 1500 "
+                                    "&& el.naturalHeight === 696 && el.clientWidth <= innerWidth }"), language
     exercise_ui(page, home, language, width)
     exercise_planners(page, home, language)
     if width == 1440:

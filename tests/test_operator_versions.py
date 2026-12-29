@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 import io
 import json
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -447,7 +448,9 @@ class VersionTests(unittest.TestCase):
             self.query("--from-tag", "PRIVATE", code=2)
 
     def test_offline_reads_only_verified_local_registration(self):
-        with (patch.object(cli, "load", return_value={**self.record, "source":str(FIXTURES)}),
+        # Keep the operator's source private even in a group-writable developer tree.
+        with (tempfile.TemporaryDirectory() as source,
+              patch.object(cli, "load", return_value={**self.record, "source": source}),
               patch.object(cli, "journal_phase", return_value=None),
               patch.object(cli, "registered_manifest", return_value=self.manifest),
               patch.object(cli, "observe_registered", side_effect=AssertionError)):
@@ -462,7 +465,8 @@ class VersionTests(unittest.TestCase):
 
     def test_one_live_read_without_private_data_or_plan_id(self):
         self.obs["observed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        with (patch.object(cli, "load", return_value={**self.record, "source":str(FIXTURES)}),
+        with (tempfile.TemporaryDirectory() as source,
+              patch.object(cli, "load", return_value={**self.record, "source": source}),
               patch.object(cli, "journal_phase", return_value=None),
               patch.object(cli, "registered_manifest", return_value=self.manifest),
               patch.object(cli, "observe_registered", return_value=(self.obs,"https://PRIVATE.example")) as observe):

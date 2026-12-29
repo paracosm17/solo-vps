@@ -1,6 +1,7 @@
 # Solo VPS — ROADMAP
 
-> **Last updated:** 2026-12-28
+> **Last updated:** 2026-12-29
+> **v2.1.0 scope** · [Графики](docs/charts.ru.md) · [Chart history](docs/charts.md) · [图表历史](docs/charts.zh.md) · [Release notes](releases/v2.1.0.md). A fresh panel records host metrics. Independent sensor pairing and the owner’s storage connection each require a separate decision.
 > **v2.0.0 scope** · [Release notes](releases/v2.0.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The launcher and the [ordinary registration](docs/maintenance.md#select-source) have separate upgrade procedures. Only an approved plan selects a compatible registered source.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
 > **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [setup skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
@@ -10,7 +11,7 @@
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
-## Solo VPS 2.0 coverage
+## Solo VPS 2.x coverage
 
 Each row is a delivery target. Only a linked acceptance record establishes what passed. The default remains one application VPS. Extending a team is opt-in. No milestone grants an agent production authority.
 
@@ -24,6 +25,7 @@ Each row is a delivery target. Only a linked acceptance record establishes what 
 | [1.8](reviews/v1.8-acceptance.md) | Compare application hosts and price a future node (V3) | Resource, price, performance and policy constraints, with a reason for every excluded node |
 | [1.9](reviews/v1.9-acceptance.md) | Interpret receipts and check client compatibility (V2). Rehearse a planned worker interruption on a private pair (V3). | Four-hour probes, a planned worker power cycle, interrupted-operation fixtures and client compatibility |
 | [2.0](reviews/v2.0-acceptance.md) | Start with a safe operator interface and run a small deployment (V3) | Rehearse the complete supported journey, publish migration, recovery and support boundaries, verify release assets |
+| [2.1](reviews/v2.1-acceptance.md) | Record CPU and RAM on new hosts and verify one independent sensor on a private pair (V3) | Check the panel defaults, owner access, card, Logs, restart, backup timer and separate restore. Keep public DNS, the S3 provider and production authorization with the owner. |
 
 ## Delivery plan
 

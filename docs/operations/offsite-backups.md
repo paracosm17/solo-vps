@@ -17,6 +17,8 @@ The guided path uses **Backblaze B2**, a managed object store with an S3-compati
 
 If Backblaze is not suitable for your account or region, [Cloudflare R2](../backup-storage-cloudflare-r2.md) remains a supported alternative. The main chapter uses B2 so the default path does not depend on adding an international payment card.
 
+To [back up charts to Yandex Object Storage](../charts.md#backup), use a bucket you control and test recovery with a full snapshot ID. Choose one storage destination per profile.
+
 ## Before you begin
 
 You need:
