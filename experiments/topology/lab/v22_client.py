@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 
 from client_history import BINARY, PIN, checkout, need, register, run, verify_layout, witness
