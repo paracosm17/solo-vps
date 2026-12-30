@@ -42,3 +42,28 @@
       The configured administrator {{ admin.user }} does not exist on the target.
       Apply the M4 users baseline first (normally through make bootstrap) before
       applying M7 independently. Docker will not create an implicit user account.
+
+# APT can report a current version even when dpkg has only unpacked a package.
+- name: Audit the Debian package database before trusting installed versions
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/dpkg
+      - --audit
+    strip_empty_ends: false
+  register: solo_vps_docker_dpkg_audit
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: ansible_facts.distribution == 'Debian'
+
+- name: Require a clean Debian package database before Docker setup or verification
+  ansible.builtin.assert:
+    that:
+      - solo_vps_docker_dpkg_audit.rc == 0
+      - solo_vps_docker_dpkg_audit.stdout == ''
+      - solo_vps_docker_dpkg_audit.stderr == ''
+    fail_msg: >-
+      Проверьте sudo dpkg --audit и журналы APT перед повтором.
+      Review sudo dpkg --audit and the APT logs before retrying.
+      重试前请检查 sudo dpkg --audit 的结果及 APT 日志。
+  when: ansible_facts.distribution == 'Debian'

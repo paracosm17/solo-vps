@@ -50,6 +50,48 @@ def ansible_jinja():
 
 
 class DebianSources(unittest.TestCase):
+    def test_unconfigured_docker_packages_cannot_pass_as_a_complete_install(self):
+        root = ROOT / "ansible/roles/docker/tasks"
+        for path in ("main.yml", "verify.yml"):
+            first = yaml.safe_load((root / path).read_text())[0]
+            self.assertEqual(first["ansible.builtin.import_tasks"], "assert-config.yml")
+        tasks = yaml.safe_load((root / "assert-config.yml").read_text())
+        audit, = [t for t in tasks if t.get("register") == "solo_vps_docker_dpkg_audit"]
+        guard = tasks[tasks.index(audit) + 1]
+        cmd = audit["ansible.builtin.command"]
+        self.assertEqual(cmd, {"argv": ["/usr/bin/dpkg", "--audit"], "strip_empty_ends": False})
+        self.assertIs(audit["check_mode"], False)
+        self.assertIs(audit["changed_when"], False)
+        env = ansible_jinja()
+        for task in (audit, guard):
+            applies = env.compile_expression(task["when"])
+            self.assertFalse(applies(ansible_facts=dict(distribution="Ubuntu")))
+            self.assertTrue(applies(ansible_facts=dict(distribution="Debian")))
+        rules = [env.compile_expression(r) for r in guard["ansible.builtin.assert"]["that"]]
+
+        def accepts(rc=0, stdout="", stderr=""):
+            result = dict(rc=rc, stdout=stdout, stderr=stderr)
+            return all(rule(solo_vps_docker_dpkg_audit=result) for rule in rules)
+
+        self.assertTrue(accepts())
+        self.assertFalse(accepts(rc=1))
+        self.assertFalse(accepts(stderr="database unavailable"))
+        self.assertFalse(accepts(stdout="unpacked"))
+        if Path(cmd["argv"][0]).is_file():
+            with tempfile.TemporaryDirectory() as folder:
+                db = Path(folder)
+                (db / "updates").mkdir()
+                (db / "info").mkdir()
+                (db / "status").write_text("".join(
+                    f"Package: {pkg}\nStatus: install ok unpacked\nArchitecture: amd64\n"
+                    "Maintainer: Lab <lab@example.invalid>\nVersion: 1\nDescription: lab\n\n"
+                    for pkg in self.apt.DOCKER))
+                proc = subprocess.run([cmd["argv"][0], "--admindir=" + folder, "--audit"],
+                                      capture_output=True, text=True, env={"PATH": os.defpath, "LANG": "C"})
+                self.assertEqual(proc.returncode, 0)
+                self.assertTrue(all(pkg in proc.stdout for pkg in self.apt.DOCKER))
+                self.assertFalse(accepts(proc.returncode, proc.stdout, proc.stderr))
+
     def test_partial_installation_stops_before_docker_repository_changes(self):
         tasks = yaml.safe_load((ROOT / "ansible/roles/docker/tasks/main.yml").read_text())
         guard, = [task for task in tasks if task["name"].startswith("Stop on partial Debian")]
