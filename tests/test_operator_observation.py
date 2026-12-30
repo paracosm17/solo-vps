@@ -371,6 +371,17 @@ class OperatorObservationTests(unittest.TestCase):
             self.assertEqual(probe()["stable"], "verified")
             guest_release("26.04", "noble")
             self.assertEqual(probe()["stable"], "invalid")
+            guest_release("13", "trixie", "debian")
+            session["identity"]["system"] = dict(schema="solo-vps.system.v1", distribution="debian",
+                                                 version="13", codename="trixie", architecture="amd64")
+            private("setup.json", history)
+            self.assertEqual(probe()["stable"], "invalid")
+            del session["identity"]["ubuntu"]
+            private("setup.json", history)
+            self.assertEqual(probe()["stable"], "verified")
+            guest_release("13", "bookworm", "debian")
+            self.assertEqual(probe()["stable"], "invalid")
+            del session["identity"]["system"]
             guest_release("24.04", "noble")
             session["identity"]["ubuntu"] = "24.04"
             private("setup.json", history)

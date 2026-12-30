@@ -1,4 +1,4 @@
-"""Opt-in Coolify Stable channel for one guided Ubuntu VPS."""
+"""Opt-in Coolify Stable channel for one guided VPS."""
 
 from __future__ import annotations
 

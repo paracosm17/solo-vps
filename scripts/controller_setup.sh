@@ -4,20 +4,22 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-if [[ ! -r /etc/os-release ]]; then
-  echo "ERROR setup: /etc/os-release is unavailable; automatic controller bootstrap supports Ubuntu 26.04 and 24.04 LTS." >&2
+unsupported_controller() {
+  echo "Проверьте ОС контроллера. Check the controller OS. 请检查控制器的操作系统。" >&2
+  echo "Ubuntu 26.04 LTS (resolute) / 24.04 LTS (noble) / Debian 13 (trixie, amd64)" >&2
   exit 2
-fi
+}
+
+[[ -r /etc/os-release ]] || unsupported_controller
 
 # shellcheck disable=SC1091
 source /etc/os-release
 case "${ID:-}:${VERSION_ID:-}:${VERSION_CODENAME:-}" in
   ubuntu:26.04:resolute|ubuntu:24.04:noble) ;;
-  *)
-    echo "ERROR setup: Ubuntu 26.04 LTS (resolute) or 24.04 LTS (noble) is required." >&2
-    echo "Detected: ${PRETTY_NAME:-unknown}" >&2
-    exit 2
+  debian:13:trixie)
+    [[ "$(uname -m)" == x86_64 && "$(dpkg --print-architecture)" == amd64 ]] || unsupported_controller
     ;;
+  *) unsupported_controller ;;
 esac
 
 if (( EUID == 0 )); then

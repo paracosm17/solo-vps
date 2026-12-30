@@ -159,6 +159,21 @@ class Boundaries(unittest.TestCase):
             identity["ubuntu"] = "24.04"
             with self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
                 host.check_identity(session)
+            distro.return_value = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
+            del identity["ubuntu"]
+            system = dict(schema="solo-vps.system.v1", distribution="debian", version="13",
+                          codename="trixie", architecture="amd64")
+            identity["system"] = system
+            host.check_identity(session)
+            with self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
+                host.check_identity(session | dict(recovery={}))
+            for change in (dict(ubuntu="24.04"), dict(system=dict(system, schema="solo-vps.system.v2")),
+                           dict(system=dict(system, architecture="arm64")), dict(system="debian-13")):
+                with self.subTest(change=change), self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
+                    host.check_identity(session | dict(identity=identity | change))
+            arch.return_value = "aarch64"
+            with self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
+                host.check_identity(session)
 
     def test_platform_checks_receipt_before_reconciling_and_skips_mutations(self):
         playbook = yaml.safe_load((stable.ROOT / "ansible/playbooks/coolify.yml").read_bytes())

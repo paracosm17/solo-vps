@@ -82,7 +82,7 @@ def step(host, request):
     }, "INPUT")
     require(platform.machine() == "x86_64", "UNSUPPORTED_HOST")
     identity, state = host.inspect()
-    require(identity.get("ubuntu") in ("24.04", "26.04") and identity["machine"] and identity["coolify"] == "4.7.10",
+    require(wizard.setup_guard.recorded_system(identity) and identity["machine"] and identity["coolify"] == "4.7.10",
             "UNSUPPORTED_HOST")
     require(identity["commit"] and identity["commit"] == request["commit"], "SOURCE_CHANGED")
     key, fingerprint = public_key(request["public_key"])

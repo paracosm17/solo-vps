@@ -33,7 +33,9 @@ START = "/root/solo-vps/bin/solo-vps setup"
 HINTS = {
     "FULL_SOURCE": "Run /root/solo-vps/bin/solo-vps setup from the reviewed full source on the VPS.",
     "ROOT_REQUIRED": "Start in the original root session on a fresh VPS.",
-    "UNSUPPORTED_HOST": "Use Ubuntu 26.04 or 24.04 LTS on amd64 or arm64.",
+    "UNSUPPORTED_HOST": ("Нужна Ubuntu 26.04 или 24.04 LTS (amd64, arm64) либо Debian 13 (amd64). "
+                         "Use Ubuntu 26.04 or 24.04 LTS (amd64, arm64) or Debian 13 (amd64). "
+                         "请使用 Ubuntu 26.04 或 24.04 LTS（amd64、arm64）或 Debian 13（amd64）。"),
     "PREREQUISITES": "Check systemd, cgroup v2, make and sudo on the VPS.",
     "CAPACITY": "Use at least 2 vCPU and 2 GiB RAM.",
     "DISK": "Provide at least 30 GiB free on /.",
@@ -112,9 +114,15 @@ def collect(identity):
     return session, key
 
 
+def system_name(identity):
+    system = setup_guard.recorded_system(identity)
+    require(system is not None, "UNSUPPORTED_HOST")
+    return f"Ubuntu {system['ubuntu']}" if "ubuntu" in system else "Debian 13"
+
+
 def plan(session):
     identity = session["identity"]
-    print(f"\nUbuntu {identity['ubuntu']} · {session['host']} · solo-vps-01 · UTC")
+    print(f"\n{system_name(identity)} · {session['host']} · solo-vps-01 · UTC")
     print("Source      " + (identity["commit"] or "archive SHA256 " + identity["source"]))
     print(f"Admin       {session['admin']} · {session['fingerprint']}")
     print(f"Dashboard   https://{session['domain']} · Coolify {identity['coolify']}")
@@ -256,7 +264,7 @@ def setup_command(root, args):
             read_only=True,
         ), issue=args.issue))
     elif ok:
-        print(f"Ubuntu {identity['ubuntu']} · Coolify {identity['coolify']} · Next  {next_step(host, state)}")
+        print(f"{system_name(identity)} · Coolify {identity['coolify']} · Next  {next_step(host, state)}")
         if state and state["verification"]:
             last = state["verification"]
             print(f"Last verification  {last['checked_at']} · {last['reason_code']}")

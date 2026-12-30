@@ -79,6 +79,18 @@
       that can interrupt containers or change data/runtime ownership. Review and
       migrate the existing installation explicitly before rerunning M7.
 
+- name: Read the native dpkg architecture for the Docker repository
+  ansible.builtin.command:
+    argv:
+      - "{{ solo_vps_dpkg_binary }}"
+      - --print-architecture
+  changed_when: false
+  register: solo_vps_docker_dpkg_architecture
+  failed_when: >-
+    solo_vps_docker_dpkg_architecture.rc != 0 or
+    solo_vps_docker_dpkg_architecture.stdout | trim !=
+    {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture]
+
 - name: Ensure the APT keyring directory exists
   ansible.builtin.file:
     path: "{{ solo_vps_docker_keyring_dir }}"
@@ -95,14 +107,6 @@
     group: root
     mode: "0644"
   register: solo_vps_docker_repository_key_result
-
-- name: Read the native dpkg architecture for the Docker repository
-  ansible.builtin.command:
-    argv:
-      - "{{ solo_vps_dpkg_binary }}"
-      - --print-architecture
-  changed_when: false
-  register: solo_vps_docker_dpkg_architecture
 
 - name: Configure the Docker official APT repository
   ansible.builtin.template:

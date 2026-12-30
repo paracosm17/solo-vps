@@ -47,10 +47,10 @@
   ansible.builtin.set_fact:
     solo_vps_updates_effective_allowed_origins: >-
       {{ solo_vps_updates_apt_config.stdout
-         | regex_findall('(?m)^Unattended-Upgrade::Allowed-Origins:: "([^"]+)";$') }}
+         | regex_findall('(?im)^Unattended-Upgrade::Allowed-Origins::[^ ]* "([^"]*)";$') }}
     solo_vps_updates_effective_origins_patterns: >-
       {{ solo_vps_updates_apt_config.stdout
-         | regex_findall('(?m)^Unattended-Upgrade::Origins-Pattern:: \"([^\"]+)\";$') }}
+         | regex_findall('(?im)^Unattended-Upgrade::Origins-Pattern::[^ ]* "([^"]*)";$') }}
     solo_vps_updates_enabled_timer_states: >-
       {{ solo_vps_updates_timer_enabled.results | map(attribute='stdout') | list }}
     solo_vps_updates_active_timer_states: >-
@@ -64,22 +64,26 @@
       - solo_vps_updates_apt_config.stdout is search('(?m)^APT::Periodic::Unattended-Upgrade "1";$')
       - solo_vps_updates_apt_config.stdout is search('(?m)^Unattended-Upgrade::Automatic-Reboot "false";$')
       - solo_vps_updates_apt_config.stdout is search('(?m)^Unattended-Upgrade::Automatic-Reboot-WithUsers "false";$')
-      - solo_vps_updates_effective_allowed_origins | difference(solo_vps_updates_allowed_origins) | length == 0
-      - solo_vps_updates_allowed_origins | difference(solo_vps_updates_effective_allowed_origins) | length == 0
-      - solo_vps_updates_effective_origins_patterns | length == 0
+      - ansible_facts | solo_vps_distribution(solo_vps_ubuntu_releases) in ['ubuntu', 'debian']
+      - >-
+        solo_vps_updates_effective_allowed_origins ==
+        (solo_vps_updates_allowed_origins if ansible_facts.distribution == 'Ubuntu' else [])
+      - >-
+        solo_vps_updates_effective_origins_patterns ==
+        (solo_vps_updates_debian_patterns if ansible_facts.distribution == 'Debian' else [])
       - (solo_vps_updates_enabled_timer_states | unique | list) == ['enabled']
       - (solo_vps_updates_active_timer_states | unique | list) == ['active']
     fail_msg: >-
-      Automatic security update verification failed. The unattended-upgrades
-      package, daily APT periodic settings, exact supported Ubuntu origin list,
-      disabled automatic reboot policy, and active/enabled apt timers must all
-      match the Solo VPS baseline.
+      Проверьте источники обновлений безопасности, ежедневные таймеры APT и запрет автоперезагрузки.
+      Check unattended-upgrades origins, daily APT timers and disabled automatic reboots.
+      请检查安全更新源、APT 每日定时器，并确认已禁用自动重启。
     success_msg: Solo VPS automatic security update baseline is active and internally consistent.
 
 - name: Report automatic update operational evidence
   ansible.builtin.debug:
     msg:
       allowed_origins: "{{ solo_vps_updates_effective_allowed_origins }}"
+      origins_patterns: "{{ solo_vps_updates_effective_origins_patterns }}"
       timers: "{{ solo_vps_updates_timers }}"
       log_directory: "{{ solo_vps_updates_log_dir }}"
       log_directory_exists: "{{ solo_vps_updates_log_dir_state.stat.exists | default(false) }}"

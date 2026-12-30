@@ -1,6 +1,9 @@
 """Evaluate the release checks used by setup and the independently callable roles."""
 from contextlib import nullcontext
+import importlib.util
 import os
+import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -20,11 +23,44 @@ RELEASES = (
     ("Ubuntu", "26.04", "", False),
     ("Ubuntu", "26.10", "stonking", False),
     ("Debian", "26.04", "resolute", False),
+    ("Debian", "13", "trixie", True),
+    ("Debian", "12", "bookworm", False),
+    ("Debian", "13", "bookworm", False),
+    ("Debian", "14", "trixie", False),
+    ("Ubuntu", "13", "trixie", False),
     ("Ubuntu", "", "", False),
 )
 
 
+def ansible_jinja():
+    # The controller may already have an unrelated installed ansible package.
+    plugin = ROOT / "ansible/filter_plugins/solo_vps_target.py"
+    spec = importlib.util.spec_from_file_location("solo_vps_target", plugin)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    env = Environment(undefined=StrictUndefined, trim_blocks=True)
+    env.filters.update(module.FilterModule().filters())
+    return env
+
+
 class UbuntuTargetsTests(unittest.TestCase):
+    def test_setup_and_stable_match_exact_os_records(self):
+        from scripts.setup_host import setup_guard as guard
+
+        for name, version, codename, valid in RELEASES:
+            info = dict(ID=name.lower(), VERSION_ID=version, VERSION_CODENAME=codename)
+            with self.subTest(info=info):
+                observed = guard.target_system(info, "x86_64")
+                expected = ({"ubuntu": version} if name == "Ubuntu" else {"system": guard.DEBIAN})
+                self.assertEqual(observed, expected if valid else None)
+                active = dict(identity=expected)
+                self.assertEqual(guard.stable_system(active, info, "x86_64"), valid)
+                self.assertFalse(guard.stable_system(active, info, "aarch64"))
+                self.assertEqual(guard.target_system(info, "aarch64"),
+                                 expected if valid and name == "Ubuntu" else None)
+                self.assertEqual(guard.stable_system(dict(active, recovery={}), info, "x86_64"),
+                                 valid and expected == {"ubuntu": "24.04"})
+
     def test_guided_panel_support_does_not_expand_noble_only_operations(self):
         from scripts import maintenance_host as maintenance, rebuild_journal as rebuild
         from scripts.existing_common import Stop
@@ -42,7 +78,8 @@ class UbuntuTargetsTests(unittest.TestCase):
                 patch.object(maintenance.host, "check_identity", side_effect=Stop("LIVE_CHECK")) as check:
             for profile in (maintenance, rebuild):
                 for write in (False, True):
-                    for identity in ({"ubuntu": "26.04"}, {}, {"ubuntu": "24.04"}):
+                    for identity in ({"ubuntu": "26.04"}, {}, {"ubuntu": "24.04"},
+                                     {"system": maintenance.reservation.setup.DEBIAN}):
                         with self.subTest(module=profile.__name__, write=write, identity=identity):
                             session["identity"] = identity
                             check.reset_mock()
@@ -62,15 +99,28 @@ class UbuntuTargetsTests(unittest.TestCase):
             policy["docker"]["supported_distribution_versions"],
             list(host_vars["solo_vps_ubuntu_releases"]),
         )
+        self.assertEqual(policy["docker"]["additional_targets"], [
+            dict(distribution="Debian", version="13", codename="trixie", architecture="amd64")])
 
     def test_host_roles_accept_only_supported_release_pairs(self):
         rules_file = ROOT / "ansible/playbooks/group_vars/all/ubuntu.yml"
         shared = yaml.safe_load(rules_file.read_text())
-        jinja = Environment(undefined=StrictUndefined)
+        jinja = ansible_jinja()
+        cases = [(name, version, code, "x86_64", version.split(".")[0], valid)
+                 for name, version, code, valid in RELEASES] + [
+            ("Ubuntu", "26.04", "resolute", "aarch64", "26", True),
+            ("Debian", "13.3", "trixie", "x86_64", "13", True),
+            ("Debian", "13.3", "trixie", "aarch64", "13", False),
+            ("Debian", "13.3", "trixie", "x86_64", "12", False),
+            ("Debian", "13/testing", "trixie", "x86_64", "13", False),
+            ("Debian", "13.", "trixie", "x86_64", "13", False),
+            ("Kali", "13", "trixie", "x86_64", "13", False)]
         for role, tasks in (
             ("preflight", "main.yml"),
             ("docker", "assert-config.yml"),
             ("backup", "assert-config.yml"),
+            ("updates", "main.yml"),
+            ("updates", "verify.yml"),
         ):
             directory = ROOT / "ansible/roles" / role
             defaults = yaml.safe_load((directory / "defaults/main.yml").read_text())
@@ -78,18 +128,69 @@ class UbuntuTargetsTests(unittest.TestCase):
                 jinja.compile_expression(expr)
                 for task in yaml.safe_load((directory / "tasks" / tasks).read_text())
                 for expr in task.get("ansible.builtin.assert", {}).get("that", [])
-                if "distribution" in expr
+                if "solo_vps_distribution" in expr or "solo_vps_docker_key_url" in expr
             ]
             self.assertTrue(assertions, role)
-            for distro, version, codename, expected in RELEASES:
-                with self.subTest(role=role, distro=distro, version=version, codename=codename):
+            for distro, version, codename, arch, major, expected in cases:
+                with self.subTest(role=role, distro=distro, version=version, codename=codename, arch=arch):
                     facts = {
                         "distribution": distro,
                         "distribution_version": version,
+                        "distribution_major_version": major,
                         "distribution_release": codename,
+                        "architecture": arch,
                     }
-                    allowed = all(rule(**defaults, **shared, ansible_facts=facts) for rule in assertions)
+                    values = dict(defaults, **shared, ansible_facts=facts)
+                    if role == "docker":
+                        for name in ("solo_vps_docker_repository_uri", "solo_vps_docker_key_url"):
+                            values[name] = jinja.from_string(values[name]).render(**values)
+                    allowed = all(rule(**values) for rule in assertions)
                     self.assertEqual(allowed, expected)
+                    if role == "docker" and expected:
+                        self.assertEqual(values["solo_vps_docker_key_url"],
+                                         f"https://download.docker.com/linux/{distro.lower()}/gpg")
+                        values["solo_vps_docker_repository_uri"] = "https://example.invalid/linux/other"
+                        self.assertFalse(all(rule(**values) for rule in assertions))
+
+    @unittest.skipUnless(shutil.which("apt-config"), "requires the APT configuration parser")
+    def test_actual_apt_origin_lists_replace_inherited_values_without_a_reboot(self):
+        role = ROOT / "ansible/roles/updates"
+        defaults = yaml.safe_load((role / "defaults/main.yml").read_text())
+        policy = (role / "templates/99zz-solo-vps-unattended-upgrades.j2").read_text()
+        jinja = ansible_jinja()
+        jinja.filters["regex_findall"] = lambda text, pattern: re.findall(pattern, text)
+        verify = yaml.safe_load((role / "tasks/verify.yml").read_text())
+        derives = next(task["ansible.builtin.set_fact"] for task in verify if "ansible.builtin.set_fact" in task)
+        guards = [jinja.compile_expression(condition) for task in verify
+                  for condition in task.get("ansible.builtin.assert", {}).get("that", [])
+                  if "solo_vps_updates_effective_" in condition]
+        self.assertEqual(len(guards), 2)
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "policy"
+            inherited = ('Dir::Etc::Parts "-"; Dir::Etc::main "-";\n'
+                         'Unattended-Upgrade::Origins-Pattern {"origin=ThirdParty";};\n'
+                         'Unattended-Upgrade::Allowed-Origins {"Other:unstable";};\n'
+                         'Unattended-Upgrade::Automatic-Reboot "true";\n')
+            for name in ("Ubuntu", "Debian"):
+                env = dict(defaults, ansible_facts=dict(distribution=name))
+                path.write_text(inherited + jinja.from_string(policy).render(**env))
+                config = subprocess.run(["apt-config", "dump"], env={"APT_CONFIG": str(path), "PATH": os.defpath},
+                                        text=True, capture_output=True, check=True).stdout
+                self.assertNotIn("ThirdParty", config)
+                self.assertNotIn("Other:unstable", config)
+                self.assertIn('Unattended-Upgrade::Automatic-Reboot "false";', config)
+                self.assertIn('Unattended-Upgrade::Automatic-Reboot-WithUsers "false";', config)
+                for extra in ("", 'Unattended-Upgrade::Origins-Pattern::extra "origin=ThirdParty";',
+                              'Unattended-Upgrade::Allowed-Origins:: "Other:unstable";'):
+                    env["solo_vps_updates_apt_config"] = dict(stdout=config + "\n" + extra)
+                    for k, expr in derives.items():
+                        if "_effective_" in k:
+                            env[k] = jinja.compile_expression(expr.strip()[2:-2])(**env)
+                    self.assertEqual(all(g(**env) for g in guards), not extra)
+                    if not extra and name == "Debian":
+                        self.assertEqual(env["solo_vps_updates_effective_origins_patterns"],
+                                         ["origin=Debian,codename=trixie-security,label=Debian-Security"])
+                        self.assertEqual(env["solo_vps_updates_effective_allowed_origins"], [])
 
     def test_controller_setup_checks_release_before_installing(self):
         script = (ROOT / "scripts/controller_setup.sh").read_text()
@@ -99,6 +200,8 @@ class UbuntuTargetsTests(unittest.TestCase):
             fixture = work / "os-release"
             (work / "setup").write_text(script.replace("/etc/os-release", str(fixture)))
             stubs = {
+                "uname": "echo x86_64",
+                "dpkg": "echo amd64",
                 "dpkg-query": "echo 'install ok installed'",
                 "python3": "exit 0",
                 "apt-get": "exit 99",
@@ -116,3 +219,10 @@ class UbuntuTargetsTests(unittest.TestCase):
                         ["bash", str(work / "setup")], env=env, capture_output=True, text=True
                     )
                     self.assertEqual(result.returncode, 0 if expected else 2, result.stderr)
+            fixture.write_text("ID=debian\nVERSION_ID=13\nVERSION_CODENAME=trixie\n")
+            for tool, output in (("uname", "aarch64"), ("dpkg", "i386")):
+                stub = work / tool
+                stub.write_text("#!/bin/sh\necho " + output + "\n")
+                result = subprocess.run(["bash", str(work / "setup")], env=env, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                stub.write_text("#!/bin/sh\n" + stubs[tool] + "\n")

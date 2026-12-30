@@ -23,6 +23,35 @@ STAGES = ("setup", "apply", "secure", "platform")
 HEX = re.compile("[0-9a-f]{32}")
 CHECKS = ("OK", "DNS_PENDING", "HTTPS_PENDING", "CHECK_VERIFY_SSH",
           "CHECK_VERIFY_COOLIFY", "CHECK_VERIFY", "CHECK_AUDIT")
+UBUNTU = {"24.04": "noble", "26.04": "resolute"}
+DEBIAN = {"schema": "solo-vps.system.v1", "distribution": "debian", "version": "13",
+          "codename": "trixie", "architecture": "amd64"}
+
+
+def target_system(info, machine):
+    """Bind the actual guest. Keep the original Ubuntu identity bytes."""
+    distro, version, codename = (info.get(k) for k in ("ID", "VERSION_ID", "VERSION_CODENAME"))
+    if (distro == "ubuntu" and version in UBUNTU and UBUNTU[version] == codename
+            and machine in ("x86_64", "aarch64")):
+        return {"ubuntu": version}
+    if (distro, version, codename, machine) == ("debian", "13", "trixie", "x86_64"):
+        return {"system": dict(DEBIAN)}
+    return None
+
+
+def recorded_system(identity):
+    """Never silently choose between two conflicting OS records."""
+    fields = {key: identity[key] for key in ("ubuntu", "system") if key in identity}
+    if fields == {"system": DEBIAN} or any(fields == {"ubuntu": v} for v in UBUNTU):
+        return fields
+    return None
+
+
+def stable_system(session, info, machine):
+    target = target_system(info, machine)
+    return (machine == "x86_64" and target is not None
+            and target == recorded_system(session["identity"])
+            and ("recovery" not in session or target == {"ubuntu": "24.04"}))
 
 
 class PendingInstall(guard.GuardBusy):

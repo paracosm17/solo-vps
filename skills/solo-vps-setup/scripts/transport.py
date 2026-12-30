@@ -32,6 +32,7 @@ test "$(id -u)" = 0
 . /etc/os-release
 case "$ID:$VERSION_ID:$VERSION_CODENAME:$(uname -m)" in
     ubuntu:24.04:noble:x86_64|ubuntu:26.04:resolute:x86_64) ;;
+    debian:13:trixie:x86_64) test "$(dpkg --print-architecture)" = amd64 || exit 2 ;;
     *) exit 2 ;;
 esac
 """

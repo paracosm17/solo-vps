@@ -1,4 +1,9 @@
 ---
+- name: Require a supported distribution before installing update tools
+  ansible.builtin.assert:
+    that:
+      - ansible_facts | solo_vps_distribution(solo_vps_ubuntu_releases) in ['ubuntu', 'debian']
+
 - name: Install unattended security update tooling
   ansible.builtin.apt:
     name: "{{ solo_vps_updates_packages }}"
@@ -17,9 +22,8 @@
       - solo_vps_updates_apt_config_binary_state.stat.exists
       - solo_vps_updates_apt_config_binary_state.stat.isreg | default(false)
     fail_msg: >-
-      Expected {{ solo_vps_updates_apt_config_binary }} on the supported Ubuntu
-      target. Refusing to write unattended-upgrades configuration that cannot
-      be syntax-checked first.
+      Для проверки обновлений нужен apt-config. Update verification requires apt-config.
+      验证更新需要 apt-config。{{ solo_vps_updates_apt_config_binary }}
 
 - name: Configure the daily APT periodic schedule
   ansible.builtin.template:

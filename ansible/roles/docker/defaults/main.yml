@@ -1,6 +1,6 @@
 ---
-solo_vps_docker_repository_uri: https://download.docker.com/linux/ubuntu
-solo_vps_docker_key_url: https://download.docker.com/linux/ubuntu/gpg
+solo_vps_docker_repository_uri: "https://download.docker.com/linux/{{ ansible_facts | solo_vps_distribution(solo_vps_ubuntu_releases) }}"
+solo_vps_docker_key_url: "{{ solo_vps_docker_repository_uri }}/gpg"
 solo_vps_docker_keyring_dir: /etc/apt/keyrings
 solo_vps_docker_key_path: /etc/apt/keyrings/docker.asc
 solo_vps_docker_source_path: /etc/apt/sources.list.d/docker.sources
@@ -43,7 +43,6 @@ solo_vps_docker_supported_major_versions:
   - 29
 solo_vps_docker_minimum_major_version: 29
 solo_vps_docker_maximum_major_version: 29
-solo_vps_docker_supported_distribution: Ubuntu
 solo_vps_docker_supported_architectures:
   - x86_64
   - aarch64

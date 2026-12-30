@@ -250,6 +250,12 @@ class FlowTests(unittest.TestCase):
         for release, target, version, codename, machine, valid in (
             ("v2.1.1", "ubuntu", "24.04", "noble", "x86_64", True),
             ("v2.1.1", "ubuntu", "26.04", "resolute", "x86_64", False),
+            ("v2.1.1", "debian", "13", "trixie", "x86_64", False),
+            ("v2.2.0", "debian", "13", "trixie", "x86_64", True),
+            ("v2.2.0", "debian", "13", "trixie", "aarch64", False),
+            ("v2.2.0", "debian", "13", "bookworm", "x86_64", False),
+            ("v2.2.0", "debian", "12", "trixie", "x86_64", False),
+            ("v2.2.0", "ubuntu", "13", "trixie", "x86_64", False),
             ("v2.2.0", "ubuntu", "26.04", "resolute", "x86_64", True),
             ("v2.2.0", "ubuntu", "24.04", "noble", "x86_64", True),
             ("v2.2.0", "ubuntu", "24.04", "resolute", "x86_64", False),
@@ -264,6 +270,7 @@ class FlowTests(unittest.TestCase):
                 script = probe.call_args.args[0].split("for f in ", 1)[0]
                 script = script.replace(". /etc/os-release", ":").replace("$(id -u)", "0")
                 script = script.replace("$(uname -m)", machine)
+                script = script.replace("$(dpkg --print-architecture)", "amd64")
                 result = subprocess.run(["/bin/sh", "-c", script], capture_output=True,
                                         env={"ID": target, "VERSION_ID": version, "VERSION_CODENAME": codename})
                 self.assertEqual(result.returncode == 0, valid)
@@ -339,14 +346,29 @@ class FlowTests(unittest.TestCase):
         req = dict(admin="ops", host=cfg["VPS_IP"], domain=cfg["DASHBOARD_DOMAIN"], commit="a"*40,
                    recovery=True, public_key=key(b"a"), stage="prepare", login_proved=False)
         instance = dict(ubuntu="24.04", machine="machine", commit=req["commit"], coolify="4.7.10")
+        system = dict(schema="solo-vps.system.v1", distribution="debian", version="13",
+                      codename="trixie", architecture="amd64")
+        debian = dict(instance, system=system)
+        del debian["ubuntu"]
         with patch.object(bridge, "usable_addresses", return_value=[req["host"]]):
             for identity, state in ((instance, {"existing": True}), ({**instance, "commit": "b"*40}, None),
+                                    (dict(instance, system=system), None),
+                                    (dict(debian, system=dict(system, version=13)), None),
+                                    (dict(debian, system=dict(system, future="1")), None),
                                     ({**instance, "ubuntu": "25.10"}, None)):
                 host.inspect.return_value = identity, state
                 with self.assertRaises(bridge.wizard.Stop):
                     bridge.step(host, req)
             host.run.assert_not_called()
             with patch.object(bridge, "new_admin", return_value=True):
+                host.inspect.return_value = debian, None
+                self.assertEqual(bridge.step(host, req), "APPLIED")
+                debian_session = host.run.call_args.args[0]
+                self.assertEqual(debian_session["identity"], debian)
+                self.assertEqual(bridge.wizard.system_name(debian), "Debian 13")
+                host.inspect.return_value = instance, dict(session=debian_session, completed="apply")
+                with self.assertRaisesRegex(bridge.wizard.Stop, "STATE_CHANGED"):
+                    bridge.step(host, {**req, "stage": "secure", "login_proved": True})
                 for release in ("26.04", "24.04"):
                     host.inspect.return_value = dict(instance, ubuntu=release), None
                     self.assertEqual(bridge.step(host, req), "APPLIED")
