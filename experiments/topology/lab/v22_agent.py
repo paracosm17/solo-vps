@@ -316,7 +316,7 @@ def exercise(guest, skill):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("stage", choices=["boot", "agent", "destroy", "replay", "reboot", "stable", "postcheck",
-                                         "historical", "measure", "restore", "restore-stable"])
+                                         "historical", "measure", "security", "restore", "restore-stable"])
     parser.add_argument("--system", choices=lab.PLATFORMS)
     parser.add_argument("--source-guest")
     args = parser.parse_args()
@@ -347,6 +347,13 @@ def main():
             need(not os.path.lexists(guest.work / "stable-verified"), "Measure before the Stable patch")
             benchmark(guest)
             lab.evidence(root, "measured")
+        elif args.stage == "security":
+            from experiments.topology.lab.v22_updates import exercise_updates
+            guest = Guest(root)
+            need(guest.version == "13", "Debian lab only")
+            lifecycle(root, guest.token, guest.version, replacement=True)
+            exercise_updates(guest, revision())
+            lab.evidence(root, "debian-security")
         elif args.stage in ("restore", "restore-stable"):
             with packaged_skill() as skill:
                 Replacement(root, skill).restore_selected(args.source_guest, args.stage == "restore-stable")

@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from experiments.topology.lab import v22_agent, v22_compare, v22_history, v22_measure
+from experiments.topology.lab import v22_agent, v22_compare, v22_history, v22_measure, v22_updates
 from scripts import prove_disposable_clean_target as proof
 from scripts import solo_lab as lab
 from scripts import solo_lab_browser as browser
@@ -20,6 +20,56 @@ from tests import lab_guest, lab_guided
 
 
 class LabTests(unittest.TestCase):
+    def test_debian_updates_require_the_matching_verified_archive(self):
+        sha = "a" * 40
+        guest = Mock(root=self.root, work=self.work, token=self.token, version="13")
+        (self.work / "stable-verified").write_text("4.7.11\n")
+        (self.work / "commit").write_text(sha)
+        (self.work / "fingerprint").write_text("source")
+        backups = self.root / "backups"
+        backups.mkdir(mode=0o700)
+        target = backups / (self.token + "-4.7.11")
+        target.mkdir(mode=0o700)
+        record = dict(debian="13", version="4.7.11", host_key="source", guest=self.token, digest="matched",
+                      sha256=hashlib.sha256(b"archive").hexdigest())
+        with patch.object(lab, "run", return_value=Mock(stdout=b"archive")) as decrypt, \
+                patch.object(v22_updates, "check_export", return_value="matched"):
+            for change in ({"host_key": "other"}, {"guest": "svlab-fedcba9876543210"}, {"ubuntu": "24.04"},
+                           {"version": "4.7.10"}, {"digest": "changed"}, {"sha256": "0" * 64}):
+                (target / "evidence.json").write_text(json.dumps(record | change))
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    v22_updates.exercise_updates(guest, sha)
+            self.assertEqual(decrypt.call_count, 2)
+            guest.ssh.assert_not_called()
+            self.assertFalse((self.work / "security-attempt").exists())
+            (target / "evidence.json").write_text(json.dumps(record))
+            v22_updates.verified_source(guest, sha)
+
+    @patch.object(v22_updates, "verified_source")
+    def test_no_retry_of_debian_updater_after_loss_of_ack(self, verified):
+        guest = Mock(work=self.work, token=self.token)
+        marker = self.work / "security-attempt"
+        sha = "b" * 40
+
+        def update(command, *, stdin, timeout):
+            self.assertEqual(command, "sudo -n /usr/bin/python3 -IB -")
+            compile(stdin, "guest-updater", "exec")
+            if stdin.endswith(", True)\n"):
+                self.assertFalse(marker.exists())
+                return json.dumps(dict(changed={}, reboot_requested=False))
+            self.assertTrue(stdin.endswith(", False)\n"))
+            self.assertEqual(marker.read_text(), sha)
+            raise OSError("dropped")
+
+        guest.ssh.side_effect = update
+        with self.assertRaises(OSError):
+            v22_updates.exercise_updates(guest, sha)
+        with self.assertRaises(ValueError):
+            v22_updates.exercise_updates(guest, sha)
+        self.assertEqual(verified.call_count, 2)
+        self.assertEqual(guest.ssh.call_count, 2)
+        guest.reboot.assert_not_called()
+
     def test_unused_page_reporting_is_opt_in_for_the_disposable_lab(self):
         for value in ("", "yes", "1", "0"):
             with patch.dict(os.environ, SOLO_LAB_PAGE_REPORTING=value):
