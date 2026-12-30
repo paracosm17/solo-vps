@@ -4,6 +4,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from v15_control import security_component
 from v15_packages import power_down, private_copy
 from v17_agent import (ACCOUNT, apply, authorize, command, containers, invoke, need, p, package_inventory, real_guest,
                        request, root, test_ca_after_boot)
@@ -334,7 +335,7 @@ def claim_only():
     need(state["operation"] == permit["operation"], "admission mismatch")
     command("run", actor=True, expect="OWNER_REVIEW_REQUIRED")
     prefix = "sudo -n /opt/solo-vps-agent/bin/solo-vps maintenance "
-    args = " ubuntu --json --exclusive --restore-tested --approve-plan " + permit["plan_id"]
+    args = " " + security_component() + " --json --exclusive --restore-tested --approve-plan " + permit["plan_id"]
     pending = invoke(prefix + "status --json", check=False)
     report = json.loads(pending.stdout)
     need(pending.returncode == 2 and report["reason_code"] == "MAINTENANCE_PENDING"

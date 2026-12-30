@@ -5,7 +5,7 @@ import re
 import sys
 import time
 
-from v15_control import checked, cli, containers, execute, invoke, need, p, package_inventory
+from v15_control import checked, cli, containers, execute, invoke, need, p, package_inventory, security_component
 
 
 def private_copy():
@@ -111,7 +111,7 @@ def assert_after(component, previous, workloads, plan, result, installer):
     print("PASS exact set of installed versions", len(expected), component, len(plan["packages"]))
     now = containers()
     need([r.split()[:2] for r in now] == [r.split()[:2] for r in workloads], "replaced container")
-    if component == "ubuntu":
+    if component in ("ubuntu", "debian"):
         need(now == workloads, "workload process changed")
     print("workloads", len(now), "different process witness", sum(a != b for a, b in zip(now, workloads)))
     checked()
@@ -231,10 +231,11 @@ def docker(failed=False):
     assert_after("docker", old, workloads, plan, result, installer)
 
 
-def ubuntu():
-    key, old, workloads, plan = before("ubuntu")
+def security(system):
+    need(system == security_component(), "different package component")
+    key, old, workloads, plan = before(system)
     with ThreadPoolExecutor(max_workers=1) as pool:
-        task = pool.submit(execute, "apply", "ubuntu", key, fault="pause", expected="PACKAGES_VERIFIED")
+        task = pool.submit(execute, "apply", system, key, fault="pause", expected="PACKAGES_VERIFIED")
         path = "/var/lib/solo-vps-maintenance/package.json"
         for _ in range(90):
             if task.done():
@@ -245,13 +246,14 @@ def ubuntu():
             time.sleep(1)
         else:
             raise RuntimeError("no live reservation")
-        execute("apply", "ubuntu", key, expected="OPERATION_ACTIVE")
+        execute("apply", system, key, expected="OPERATION_ACTIVE")
         cli("plan", "coolify", expected="OPERATION_ACTIVE")
         result = task.result()
-    assert_after("ubuntu", old, workloads, plan, result, "SUCCESS")
+    assert_after(system, old, workloads, plan, result, "SUCCESS")
 
 
 if __name__ == "__main__":
     for step in sys.argv[1:]:
         {"branch": branch, "discard": discard, "attempt": attempt, "claims": claims,
-         "docker": docker, "ubuntu": ubuntu, "failed": lambda: docker(True), "foreign": foreign}[step]()
+         "docker": docker, "ubuntu": lambda: security("ubuntu"), "debian": lambda: security("debian"),
+         "failed": lambda: docker(True), "foreign": foreign}[step]()
