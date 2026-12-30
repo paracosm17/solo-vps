@@ -130,6 +130,50 @@ class LabTests(unittest.TestCase):
         monitor.assert_not_called()
         self.assertTrue(self.work.exists())
 
+    def test_debian_image_requires_a_single_matching_build_and_independent_source_pin(self):
+        cache = self.root / "images" / "13"
+        cache.parent.mkdir(mode=0o700)
+        cache.mkdir(mode=0o700)
+        payload = b"disposable Debian fixture"
+        sha512 = hashlib.sha512(payload).hexdigest()
+        manifest = cache / "SHA512SUMS"
+        disk = cache / lab.DEBIAN_IMAGE
+        line = f"{sha512}  {disk.name}\n"
+        manifest.write_text(line)
+        disk.write_bytes(payload)
+        with patch.object(lab, "run") as external:
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                lab.image(self.root, "13")
+            with patch.object(lab, "DEBIAN_SHA512", sha512):
+                for invalid in (line * 2, line.replace("generic", "genericcloud")):
+                    manifest.write_text(invalid)
+                    with self.assertRaisesRegex(ValueError, "manifest"):
+                        lab.image(self.root, "13")
+                manifest.write_text(line)
+                disk.write_bytes(payload + b"!")
+                with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                    lab.image(self.root, "13")
+                disk.write_bytes(payload)
+                alias = cache / "alias"
+                alias.hardlink_to(disk)
+                with self.assertRaisesRegex(ValueError, "cache"):
+                    lab.image(self.root, "13")
+                alias.unlink()
+                self.assertEqual(lab.image(self.root, "13"), (disk, hashlib.sha256(payload).hexdigest()))
+                self.assertEqual(disk.stat().st_mode & 0o777, 0o400)
+            external.assert_not_called()
+        self.assertNotIn("13", lab.VERSIONS)
+
+    def test_lab_backup_matches_exactly_one_distribution(self):
+        self.assertEqual(lab.system_field("13"), {"debian": "13"})
+        self.assertEqual(lab.system_field("24.04"), {"ubuntu": "24.04"})
+        self.assertTrue(lab.matches_system({"debian": "13", "guest": self.token}, "13"))
+        for bad in ({}, {"ubuntu": "13"}, {"debian": 13}, {"ubuntu": "26.04", "debian": "13"}):
+            for version in lab.PLATFORMS:
+                self.assertFalse(lab.matches_system(bad, version))
+        with self.assertRaises(ValueError):
+            lab.system_field("12")
+
     def test_refuses_replaced_directory_even_with_copied_owner(self):
         self.work.rename(self.root / "previous")
         self.work.mkdir(mode=0o700)

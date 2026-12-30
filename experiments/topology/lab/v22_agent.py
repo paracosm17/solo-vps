@@ -45,7 +45,7 @@ def lifecycle(root, token, version, *, replacement):
     relevant = set(required) | {"historical-stable-4.7.11", "test-postcheck"}
     observed = [row for row in steps if row["step"] in relevant]
     need([row["step"] for row in observed] == required and all(
-        row.get("guided_commit") == sha and row.get("ubuntu") == version for row in observed
+        row.get("guided_commit") == sha and lab.matches_system(row, version) for row in observed
     ), "Missing matched source evidence or unexpected order")
 
 
@@ -148,7 +148,7 @@ install -m 0600 tests/lab_guided.py tests/lab_guest.py /opt/solo-lab/tests/"""
 def fresh(guest):
     args = argparse.Namespace(target=lab.GUEST, target_id=guest.token, bootstrap_user="root", admin_user="ops",
                               bootstrap_identity=guest.initial)
-    facts = proof.remote_clean_preflight(args, guest.hosts)
+    facts = proof.remote_clean_preflight(args, guest.hosts, debian_lab=guest.version == "13")
     need(facts["OS_VERSION"] == guest.version and facts["ARCH"] == "x86_64", "Guest mismatch")
     guest.stamp(initial=True)
     need(not guest.admin.exists() and not (guest.work / "commit").exists(), "Fresh target required")
@@ -317,7 +317,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("stage", choices=["boot", "agent", "destroy", "replay", "reboot", "stable", "postcheck",
                                          "historical", "measure", "restore", "restore-stable"])
-    parser.add_argument("--system", choices=lab.VERSIONS)
+    parser.add_argument("--system", choices=lab.PLATFORMS)
     parser.add_argument("--source-guest")
     args = parser.parse_args()
     need(not sys.flags.optimize and os.environ.get("LAB") and os.getuid() == os.geteuid() != 0, "Lab only")

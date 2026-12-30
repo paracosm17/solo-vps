@@ -260,7 +260,7 @@ def ssh_command(identity: Path, known_hosts: Path, user: str, target: str, remot
     ]
 
 
-def remote_clean_preflight(args: argparse.Namespace, known_hosts: Path) -> dict[str, str]:
+def remote_clean_preflight(args: argparse.Namespace, known_hosts: Path, *, debian_lab: bool = False) -> dict[str, str]:
     marker = MARKER_PATH
     admin = args.admin_user
     script = f"""
@@ -290,7 +290,7 @@ fi
 printf 'CLEAN=YES\\n'
 """.strip()
     output = run_capture(
-        "clean Ubuntu target preflight",
+        "clean Debian lab preflight" if debian_lab else "clean Ubuntu target preflight",
         ssh_command(args.bootstrap_identity, known_hosts, args.bootstrap_user, args.target, script),
         timeout=60,
     )
@@ -300,7 +300,12 @@ printf 'CLEAN=YES\\n'
             key, value = line.split("=", 1)
             facts[key] = value
     os_release = SUPPORTED_UBUNTU_RELEASES.get(facts.get("OS_VERSION", ""))
-    if facts.get("OS_ID") != "ubuntu" or os_release is None or facts.get("OS_CODENAME") != os_release[0]:
+    if debian_lab:
+        if tuple(facts.get(k) for k in ("OS_ID", "OS_VERSION", "OS_CODENAME", "ARCH")) != (
+            "debian", "13", "trixie", "x86_64"
+        ):
+            raise ProofError("expected the Debian 13 trixie amd64 lab guest")
+    elif facts.get("OS_ID") != "ubuntu" or os_release is None or facts.get("OS_CODENAME") != os_release[0]:
         raise ProofError("disposable target must be a clean Ubuntu 24.04 LTS (noble) or 26.04 LTS (resolute) host")
     if facts.get("MARKER_VALUE") != args.target_id:
         raise ProofError("disposable target marker value does not match the requested target id")

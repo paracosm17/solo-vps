@@ -17,7 +17,10 @@ import time
 import yaml
 
 from scripts import prove_disposable_clean_target as proof
-from scripts.solo_lab import GUEST, ROOT, controller_env, monitor, network, output, owned, private, require, run
+from scripts.solo_lab import (
+    GUEST, PLATFORMS, ROOT, controller_env, matches_system, monitor, network,
+    output, owned, private, require, run, system_field,
+)
 
 ORIGIN = "777da8cbba93644cac5d541cddf1fde53db50e35"
 # Fixed lab experiment. A newer upstream release needs an explicit new test case.
@@ -321,7 +324,7 @@ class Guest:
         require(run("age", "-d", "-i", key, encrypted, capture_output=True).stdout == raw,
                 "Off-guest backup failed round trip.")
         (target / "evidence.json").write_text(json.dumps(dict(
-            ubuntu=self.version, guest=self.token, version=version, digest=digest,
+            **system_field(self.version), guest=self.token, version=version, digest=digest,
             sha256=hashlib.sha256(raw).hexdigest(), host_key=(self.work / "fingerprint").read_text())))
         print("PASS independent encrypted copy and byte-for-byte decryption", version, flush=True)
         return target
@@ -456,7 +459,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         self.guided_dashboard(replacement=replacement)
 
     def guided_platform(self):
-        require(self.version in ("24.04", "26.04"), "The guided lab requires a reviewed Ubuntu image.")
+        require(self.version in PLATFORMS, "The guided lab requires a reviewed OS image.")
         self.guided_source()
         self.guided_stage("prepare", "APPLIED")
         proof.exact_admin_login(self.admin, self.hosts, "ops", GUEST, "Independent workstation login")
@@ -490,7 +493,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         return result
 
     def stable(self):
-        require(self.version in ("24.04", "26.04") and (self.work / "commit").is_file(), "Missing guided source.")
+        require(self.version in PLATFORMS and (self.work / "commit").is_file(), "Missing guided source.")
         self.upload()
         plan = json.loads(self.stable_cli("--plan", "--json"))
         key = qualified_plan(plan)
@@ -550,7 +553,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
     def read_backup(self, target, version):
         target = private(target)
         record = json.loads((target / "evidence.json").read_text())
-        require(record["ubuntu"] == self.version and record["guest"] != self.token
+        require(matches_system(record, self.version) and record["guest"] != self.token
                 and record["host_key"] != (self.work / "fingerprint").read_text()
                 and record["version"] == version and target.parent == private(self.root / "backups")
                 and target.name == record["guest"] + "-" + version, "Expected a separate, matching guest.")

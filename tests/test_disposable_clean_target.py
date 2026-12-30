@@ -59,6 +59,22 @@ class DisposableCleanTargetUnitTests(unittest.TestCase):
                 facts = remote_clean_preflight(args, known_hosts)
                 self.assertEqual(facts["OS_VERSION"], version)
 
+    def test_debian_preflight_only_on_the_platform_lab_path(self) -> None:
+        args = argparse.Namespace(admin_user="ops", bootstrap_identity=Path("bootstrap"), bootstrap_user="root",
+                                  target="example.invalid", target_id="clean-target-123456")
+        text = ("OS_ID=debian\nOS_VERSION=13\nOS_CODENAME=trixie\nARCH=x86_64\n"
+                "MARKER_VALUE=clean-target-123456\nMARKER_MODE=root:root:600\nCLEAN=YES\n")
+        pins = Path("known_hosts")
+        with mock.patch("scripts.prove_disposable_clean_target.run_capture", return_value=text) as probe:
+            with self.assertRaises(ProofError):
+                remote_clean_preflight(args, pins)
+            self.assertEqual(remote_clean_preflight(args, pins, debian_lab=True)["OS_VERSION"], "13")
+            for old, new in (("debian", "ubuntu"), ("13", "12"), ("trixie", "bookworm"),
+                             ("x86_64", "aarch64"), ("600", "644"), ("YES", "NO")):
+                probe.return_value = text.replace(old, new)
+                with self.subTest(old=old), self.assertRaises(ProofError):
+                    remote_clean_preflight(args, pins, debian_lab=True)
+
     def test_clean_preflight_rejects_ubuntu_release_outside_supported_lts_pair(self) -> None:
         args = argparse.Namespace(
             admin_user="ops",

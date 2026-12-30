@@ -1,4 +1,4 @@
-"""Private, single-guest Ubuntu test lab. Runs as an unprivileged Linux user."""
+"""Private, single-guest test lab. Runs as an unprivileged Linux user."""
 import argparse
 from contextlib import contextmanager
 import fcntl
@@ -20,6 +20,13 @@ from scripts import prove_disposable_clean_target as proof
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ("26.04", "24.04")
+# The legacy Ubuntu proof matrix stays unchanged. The platform driver opts in
+# to one dated Debian generic image with its own pin, never a mutable latest.
+PLATFORMS = (*VERSIONS, "13")
+DEBIAN_BUILD = "20261217-2695"
+DEBIAN_IMAGE = f"debian-13-generic-amd64-{DEBIAN_BUILD}.qcow2"
+DEBIAN_SHA512 = ("9f1a8c1fbca490070086a4c815400a9e6da6815aabe14cc855f295177feb51b4"
+                 "d24eb88beeafcd8979231f7b0571b03cea264aa4a1c4eb8e18fcbcf8fb953c96")
 TAP = "svlab0"
 GUEST = "192.168.247.2"
 KEYRING = "/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg"
@@ -55,27 +62,58 @@ def output(*cmd, **kwargs):
     return run(*cmd, capture_output=True, text=True, **kwargs).stdout.strip()
 
 
+def system_field(version):
+    require(version in PLATFORMS, "Unsupported lab release.")
+    return {"debian" if version == "13" else "ubuntu": version}
+
+
+def matches_system(record, version):
+    return {k: record[k] for k in ("ubuntu", "debian") if k in record} == system_field(version)
+
+
 def image(root, version):
-    require(version in VERSIONS, "Unsupported Ubuntu release.")
+    system_field(version)
     parent = root / "images"
     parent.mkdir(exist_ok=True)
     folder = private(parent) / version
     folder.mkdir(exist_ok=True)
     private(folder)
-    name = f"ubuntu-{version}-server-cloudimg-amd64.img"
+    if version == "13":
+        url = f"https://cdimage.debian.org/images/cloud/trixie/{DEBIAN_BUILD}/"
+        name = DEBIAN_IMAGE
+    else:
+        url = f"https://cloud-images.ubuntu.com/releases/{version}/release/"
+        name = f"ubuntu-{version}-server-cloudimg-amd64.img"
 
     def obtain(filename):
         dest = folder / filename
-        if not dest.exists():
-            addr = f"https://cloud-images.ubuntu.com/releases/{version}/release/{filename}"
+        if not os.path.lexists(dest):
+            addr = url + filename
             with tempfile.TemporaryDirectory(dir=folder) as staging:
                 tmp = Path(staging) / filename
                 with tmp.open("xb") as file:
                     run("curl", "-qfsSL", "--proto", "=https", "--retry", "2", "--max-time", "1200",
                         addr, stdout=file)
-                tmp.replace(dest)
-        require(dest.is_file() and not dest.is_symlink(), "Invalid image cache.")
+                os.link(tmp, dest)
+        info = dest.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.getuid(),
+                "Invalid image cache.")
         return dest
+
+    if version == "13":
+        manifest = obtain("SHA512SUMS")
+        entries = [s[:128] for s in manifest.read_text().splitlines()
+                   if re.fullmatch(r"[a-f0-9]{128} [ *]" + re.escape(name), s)]
+        require(entries == [DEBIAN_SHA512], "Unexpected Debian image manifest.")
+        disk = obtain(name)
+        sha512, sha256 = hashlib.sha512(), hashlib.sha256()
+        with disk.open("rb") as file:
+            while block := file.read(1024 * 1024):
+                sha512.update(block)
+                sha256.update(block)
+        require(sha512.hexdigest() == DEBIAN_SHA512, "Cloud image digest mismatch.")
+        disk.chmod(0o400)
+        return disk, sha256.hexdigest()
 
     manifest = obtain("SHA256SUMS")
     run("gpgv", "--keyring", KEYRING, obtain("SHA256SUMS.gpg"), manifest, capture_output=True)
@@ -163,7 +201,7 @@ def evidence(root, step):
     folder.mkdir(mode=0o700, exist_ok=True)
     path = private(folder) / "lab.jsonl"
     row = dict(guest="QEMU/KVM", address_scope="private TAP", ssh_pin="serial console",
-               ubuntu=(work / "version").read_text(), cloud_image_sha256=(work / "image-sha256").read_text(),
+               **system_field((work / "version").read_text()), cloud_image_sha256=(work / "image-sha256").read_text(),
                step=step, completed_utc=proof.now_utc(), source=proof.tree_fingerprint(ROOT))
     if (work / "commit").exists():
         row.update(guided_commit=(work / "commit").read_text(), address_adapter=True)
@@ -214,7 +252,8 @@ def create(root, version, *, memory_mib=6144):
         "-serial", "chardev:console", "-qmp", "unix:qmp,server=on,wait=off",
         "-pidfile", "qemu.pid", "-daemonize", cwd=work)
     require(monitor(work, "query-status")["running"], "Guest did not start.")
-    print(f"Booting Ubuntu {version} with a verified base and private serial console.", flush=True)
+    distro = next(iter(system_field(version)))
+    print(f"Booting {distro.title()} {version} with a verified base and private serial console.", flush=True)
     for _ in range(120):
         match = FINGERPRINT.search((work / "serial.log").read_text(errors="replace"))
         if match and match[1] == token:
@@ -222,9 +261,9 @@ def create(root, version, *, memory_mib=6144):
             proof.ssh_keyscan(GUEST, match[2], work / "known_hosts")
             os_id = output(*proof.ssh_command(work / "bootstrap", work / "known_hosts", "root", GUEST,
                                               '. /etc/os-release; echo "$ID $VERSION_ID"'))
-            require(os_id == f"ubuntu {version}", "Guest OS mismatch.")
+            require(os_id == f"{distro} {version}", "Guest OS mismatch.")
             evidence(root, "boot")
-            print(f"PASS Ubuntu {version} boot and console-pinned SSH.")
+            print(f"PASS {distro.title()} {version} boot and console-pinned SSH.")
             return
         time.sleep(2)
     raise ValueError("Guest readiness timeout. Inspect the private console.")
@@ -243,14 +282,14 @@ def core(root):
     evidence(root, "test-install")
 
 
-def replacement_export(root, ubuntu, version):
+def replacement_export(root, system, version):
     candidates = []
     for folder in private(root / "backups").glob("svlab-*-" + version):
         meta = private(folder) / "evidence.json"
         require(meta.is_file() and not meta.is_symlink(), "Missing lab export evidence.")
-        if json.loads(meta.read_bytes())["ubuntu"] == ubuntu:
+        if matches_system(json.loads(meta.read_bytes()), system):
             candidates.append(folder)
-    require(len(candidates) == 1, "Use a lab with one export for this Ubuntu and Coolify version.")
+    require(len(candidates) == 1, "Use a lab with one export for this OS and Coolify version.")
     return candidates[0]
 
 
