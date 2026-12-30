@@ -47,7 +47,7 @@ def execute(args):
         return client(args.action)
     require(args.action != "run", "RUN_AS_AGENT")
     if args.action == "plan":
-        return host.describe("ubuntu")
+        return host.describe("security")
     require(auth.ROOT == auth.EXECUTOR, "FIXED_EXECUTOR_REQUIRED")
     if args.action == "status":
         return agent.action(None, "status")
@@ -57,8 +57,9 @@ def execute(args):
             require(not current, "MAINTENANCE_PENDING")
             auth.accounted(previous)
             require(args.agent != session["admin"], "AGENT_USER")
-            with host.packages.database(False) as (cache, api):
-                plan = host.snapshot(session, active, cache, api, "ubuntu")
+            codename = host.suite(session)
+            with host.packages.database(False, codename) as (cache, api):
+                plan = host.snapshot(session, active, cache, api, host.packages.distribution(codename))
             require(digest(encode(plan)) == args.approve_plan, "PLAN_CHANGED")
             require(plan["changes"], "NO_SECURITY_CHANGES")
             return auth.prepare(plan, args.agent, args.lifetime)

@@ -234,8 +234,8 @@ class UbuntuTargetsTests(unittest.TestCase):
                         with self.subTest(module=profile.__name__, write=write, identity=identity):
                             session["identity"] = identity
                             check.reset_mock()
-                            allowed = (identity == {"ubuntu": "24.04"} or profile is rebuild and
-                                       identity in ({"ubuntu": "26.04"}, {"system": rebuild.setup.DEBIAN}))
+                            allowed = identity in ({"ubuntu": "24.04"}, {"ubuntu": "26.04"},
+                                                   {"system": rebuild.setup.DEBIAN})
                             with self.assertRaisesRegex(Stop, "LIVE_CHECK" if allowed else "HOST_MISMATCH"):
                                 with profile.locked(write):
                                     self.fail("unexpected lease")

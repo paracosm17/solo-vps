@@ -461,7 +461,7 @@ def main(argv=None):
         operator_custody.parser(commands)
         return operator_custody.command(parser.parse_args(argv))
     commands.add_parser("custody", help="check, seal or restore a recovered control archive")
-    auto = commands.add_parser("autopilot", allow_abbrev=False, description="For Ubuntu security packages see solo-vps autopilot maintenance --help",
+    auto = commands.add_parser("autopilot", allow_abbrev=False, description="For Ubuntu or Debian security packages see solo-vps autopilot maintenance --help",
                                help="owner-signed Mini or maintenance actions")
     auto.add_argument("action", choices=("preview", "plan", "status", "run", "replacement-plan",
                                          "replacement-status", "recover"), default="preview", nargs="?")
@@ -808,8 +808,8 @@ _LABELS = {
         "проверить сведения о существующей инфраструктуре офлайн", "离线查看现有基础设施的信息"),
     "check, seal or restore a recovered control archive": (
         "проверить, зашифровать или восстановить архив управления", "检查、加密或还原管理记录归档"),
-    "For Ubuntu security packages see solo-vps autopilot maintenance --help": (
-        "Обновления безопасности Ubuntu описаны в solo-vps autopilot maintenance --help", "Ubuntu 安全更新请参阅 solo-vps autopilot maintenance --help"),
+    "For Ubuntu or Debian security packages see solo-vps autopilot maintenance --help": (
+        "Обновления безопасности Ubuntu и Debian описаны в solo-vps autopilot maintenance --help", "Ubuntu 和 Debian 安全更新请参阅 solo-vps autopilot maintenance --help"),
     "owner-signed Mini or maintenance actions": (
         "выполнить подписанное владельцем действие Mini или обслуживания", "执行所有者签名的 Mini 或维护操作"),
     "plan or operate a protected two-node installation": (
@@ -968,8 +968,8 @@ _LABELS = {
         "отдельная копия для восстановления развёрнута и проверена", "已用独立备份完成恢复检查"),
     "always returns one JSON document": (
         "всегда выводить один документ JSON", "始终输出单个 JSON 文档"),
-    "one signed Ubuntu security plan": (
-        "один подписанный план обновлений безопасности Ubuntu", "一份已签名的 Ubuntu 安全更新计划"),
+    "one signed Ubuntu or Debian security plan": (
+        "один подписанный план обновлений безопасности Ubuntu или Debian", "一份已签名的 Ubuntu 或 Debian 安全更新计划"),
     "dedicated unprivileged local user": (
         "отдельный локальный пользователь без привилегий", "独立的本机非特权用户"),
     "seconds, maximum 900": (

@@ -50,7 +50,7 @@ def receipt():
                 "INSTALLING": ("UNKNOWN", "FAILED", "SUCCESS"), "VERIFIED": ("UNKNOWN", "FAILED", "SUCCESS")}
     fields = {"schema", "plan", "key", "state", "installer"}
     if isinstance(doc, dict) and "permission" in doc:
-        require(HEX.fullmatch(doc["permission"]) and doc["plan"]["component"] == "ubuntu"
+        require(HEX.fullmatch(doc["permission"]) and doc["plan"]["component"] in packages.SYSTEMS
                 and "reconnect" not in doc, "JOURNAL_INVALID")
         fields.add("permission")
     require(isinstance(doc, dict) and set(doc) in (fields, fields | {"reconnect"})
@@ -119,6 +119,12 @@ def no_move():
     return found
 
 
+def suite(session):
+    profile = reservation.setup.amd64_profile(session["identity"])
+    require(profile in packages.SUITES, "HOST_MISMATCH")
+    return packages.SUITES[profile]
+
+
 @contextmanager
 def locked(write_access=False, *, allow_unpaired=False):
     require(os.geteuid() == 0, "ON_VPS_ROOT_REQUIRED")
@@ -141,8 +147,7 @@ def locked(write_access=False, *, allow_unpaired=False):
                     and not {"recovery", "edge", "connector"}.intersection(history["session"])
                     and (history["verification"] or {}).get("reason_code") == "OK", "GUIDED_REQUIRED")
             session = history["session"]
-            # A Stable panel upgrade does not qualify a new APT distribution.
-            require(session["identity"].get("ubuntu") == "24.04", "HOST_MISMATCH")
+            suite(session)
             host.check_identity(session)
             active = guard.read_private_json(fd, reservation.ACTIVE, 0)
             if active or reservation.ACTIVE in names:
@@ -205,6 +210,8 @@ def reboot():
 
 
 def snapshot(session, active, cache, api, component):
+    codename = suite(session)
+    require(component in ("docker", packages.distribution(codename)), "HOST_MISMATCH")
     require(shutil.disk_usage("/").free >= 3 * 1024**3, "DISK")
     facts = runtime(session, active)
     installed = packages.versions(cache)
@@ -213,10 +220,10 @@ def snapshot(session, active, cache, api, component):
         require(host.docker("info", "--format", "{{.LiveRestoreEnabled}}") == "true", "LIVE_RESTORE_REQUIRED")
     observed = clients.aligned(clients.observe())
     sockets = observed if component == "docker" else None
-    changes = packages.select(cache, api, component)
+    changes = packages.select(cache, api, component, codename)
     return dict(component=component, installation=session["installation_id"], session=digest(encode(session)),
                 machine=session["identity"]["machine"], boot=BOOT.read_text().strip(), code=implementation(),
-                runtime=facts, installed=installed, changes=changes, apt=packages.apt_configuration(api),
+                runtime=facts, installed=installed, changes=changes, apt=packages.apt_configuration(api, codename),
                 sockets=sockets,
                 reboot_pending=reboot())
 
@@ -252,7 +259,7 @@ def describe(component=None):
         if reservation_record or (prior and prior["state"] in ("ARMED", "INSTALLING")):
             info = report(prior)
             try:
-                with packages.database(False) as (cache, _):
+                with packages.database(False, suite(session)) as (cache, _):
                     outcome = compare(prior["plan"], packages.versions(cache))
             except (OSError, SystemError, ValueError):
                 outcome = "UNKNOWN"
@@ -269,9 +276,12 @@ def describe(component=None):
                         unit_active=not stable.scope_empty(ticket(prior)["scope_id"]), changes=0,
                         next_action=suggested,
                         exit_code=2)
-        with packages.database(False) as (cache, api):
+        codename = suite(session)
+        if component == "security":
+            component = packages.distribution(codename)
+        with packages.database(False, codename) as (cache, api):
             if component is None:
-                inventory = packages.inspect(cache, api)
+                inventory = packages.inspect(cache, api, codename)
                 facts = runtime(session, active)
                 versions = match_runtime(packages.versions(cache))
                 clients.aligned(clients.observe())
@@ -292,14 +302,14 @@ def verify(plan, session, active, reconnect=None):
     # Repeat reads only. Never call the installer to repair a health check.
     deadline = time.monotonic() + 60
     for attempt in range(13):
-        with packages.database(False) as (cache, _):
+        with packages.database(False, suite(session)) as (cache, _):
             now = packages.versions(cache)
             require(compare(plan, now) == "AFTER", "CHECK_PACKAGE_STATE")
         try:
             facts = runtime(session, active)
             require(facts == plan["runtime"], "WORKLOAD_DRIFT")
             match_runtime(now)
-            if plan["component"] == "ubuntu":
+            if plan["component"] in packages.SYSTEMS:
                 # A local APT hook could restart Docker even for a library upgrade.
                 # Check both binds again without granting permission to reconnect.
                 clients.aligned(clients.observe())
@@ -320,9 +330,11 @@ def transact(mode, component, key, permit=None):
     scope = Path("/proc/self/cgroup").read_text().strip()
     require(mode in ("apply", "resume") and component in packages.COMPONENTS, "CHECK_INPUTS")
     with locked(True) as (fd, session, active, previous, current):
+        codename = suite(session)
+        require(component in ("docker", packages.distribution(codename)), "HOST_MISMATCH")
         retry = mode == "resume"
         if permit is not None:
-            require(HEX.fullmatch(permit) and component == "ubuntu", "PERMIT_MISMATCH")
+            require(HEX.fullmatch(permit) and component in packages.SYSTEMS, "PERMIT_MISMATCH")
             from scripts import maintenance_permission as permission
         require(retry == bool(current), "PENDING_JOB_REQUIRED" if retry else "MAINTENANCE_PENDING")
         if not retry and previous and previous.get("permission"):
@@ -344,7 +356,7 @@ def transact(mode, component, key, permit=None):
                 raise Stop("OWNER_CANCEL_REQUIRED")
             if previous["state"] == "CANCELLED":
                 return "CANCELLED"
-        with packages.database(True) as (cache, api):
+        with packages.database(True, codename) as (cache, api):
             now = packages.versions(cache)
             state = compare(previous["plan"], now) if retry else "BEFORE"
             require(state != "PARTIAL", "CHECK_PACKAGE_STATE")
@@ -363,7 +375,7 @@ def transact(mode, component, key, permit=None):
                         permission.check(row, permit, plan)
 
                 def arm():
-                    require(plan["apt"] == packages.apt_configuration(api)
+                    require(plan["apt"] == packages.apt_configuration(api, codename)
                             and plan["runtime"] == runtime(session, active)
                             and plan["code"] == implementation(), "PLAN_CHANGED")
                     no_move()
@@ -401,12 +413,12 @@ def transact(mode, component, key, permit=None):
                     job = dict(installing, installer="SUCCESS")
                     write(job, installing)
 
-                packages.commit(cache, api, component, plan["changes"], install)
+                packages.commit(cache, api, component, plan["changes"], install, codename)
             else:
                 require(previous["state"] in ("INSTALLING", "VERIFIED"), "CHECK_PACKAGE_STATE")
                 job = previous
         if component == "docker" and job["plan"].get("sockets") and job["state"] == "INSTALLING":
-            with packages.database(False) as (cache, _):
+            with packages.database(False, codename) as (cache, _):
                 current_versions = packages.versions(cache)
                 require(compare(job["plan"], current_versions) == "AFTER", "CHECK_PACKAGE_STATE")
             match_runtime(current_versions)
@@ -461,7 +473,7 @@ def end(component, key, cancel=False, *, permit=None, resumed=False):
         if cancel:
             require(job["state"] == "ARMED" and job["plan"]["installation"] == session["installation_id"]
                     and job["plan"]["session"] == digest(encode(session)), "VERIFY_REQUIRED")
-            with packages.database(True) as (cache, _):
+            with packages.database(True, suite(session)) as (cache, _):
                 require(compare(job["plan"], packages.versions(cache)) == "BEFORE", "VERIFY_REQUIRED")
                 require(runtime(session, active) == job["plan"]["runtime"], "VERIFY_REQUIRED")
                 write(dict(job, state="CANCELLED"), job)
@@ -503,7 +515,7 @@ def dispatch(action, component, key, *, permit=None):
             service = ticket(prior)["scope_id"]
     require(stable.scope_empty(service), "OPERATION_ACTIVE")
     if permit is not None:
-        require(action in ("apply", "resume") and component == "ubuntu"
+        require(action in ("apply", "resume") and component in packages.SYSTEMS
                 and HEX.fullmatch(permit), "PERMIT_MISMATCH")
     if action == "cancel":
         return end(component, key, cancel=True)

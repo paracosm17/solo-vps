@@ -125,6 +125,12 @@ class ReceiptTests(unittest.TestCase):
                     last_installer="UNKNOWN", last_package_plan_id=KEY)
         doc = message("maintenance", info)
         self.result(doc, "REVIEW_INSTALLER")
+        other = dict(info["packages"])
+        other["debian"] = other.pop("ubuntu")
+        other["debian_security_outside_profile"] = other.pop("ubuntu_security_outside_profile")
+        self.result(dict(doc, packages=other), "REVIEW_INSTALLER")
+        self.result(dict(doc, packages=dict(other, ubuntu=other["debian"])))
+        self.result(dict(doc, packages=dict(other, debian_security_outside_profile=True)))
         self.result(dict(doc, last_installer="SUCCESS"), "VERIFY_APPLICATION")
         self.result(dict(doc, last_package_effect=None, last_installer=None, last_package_plan_id=None),
                     "REVIEW_HOST")

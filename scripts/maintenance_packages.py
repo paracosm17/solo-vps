@@ -1,4 +1,4 @@
-"""Narrow APT transaction for a guided Ubuntu host. Never add or remove packages."""
+"""Narrow APT transaction for a guided host. Never add or remove packages."""
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -13,7 +13,9 @@ DOCKER = ("docker-ce", "docker-ce-cli", "docker-ce-rootless-extras", "containerd
 SECURITY = ("curl", "libcurl4t64", "libcurl3t64-gnutls", "libcurl3t64-nss", "jq", "libjq1",
             "libexpat1", "libarchive13t64", "wget", "git", "git-man", "gnupg-utils",
             "libxml2", "libsqlite3-0", "tar", "gzip", "unzip", "xz-utils", "liblzma5")
-COMPONENTS = {"docker": DOCKER, "ubuntu": SECURITY}
+SUITES = {"ubuntu-24.04-amd64": "noble", "ubuntu-26.04-amd64": "resolute", "debian-13-amd64": "trixie"}
+SYSTEMS = ("ubuntu", "debian")
+COMPONENTS = {"docker": DOCKER, "ubuntu": SECURITY, "debian": SECURITY}
 REQUIRED = ("docker-ce", "docker-ce-cli", "containerd.io", "docker-compose-plugin")
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C", "DEBIAN_FRONTEND": "noninteractive",
        "NEEDRESTART_MODE": "l"}
@@ -49,7 +51,56 @@ def policy_files():
     return digest(encode(files))
 
 
-def apt_configuration(api):
+def distribution(suite):
+    require(suite in SUITES.values(), "HOST_MISMATCH")
+    return "debian" if suite == "trixie" else "ubuntu"
+
+
+def os_sources(lines, suite):
+    """Include the actual mirrors in the plan even for a mirror+file source."""
+    distro = distribution(suite)
+    require(len(lines) == 10, "APT_SOURCES")
+    mirrors = {}
+    for i in (0, 5):
+        types, uri, names, components, key = lines[i:i+5]
+        expected = suite + "-security" if i else f"{suite} {suite}-updates {suite}-backports"
+        require(names == "Suites: " + expected
+                and key == f"Signed-By: /usr/share/keyrings/{distro}-archive-keyring.gpg", "APT_SOURCES")
+        if distro == "ubuntu":
+            host = r"security" if i else r"(?:[a-z]{2}\.)?archive"
+            require(types == "Types: deb" and components == "Components: main universe restricted multiverse"
+                    and re.fullmatch("URIs: https?://" + host + r"\.ubuntu\.com/ubuntu/?", uri), "APT_SOURCES")
+            continue
+        require(types in ("Types: deb", "Types: deb deb-src") and components == "Components: main",
+                "APT_SOURCES")
+        name = "debian-security" if i else "debian"
+        path = Path("/etc/apt/mirrors") / (name + ".list")
+        if uri == "URIs: mirror+file://" + str(path):
+            st = path.parent.lstat()
+            require(stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022, "APT_SOURCES")
+            sources = data_lines(path)
+            require(len(sources) == 1, "APT_SOURCES")
+            mirrors[name] = sources
+            uri = "URIs: " + sources[0]
+        host = r"(?:deb|security)" if i else "deb"
+        require(re.fullmatch(r"URIs: https?://" + host + r"\.debian\.org/" + name + "/?", uri), "APT_SOURCES")
+    return mirrors
+
+
+def pinned_key(path):
+    # Debian 13 packages the legacy .gpg name as a relative link to .pgp.
+    # Never resolve an arbitrary link or a second hop, including for Docker.
+    if path == Path("/usr/share/keyrings/debian-archive-keyring.gpg") and path.is_symlink():
+        parent = path.parent.lstat()
+        require(stat.S_ISDIR(parent.st_mode) and parent.st_uid == 0 and not parent.st_mode & 0o022
+                and path.lstat().st_uid == 0 and os.readlink(path) == "debian-archive-keyring.pgp",
+                "APT_SOURCES")
+        path = path.with_suffix(".pgp")
+    check_file(path, 1 << 20)
+    return str(path), digest(path.read_bytes())
+
+
+def apt_configuration(api, suite):
     """Only the dedicated Deb822 profile. Do not accept Trusted or insecure overrides."""
     flags = ("APT::Get::AllowUnauthenticated", "Acquire::AllowInsecureRepositories",
              "Acquire::AllowWeakRepositories", "Acquire::AllowDowngradeToInsecureRepositories",
@@ -63,29 +114,21 @@ def apt_configuration(api):
             and Path(api.config.find_dir("Dir::Cache::archives")) == Path("/var/cache/apt/archives"),
             "APT_POLICY")
     folder = Path("/etc/apt/sources.list.d")
+    distro = distribution(suite)
     require({p.name for p in folder.iterdir() if p.suffix in (".list", ".sources")}
-            == {"ubuntu.sources", "docker.sources"}, "APT_SOURCES")
+            == {distro + ".sources", "docker.sources"}, "APT_SOURCES")
     legacy = Path("/etc/apt/sources.list")
     if os.path.lexists(legacy):
         require(not data_lines(legacy), "APT_SOURCES")
-    ubuntu = data_lines(folder / "ubuntu.sources")
+    lines = data_lines(folder / (distro + ".sources"))
+    mirrors = os_sources(lines, suite)
     docker = data_lines(folder / "docker.sources")
-    require(docker == ["Types: deb", "URIs: https://download.docker.com/linux/ubuntu", "Suites: noble",
+    require(docker == ["Types: deb", "URIs: https://download.docker.com/linux/" + distro, "Suites: " + suite,
                        "Components: stable", "Architectures: amd64", "Signed-By: /etc/apt/keyrings/docker.asc"],
             "APT_SOURCES")
-    require(len(ubuntu) == 10, "APT_SOURCES")
-    for i in (0, 5):
-        suite = "noble-security" if i else "noble noble-updates noble-backports"
-        host = r"security" if i else r"(?:[a-z]{2}\.)?archive"
-        require(ubuntu[i] == "Types: deb" and ubuntu[i+2] == "Suites: " + suite
-                and re.fullmatch("URIs: https?://" + host + r"\.ubuntu\.com/ubuntu/?", ubuntu[i+1])
-                and ubuntu[i+3] == "Components: main universe restricted multiverse"
-                and ubuntu[i+4] == "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg", "APT_SOURCES")
-    keys = []
-    for name in ("/usr/share/keyrings/ubuntu-archive-keyring.gpg", "/etc/apt/keyrings/docker.asc"):
-        check_file(Path(name), 1 << 20)
-        keys.append(digest(Path(name).read_bytes()))
-    return digest(encode([ubuntu, docker, keys, installer_policy(api.config), policy_files()]))
+    keys = [pinned_key(Path(f"/usr/share/keyrings/{distro}-archive-keyring.gpg")),
+            pinned_key(Path("/etc/apt/keyrings/docker.asc"))]
+    return digest(encode([lines, docker, keys, mirrors, installer_policy(api.config), policy_files()]))
 
 
 def check_file(path, maximum):
@@ -117,11 +160,11 @@ def system():
 
 
 @contextmanager
-def database(write):
+def database(write, suite):
     import contextlib
     apt, api = system()
     try:
-        apt_configuration(api)
+        apt_configuration(api, suite)
         lock = api.SystemLock() if write else contextlib.nullcontext()
         with lock:
             cache = apt.Cache(memonly=True)
@@ -145,19 +188,36 @@ def support(name, old, new):
     return major(old) == major(new) and major(old) in supported[name]
 
 
-def origin(versions, component):
+def security_index(entry, suite):
+    if suite == "trixie":
+        return entry.codename == "trixie-security"
+    return entry.archive == suite + "-security"
+
+
+def origin(versions, component, suite):
+    distro = distribution(suite)
     if component == "docker":
         return all(v.trusted and v.site == "download.docker.com" and v.origin == "Docker"
-                   and v.label == "Docker CE" and v.component == "stable" and v.archive == "noble"
+                   and v.label == "Docker CE" and v.component == "stable" and v.archive == suite
                    for v in versions) and bool(versions)
-    return (any(v.archive == "noble-security" for v in versions)
-            and all(v.trusted and v.origin == "Ubuntu" and v.label == "Ubuntu"
-                    and v.archive in ("noble-security", "noble-updates") and v.component == "main"
-                    and re.fullmatch(r"(?:(?:[a-z]{2}\.)?archive|security)\.ubuntu\.com", v.site)
-                    for v in versions))
+    if component != distro or not any(security_index(v, suite) for v in versions):
+        return False
+    if distro == "debian":
+        # python-apt returns an empty site for the generic image's mirror+file
+        # transport. Both list files and their single endpoints are bound above.
+        allowed = {("trixie-security", "stable-security", "Debian-Security"),
+                   ("trixie", "stable", "Debian"), ("trixie-updates", "stable-updates", "Debian")}
+        return all(v.trusted and v.origin == "Debian" and v.component == "main"
+                   and (v.codename, v.archive, v.label) in allowed
+                   and (v.site in ("", "deb.debian.org") or
+                        v.site == "security.debian.org" and security_index(v, suite)) for v in versions)
+    return all(v.trusted and v.origin == "Ubuntu" and v.label == "Ubuntu"
+               and v.archive in (suite + "-security", suite + "-updates") and v.component == "main"
+               and re.fullmatch(r"(?:(?:[a-z]{2}\.)?archive|security)\.ubuntu\.com", v.site)
+               for v in versions)
 
 
-def candidate(pkg, component, apt_pkg):
+def candidate(pkg, component, apt_pkg, suite):
     before = pkg.installed
     after = pkg.candidate
     require(before and after and before.version != after.version, "NO_CANDIDATE")
@@ -166,7 +226,7 @@ def candidate(pkg, component, apt_pkg):
             and before.architecture == after.architecture and after.architecture in ("amd64", "all")
             and support(pkg.name, before.version, after.version), "VERSION_BOUNDARY")
     require(pkg._pkg.selected_state != apt_pkg.SELSTATE_HOLD, "PACKAGE_HELD")
-    require(after.downloadable and origin(after.origins, component), "UNVERIFIED_ORIGIN")
+    require(after.downloadable and origin(after.origins, component, suite), "UNVERIFIED_ORIGIN")
     sha = after.record.get("SHA256", "")
     require(re.fullmatch("[0-9a-f]{64}", sha) and 0 < after.size <= 512 * 1024**2, "UNVERIFIED_PACKAGE")
     return dict(name=pkg.name, installed=before.version, target=after.version,
@@ -180,7 +240,8 @@ def versions(cache):
     return records
 
 
-def inspect(cache, api):
+def inspect(cache, api, suite):
+    distro = distribution(suite)
     current = versions(cache)
     security = set()
     engine = set()
@@ -192,31 +253,32 @@ def inspect(cache, api):
                 continue
             if pkg.name in DOCKER:
                 engine.add(pkg.name)
-            if any(origin.archive == "noble-security" for origin in version.origins):
+            if any(security_index(entry, suite) for entry in version.origins):
                 security.add(pkg.name)
                 break
     result = {"installed": {name: current[name] for name in DOCKER if name in current},
-              "ubuntu_security_outside_profile": len(security - set(SECURITY))}
-    for kind, names in COMPONENTS.items():
+              distro + "_security_outside_profile": len(security - set(SECURITY))}
+    for kind, names in (("docker", DOCKER), (distro, SECURITY)):
         changes, blocked = [], []
         for name in names:
-            if name not in current or name not in (security if kind == "ubuntu" else engine):
+            if name not in current or name not in (security if kind == distro else engine):
                 continue
             package = cache[name]
             try:
                 require(package.is_upgradable and package.candidate, "PACKAGE_POLICY")
-                if kind == "ubuntu":
-                    require(any(o.archive == "noble-security" for o in package.candidate.origins),
+                if kind == distro:
+                    require(any(security_index(o, suite) for o in package.candidate.origins),
                             "SECURITY_CANDIDATE_HIDDEN")
-                changes.append(candidate(package, kind, api))
+                changes.append(candidate(package, kind, api, suite))
             except Stop as error:
                 blocked.append(dict(name=name, reason_code=str(error)))
         result[kind] = dict(changes=changes, blocked=blocked)
     return result
 
 
-def select(cache, api, component):
-    result = inspect(cache, api)
+def select(cache, api, component, suite):
+    require(component in ("docker", distribution(suite)), "HOST_MISMATCH")
+    result = inspect(cache, api, suite)
     chosen = result[component]
     require(not chosen["blocked"], "PACKAGE_REVIEW")
     changes = chosen["changes"]
@@ -227,12 +289,12 @@ def select(cache, api, component):
             and all(p.is_installed and p.marked_upgrade and not p.marked_delete
                     and not p.marked_downgrade and not p.marked_reinstall for p in actual),
             "DEPENDENCY_REVIEW")
-    require(sorted((candidate(p, component, api) for p in actual), key=lambda v: v["name"])
+    require(sorted((candidate(p, component, api, suite) for p in actual), key=lambda v: v["name"])
             == sorted(changes, key=lambda v: v["name"]), "PACKAGE_SET_CHANGED")
     return changes
 
 
-def commit(cache, api, component, changes, install):
+def commit(cache, api, component, changes, install, suite):
     """Recheck the archive files before apt releases the inner dpkg lock."""
     apt, _ = system()
     require(api.pkgsystem_is_locked() and changes, "APT_LOCK_REQUIRED")
@@ -255,7 +317,7 @@ def commit(cache, api, component, changes, install):
                 with path.open("rb") as stream:
                     seen.add((file_digest(stream, "sha256").hexdigest(), info.st_size))
             require(seen == expected and len(fetcher.items) == len(seen), "PACKAGE_SET_CHANGED")
-            require(sorted([candidate(p, component, api) for p in cache.get_changes()], key=lambda v: v["name"])
+            require(sorted([candidate(p, component, api, suite) for p in cache.get_changes()], key=lambda v: v["name"])
                     == sorted(changes, key=lambda v: v["name"]), "PACKAGE_SET_CHANGED")
             def invoke():
                 progress = apt.progress.base.InstallProgress()
