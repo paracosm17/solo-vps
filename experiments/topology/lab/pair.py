@@ -101,7 +101,9 @@ def launch(node, *, routing=False, before_start=None, expansion=False):
         before_start()
     lab.run("qemu-system-x86_64", "-name", name, "-machine", "q35,accel=kvm", "-cpu", "host",
             "-smp", "4" if node == "prod" else "2", "-m", memory[node],
-            "-display", "none", "-monitor", "none", "-nodefaults",
+            # Debian's generic image can loop in GRUB without a video device.
+            # Keep the emulated adapter, with no display server or GUI.
+            "-display", "none", "-monitor", "none", "-nodefaults", "-vga", "std",
             "-drive", "file=os.qcow2,if=virtio,format=qcow2",
             "-drive", "file=seed.iso,if=virtio,format=raw,readonly=on",
             "-netdev", f"user,id=wan,ipv6=off,hostfwd=tcp:127.0.0.1:{port(node)}-:22,"

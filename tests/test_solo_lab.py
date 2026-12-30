@@ -155,14 +155,16 @@ class LabTests(unittest.TestCase):
             scope = runpy.run_path(str(Path(v22_agent.__file__).with_name("v22_pair.py")))
         sequence = scope["sequence"]
         with patch.dict(sequence.__globals__, boot=Mock(), identity=Mock()):
-            for reverse in (False, True):
-                order = ["--resolute-first"] if reverse else []
+            for order, original, replacement, controller in (
+                    ([], None, "ubuntu-26.04-amd64", "26.04"),
+                    (["--resolute-first"], "ubuntu-26.04-amd64", None, "26.04"),
+                    (["--debian"], "debian-13-amd64", "debian-13-amd64", "13")):
                 profile = dict(sample(), name="apps", connect_host="127.0.0.1", connect_port=28221)
-                if reverse:
-                    profile.update(schema="solo-vps.worker.v2", system="ubuntu-26.04-amd64")
+                if original:
+                    profile.update(schema="solo-vps.worker.v2", system=original)
                 (self.work / "worker.json").write_text(json.dumps(profile))
                 with self.assertRaisesRegex(ValueError, "replacement order"):
-                    sequence(([] if reverse else ["--resolute-first"]) + ["replace"])
+                    sequence(([] if original else ["--resolute-first"]) + ["replace"])
                 accept.replace.assert_not_called()
                 job.call.return_value = {"node": "apps", "phase": "READY"}
                 with self.assertRaisesRegex(ValueError, "not retired"):
@@ -189,12 +191,13 @@ class LabTests(unittest.TestCase):
                 self.assertEqual([c.args for c in nodes.guest.call_args_list], [("archived",)] * 2)
                 job.reboot.assert_called_once_with()
                 job.reboot.reset_mock()
-                sequence.__globals__["boot"].assert_called_with("26.04" if reverse else "24.04")
-                accept.replace.assert_called_once_with("24.04" if reverse else "26.04")
+                sequence.__globals__["boot"].assert_called_with(original.split("-")[1] if original else "24.04",
+                                                               controller)
+                accept.replace.assert_called_once_with(replacement.split("-")[1] if replacement else "24.04")
                 accept.replace.reset_mock()
                 calls = sequence.__globals__["identity"].call_args_list
                 self.assertEqual(calls[-2].args, ("apps", profile.get("system")))
-                self.assertEqual(calls[-1].args, ("replacement", None if reverse else "ubuntu-26.04-amd64"))
+                self.assertEqual(calls[-1].args, ("replacement", replacement))
         pair.HOME = self.work
         (self.work / "copy.age").symlink_to(self.work / "missing")
         with self.assertRaisesRegex(ValueError, "pair backup"):
