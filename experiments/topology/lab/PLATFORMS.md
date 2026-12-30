@@ -172,11 +172,11 @@ python -Bu pair.py destroy
 cd "$LAB/src"
 ```
 
-Команда `v22_pair.py replace` сама перезагружает выведенную ВМ. До и после перезагрузки она требует `RETIRED`, архивную запись без активной регистрации, отсутствие контейнеров и томов.
+Команда `v22_pair.py replace` сама перезагружает выведенную ВМ. До и после перезагрузки она требует `RETIRED`, архивную запись без активной регистрации, отсутствие контейнеров и томов. Для проверки UUID панели нужен действующий токен от `refresh`. При истечении срока проверка останавливается без выдачи нового токена.
 
-`v22_pair.py replace` reboots the retired guest. Before and after reboot it requires `RETIRED`, an archived receipt with no active enrollment, and no containers or volumes.
+`v22_pair.py replace` reboots the retired guest. Before and after reboot it requires `RETIRED`, an archived receipt with no active enrollment, and no containers or volumes. Checking the panel UUID uses the existing token from `refresh`. If it expires, the check stops without issuing a new token.
 
-`v22_pair.py replace` 会重启已退役的虚拟机。重启前后均须确认状态为 `RETIRED`、注册记录已归档且没有活动注册、容器或卷。
+`v22_pair.py replace` 会重启已退役的虚拟机。重启前后均须确认状态为 `RETIRED`、注册记录已归档且没有活动注册、容器或卷。面板 UUID 的检查使用 `refresh` 已签发的令牌。令牌过期时停止检查，不会自动签发新令牌。
 
 Для проверки вывода узла 26.04 из эксплуатации повторите раздел 4 **на новой паре в отдельном каталоге стенда**. Во всех трёх командах с `v22_pair.py` поставьте `--resolute-first` сразу после имени файла. Тогда первым будет профиль v2 на Ubuntu 26.04, а его заменой станет v1 на чистой Ubuntu 24.04. Версия ОС панели не меняется.
 

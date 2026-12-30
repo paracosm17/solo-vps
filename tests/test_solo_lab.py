@@ -22,6 +22,28 @@ from tests import lab_guest, lab_guided
 
 
 class LabTests(unittest.TestCase):
+    def test_archived_worker_check_cannot_refresh_the_panel_token(self):
+        with patch.object(sys, "path", list(sys.path)), patch.dict(sys.modules, lab_guest=lab_guest):
+            check = runpy.run_path(str(Path(v22_agent.__file__).with_name("nodes_guest.py")))["archived"]
+        files = {"registry.json": b'{"nodes":[{},{},{"name":"apps"}],"controller_uuid":"first"}',
+                 "registrations.json": b'{}'}
+        (self.work / "absent-test.json").touch()
+        refresh = Mock(side_effect=AssertionError("unexpected grant"))
+        panel = Mock()
+        server = {"ip": "host.docker.internal", "uuid": "first"}
+        request = panel.return_value.request
+        with patch.dict(check.__globals__, Panel=panel, bootstrap=refresh, read=lambda path: files[path.name]):
+            request.return_value = [server]
+            check(self.work)
+            request.assert_called_once_with("servers")
+            request.return_value = [dict(server, uuid="different")]
+            with self.assertRaisesRegex(RuntimeError, "membership"):
+                check(self.work)
+            request.side_effect = RuntimeError("expired")
+            with self.assertRaisesRegex(RuntimeError, "expired"):
+                check(self.work)
+        refresh.assert_not_called()
+
     def test_pair_worker_order_and_old_archive_guard(self):
         from tests.test_worker import sample
 
