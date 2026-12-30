@@ -26,11 +26,25 @@ def command(action=None, *args, expected=0):
     return report
 
 
+def disposable_controller():
+    root = p.HOME.parent
+    if root == Path("/tmp") or (root.parent == Path("/tmp") and (root / ".own-lab").is_file()):
+        return True
+    # The small three-VM runner stores its disks outside /tmp. Require both
+    # the isolated container and its distinct root-owned allocation marker.
+    marker = root / ".own-lab"
+    return (os.environ.get("SOLO_LAB_SMALL_MINI") == "1"
+            and os.environ.get("SOLO_VPS_LAB_ROOT") == str(root)
+            and Path("/.dockerenv").is_file() and Path("/.dockerenv").stat().st_uid == 0
+            and root.parent == Path.home() and root.name.startswith("solo-p2.")
+            and marker.is_file() and not marker.is_symlink() and marker.stat().st_uid == 0
+            and p.lab.private(root) == root and AUTH.is_relative_to(Path.home()))
+
+
 def sign(data, destination):
     if not KEY.exists():
         # Workstation identity belongs to this disposable controller only.
-        need((p.HOME.parent == Path("/tmp") or (p.HOME.parent.parent == Path("/tmp")
-              and (p.HOME.parent / ".own-lab").is_file())) and not AUTH.exists(), "pre-existing signer")
+        need(disposable_controller() and not os.path.lexists(AUTH), "not an empty disposable controller")
         p.lab.proof.generate_key(KEY, "disposable-signer")
         AUTH.mkdir(mode=0o700, parents=True)
         (AUTH / "owner.pub").write_bytes(KEY.with_suffix(".pub").read_bytes())
