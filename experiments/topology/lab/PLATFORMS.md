@@ -193,7 +193,57 @@ To test retiring the 26.04 worker, repeat section 4 **on a fresh pair in a separ
 
 要验证 26.04 工作节点退役，请在**独立实验目录中的全新虚拟机对**上重复第 4 节。在三条涉及 `v22_pair.py` 的命令中，均紧接文件名加上 `--resolute-first`。先在 Ubuntu 26.04 使用 v2 配置，然后替换为使用 v1 配置的全新 Ubuntu 24.04 工作节点。面板的操作系统保持不变。
 
-## 5. Уборка · Cleanup · 清理
+### Debian 13 · worker + PostgreSQL
+
+**RU** · На отдельной чистой паре добавьте `--debian` сразу после `v22_pair.py` во всех трёх командах раздела 4. Тогда панель и оба последовательных worker используют Debian 13. Для переноса остановитесь перед `pair.py destroy`. В этом же сеансе задайте `export V14_SET=trixie` и выполните [перенос приложения](MOVE.md) на этой паре. Сохраните профиль вместе с архивом. Если у панели хранилище containerd, а у worker классическое, сверяйте и локальные идентификаторы, и общий дайджест конфигурации для каждого образа. После проверки удалите только свою пару.
+
+**EN** · On a separate clean pair add `--debian` immediately after `v22_pair.py` in all three commands in section 4. The panel and both successive workers use Debian 13. For a transfer, stop before `pair.py destroy`, set `export V14_SET=trixie` in that shell and run the [application transfer](MOVE.md) on this pair. Keep the profile with the archive. With containerd on the panel and the classic store on the worker, verify both local IDs and the shared configuration digest for each image. Remove only this pair after verification.
+
+**简体中文** · 在单独的全新虚拟机对上，在第 4 节的三条命令中紧接 `v22_pair.py` 添加 `--debian`。面板和先后两台工作节点都将使用 Debian 13。若要验证迁移，请在 `pair.py destroy` 之前停下，在同一个终端设置 `export V14_SET=trixie`，然后用这对虚拟机执行[应用迁移](MOVE.md)。将配置与归档一起保存。当面板使用 containerd、工作节点使用传统存储时，逐个核对两个本地镜像 ID 及共同的配置摘要。验证后只销毁本次虚拟机对。
+
+## 5. Debian 13 · Делегирование и восстановление · Delegation and recovery · 委托与恢复
+
+**RU** · Запускайте в отдельной среде из раздела 1, с поддержкой снимков qcow2, `age`, Restic и достаточным местом для восстановления. Имя `prod` означает одноразовую ВМ. Только на ней после проверки копии драйвер ставит исторический `unzip` 6.0-29 из подписанного снимка Debian 13.1. Нужна доступная версия `6.0-29+deb13u1` из `trixie-security`. При изменении архива или кандидата остановитесь. Не переносите этот шаг на рабочие системы.
+
+**EN** · Start in a separate environment from section 1 with qcow2 overlays, `age`, Restic and room for restoration. The name `prod` denotes a disposable VM. Only after a backup rehearsal there does the fixture install historical `unzip` 6.0-29 from the signed Debian 13.1 snapshot. It requires the `trixie-security` candidate `6.0-29+deb13u1`. Stop if the snapshot or candidate changes. Never run this fixture on a real installation.
+
+**简体中文** · 在第 1 节的独立环境中准备 qcow2 覆盖层、`age`、Restic 和足够的恢复空间。`prod` 只代表一次性虚拟机。测试程序先验证备份，然后仅在该虚拟机上安装来自已签名 Debian 13.1 快照的历史版本 `unzip` 6.0-29。要求 `trixie-security` 中的候选版本为 `6.0-29+deb13u1`。快照或版本改变时应停止，禁止在实际系统上运行该测试。
+
+```bash
+cd "$LAB/src/experiments/topology/lab"
+export SOLO_LAB_SMALL_PAIR=1 ANSIBLE_PLAYBOOK="$LAB/env/bin/ansible-playbook"
+df -h "$LAB"
+du -sh "$LAB"
+python -Bu v22_policy.py initial stage fixture
+python -Bu v17_agent.py install
+```
+
+**RU** · Продолжите с раздела [Lose an answer](DELEGATION.md#lose-an-answer), затем выполните обычный сценарий с отзывом доступа. Шесть проверок используют отдельные диски поверх остановленного гостя. При неизвестном результате установщика требуйте сверки без повторного запуска. Проверьте удаление обоих разрешений sudo. Остановите гостя после проверок либо оставьте его для следующего раздела.
+
+**EN** · Continue at [Lose an answer](DELEGATION.md#lose-an-answer), then run the ordinary path including withdrawal. The six exercises use separate overlays of the stopped guest. An unknown installer result requires reconciliation without another invocation. Confirm withdrawal of both sudo permissions. Retire this guest when done or keep it for the next section.
+
+**简体中文** · 从 [Lose an answer](DELEGATION.md#lose-an-answer) 开始，随后执行包含撤权的正常流程。六次实验分别在已关机虚拟机的独立覆盖层上进行。安装结果未知时应核对状态，禁止再次运行安装器。确认两项 sudo 权限已撤销。结束后销毁此虚拟机，或留给下一节使用。
+
+### Отдельная машина · Independent replacement · 独立替换主机
+
+**RU** · Перед захватом потребуется успешная проверка исходных приложений и отсутствие незавершённых операций. Этап `claim` проверяет потерю обработчика с двух сторон записи брони и новый допуск после перезагрузки. Сравните результаты с [проверкой восстановления](REBUILD.md). До отдельной проверки копии вне ВМ исходную ВМ сохраняйте.
+
+**EN** · First verify the original applications and rule out any pending operation. The `claim` step interrupts the handler on either side of the reservation write and checks fresh approval after reboot. Compare results with the [recovery rehearsal](REBUILD.md). Keep the source guest until the off-guest backup has been independently verified.
+
+**简体中文** · 先验证原应用正常且没有待处理的操作。`claim` 在预留记录写入前后分别中断处理程序，并在重启后验证重新授权。按[恢复演练](REBUILD.md)核对结果。在完成虚拟机外备份的独立验证前保留源虚拟机。
+
+```bash
+python -Bu v16_pair.py code build retire admin seed configure before preview
+python -Bu v16_copy.py early claim reboot capture external verify
+```
+
+**RU** · Только после сверки полного ID снимка, чтения и пробного восстановления в этом одноразовом стенде выполните отдельно `python -Bu v16_copy.py lose` из [процедуры утилизации](REBUILD.md#retire-exactly-this-disposable-source). Для Debian вместо создания исторического пакета и команды `new` выполните `python -Bu v16_target.py new-current preload branch code`. Систему выбирает проверенный архив. Цель остаётся в карантине, без перенаправления публичного трафика.
+
+**EN** · Only after checking the full snapshot ID, readback and rehearsal in this disposable lab, run `python -Bu v16_copy.py lose` separately as described in the [retirement procedure](REBUILD.md#retire-exactly-this-disposable-source). For Debian use `python -Bu v16_target.py new-current preload branch code` in place of building the historical bundle and running `new`. The verified archive determines the OS. Keep the target quarantined without forwarding public traffic.
+
+**简体中文** · 仅在此一次性环境中核对完整快照 ID、回读结果并完成试恢复后，按照[销毁步骤](REBUILD.md#retire-exactly-this-disposable-source)单独运行 `python -Bu v16_copy.py lose`。Debian 使用 `python -Bu v16_target.py new-current preload branch code` 代替创建历史版本包和运行 `new`。从已验证的归档确定操作系统。目标主机保持隔离，不转发公网流量。
+
+## 6. Уборка · Cleanup · 清理
 
 - **RU.** Сверьте `results/*/lab.jsonl`, `resources.json` и контрольные суммы копий. Закройте свою ВМ через `platform_step destroy`. Для отдельного стенда worker используйте его [порядок удаления](README.md). После остановки всех гостей сверьте индекс и имя TAP по [инструкции](../../../docs/testing.md#solo-vps-test-lab), удалите только свой интерфейс. Сохраните обезличенные итоги, удалите собственные временные файлы и тестовые ключи. Проверьте место повторно.
 - **EN.** Verify `results/*/lab.jsonl`, `resources.json` and the backup checksums. Stop your VM with `platform_step destroy`. Use the [pair cleanup procedure](README.md) for the separate worker lab. With all guests stopped, verify the TAP index and alias in the [guide](../../../docs/testing.md#solo-vps-test-lab) and remove only your interface. Keep sanitized results and delete your own temporary files and test keys. Recheck disk usage.

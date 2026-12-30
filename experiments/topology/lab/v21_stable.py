@@ -42,17 +42,23 @@ with model.guided(write=False) as (hist, current, panel):
     return data.stdout.decode().strip()
 
 
-def before():
+def before(*, debian=False):
     v17_agent.real_guest()
-    charts.command("prod", """. /etc/os-release
-test "$ID:$VERSION_ID" = ubuntu:24.04
+    system = "debian:13:trixie" if debian else "ubuntu:24.04:noble"
+    charts.command("prod", f""". /etc/os-release
+test "$ID:$VERSION_ID:$VERSION_CODENAME" = {system}
+test "$(dpkg --print-architecture)" = amd64
 for job in solo-vps-backup solo-vps-backup-maintenance; do
  s=$(systemctl show "$job" -p ActiveState --value)
  test "$s" = inactive
 done""")
     check(not copy_data.ARCHIVE.exists() and not copy_data.PRIVATE.exists()
           and not (p.HOME / "migrated.age").exists(), "fresh checkpoints required")
-    control.code()
+    if debian:
+        from v22_policy import stage
+        stage()
+    else:
+        control.code()
     control.checked()
     witness = fault.instance()
     check(witness and len(witness) < 256, "running viewer")
@@ -85,4 +91,4 @@ if __name__ == "__main__":
             if action == "4.7.11":
                 charts.cli("prod", "plan", expected="PANEL_VERSION")
         else:
-            {"before": before, "after": after}[action]()
+            {"before": before, "before13": lambda: before(debian=True), "after": after}[action]()
