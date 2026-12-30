@@ -20,6 +20,7 @@ from scripts import mini_model as m
 from scripts.mini_model import Blocked, digest, need
 
 STATE = Path("/var/lib/solo-vps/operation-guard/reservation.json")
+PACKAGES = Path("/var/lib/solo-vps-maintenance/package.json")
 ETC = Path("/etc/solo-vps")
 UNITS = Path("/etc/systemd/system")
 UNITS_BY_ROLE = {"ingress": "solo-ingress.service", "prod": "solo-origin.service"}
@@ -292,6 +293,29 @@ def configure(data, role, activate):
     verify(data, role)
 
 
+def check_writers(fd, role):
+    """Do not turn an interrupted standalone transaction into a Mini membership."""
+    names = set(os.listdir(fd)) if fd is not None else set()
+    initial = {"setup.json", "setup.log", "." + STATE.name + ".lock"} if role == "prod" else set()
+    need(initial <= names <= initial | {STATE.name, "." + STATE.name + ".lock"}, "GUARD_CONFLICT")
+    if not os.path.lexists(PACKAGES.parent):
+        return
+    need(role == "prod", "GUARD_CONFLICT")
+    with guide.directory(PACKAGES.parent) as directory:
+        need(not os.fstat(directory).st_mode & 0o077 and set(os.listdir(directory)) == {PACKAGES.name},
+             "GUARD_CONFLICT")
+    raw = protected(PACKAGES, private=True)
+    try:
+        job = json.loads(raw, object_pairs_hook=m.unique)
+        need(type(job) is dict and type(job.get("schema")) is int and job["schema"] == 1
+             and type(job.get("plan")) is dict and job.get("key") == digest(m.encode(job["plan"]) + b"\n")
+             and (job.get("state"), job.get("installer")) in
+             (("CANCELLED", "NOT_STARTED"), ("VERIFIED", "SUCCESS"))
+             and raw == m.encode(job) + b"\n", "GUARD_CONFLICT")
+    except (ValueError, TypeError) as exc:
+        raise Blocked("GUARD_CONFLICT") from exc
+
+
 @contextmanager
 def lease(guard, role, write):
     with ExitStack() as stack:
@@ -299,6 +323,7 @@ def lease(guard, role, write):
             _, fd = stack.enter_context(guard._reservation_directory(STATE, 0, create=write and role == "ingress"))
         except FileNotFoundError:
             need(not write and role == "ingress", "GUIDED_REQUIRED")
+            check_writers(None, role)
             yield None, None
             return
         try:
@@ -306,7 +331,7 @@ def lease(guard, role, write):
                                                       create=write and role == "ingress"))
         except FileNotFoundError:
             need(not write and role == "ingress" and not guard._exists(fd, STATE.name), "GUARD_CONFLICT")
-        need(not guard._exists(fd, guard.PLAY_WRITER), "GUARD_CONFLICT")
+        check_writers(fd, role)
         record = guard.read_private_json(fd, STATE.name, 0)
         need((record is None and not guard._exists(fd, STATE.name)) or
              (isinstance(record, dict) and record.get("kind") == "mini"), "GUARD_CONFLICT")

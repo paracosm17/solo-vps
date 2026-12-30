@@ -25,6 +25,51 @@ def sample():
 
 
 class MiniTests(unittest.TestCase):
+    def test_incomplete_standalone_writers_block_both_mini_roles(self):
+        from scripts import mini_target as target
+        prod = {"setup.json", "setup.log", ".reservation.json.lock"}
+        with patch.object(target.os, "listdir") as names, patch.object(target.os.path, "lexists", return_value=False):
+            for role, base in (("prod", prod), ("ingress", {".reservation.json.lock"})):
+                for existing in (set(), {"reservation.json"}):
+                    names.return_value = base | existing
+                    target.check_writers(7, role)
+                    for foreign in ("ansible-writer.json", ".reservation.json.0123456789abcdef.tmp",
+                                    "stable-job.json", "recovered.json"):
+                        names.return_value = base | existing | {foreign}
+                        with self.subTest(role=role, file=foreign), self.assertRaisesRegex(model.Blocked, "GUARD_CONFLICT"):
+                            target.check_writers(7, role)
+            names.return_value = prod
+            with self.assertRaisesRegex(model.Blocked, "GUARD_CONFLICT"):
+                target.check_writers(7, "ingress")
+
+    def test_package_journal_requires_a_known_terminal_result(self):
+        from scripts import mini_target as target
+        from types import SimpleNamespace
+        plan = {"component": "debian"}
+        job = dict(schema=1, key=model.digest(model.encode(plan) + b"\n"), plan=plan)
+        prod = {"setup.json", "setup.log", ".reservation.json.lock"}
+        with patch.object(target.os.path, "lexists", return_value=True), \
+                patch.object(target.guide, "directory") as directory, \
+                patch.object(target.os, "fstat", return_value=SimpleNamespace(st_mode=0o40700)), \
+                patch.object(target.os, "listdir", side_effect=lambda fd: prod if fd == 7 else {"package.json"}), \
+                patch.object(target, "protected") as contents:
+            directory.return_value.__enter__.return_value = 8
+            with self.assertRaisesRegex(model.Blocked, "GUARD_CONFLICT"):
+                target.check_writers(None, "ingress")
+            for phase, result in (("VERIFIED", "SUCCESS"), ("CANCELLED", "NOT_STARTED")):
+                contents.return_value = model.encode(dict(job, state=phase, installer=result)) + b"\n"
+                target.check_writers(7, "prod")
+            for phase, result in (("ARMED", "NOT_STARTED"), ("INSTALLING", "SUCCESS"),
+                                  ("VERIFIED", "UNKNOWN"), ("VERIFIED", "FAILED")):
+                contents.return_value = model.encode(dict(job, state=phase, installer=result)) + b"\n"
+                with self.assertRaisesRegex(model.Blocked, "GUARD_CONFLICT"):
+                    target.check_writers(7, "prod")
+            for invalid in (b"{", b'{"a":1,"a":1}', b"{}", b"null",
+                            model.encode(dict(job, state="VERIFIED", installer="SUCCESS", key="wrong")) + b"\n"):
+                contents.return_value = invalid
+                with self.assertRaisesRegex(model.Blocked, "GUARD_CONFLICT"):
+                    target.check_writers(7, "prod")
+
     def test_role_bound_platforms_and_private_spare(self):
         from scripts import mini_target as target, worker_model
         from scripts.operator_setup import setup_guard
