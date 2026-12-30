@@ -19,15 +19,27 @@ DOMAIN = "panel.solo.test"
 REVISION = "104fc57aefef840e17d98553fefbeb2cb63ca27b"
 
 
-def fresh():
+def fresh(*, current=False):
     need(not p.work("prod").exists() and not q.STATE.exists(), "source still present")
     fetch()
-    base, digest = p.lab.image(p.HOME, "24.04")
-    print("PASS base image", digest)
+    if current:
+        from v22_agent import revision
+        data, _ = q.cli.decrypt(SimpleNamespace(
+            archive=ROOT / "generation.age", identity=q.PRIVATE, sha256=q.PIN.read_text()))
+        profile = data["source"].get("system", q.model.LEGACY_SYSTEM)
+        version = {q.model.LEGACY_SYSTEM: "24.04", "ubuntu-26.04-amd64": "26.04",
+                   "debian-13-amd64": "13"}[profile]
+        p.BASE = revision()
+    else:
+        version, p.BASE = "24.04", REVISION
+    base, digest = p.lab.image(p.HOME, version)
+    print("PASS base image", version, digest)
     p.start("prod", base)
     p.pin("prod")
-    p.BASE = REVISION
-    p.provision(replacement=True, bundle=p.HOME / "controller.bundle")
+    if current:
+        p.provision(replacement=True, local_pack=True)
+    else:
+        p.provision(replacement=True, bundle=p.HOME / "controller.bundle")
     print("PASS empty replacement and independent registration")
 
 
@@ -458,7 +470,8 @@ docker inspect -f '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $ids | sort""
 
 if __name__ == "__main__":
     for step in sys.argv[1:]:
-        {"new": fresh, "preload": preload, "branch": lambda: trial(True), "blank": lambda: trial(False),
+        {"new": fresh, "new-current": lambda: fresh(current=True),
+         "preload": preload, "branch": lambda: trial(True), "blank": lambda: trial(False),
          "code": q.helpers, "retag": wrong_image, "isolate": isolate, "closed": closed, "rollover": rollover,
          "uncertain": lambda: fault("PANEL_DATABASE"), "reauthorize": reauthorize,
          "interrupt": lambda: fault("PANEL_IMPORTED", "SENSOR_REPLACED", "STARTING_SERVICE",
