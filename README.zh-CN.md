@@ -101,7 +101,7 @@ make setup → make apply → make secure → make platform → make verify
 
 默认的 **Reviewed** 通道安装 [Coolify 4.7.10](config/coolify-release.yml)。实验性的**智能体安装技能和 Coolify Stable 通道仅支持 Ubuntu 24.04 amd64**。Stable 仅用于可随时重建的测试主机。[私有虚拟机测试](reviews/2026-12-17-solo-vps-test-lab.md)覆盖了从 4.7.10 到 4.7.11 的补丁升级。如果已对正常运行的 4.7.11 面板执行冷迁移，请核对[恢复管理能力的前提条件](https://docs.solo-vps.smisla.net/zh/move/#recover-management)。
 
-**开发中。** [2.2 分支](docs/setup.zh.md#systems-22)测试 Ubuntu 26.04 和 Debian 13 amd64 上的智能体安装及 Coolify 更新，并在两个 Ubuntu 版本上测试工作节点。现有服务器请继续遵循其已安装版本的要求。
+**开发中。** [2.2 分支](docs/setup.zh.md#systems-22)已在运行 Ubuntu 24.04、Ubuntu 26.04 和 Debian 13 的私有 amd64 虚拟机上通过智能体安装、Coolify 更新和恢复测试。两个 Ubuntu 版本都已测试独立工作节点。[测试结果与资源对比](reviews/v2.2-acceptance.zh.md)。现有服务器请继续遵循其已安装版本的要求。
 
 若要用新的测试 VPS 试用安装技能，请[下载 v2.1.1 安装包](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip)，然后[验证文件并准备私有配置](docs/agents.zh.md)。只向智能体提供文件路径。使用公网 DNS 的完整 `--apply` 流程仍待验证。
 

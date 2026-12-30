@@ -8,17 +8,17 @@
 > **Released baseline** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. In v2.1.1 the [setup skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Test the 2.2 branch on disposable machines with matching workloads, verify recovery from encrypted copies, and keep public DNS and production access outside this exercise.
+> **Next action:** Prepare the 2.2 setup ZIP for a release candidate, then verify its source pin, public DNS and HTTPS in a separately authorized provider exercise.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 
 ## 2.2 · [ADR-0022](docs/adr/0022-host-systems.md) · [KVM](experiments/topology/lab/PLATFORMS.md)
 
-**Русский.** После переезда GitHub проверили установщик CLI. Дальше проверяем установку агентом, Stable и замену рабочего узла на Ubuntu 26.04 с сохранением совместимости с 24.04. Для Debian 13 amd64 отдельно проверяем одиночный сервер, автоматические обновления безопасности, восстановление и расход ресурсов. Узлы за NAT остаются в планах.
+**Русский.** [Проверка 2.2 · V3](reviews/v2.2-acceptance.ru.md) на частных ВМ amd64 охватила установку агентом, обновления Coolify и восстановление на Ubuntu 24.04, Ubuntu 26.04 и Debian 13. Сравнили ресурсы при одинаковой нагрузке, на Debian установили обновление безопасности. Проверили замену рабочих узлов Ubuntu в обе стороны. Впереди проверка архива кандидата и публичного HTTPS. Узлы за NAT остаются в планах.
 
-**English.** We checked the CLI installer after the GitHub transfer. Next we are testing agent setup, Stable and worker replacement on Ubuntu 26.04 while retaining compatibility with 24.04. Debian 13 amd64 has a separate single-host exercise covering automatic security updates, recovery and resource usage. Nodes behind NAT remain future work.
+**English.** [2.2 qualification · V3](reviews/v2.2-acceptance.md) covered agent setup, Coolify updates and recovery on private amd64 VMs with Ubuntu 24.04, Ubuntu 26.04 and Debian 13. We compared resources under the same workload, applied a Debian security update and replaced Ubuntu workers in both directions. The candidate ZIP and public HTTPS still need verification. Nodes behind NAT remain future work.
 
-**简体中文。** GitHub 迁移后已检查 CLI 安装器。接下来测试 Ubuntu 26.04 的智能体安装、Stable 更新及工作节点替换，同时保持对 24.04 的兼容。Debian 13 amd64 单机另行测试自动安全更新、恢复和资源占用。NAT 后的节点留待后续开发。
+**简体中文。** [2.2 验证 · V3](reviews/v2.2-acceptance.zh.md)覆盖了 Ubuntu 24.04、Ubuntu 26.04 和 Debian 13 私有 amd64 虚拟机上的智能体安装、Coolify 更新和恢复。我们使用同一负载对比资源占用，安装了 Debian 安全更新，完成两个 Ubuntu 版本工作节点的双向替换。候选版压缩包和公网 HTTPS 仍需验证。NAT 后的节点留待后续开发。
 
 ## Solo VPS 2.x coverage
 
@@ -35,6 +35,7 @@ Each row is a delivery target. Only a linked acceptance record establishes what 
 | [1.9](reviews/v1.9-acceptance.md) | Interpret receipts and check client compatibility (V2). Rehearse a planned worker interruption on a private pair (V3). | Four-hour probes, a planned worker power cycle, interrupted-operation fixtures and client compatibility |
 | [2.0](reviews/v2.0-acceptance.md) | Start with a safe operator interface and run a small deployment (V3) | Rehearse the complete supported journey, publish migration, recovery and support boundaries, verify release assets |
 | [2.1](reviews/v2.1-acceptance.md) | Record CPU and RAM on new hosts and verify one independent sensor on a private pair (V3) | Check the panel defaults, owner access, card, Logs, restart, backup timer and separate restore. Keep public DNS, the S3 provider and production authorization with the owner. |
+| [2.2](reviews/v2.2-acceptance.md) | Set up and recover a single amd64 host on two Ubuntu releases or Debian 13 (private V3) | Keep the 2.1.1 contract, prove replacement on both Ubuntu worker profiles and check the candidate skill on an independent host before release. |
 
 ## Delivery plan
 
