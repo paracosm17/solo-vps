@@ -69,8 +69,9 @@ def disposable_boot(*, snapshot):
 def exercise(interrupt):
     bind()
     with patch.object(p, "NODES", (*p.NODES, "probe")), patch.dict(HOSTS, probe="10.66.8.1"):
-        spare = json.loads(PROFILE.read_bytes())["standby"]
-        need(spare["ingress"] == credentials("probe"), "wrong spare")
+        spec = json.loads(PROFILE.read_bytes())
+        spare = spec["standby"]
+        need(spare["ingress"] == credentials("probe", spec["schema"]), "wrong spare")
         p.login("probe")
     primary = p.lab.owned(p.work("edge"))
     before = witness()

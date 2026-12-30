@@ -97,6 +97,9 @@ def launch(node, *, routing=False, before_start=None, expansion=False):
     if os.environ.get("SOLO_LAB_SMALL_PAIR") == "1":
         lab.require(node in ("prod", "edge") and not routing and not expansion, "two guests only")
         memory = {"prod": "3072", "edge": "1536"}
+    if os.environ.get("SOLO_LAB_SMALL_MINI") == "1":
+        lab.require(node in ("prod", "edge", "probe") and routing and not expansion, "dedicated Mini lab")
+        memory = {"prod": "2816", "edge": "896", "probe": "896"}
     if before_start is not None:
         before_start()
     lab.run("qemu-system-x86_64", "-name", name, "-machine", "q35,accel=kvm", "-cpu", "host",

@@ -8,9 +8,9 @@
       ansible.builtin.assert:
         that:
           - ansible_play_hosts_all | length == 1
-          - ansible_facts.distribution == 'Ubuntu'
-          - ansible_facts.distribution_version == '24.04'
+          - ansible_facts | solo_vps_distribution(solo_vps_ubuntu_releases) in ['ubuntu', 'debian']
           - ansible_facts.architecture == 'x86_64'
+          - ansible_facts.userspace_architecture == 'x86_64'
           - solo_vps_ingress_stage | default('') in ['prepare', 'secure']
           - solo_vps_ingress_confirm | default('') == 'I_VERIFIED_DEDICATED_INGRESS_AND_CONSOLE'
     - name: Claim the standalone host until all changes finish
