@@ -59,17 +59,27 @@ platform_step measure
 platform_step historical
 platform_step reboot
 platform_step postcheck
+if test "$guest_system" = 13; then
+    platform_step security
+    cat "$LAB/current/security-result.json"
+fi
 source_guest=$(cat "$LAB/current/owner")
 (set -C; printf '%s\n' "$source_guest" > "$LAB/source-$guest_system")
 du -sh "$LAB"
 platform_step destroy
 ```
 
-**RU.** Выберите `24.04` или `26.04`. Снимайте замеры после первой перезагрузки на Reviewed 4.7.10. Приложение и панель используют один образ. Шаг `historical` задаёт в тестовой обёртке ответ CDN с версией 4.7.11 и проверяет прерванное обновление. Проверки выпуска и образа требуют доступа к источникам. При ограничении запросов дождитесь его снятия и проверьте состояние операции перед продолжением.
+**RU.** Укажите в `guest_system` выпуск Ubuntu (`24.04` или `26.04`) либо Debian (`13`). Снимайте замеры после первой перезагрузки на Reviewed 4.7.10. Приложение и панель используют один образ. Шаг `historical` задаёт в тестовой обёртке ответ CDN с версией 4.7.11 и проверяет прерванное обновление. Проверки выпуска и образа требуют доступа к источникам. При ограничении запросов дождитесь его снятия и проверьте состояние операции перед продолжением.
 
-**EN.** Select `24.04` or `26.04`. Measure after the first reboot on Reviewed 4.7.10, while the application and panel use the same image. The `historical` step supplies the CDN selection 4.7.11 in the test wrapper and exercises an interrupted upgrade. Release and image verification still need upstream access. On a rate limit, wait for the reset and inspect the operation before resuming.
+**EN.** Set `guest_system` to the Ubuntu release (`24.04` or `26.04`) or the Debian release (`13`). Measure after the first reboot on Reviewed 4.7.10, while the application and panel use the same image. The `historical` step supplies the CDN selection 4.7.11 in the test wrapper and exercises an interrupted upgrade. Release and image verification still need upstream access. On a rate limit, wait for the reset and inspect the operation before resuming.
 
-**简体中文。** 选择 `24.04` 或 `26.04`。在 Reviewed 4.7.10 第一次重启后测量，此时应用和面板使用相同的镜像。`historical` 步骤在测试包装器中指定 CDN 版本 4.7.11，验证中断升级的恢复。检查版本和镜像仍需访问上游。若触发限流，等待配额恢复，核实操作状态后再继续。
+**简体中文。** 将 `guest_system` 设置为 Ubuntu 版本（`24.04` 或 `26.04`）或 Debian 版本（`13`）。在 Reviewed 4.7.10 第一次重启后测量，此时应用和面板使用相同的镜像。`historical` 步骤在测试包装器中指定 CDN 版本 4.7.11，验证中断升级的恢复。检查版本和镜像仍需访问上游。若触发限流，等待配额恢复，核实操作状态后再继续。
+
+### Debian 13 amd64
+
+- **RU.** Для [образа Debian](https://cdimage.debian.org/images/cloud/trixie/20261217-2695/) сверяются список SHA-512 по HTTPS, закреплённая в коде сумма и файл. Отдельной проверки подписи манифеста Debian нет. Шаг `security` расшифровывает контрольную копию 4.7.11, проверяет обе службы расписания APT и правила `trixie-security`. После пробного прохода он один раз запускает `unattended-upgrade`, сверяет изменения пакетов, перезагружает ВМ и повторяет проверку платформы. Ноль изменений означает, что установка пакетов в этом проходе не подтверждена. При обрыве после записи `security-attempt` остановитесь и проверьте журнал APT. Не удаляйте отметку ради повтора.
+- **EN.** For the [Debian image](https://cdimage.debian.org/images/cloud/trixie/20261217-2695/), the driver matches the HTTPS SHA-512 list, the digest pinned in the code and the file. It does not independently verify a signature on the Debian manifest. The `security` step decrypts the 4.7.11 checkpoint and checks both APT timers and the `trixie-security` policy. It then performs a dry run, runs `unattended-upgrade` once, checks package changes, reboots the VM and replays platform verification. Zero changes leave actual package installation unproven. After an interruption with `security-attempt` present, stop and inspect the APT log. Preserve the marker.
+- **简体中文。** [Debian 镜像](https://cdimage.debian.org/images/cloud/trixie/20261217-2695/)需同时匹配通过 HTTPS 获取的 SHA-512 清单、代码中固定的摘要和文件校验值。此流程不会单独验证 Debian 清单签名。`security` 步骤会解密 4.7.11 检查点，核对两个 APT 定时器和 `trixie-security` 策略。模拟运行后仅执行一次 `unattended-upgrade`，核对软件包更改，重启虚拟机并重新验证平台。如果没有更改，则本次未证明安装过软件包。若写入 `security-attempt` 后中断，请保留标记，先检查 APT 日志。
 
 ### Методика · Method · 测量方法
 
@@ -80,6 +90,20 @@ platform_step destroy
 - **RU.** Параметры каждой ВМ составляют 4 vCPU, 3 072 МиБ ОЗУ и диск 50 ГиБ. Контроллер использует до четырёх потоков, чтобы долгий ответ не задерживал следующий запрос. Опоздание на 200 мс, ошибка ответа или незавершённое окно исключают всю серию. Предварительные результаты с другими параметрами не смешивайте с этой серией.
 - **EN.** Each guest gets 4 vCPUs, 3,072 MiB of RAM and a 50 GiB disk. The controller uses up to four threads so a slow response can overlap the next request. A dispatch delay of 200 ms, a failed response or an incomplete window rejects the entire series. Keep preliminary runs with other settings separate.
 - **简体中文。** 每台虚拟机分配 4 个 vCPU、3,072 MiB 内存和 50 GiB 磁盘。控制器最多使用四个线程，让较慢的响应与下一个请求并行。若发送延迟达到 200 毫秒、响应出错或窗口不完整，则整组数据无效。其他设置下的预跑数据应单独保留。
+
+- **RU.** После всех трёх запусков сравните отчёты. Нужны один коммит, одна конфигурация виртуальных машин и нагрузки, одна версия Docker и одинаковые идентификаторы всех восьми образов по ролям. Сравнивайте медианы вместе с диапазонами.
+- **EN.** Compare the reports after all three runs. Require one commit, the same VM and load configuration, the same Docker version and matching image IDs for all eight roles. Read medians alongside ranges.
+- **简体中文。** 三次运行结束后比较报告。三组数据必须使用同一提交、相同的虚拟机和负载配置、同一 Docker 版本，并且八个角色的镜像 ID 逐一匹配。请同时查看中位数及取值范围。
+
+```bash
+reports=()
+for version in 24.04 26.04 13; do
+    source_id=$(cat "$LAB/source-$version")
+    [[ "$source_id" =~ ^svlab-[0-9a-f]{16}$ ]] || exit 2
+    reports+=("$LAB/results/$source_id/resources.json")
+done
+python -Bu experiments/topology/lab/v22_compare.py "${reports[@]}"
+```
 
 ## 3. Другая машина · Replacement · 替换虚拟机
 
