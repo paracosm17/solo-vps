@@ -44,6 +44,8 @@ Each request opened a new TLS connection and checked a 32-byte response. We veri
 
 [Method and limits](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.md) · [Window summaries](https://github.com/smisla-net/solo-vps/tree/v2.2.0/reviews/v2.2-resources)
 
+To check a specific operation in the [JSON guide](https://docs.solo-vps.smisla.net/solo-vps.json), filter `evidence.lab.trials` by `topic`. For example, `migrate` returns `portable-service`. Read `systems` for the tested OS, `commits` for the exact revisions and `scope` for the outcome and limits. The transfer used two Debian 13 hosts. Installation results across three systems do not establish cross-distribution migration.
+
 ## Owner decisions
 
 - You decide when to change SSH, install packages and switch traffic. A [signed permission](delegation.md) scopes one operation. A saved report grants no authority.

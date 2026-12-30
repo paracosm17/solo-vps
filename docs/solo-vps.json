@@ -249,6 +249,142 @@
       "report": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.md",
       "data": "https://github.com/smisla-net/solo-vps/tree/v2.2.0/reviews/v2.2-resources",
       "recompute": "python3 -B -m experiments.topology.lab.v22_compare reviews/v2.2-resources/*.json"
+    },
+    "lab": {
+      "environment": "private_kvm",
+      "level": "V3",
+      "architecture": "amd64",
+      "published_release_replay": false,
+      "reports": {
+        "ru": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.ru.md",
+        "en": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.md",
+        "zh-CN": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.zh.md"
+      },
+      "trials": {
+        "guided-single": {
+          "topic": "setup",
+          "systems": [
+            "ubuntu-26.04",
+            "ubuntu-24.04",
+            "debian-13"
+          ],
+          "commits": [
+            "0f7deae3953595ed05dbde967c87aca9789937e5"
+          ],
+          "scope": {
+            "ru": "Установка из ZIP, закрытие входа root, вход администратора и перезагрузка. GitHub и публичный DNS моделировались.",
+            "en": "ZIP setup, direct root login disabled, administrator login and reboot. The lab supplied the release and DNS locally.",
+            "zh-CN": "使用 ZIP 安装，关闭 root 直接登录，核验管理员登录并重启。实验室提供了本地发行文件与 DNS。"
+          }
+        },
+        "panel-update": {
+          "topic": "maintenance",
+          "systems": [
+            "ubuntu-26.04",
+            "ubuntu-24.04",
+            "debian-13"
+          ],
+          "commits": [
+            "0f7deae3953595ed05dbde967c87aca9789937e5"
+          ],
+          "scope": {
+            "ru": "Coolify 4.7.10 → 4.7.11 → 4.7.13. После прерывания первого перехода продолжили по тому же плану. Второй переход выполняли на восстановленной машине.",
+            "en": "Coolify 4.7.10 → 4.7.11 → 4.7.13. We resumed the first update with the original plan. The second ran on a restored VM.",
+            "zh-CN": "Coolify 4.7.10 → 4.7.11 → 4.7.13。第一次更新中断后按原计划继续，第二次在恢复后的虚拟机上运行。"
+          }
+        },
+        "same-os-restore": {
+          "topic": "backup",
+          "systems": [
+            "ubuntu-26.04",
+            "ubuntu-24.04",
+            "debian-13"
+          ],
+          "commits": [
+            "0f7deae3953595ed05dbde967c87aca9789937e5"
+          ],
+          "scope": {
+            "ru": "Восстановление панели 4.7.11 на новой машине с той же ОС. В стенде данные приложения восстанавливали отдельно от панели.",
+            "en": "We restored the 4.7.11 panel to a fresh VM on the same OS. The fixture handled application data separately.",
+            "zh-CN": "在相同系统的新虚拟机上恢复 4.7.11 面板。实验环境另行恢复应用数据。"
+          }
+        },
+        "ubuntu-worker": {
+          "topic": "worker",
+          "systems": [
+            "ubuntu-26.04",
+            "ubuntu-24.04"
+          ],
+          "commits": [
+            "8dd31c1bfa61a838747dcd2b54d131ab5482a873",
+            "0f7deae3953595ed05dbde967c87aca9789937e5"
+          ],
+          "scope": {
+            "ru": "Замена узлов Ubuntu 24.04 и 26.04 в обоих направлениях с панелью на 26.04. Пример без постоянных данных.",
+            "en": "Worker replacement in both directions between Ubuntu 24.04 and 26.04 with a 26.04 panel. The sample app was stateless.",
+            "zh-CN": "在 Ubuntu 26.04 面板下双向替换 Ubuntu 24.04 和 26.04 工作节点，示例应用无状态。"
+          }
+        },
+        "debian-worker": {
+          "topic": "worker",
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "2b7d6e4df6568cdcc27beda94f70a647c33b82a4",
+            "5a6a1b679ff3e69cb1549e2dade80f458631267f",
+            "6520aa7dd10761b006d4cbaa9dc78012d525d0a7"
+          ],
+          "scope": {
+            "ru": "Подготовка, проверка ограничений SSH, перезагрузка, отзыв доступа и замена. Пример без постоянных данных.",
+            "en": "Preparation, SSH restrictions, reboot, access revocation and replacement. The sample app was stateless.",
+            "zh-CN": "验证工作节点准备、SSH 限制、重启、撤销访问和节点替换，示例应用无状态。"
+          }
+        },
+        "portable-service": {
+          "topic": "migrate",
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "b3d195dd8c862e50f4f21397356e36daef7fbf57"
+          ],
+          "scope": {
+            "ru": "Перенос сервиса, PostgreSQL и файлов между двумя узлами с остановкой записи. После RELEASED возврат к прежней базе запрещён.",
+            "en": "A service, PostgreSQL and files moved between two hosts with writes paused. After RELEASED, recovery proceeds on the target only.",
+            "zh-CN": "暂停写入后，在两台主机间迁移服务、PostgreSQL 和文件。进入 RELEASED 后只能在目标主机继续恢复。"
+          }
+        },
+        "mini-spare": {
+          "topic": "mini",
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "e6fe858a90c083d015f3b9a1b1425f71cfaef092",
+            "ff1d3235b1dcd808c208dee64cdedccb1b81de19"
+          ],
+          "scope": {
+            "ru": "Отдельный вход, сервер приложений и запасной узел. Проверили готовность в изоляции. Публичный трафик не переключали.",
+            "en": "Separate ingress, application server and spare. We verified private readiness without switching public traffic.",
+            "zh-CN": "独立入口、应用服务器和备用节点。在隔离环境中验证就绪状态，未切换公网流量。"
+          }
+        },
+        "security-permission": {
+          "topic": "delegation",
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "36244915f79919694b4cb9780958e6da0cbd9bd4"
+          ],
+          "scope": {
+            "ru": "Одно подписанное разрешение на обновление unzip. Проверили отзыв, истечение срока, потерю ответа и отсутствие повторной установки.",
+            "en": "One signed approval for an unzip update. We verified revocation, expiry, lost replies and no duplicate installation.",
+            "zh-CN": "一次签名授权仅更新 unzip。检查撤权、到期、响应丢失和避免重复安装。"
+          }
+        }
+      }
     }
   }
 }

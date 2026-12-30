@@ -44,6 +44,8 @@ bin/solo-vps agent --task migrate
 
 [Методика и ограничения](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.ru.md) · [Исходные сводки](https://github.com/smisla-net/solo-vps/tree/v2.2.0/reviews/v2.2-resources)
 
+Чтобы проверить конкретную задачу, найдите её в `evidence.lab.trials` в [JSON](https://docs.solo-vps.smisla.net/solo-vps.json). Например, для `topic=migrate` откройте `portable-service`. Поле `systems` указывает, на каких ОС прошёл именно этот опыт, `commits` — какие версии кода участвовали, а `scope` — что удалось проверить. Для переноса использовали два узла Debian 13. Сам факт успешной установки на трёх ОС ещё не подтверждает перенос между ними.
+
 ## Что остаётся за владельцем
 
 - Вы решаете, когда менять SSH, устанавливать пакеты и переключать трафик. [Подписанный допуск](delegation.md) ограничивает отдельное действие. Сохранённый отчёт прав не даёт.

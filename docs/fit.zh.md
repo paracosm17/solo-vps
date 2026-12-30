@@ -44,6 +44,8 @@ bin/solo-vps agent --task migrate
 
 [方法与限制](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.zh.md) · [各窗口的汇总数据](https://github.com/smisla-net/solo-vps/tree/v2.2.0/reviews/v2.2-resources)
 
+在 [JSON 指南](https://docs.solo-vps.smisla.net/solo-vps.json) 中按 `topic` 筛选 `evidence.lab.trials`，可核对具体操作的验证情况。例如，`migrate` 对应 `portable-service`。`systems` 列出本次实验的系统，`commits` 列出确切的代码版本，`scope` 说明结果与边界。迁移实验使用两台 Debian 13 主机。三种系统均安装成功，不代表已验证跨发行版迁移。
+
 ## 由所有者决定
 
 - 更改 SSH、安装软件包和切换流量的时间由你决定。[签名授权](delegation.md)限定单次操作。已保存的报告本身不授予任何权限。

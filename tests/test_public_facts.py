@@ -92,6 +92,34 @@ class PublicFacts(unittest.TestCase):
                           example["owner"], example["check"], guide["reason_code"]):
                 self.assertIn(value, fit)
 
+    def test_operation_trials_are_scoped_to_observed_systems_and_sources(self):
+        lab = self.facts["evidence"]["lab"]
+        self.assertEqual((lab["level"], lab["environment"], lab["architecture"]), ("V3", "private_kvm", "amd64"))
+        self.assertIs(lab["published_release_replay"], False)
+        self.assertEqual(set(lab["reports"]), set(LANGUAGES))
+        systems = self.facts["first_install"]["systems"]
+        topics = self.facts["agent"]["task_guide"]["topics"]
+        trials = lab["trials"]
+        for key in ("guided-single", "panel-update", "same-os-restore"):
+            self.assertEqual(trials[key]["systems"], systems)
+        self.assertEqual(trials["portable-service"]["systems"], ["debian-13"])
+        self.assertEqual(trials["portable-service"]["topic"], "migrate")
+        for lang, (_, suffix, _) in LANGUAGES.items():
+            path = "reviews/v2.2-acceptance" + suffix + ".md"
+            self.assertEqual(lab["reports"][lang], self.facts["repository"] + "/blob/v2.2.0/" + path)
+            self.assertIn("evidence.lab.trials", read("docs/fit" + suffix + ".md"))
+            report = read(path)
+            for name, trial in trials.items():
+                with self.subTest(lang=lang, trial=name):
+                    self.assertIn(trial["topic"], topics)
+                    self.assertEqual(set(trial["scope"]), set(LANGUAGES))
+                    self.assertTrue(trial["scope"][lang].strip())
+                    self.assertTrue(trial["systems"] and set(trial["systems"]) <= set(systems))
+                    self.assertTrue(trial["commits"])
+                    for commit in trial["commits"]:
+                        self.assertRegex(commit, r"^[0-9a-f]{40}$")
+                        self.assertIn(commit[:7], report)
+
     def test_completion_and_registration_depend_on_the_install_method(self):
         install = self.facts["first_install"]
         end = install["completion"]
