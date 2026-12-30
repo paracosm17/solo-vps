@@ -77,6 +77,10 @@ platform_step destroy
 - **EN.** A 120-second settling period and ten warm-up requests precede three pairs of 120-second windows. Each pair starts without external application traffic, then fetches one file from the PHP server over five new TLS connections per second. PostgreSQL with 42 rows is checked separately before and after the series. Account for background panel jobs and the spread of the three measurements. Results describe the whole guest under these conditions.
 - **简体中文。** 等待 120 秒，发送 10 次预热请求，然后测量三组各两个 120 秒的窗口。每组先不发送外部应用请求，再每秒新建五次 TLS 连接，从 PHP 服务器读取同一文件。在测量前后分别检查含 42 行的 PostgreSQL 数据。解读时应考虑面板后台任务及三次测量的波动。结果仅反映这些条件下整台虚拟机的资源占用。
 
+- **RU.** Параметры каждой ВМ составляют 4 vCPU, 3 072 МиБ ОЗУ и диск 50 ГиБ. Контроллер использует до четырёх потоков, чтобы долгий ответ не задерживал следующий запрос. Опоздание на 200 мс, ошибка ответа или незавершённое окно исключают всю серию. Предварительные результаты с другими параметрами не смешивайте с этой серией.
+- **EN.** Each guest gets 4 vCPUs, 3,072 MiB of RAM and a 50 GiB disk. The controller uses up to four threads so a slow response can overlap the next request. A dispatch delay of 200 ms, a failed response or an incomplete window rejects the entire series. Keep preliminary runs with other settings separate.
+- **简体中文。** 每台虚拟机分配 4 个 vCPU、3,072 MiB 内存和 50 GiB 磁盘。控制器最多使用四个线程，让较慢的响应与下一个请求并行。若发送延迟达到 200 毫秒、响应出错或窗口不完整，则整组数据无效。其他设置下的预跑数据应单独保留。
+
 ## 3. Другая машина · Replacement · 替换虚拟机
 
 **RU.** Оставьте исходные зашифрованные копии и журнал в `LAB`. Возьмите отдельную чистую ВМ с той же ОС и тот же Git-коммит. Для восстановления исходной 4.7.10 выберите `restore`, для обновлённой 4.7.11 — `restore-stable`. Для каждой ветки нужна своя новая ВМ. Не переносите журнал управления на замену.

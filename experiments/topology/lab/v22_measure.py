@@ -1,4 +1,5 @@
 """Bounded private KVM comparison. Read one canary through a fresh TLS connection."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.client
 import json
@@ -21,6 +22,7 @@ SETTLE = 120
 SECONDS = 120
 RATE = 5
 MEMORY_MIB = 3072
+CLIENTS = 4
 HOST = "app.solo.test"
 NAMES = {"coolify", "coolify-db", "coolify-redis", "coolify-proxy", "coolify-sentinel",
          "coolify-proxy-error-pages", "solo-lab-app", "solo-lab-db"}
@@ -98,7 +100,30 @@ def stats(rows, elapsed, latencies, rate):
     return result
 
 
+def scheduled_probe(ctx, digest, deadline):
+    # Measure dispatch at the socket worker, not when the controller enqueues it.
+    delta = time.monotonic() - deadline
+    require(0 <= delta < 1 / RATE, f"TLS request missed its slot ({delta:.3f} s)")
+    return delta, probe(ctx, digest)
+
+
+def traffic(ctx, digest, start):
+    # Bound concurrency and keep the original rate, duration and deadline.
+    # A slow TLS response must not shift all later requests.
+    futures = []
+    with ThreadPoolExecutor(max_workers=CLIENTS) as pool:
+        for i in range(SECONDS * RATE):
+            deadline = start + i / RATE
+            time.sleep(max(0, deadline - time.monotonic()))
+            if i >= CLIENTS:
+                require(futures[-CLIENTS].done(), "Saturated TLS load generator")
+                futures[-CLIENTS].result()
+            futures.append(pool.submit(scheduled_probe, ctx, digest, deadline))
+        return [task.result() for task in futures]
+
+
 def window(guest, ctx, digest, rate):
+    require(rate in (0, RATE), "Unexpected probe rate")
     remote = shlex.join(["/usr/bin/python3", "-IBc", SAMPLER, str(SECONDS)])
     command = proof.ssh_command(guest.admin, guest.hosts, "ops", GUEST, remote)
     with subprocess.Popen(command, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL) as proc:
@@ -106,20 +131,16 @@ def window(guest, ctx, digest, rate):
             require(select.select([proc.stdout], [], [], 20)[0] and proc.stdout.readline() == b"READY\n",
                     "Guest sampler unavailable")
             start = time.monotonic()
-            latencies = []
-            late = []
-            for i in range(SECONDS * rate):
-                deadline = start + i / rate
-                time.sleep(max(0, deadline - time.monotonic()))
-                late.append(time.monotonic() - deadline)
-                latencies.append(probe(ctx, digest))
+            requests = traffic(ctx, digest, start) if rate else []
             elapsed = time.monotonic() - start
             data, _ = proc.communicate(timeout=SECONDS + 10)
-            require(proc.returncode == 0 and max(late, default=0) < 1 / RATE, "Missed a scheduled request")
+            require(proc.returncode == 0, "Guest sampler failed")
         finally:
             if proc.poll() is None:
                 proc.kill()
-    summary = stats(json.loads(data), elapsed, latencies, rate)
+    summary = stats(json.loads(data), elapsed, [ms for _, ms in requests], rate)
+    if requests:
+        summary["max_late_ms"] = max(delay for delay, _ in requests) * 1000
     print("LAB", json.dumps(summary, sort_keys=True), flush=True)
     return summary
 
@@ -150,7 +171,7 @@ def benchmark(guest):
     record = dict(system=guest.version, guest_commit=(guest.work / "commit").read_text(),
                   kernel=guest.ssh("uname -r"), docker=guest.ssh("sudo -n docker version --format '{{.Server.Version}}'"),
                   vcpus=cpus, memory_mib=memory, page_reporting=reporting == "1",
-                  seconds=SECONDS, rate=RATE, settle=SETTLE, rounds=rounds,
+                  seconds=SECONDS, rate=RATE, settle=SETTLE, clients=CLIENTS, rounds=rounds,
                   images={name: state[0] for name, state in before.items()})
     folder = private(private(guest.root / "results") / guest.token)
     with (folder / "resources.json").open("x") as out:

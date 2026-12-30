@@ -11,11 +11,12 @@ import sys
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from experiments.topology.lab.v22_measure import MEMORY_MIB, NAMES, RATE, SECONDS, SETTLE
+from experiments.topology.lab.v22_measure import CLIENTS, MEMORY_MIB, NAMES, RATE, SECONDS, SETTLE
 from scripts.solo_lab import require
 
 PLATFORMS = {"24.04": "ubuntu-24.04", "26.04": "ubuntu-26.04", "13": "debian-13"}
-GEOMETRY = {"vcpus": 4, "memory_mib": MEMORY_MIB, "seconds": SECONDS, "rate": RATE, "settle": SETTLE}
+GEOMETRY = {"vcpus": 4, "memory_mib": MEMORY_MIB, "seconds": SECONDS, "rate": RATE, "settle": SETTLE,
+            "clients": CLIENTS}
 MATCH = ("guest_commit", "docker", "images", "page_reporting", *GEOMETRY)
 FIELDS = {"cpu_pct", "ram_mib", "disk_mib", "min_available_mib", "peak_swap_mib"}
 
@@ -27,7 +28,7 @@ def unique(items):
 
 
 def aggregate(rounds, rate):
-    fields = FIELDS | ({"p95_ms"} if rate else set())
+    fields = FIELDS | ({"p95_ms", "max_late_ms"} if rate else set())
     for row in rounds:
         require(set(row) == fields | {"requests"} and type(row["requests"]) is int
                 and row["requests"] == rate * SECONDS, "Incomplete request window")
@@ -35,13 +36,16 @@ def aggregate(rounds, rate):
                     for key in fields) and row["cpu_pct"] <= 100
                 and 0 < row["min_available_mib"] and 0 < row["disk_mib"] <= 50 * 1024
                 and row["min_available_mib"] + row["ram_mib"] <= MEMORY_MIB + 0.1
-                and 0 < row["ram_mib"] <= MEMORY_MIB and (not rate or row["p95_ms"] > 0),
+                and 0 < row["ram_mib"] <= MEMORY_MIB
+                and (not rate or (row["p95_ms"] > 0 and row["max_late_ms"] < 1000 / RATE)),
                 "Invalid resource measurement")
     values = {key: median(r[key] for r in rounds) for key in fields}
     for key in ("cpu_pct", "ram_mib"):
         values[key + "_range"] = [min(r[key] for r in rounds), max(r[key] for r in rounds)]
     values["min_available_mib"] = min(r["min_available_mib"] for r in rounds)
     values["peak_swap_mib"] = max(r["peak_swap_mib"] for r in rounds)
+    if rate:
+        values["max_late_ms"] = max(r["max_late_ms"] for r in rounds)
     values["requests"] = sum(r["requests"] for r in rounds)
     return values
 
