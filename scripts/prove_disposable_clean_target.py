@@ -82,10 +82,9 @@ def validate_inputs(args: argparse.Namespace) -> None:
     identity = args.bootstrap_identity.expanduser().resolve()
     if not identity.is_file() or identity.is_symlink():
         raise ProofError("bootstrap identity must be an existing regular private-key file")
-    if args.bootstrap_user.strip() != args.bootstrap_user or not args.bootstrap_user:
-        raise ProofError("bootstrap user must be a non-empty SSH account name")
-    if args.admin_user.strip() != args.admin_user or not args.admin_user:
-        raise ProofError("admin user must be a non-empty SSH account name")
+    for account in (args.bootstrap_user, args.admin_user):
+        if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9._-]{0,31}", account):
+            raise ProofError("expected an SSH account name")
 
 
 def resolve_ips(host: str) -> set[ipaddress._BaseAddress]:
@@ -282,15 +281,30 @@ fi
 . /etc/os-release
 printf 'OS_ID=%s\\nOS_VERSION=%s\\nOS_CODENAME=%s\\n' "$ID" "$VERSION_ID" "${{VERSION_CODENAME:-}}"
 printf 'ARCH=%s\\nDPKG_ARCH=%s\\n' "$(uname -m)" "$(dpkg --print-architecture)"
+$ROOT test ! -L {marker}
+$ROOT test -f {marker}
 marker_value=$($ROOT cat {marker})
 marker_mode=$($ROOT stat -c '%U:%G:%a' {marker})
 printf 'MARKER_VALUE=%s\\nMARKER_MODE=%s\\n' "$marker_value" "$marker_mode"
 command -v docker >/dev/null 2>&1 && {{ echo 'DIRTY=docker-command'; exit 42; }} || true
-$ROOT test ! -e /etc/docker/daemon.json || {{ echo 'DIRTY=docker-config'; exit 42; }}
-$ROOT test ! -e /data/coolify/.solo-vps-managed || {{ echo 'DIRTY=coolify-marker'; exit 42; }}
-$ROOT test ! -e /etc/solo-vps || {{ echo 'DIRTY=solo-vps-etc'; exit 42; }}
-$ROOT test ! -e /etc/ssh/sshd_config.d/99-solo-vps.conf || {{ echo 'DIRTY=solo-vps-ssh'; exit 42; }}
-getent passwd {admin} >/dev/null 2>&1 && {{ echo 'DIRTY=managed-admin-exists'; exit 42; }} || true
+require_absent() {{
+  if ! $ROOT test ! -e "$1" || ! $ROOT test ! -L "$1"; then echo "$2"; exit 42; fi
+}}
+require_absent /etc/docker/daemon.json DIRTY=docker-config
+require_absent /var/lib/docker DIRTY=docker-data
+require_absent /data/coolify DIRTY=coolify-marker
+require_absent /etc/solo-vps DIRTY=solo-vps-etc
+require_absent /var/lib/solo-vps DIRTY=solo-vps-state
+require_absent /var/lib/solo-vps-maintenance DIRTY=solo-vps-maintenance
+require_absent /var/lib/solo-vps-agent DIRTY=solo-vps-agent
+require_absent /etc/ssh/sshd_config.d/00-solo-vps-hardening.conf DIRTY=solo-vps-ssh
+require_absent /etc/ssh/sshd_config.d/99-solo-vps.conf DIRTY=solo-vps-ssh
+if getent passwd {admin} >/dev/null 2>&1; then
+  echo 'DIRTY=managed-admin-exists'
+  exit 42
+else
+  [ "$?" -eq 2 ] || exit 42
+fi
 if command -v ufw >/dev/null 2>&1; then
   status=$($ROOT env LC_ALL=C ufw status)
   [ "$status" = 'Status: inactive' ] || {{ echo 'DIRTY=ufw-active-or-unknown'; exit 42; }}
@@ -389,18 +403,34 @@ def exact_admin_login(identity: Path, known_hosts: Path, user: str, target: str,
         raise ProofError(f"{label} did not prove the expected admin identity plus passwordless sudo")
 
 
-def require_root_login_denied(identity: Path, known_hosts: Path, target: str) -> None:
+def identity_witness(identity: Path) -> tuple[bytes | None, ...]:
+    """Bind the denial check to the initial identity. Never persist these values."""
+    values = []
+    for path in (identity, Path(str(identity) + ".pub"), Path(str(identity) + "-cert.pub")):
+        if path != identity and not os.path.lexists(path):
+            values.append(None)
+        elif path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+            raise ProofError("unusable bootstrap identity")
+        else:
+            values.append(hashlib.sha256(path.read_bytes()).digest())
+    return tuple(values)
+
+
+def require_root_login_denied(identity: Path, known_hosts: Path, target: str, *, witness=None) -> None:
     print("RUN prove direct root SSH is denied after hardening ...", flush=True)
+    before = identity_witness(identity)
+    if witness is not None and before != witness:
+        raise ProofError("bootstrap identity changed before denial check")
     proc = subprocess.run(
         ssh_command(identity, known_hosts, "root", target, "true"),
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        timeout=45,
-        check=False,
+        env=dict(os.environ, LC_ALL="C"), capture_output=True, timeout=45, check=False,
     )
     if proc.returncode == 0:
         raise ProofError("direct root SSH unexpectedly succeeded after hardening")
+    expected = f"root@{target}: Permission denied (publickey).".encode()
+    if (proc.returncode != 255 or proc.stdout or proc.stderr.strip() != expected
+            or identity_witness(identity) != before):
+        raise ProofError("root SSH denial not confirmed by public key authentication")
     print("PASS prove direct root SSH is denied after hardening", flush=True)
 
 
@@ -466,6 +496,7 @@ def run_proof(args: argparse.Namespace) -> Path:
         private_paths = (args.bootstrap_identity, automation_private, human_private)
         try:
             ssh_keyscan(args.target, args.host_key_sha256, known_hosts)
+            original_identity = identity_witness(args.bootstrap_identity)
             facts = remote_clean_preflight(args, known_hosts)
             write_test_config(root, config, inventory, args, automation_public, human_public_line)
 
@@ -498,7 +529,7 @@ def run_proof(args: argparse.Namespace) -> Path:
             run_capture("proof-gated SSH hardening", ["make", "--no-print-directory", "ssh-harden"], cwd=root, env=hardened_env, timeout=600)
             run_capture("verify hardened SSH", ["make", "--no-print-directory", "verify-ssh"], cwd=root, env=admin_env, timeout=300)
             exact_admin_login(human_private, known_hosts, args.admin_user, args.target, "fresh exact human-key admin login after hardening")
-            require_root_login_denied(args.bootstrap_identity, known_hosts, args.target)
+            require_root_login_denied(args.bootstrap_identity, known_hosts, args.target, witness=original_identity)
             run_capture("security audit after hardening", ["make", "--no-print-directory", "audit"], cwd=root, env=admin_env, timeout=600)
 
             second_bootstrap_output = run_capture("idempotency bootstrap rerun", ["make", "--no-print-directory", "bootstrap"], cwd=root, env=admin_env, timeout=1800)

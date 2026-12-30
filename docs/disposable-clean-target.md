@@ -6,6 +6,12 @@
 
 **简体中文** · 每次测试请准备独立的全新 amd64 服务器，安装 Ubuntu 24.04、Ubuntu 26.04 或 Debian 13，并确认可使用服务商控制台。核对主机密钥、发行版代号、内核和软件包架构。若已安装 UFW，仅在 `Status: inactive` 时继续。验证范围包括基础配置、SSH 加固以及重复执行时的 `changed=0`。Coolify 安装需单独验证。
 
+**RU** · Остановитесь при существующем каталоге Coolify, состоянии Solo VPS или Docker, текущем либо прежнем файле настройки SSH. Висячие ссылки на проверяемых путях тоже блокируют запуск. Отказ root требует ответа SSH об отклонении ключа. Потеря сети и смена ключа останавливают проверку.
+
+**EN** · An existing Coolify directory, Solo VPS or Docker state, either SSH drop-in, or a dangling link at a checked path blocks the run. Root denial requires an SSH public key rejection. A lost connection or a changed key stops the test.
+
+**简体中文** · 若已存在 Coolify 目录、Solo VPS 或 Docker 状态、新旧 SSH 配置片段，或检查的路径上有失效的符号链接，测试将停止。确认禁止 root 登录需要 SSH 明确拒绝公钥。网络中断或密钥变化均会使测试停止。
+
 **When to run it:** use this harness when an operational change needs new clean-target evidence. Review the current gates in `ROADMAP.md` and the [release process](release-process.md) first. A temporary VPS can be reimaged and reused for restore, upgrade and clean-user scenarios; documentation-only changes do not require a new server.
 
 The target is **one-shot**. Do not point this command at an existing production/staging host and do not reuse a target that already contains Docker, Coolify, an active UFW policy, the managed admin, or Solo VPS host state.
@@ -48,7 +54,7 @@ The harness has several independent refusal gates:
 - a target marker at `/root/.solo-vps-disposable-clean-target` owned `root:root` with mode `0600`;
 - the marker value must equal the run-specific target id supplied to the harness;
 - target OS must be Ubuntu 24.04 LTS (noble), Ubuntu 26.04 LTS (resolute) or Debian 13 (trixie) with `x86_64` and `dpkg --print-architecture` reporting `amd64`;
-- Docker, the Solo VPS SSH drop-in, Coolify ownership marker, managed admin and active UFW state must be absent;
+- Docker, both Solo VPS SSH drop-ins, `/data/coolify`, management state, the managed admin and active UFW state must be absent;
 - the target must not resolve to the current controller;
 - if the normal external Solo VPS config exists, the target must not match its configured production host/IP;
 - SSH uses a temporary `known_hosts` file with `StrictHostKeyChecking=yes` and requires the Ed25519 fingerprint copied from the provider console.

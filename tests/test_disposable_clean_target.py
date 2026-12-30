@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import re
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -10,6 +12,8 @@ from scripts.prove_disposable_clean_target import (
     CONFIRMATION,
     PROVIDER_RECOVERY_CONFIRMATION,
     ProofError,
+    identity_witness,
+    require_root_login_denied,
     configured_production_host,
     parse_recap,
     refuse_production_or_local_target,
@@ -34,6 +38,56 @@ class DisposableCleanTargetUnitTests(unittest.TestCase):
             bootstrap_user="root",
             admin_user="ops",
         )
+
+    def test_preflight_shell_rejects_existing_state_and_dangling_links(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            args = self.args(folder)
+            args.target = "example.invalid"
+            with mock.patch("scripts.prove_disposable_clean_target.run_capture", return_value="") as capture:
+                with self.assertRaises(ProofError):
+                    remote_clean_preflight(args, folder / "known_hosts")
+            script = capture.call_args.args[1][-1]
+            checks = script[script.index("require_absent()"):script.index("if getent passwd")]
+            paths = re.findall(r"^require_absent (\S+)", checks, re.M)
+            self.assertTrue({"/data/coolify", "/var/lib/solo-vps", "/etc/ssh/sshd_config.d/00-solo-vps-hardening.conf",
+                             "/etc/ssh/sshd_config.d/99-solo-vps.conf"}.issubset(paths))
+            isolated = "ROOT=''\n" + checks.replace("require_absent /", "require_absent ./")
+
+            def probe():
+                return subprocess.run(["/bin/sh", "-eu", "-c", isolated], cwd=folder, capture_output=True, timeout=5)
+
+            self.assertEqual(probe().returncode, 0)
+            for path in paths:
+                with self.subTest(path=path):
+                    target = folder / path.lstrip("/")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.touch()
+                    self.assertEqual(probe().returncode, 42)
+                    target.unlink()
+                    target.symlink_to("missing")
+                    self.assertEqual(probe().returncode, 42)
+                    target.unlink()
+
+    def test_root_denial_requires_original_key_and_an_actual_authentication_failure(self):
+        with tempfile.TemporaryDirectory() as work, mock.patch("subprocess.run") as run:
+            key = self.args(Path(work)).bootstrap_identity
+            known = Path(work) / "known_hosts"
+            witness = identity_witness(key)
+            denied = b"root@example.invalid: Permission denied (publickey).\n"
+            run.return_value = subprocess.CompletedProcess([], 255, b"", denied)
+            require_root_login_denied(key, known, "example.invalid", witness=witness)
+            for code, error in ((0, b""), (255, b"Connection timed out"), (1, denied),
+                                (255, b"Load key: missing\n" + denied), (255, b"Host key verification failed."),
+                                (255, denied.replace(b"root@", b"ops@"))):
+                run.return_value = subprocess.CompletedProcess([], code, b"", error)
+                with self.subTest(code=code, error=error), self.assertRaises(ProofError):
+                    require_root_login_denied(key, known, "example.invalid", witness=witness)
+            run.reset_mock()
+            key.write_text("other disposable identity")
+            with self.assertRaises(ProofError):
+                require_root_login_denied(key, known, "example.invalid", witness=witness)
+            run.assert_not_called()
 
     def test_inputs_accept_explicit_safety_contract(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
