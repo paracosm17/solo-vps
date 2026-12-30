@@ -58,6 +58,16 @@ def recorded_system(identity):
     return None
 
 
+def amd64_profile(identity):
+    """Canonical profile for a recorded identity, after a native amd64 check."""
+    record = recorded_system(identity)
+    if record is None:
+        return None
+    if "ubuntu" in record:
+        return "ubuntu-" + record["ubuntu"] + "-amd64"
+    return "debian-13-amd64"
+
+
 def stable_system(session, info, machine):
     target = target_system(info, machine)
     return (machine == "x86_64" and target is not None

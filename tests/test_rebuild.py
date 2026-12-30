@@ -74,6 +74,36 @@ class GenerationTests(unittest.TestCase):
             with self.assertRaises(Stop):
                 model.distinct(orig, dict(other, **{key: orig[key] if key != "domain" else A}))
 
+    def test_matching_system_required_before_isolation_and_on_resume(self):
+        target = dict(machine=B, installation=C, pin=D, domain=D)
+        for source in (None, "ubuntu-26.04-amd64", "debian-13-amd64"):
+            doc = generation()
+            info = doc["info"]
+            if source:
+                info["schema"] = model.TYPED_GENERATION
+                info["source"]["system"] = source
+            self.assertEqual(model.validate(encode(doc)), doc)
+            for dest in model.worker_model.SYSTEMS:
+                new = dict(target, system=dest)
+                if dest == (source or model.LEGACY_SYSTEM):
+                    model.distinct(info["source"], new)
+                    continue
+                book = Box(current=True, identity=new, phase="OPENING", log={
+                    "plan": dict(kind="restore", archive=A, generation=model.fingerprint(info), code=ledger.code())})
+                for step in (restore.isolation, restore.restore_plan):
+                    with self.subTest(source=source, dest=dest, step=step.__name__), \
+                            self.assertRaisesRegex(Stop, "HOST_MISMATCH"):
+                        step(book, {"info": info, "sha256": A})
+            info["schema"] = model.GENERATION if source else model.TYPED_GENERATION
+            with self.assertRaises(Stop):
+                model.validate_report(info)
+        for system in ("debian-12-amd64", "ubuntu-24.04-arm64", None, []):
+            info = generation()["info"]
+            info["schema"] = model.TYPED_GENERATION
+            info["source"]["system"] = system
+            with self.assertRaisesRegex(Stop, "HOST_MISMATCH"):
+                model.validate_report(info)
+
     def test_declaration_cannot_repeat_a_service(self):
         spec = generation()["info"]["inventory"]
         spec["services"][1]["service"] = spec["services"][0]["service"]
@@ -239,7 +269,8 @@ sys.exit(0 if data==b"private" else 2)"""
 
     def test_no_sql_replay_after_ambiguous_import(self):
         info = generation()["info"]
-        book = Box(current=True, phase="IMPORTING_PANEL", log={
+        book = Box(current=True, identity=dict(machine=B, installation=C, pin=D, domain=D),
+                   phase="IMPORTING_PANEL", log={
             "plan": dict(kind="restore", archive=A, generation=model.fingerprint(info), code=ledger.code()),
             "detail": {}})
         with patch.object(restore, "isolated"), self.assertRaisesRegex(Stop, "INSPECT_PARTIAL"):
@@ -247,7 +278,7 @@ sys.exit(0 if data==b"private" else 2)"""
 
     def test_interrupted_opening_after_reboot_needs_another_plan_for_the_same_operation(self):
         info = generation()["info"]
-        book = Box(current=True, key=C, phase="OPENING",
+        book = Box(current=True, key=C, phase="OPENING", identity=dict(machine=B, installation=C, pin=D, domain=D),
                    log={"plan": dict(kind="restore", archive=A, generation=model.fingerprint(info), code=ledger.code()),
                         "detail": dict(evidence=info)})
         detail = book.log["detail"]

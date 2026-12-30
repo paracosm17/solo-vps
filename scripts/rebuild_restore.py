@@ -94,6 +94,7 @@ def isolated(book):
 
 def isolation(book, request):
     info = m.validate_report(request["info"])
+    m.distinct(info["source"], book.identity)
     archive = request["sha256"]
     require(m.HEX.fullmatch(archive), "ARCHIVE_MISMATCH")
     key = request.get("key")
@@ -157,6 +158,7 @@ def restore_plan(book, request):
     plan = book.log["plan"]
     require(request["sha256"] == plan["archive"] and m.fingerprint(info) == plan["generation"]
             and ledger.code() == plan["code"], "DIFFERENT_RECOVERY")
+    m.distinct(info["source"], book.identity)
     isolated(book)
     if book.phase == "ISOLATED":
         require(empty(book, info) == plan["target"], "TARGET_CHANGED")

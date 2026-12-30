@@ -125,7 +125,8 @@ def generation(book, plan):
     for row in plan["inventory"]["services"]:
         service = app(row, plan["apps"][row["slot"]])
         require(service.inspect_state()["ticket"]["phase"] == "FROZEN", "WRITER_PRESENT")
-    info = dict(schema=m.GENERATION, operation=book.key, captured=captured, source=book.identity,
+    schema = m.TYPED_GENERATION if "system" in book.identity else m.GENERATION
+    info = dict(schema=schema, operation=book.key, captured=captured, source=book.identity,
                 inventory=plan["inventory"], platform=target["platform"], panel=m.fingerprint(control), data=proofs)
     payload = encode(dict(info=info, panel=control, services=services))
     m.validate(payload)

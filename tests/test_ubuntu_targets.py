@@ -210,7 +210,7 @@ class UbuntuTargetsTests(unittest.TestCase):
                 probe.side_effect = error
                 self.assertFalse(guard.debian_amd64())
 
-    def test_guided_panel_support_does_not_expand_noble_only_operations(self):
+    def test_guided_operations_check_profile_before_live_identity(self):
         from scripts import maintenance_host as maintenance, rebuild_journal as rebuild
         from scripts.existing_common import Stop
 
@@ -227,16 +227,18 @@ class UbuntuTargetsTests(unittest.TestCase):
                 patch.object(maintenance.host, "check_identity", side_effect=Stop("LIVE_CHECK")) as check:
             for profile in (maintenance, rebuild):
                 for write in (False, True):
-                    for identity in ({"ubuntu": "26.04"}, {}, {"ubuntu": "24.04"},
+                    for identity in ({"ubuntu": "26.04"}, {}, {"ubuntu": "24.04"}, {"ubuntu": "22.04"},
+                                     {"ubuntu": "26.04", "system": maintenance.reservation.setup.DEBIAN},
                                      {"system": maintenance.reservation.setup.DEBIAN}):
                         with self.subTest(module=profile.__name__, write=write, identity=identity):
                             session["identity"] = identity
                             check.reset_mock()
-                            noble = identity == {"ubuntu": "24.04"}
-                            with self.assertRaisesRegex(Stop, "LIVE_CHECK" if noble else "HOST_MISMATCH"):
+                            allowed = (identity == {"ubuntu": "24.04"} or profile is rebuild and
+                                       identity in ({"ubuntu": "26.04"}, {"system": rebuild.setup.DEBIAN}))
+                            with self.assertRaisesRegex(Stop, "LIVE_CHECK" if allowed else "HOST_MISMATCH"):
                                 with profile.locked(write):
                                     self.fail("unexpected lease")
-                            if noble:
+                            if allowed:
                                 check.assert_called_once_with(session)
                             else:
                                 check.assert_not_called()

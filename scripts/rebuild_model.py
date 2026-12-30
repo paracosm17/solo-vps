@@ -5,12 +5,14 @@ from pathlib import Path
 import re
 import time
 
-from scripts import portable_files
+from scripts import portable_files, worker_model
 from scripts.existing_common import HEX, decode, digest, encode, require
 from scripts.node_inventory import ID, UUID, pin
 
 FORMAT = "solo-vps.rebuild.v1"
 GENERATION = "solo-vps.rebuild.generation.v1"
+TYPED_GENERATION = "solo-vps.rebuild.generation.v2"
+LEGACY_SYSTEM = "ubuntu-24.04-amd64"
 LIMIT = 128 << 20
 APP_LIMIT = 64 << 20
 IMAGE = re.compile(r"sha256:[0-9a-f]{64}")
@@ -74,11 +76,14 @@ def network_name(ssh_key):
 
 def validate_report(info):
     exact(info, "schema operation captured source inventory platform panel data")
-    require(info["schema"] == GENERATION and HEX.fullmatch(info["operation"])
+    require(info["schema"] in (GENERATION, TYPED_GENERATION) and HEX.fullmatch(info["operation"])
             and type(info["captured"]) is int and 0 < info["captured"] <= int(time.time()) + 60, "GENERATION")
     host = info["source"]
-    exact(host, "machine installation pin domain")
-    require(all(HEX.fullmatch(v) for v in host.values()), "HOST_IDENTITY")
+    keys = "machine installation pin domain"
+    exact(host, keys + (" system" if info["schema"] == TYPED_GENERATION else ""))
+    require(all(HEX.fullmatch(host[k]) for k in keys.split()), "HOST_IDENTITY")
+    if info["schema"] == TYPED_GENERATION:
+        require(isinstance(host["system"], str) and host["system"] in worker_model.SYSTEMS, "HOST_MISMATCH")
     services = owner(info["inventory"])["services"]
     exact(info["platform"], "version images")
     require(info["platform"]["version"] == VERSION and set(info["platform"]["images"]) == set(PLATFORM)
@@ -119,6 +124,7 @@ def validate(data):
 
 
 def distinct(old, new):
+    require(old.get("system", LEGACY_SYSTEM) == new.get("system", LEGACY_SYSTEM), "HOST_MISMATCH")
     require(all(old[k] != new[k] for k in ("installation", "machine", "pin")), "NEW_MACHINE_REQUIRED")
     require(old["domain"] == new["domain"], "DASHBOARD_DOMAIN")
 
