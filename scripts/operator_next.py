@@ -573,7 +573,7 @@ def read_receipt(stream):
 
 # Keep the offline entry point in a file shipped by both generations of
 # the compact installer. No discovery operation grants write authority.
-CLIENT_RELEASE = "v2.1.1"
+CLIENT_RELEASE = "v2.2.0"
 CHART_FILES = (
     "metrics/receiver.py", "metrics/series.py", "metrics/sensor.py", "metrics/service.php",
     "metrics/view/index.html", "metrics/view/charts.js", "metrics/view/charts.css",

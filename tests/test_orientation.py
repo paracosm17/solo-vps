@@ -104,7 +104,7 @@ class Orientation(unittest.TestCase):
     def test_no_account_or_yaml(self):
         doc = self.check(run("agent"), "OFFLINE")
         self.assertEqual(doc["layout"], "SOURCE")
-        self.assertEqual(doc["release"], "v2.1.1")
+        self.assertEqual(doc["release"], "v2.2.0")
         self.assertEqual(doc["tasks"], list(guide.TOPICS))
         self.assertEqual(doc["infrastructure"], "/etc/solo-vps/INFRA.md")
         self.assertEqual(doc, run("agent", "--json"))
@@ -201,7 +201,7 @@ class Orientation(unittest.TestCase):
                     )
                     self.assertEqual((result.returncode, result.stdout), (2, b""))
                     self.assertIn(text, result.stderr.decode())
-                    self.assertIn(b"bin/solo-vps install --fetch --tag v2.1.1 --commit SHA", result.stderr)
+                    self.assertIn(b"bin/solo-vps install --fetch --tag v2.2.0 --commit SHA", result.stderr)
                     self.assertNotIn(b"v1 checkout", result.stderr)
 
 

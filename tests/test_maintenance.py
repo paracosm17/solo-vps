@@ -489,11 +489,12 @@ class Transaction(unittest.TestCase):
 
 class Registry(unittest.TestCase):
     def test_source_versions(self):
-        allowed = {"v1.%s.0" % n for n in range(2, 10)} | {"v2.0.0", "v2.1.0", "v2.1.1"}
+        allowed = {"v1.%s.0" % n for n in range(2, 10)} | {"v2.0.0", "v2.1.0", "v2.1.1", "v2.2.0"}
         candidates = {"v%d.%d.%d" % (major, minor, patch) for major in range(4)
                       for minor in range(12) for patch in range(2)}
         self.assertEqual({tag for tag in candidates if source.TAG.fullmatch(tag)}, allowed)
-        for tag in ("v1.07.0", "v2.0.0-rc.1", "v2.1.1-rc.1", "v2.1.2", "v2.1.01", "v1.5.0\n", "1.6.0"):
+        for tag in ("v1.07.0", "v2.0.0-rc.1", "v2.1.1-rc.1", "v2.1.2", "v2.1.01", "v1.5.0\n", "1.6.0",
+                    "v2.2.1", "v2.2.0-rc.1"):
             self.assertIsNone(source.TAG.fullmatch(tag))
 
     def test_candidate_binding_and_scope(self):
