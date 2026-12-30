@@ -66,8 +66,9 @@ def old_unzip(token):
     with tempfile.TemporaryDirectory(dir="/var/tmp") as folder:
         release = fetch("dists/trixie/InRelease", "signed", 512000, None)
         verified = Path(folder) / "Release"
-        sp.run(["/usr/bin/gpgv", "--keyring", "/usr/share/keyrings/debian-archive-keyring.gpg",
-                "--output", str(verified), str(release)], check=True)
+        # A minimal trixie guest installs sqv with APT and can omit gpgv.
+        sp.run(["/usr/bin/sqv", "--keyring", "/usr/share/keyrings/debian-archive-keyring.pgp",
+                "--output", str(verified), "--cleartext", str(release)], check=True)
         fields = verified.read_text().splitlines()
         assert {"Origin: Debian", "Codename: trixie", "Version: 13.1"} <= set(fields)
         index = "main/binary-amd64/Packages.xz"
@@ -107,7 +108,7 @@ def fixture():
     if result.returncode:
         # Keep tracebacks, signed package metadata and guest credentials private.
         line = next((row.strip() for row in reversed(result.stderr.decode(errors="replace").splitlines())
-                     if row.strip().startswith("File ")), "")
+                     if row.strip().startswith('File "<stdin>", line ')), "")
         where = line.split(", line ")[1].split(",")[0] if ", line " in line else ""
         raise RuntimeError("archived package check " + (where if where.isdigit() else "unavailable"))
     need(package_inventory() == dict(before, unzip="6.0-29"), "unexpected fixture package set")
