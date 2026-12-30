@@ -98,12 +98,14 @@ def approval(profile, stage, machine, boot, ticket, code, bootstrap=None):
 def filter_rules(data):
     # Run after conntrack and before Docker DNAT. A second hook rejects port
     # translations even for a publication attempting to reuse an allowed port.
+    # LLMNR also receives multicast queries, which do not match fib type local.
+    llmnr = "        udp dport 5355 drop\n" if system(data) == "debian-13-amd64" else ""
     return f"""table inet solo_worker {{
     chain incoming {{
         type filter hook prerouting priority -110; policy accept;
         iifname "lo" accept
         ct state established,related accept
-        fib daddr type local tcp dport 22 accept
+{llmnr}        fib daddr type local tcp dport 22 accept
         iifname "{data['interface']}" ip saddr {data['peer']} ip daddr {data['ip']} tcp dport {data['port']} accept
         ip protocol icmp accept
         meta l4proto ipv6-icmp accept

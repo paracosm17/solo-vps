@@ -129,6 +129,24 @@ def account_keys(profile, *, partial):
     require(actual <= expected if partial else actual == expected, "ADMIN_DRIFT")
 
 
+def check_listeners(profile):
+    """Only Debian's stock resolver may own a wildcard LLMNR socket."""
+    for proto, ports in (("-lntp", (":22",)), ("-lnup", (":68", ":546"))):
+        for line in run("ss", "-H", proto).splitlines():
+            fields = line.split()
+            require(len(fields) >= 5, "EXTRA_LISTENER")
+            addr = fields[3]
+            if addr.endswith(ports) or addr.startswith(("127.", "[::1]:")):
+                continue
+            require(model.system(profile) == "debian-13-amd64"
+                    and addr in ("0.0.0.0:5355", "[::]:5355") and len(fields) == 6, "EXTRA_LISTENER")
+            owner = re.fullmatch(r'users:\(\("systemd-resolve",pid=([1-9][0-9]*),fd=[0-9]+\)\)', fields[5])
+            require(owner and owner[1] == run("systemctl", "show", "-p", "MainPID", "--value",
+                                               "systemd-resolved.service", reason="EXTRA_LISTENER")
+                    and os.readlink(f"/proc/{owner[1]}/exe") == "/usr/lib/systemd/systemd-resolved",
+                    "EXTRA_LISTENER")
+
+
 def clean(profile, stage, resume):
     require(worker_filter.exclusive_filter(), "EXISTING_FILTER")
     require(not any(os.path.lexists(path) for path in
@@ -169,11 +187,7 @@ def clean(profile, stage, resume):
                      "/usr/bin/docker", "/etc/docker", "/run/docker.sock", "/snap/bin/docker",
                      "/etc/ssh/sshd_config.d/00-solo-vps-hardening.conf")), "DEDICATED_HOST_REQUIRED")
     require(not listening(profile["port"]), "ACCESS_PORT")
-    for proto in ("-lnt", "-lnu"):
-        for line in run("ss", "-H", proto).splitlines():
-            addr = line.split()[3]
-            require(addr.endswith(":22" if proto == "-lnt" else (":68", ":546"))
-                    or addr.startswith(("127.", "[::1]:")), "EXTRA_LISTENER")
+    check_listeners(profile)
     if Path("/usr/sbin/nft").is_file():
         require(not run("nft", "list", "tables"), "EXISTING_FILTER")
 

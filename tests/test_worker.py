@@ -107,6 +107,29 @@ class ModelTests(unittest.TestCase):
             with self.assertRaises(Stop):
                 target.check_system(new)
 
+    def test_debian_llmnr_requires_the_active_vendor_resolver(self):
+        deb = dict(sample(), schema=model.PROFILE, system="debian-13-amd64")
+        wildcard = 'UNCONN 0 0 0.0.0.0:5355 0.0.0.0:* users:(("systemd-resolve",pid=52,fd=5))'
+        self.assertIn("udp dport 5355 drop", model.filter_rules(deb))
+        self.assertNotIn("5355", model.filter_rules(sample()))
+        with patch.object(target, "run") as probe, patch.object(target.os, "readlink") as exe:
+            exe.return_value = "/usr/lib/systemd/systemd-resolved"
+            for addr in ("0.0.0.0:5355", "[::]:5355"):
+                line = wildcard.replace("0.0.0.0:5355", addr)
+                probe.side_effect = [line, "52", line, "52"]
+                target.check_listeners(deb)
+            for bad, pid, profile in ((wildcard, "52", sample()), (wildcard, "53", deb),
+                                      (wildcard + ",extra", "52", deb), (wildcard.split(" users")[0], "52", deb),
+                                      (wildcard.replace(":5355", ":5356"), "52", deb),
+                                      (wildcard.replace("systemd-resolve", "other"), "52", deb)):
+                probe.side_effect = [bad, pid]
+                with self.assertRaisesRegex(Stop, "EXTRA_LISTENER"):
+                    target.check_listeners(profile)
+            probe.side_effect = [wildcard, "52"]
+            exe.return_value += " (deleted)"
+            with self.assertRaisesRegex(Stop, "EXTRA_LISTENER"):
+                target.check_listeners(deb)
+
     def test_admission(self):
         model.validate(sample())
         for key, value in (("role", "ingress"), ("role", "controller"), ("role", "planned"),
