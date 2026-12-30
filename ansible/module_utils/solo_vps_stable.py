@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from ipaddress import IPv4Address
 import os
 from pathlib import Path
+import platform
 import re
 
 if __package__:
@@ -40,9 +41,21 @@ def local_binding():
 def recovery_session(record):
     """Read a new local registration, never a restored setup or a fictitious update."""
     session, origin = recovery_evidence(record)
-    if any(session["identity"][k] != value for k, value in local_binding().items()):
+    if (any(session["identity"][k] != value for k, value in local_binding().items())
+            or not on_system(session["identity"])):
         raise guard.GuardError()
     return session, origin
+
+
+def on_system(identity):
+    return setup.stable_system({"identity": identity}, platform.freedesktop_os_release(), platform.machine())
+
+
+def recovery_version(identity):
+    system = setup.recorded_system(identity)
+    if not system:
+        raise guard.GuardError()
+    return 1 if system == {"ubuntu": "24.04"} else 2
 
 
 def recovery_evidence(record):
@@ -52,14 +65,14 @@ def recovery_evidence(record):
     origin = plan["origin"]
     if not (
         set(record) == {"schema", "installation_id", "plan", "plan_id"}
-        and type(record["schema"]) is int and record["schema"] == 1
+        and type(record["schema"]) is int and record["schema"] == recovery_version(identity)
         and guard._matches(setup.HEX, record["installation_id"])
         and record["plan_id"] == guard.sha256(guard.encode_json(plan))[7:]
         and set(plan) == {"identity", "host", "admin", "domain", "edge", "connector", "origin",
                           "archive", "runtime", "controller", "source"}
         and all(guard._matches(PLAN, plan[k]) for k in ("archive", "runtime", "controller", "source"))
-        and set(identity) == {"ubuntu", "machine", "host_key", "coolify", "manifest"}
-        and identity["ubuntu"] == "24.04" and identity["coolify"] == "4.7.10"
+        and set(identity) == {*setup.recorded_system(identity), "machine", "host_key", "coolify", "manifest"}
+        and identity["coolify"] == "4.7.10"
         and guard._matches(PLAN, identity["manifest"])
         and all(guard._matches(PLAN, identity[k]) for k in ('machine', 'host_key'))
         and str(IPv4Address(plan["host"])) == plan["host"]

@@ -70,9 +70,13 @@ def amd64_profile(identity):
 
 def stable_system(session, info, machine):
     target = target_system(info, machine)
+    if "recovery" in session:
+        # A transient origin check uses True. An installed recovery carries the plan id.
+        marker = session["recovery"]
+        if marker is not True and not (isinstance(marker, str) and re.fullmatch("[a-f0-9]{64}", marker)):
+            return False
     return (machine == "x86_64" and target is not None
-            and target == recorded_system(session["identity"])
-            and ("recovery" not in session or target == {"ubuntu": "24.04"}))
+            and target == recorded_system(session["identity"]))
 
 
 class PendingInstall(guard.GuardBusy):

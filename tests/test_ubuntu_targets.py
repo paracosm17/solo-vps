@@ -190,8 +190,9 @@ class UbuntuTargetsTests(unittest.TestCase):
                 self.assertFalse(guard.stable_system(active, info, "aarch64"))
                 self.assertEqual(guard.target_system(info, "aarch64"),
                                  expected if valid and name == "Ubuntu" else None)
-                self.assertEqual(guard.stable_system(dict(active, recovery={}), info, "x86_64"),
-                                 valid and expected == {"ubuntu": "24.04"})
+                self.assertFalse(guard.stable_system(dict(active, recovery={}), info, "x86_64"))
+                for marker in (True, "5" * 64):
+                    self.assertEqual(guard.stable_system(dict(active, recovery=marker), info, "x86_64"), valid)
         native.return_value = False
         info = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
         self.assertIsNone(guard.target_system(info, "x86_64"))
