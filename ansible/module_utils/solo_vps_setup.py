@@ -75,7 +75,7 @@ def stable_system(session, info, machine):
         marker = session["recovery"]
         if marker is not True and not (isinstance(marker, str) and re.fullmatch("[a-f0-9]{64}", marker)):
             return False
-    return (machine == "x86_64" and target is not None
+    return (machine == "x86_64" and target is not None and ("ubuntu" not in target or debian_amd64())
             and target == recorded_system(session["identity"]))
 
 

@@ -102,6 +102,7 @@ class HostOperationGuardTests(unittest.TestCase):
             return _MODULE.stable_identity(base, str(self.path), owner_uid=os.getuid())
 
         with patch.dict(sys.modules, {utils.__name__: utils}), patch.object(Path, "read_bytes", return_value=marker), \
+                patch.object(setup_guard, "debian_amd64", return_value=True) as native, \
                 patch.object(_MODULE.platform, "machine", return_value="x86_64") as arch, \
                 patch.object(_MODULE.platform, "freedesktop_os_release") as distro:
             for version, codename in (("24.04", "noble"), ("26.04", "resolute")):
@@ -109,6 +110,9 @@ class HostOperationGuardTests(unittest.TestCase):
                 release = dict(ID="ubuntu", VERSION_ID=version, VERSION_CODENAME=codename)
                 distro.return_value = release
                 self.assertEqual(read(), "verified")
+                native.return_value = False
+                self.assertEqual(read(), "invalid")
+                native.return_value = True
                 for change in [dict(ID="debian"), dict(VERSION_ID="22.04"), dict(VERSION_CODENAME="wrong")]:
                     distro.return_value = release | change
                     self.assertEqual(read(), "invalid")
@@ -123,12 +127,11 @@ class HostOperationGuardTests(unittest.TestCase):
             self.assertEqual(read(), "invalid")
             distro.return_value = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
             identity["system"] = dict(setup_guard.DEBIAN)
-            with patch.object(setup_guard, "debian_amd64", return_value=True) as native:
-                self.assertEqual(read(), "invalid")
-                del identity["ubuntu"]
-                self.assertEqual(read(), "verified")
-                native.return_value = False
-                self.assertEqual(read(), "invalid")
+            self.assertEqual(read(), "invalid")
+            del identity["ubuntu"]
+            self.assertEqual(read(), "verified")
+            native.return_value = False
+            self.assertEqual(read(), "invalid")
 
     def test_recover_only_interrupted_child_not_its_guided_parent(self):
         guard = _GUARD_UTIL

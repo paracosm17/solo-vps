@@ -209,6 +209,11 @@ class UbuntuTargetsTests(unittest.TestCase):
                 for marker in (True, "5" * 64):
                     self.assertEqual(guard.stable_system(dict(active, recovery=marker), info, "x86_64"), valid)
         native.return_value = False
+        for version, code in guard.UBUNTU.items():
+            system = dict(ID="ubuntu", VERSION_ID=version, VERSION_CODENAME=code)
+            session = dict(identity={"ubuntu": version})
+            self.assertFalse(guard.stable_system(session, system, "x86_64"))
+            self.assertFalse(guard.stable_system(dict(session, recovery=True), system, "x86_64"))
         info = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
         self.assertIsNone(guard.target_system(info, "x86_64"))
         self.assertFalse(guard.stable_system(dict(identity={"system": guard.DEBIAN}), info, "x86_64"))

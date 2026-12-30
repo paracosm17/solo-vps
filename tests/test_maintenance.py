@@ -98,6 +98,28 @@ class Packages(unittest.TestCase):
         with self.assertRaisesRegex(Stop, "HOST_MISMATCH"):
             host.suite(dict(identity=dict(ubuntu="24.04", system=host.reservation.setup.DEBIAN)))
 
+    def test_bind_actual_deb822_paragraphs_and_reject_folded_fields(self):
+        os_file = Path("/etc/apt/sources.list.d/debian.sources")
+        fields = b"Types: deb\nURIs: https://deb.debian.org/debian\nSuites: trixie\nComponents: main\nSigned-By: key\n"
+        valid = fields + b"\n" + fields
+        with patch.object(apt, "check_file"), patch.object(Path, "read_bytes", return_value=valid) as read:
+            rows, signature = apt.stanzas(os_file, [5, 5])
+            self.assertEqual(signature, digest(valid))
+            read.return_value = fields + b"Architectures: amd64\n"
+            self.assertEqual(len(apt.stanzas(Path("docker.sources"), [6])[0]), 6)
+            read.return_value = b"# comment\n" + valid
+            self.assertEqual(apt.stanzas(os_file, [5, 5]), (rows, digest(read.return_value)))
+            for wrong in (fields * 2, valid.replace(b"Signed-By", b" Signed-By"),
+                          valid.replace(b"URIs", b"\tURIs"), valid.replace(b"Components", b"\nComponents"),
+                          valid.replace(b"Types:", b"Types:\x00")):
+                read.return_value = wrong
+                with self.assertRaisesRegex(Stop, "APT_SOURCES"):
+                    apt.stanzas(os_file, [5, 5])
+        config = Mock()
+        config.find.return_value = "i386"
+        with self.assertRaisesRegex(Stop, "APT_POLICY"):
+            apt.apt_configuration(NS(config=config), "trixie")
+
     def test_only_the_packaged_debian_keyring_alias_is_accepted(self):
         source = Path("/usr/share/keyrings/debian-archive-keyring.gpg")
         actual = source.with_suffix(".pgp")

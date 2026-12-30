@@ -100,12 +100,34 @@ def pinned_key(path):
     return str(path), digest(path.read_bytes())
 
 
+def stanzas(path, expected):
+    """Keep the Deb822 paragraph boundaries and fingerprint the exact input."""
+    check_file(path, 65536)
+    raw = path.read_bytes()
+    require(len(raw) <= 65536 and not any(c < 32 and c not in (9, 10) for c in raw), "APT_SOURCES")
+    groups, rows = [], []
+    for line in raw.decode().split("\n") + [""]:
+        if line.startswith("#"):
+            continue
+        if not line:
+            if rows:
+                groups.append(rows)
+                rows = []
+            continue
+        # None of the reviewed fields need a folded or continued line.
+        require(not line[0].isspace(), "APT_SOURCES")
+        rows.append(line.rstrip(" \t"))
+    require([len(group) for group in groups] == expected, "APT_SOURCES")
+    return [row for group in groups for row in group], digest(raw)
+
+
 def apt_configuration(api, suite):
     """Only the dedicated Deb822 profile. Do not accept Trusted or insecure overrides."""
     flags = ("APT::Get::AllowUnauthenticated", "Acquire::AllowInsecureRepositories",
              "Acquire::AllowWeakRepositories", "Acquire::AllowDowngradeToInsecureRepositories",
              "Debug::NoLocking")
-    require(not any(api.config.find_b(key, False) for key in flags)
+    require(api.config.find("APT::Architecture") == "amd64"
+            and not any(api.config.find_b(key, False) for key in flags)
             and api.config.find_b("Acquire::Check-Valid-Until", True)
             and api.config.find_b("Acquire::Check-Date", True), "APT_POLICY")
     require(Path(api.config.find_file("Dir::Etc::sourcelist")) == Path("/etc/apt/sources.list")
@@ -114,21 +136,23 @@ def apt_configuration(api, suite):
             and Path(api.config.find_dir("Dir::Cache::archives")) == Path("/var/cache/apt/archives"),
             "APT_POLICY")
     folder = Path("/etc/apt/sources.list.d")
+    info = folder.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022, "APT_SOURCES")
     distro = distribution(suite)
     require({p.name for p in folder.iterdir() if p.suffix in (".list", ".sources")}
             == {distro + ".sources", "docker.sources"}, "APT_SOURCES")
     legacy = Path("/etc/apt/sources.list")
     if os.path.lexists(legacy):
         require(not data_lines(legacy), "APT_SOURCES")
-    lines = data_lines(folder / (distro + ".sources"))
+    lines, os_digest = stanzas(folder / (distro + ".sources"), [5, 5])
     mirrors = os_sources(lines, suite)
-    docker = data_lines(folder / "docker.sources")
+    docker, docker_digest = stanzas(folder / "docker.sources", [6])
     require(docker == ["Types: deb", "URIs: https://download.docker.com/linux/" + distro, "Suites: " + suite,
                        "Components: stable", "Architectures: amd64", "Signed-By: /etc/apt/keyrings/docker.asc"],
             "APT_SOURCES")
     keys = [pinned_key(Path(f"/usr/share/keyrings/{distro}-archive-keyring.gpg")),
             pinned_key(Path("/etc/apt/keyrings/docker.asc"))]
-    return digest(encode([lines, docker, keys, mirrors, installer_policy(api.config), policy_files()]))
+    return digest(encode([os_digest, docker_digest, keys, mirrors, installer_policy(api.config), policy_files()]))
 
 
 def check_file(path, maximum):
