@@ -124,7 +124,8 @@ def query_output(document, *, issue):
     ):
         lines.append(f"- Previous release provides Coolify `{gap['from']}`. This step requires `{gap['required_from']}`.")
     lines.extend([
-        "", "### Reproduction", "- CLI release or public commit and Ubuntu version — …",
+        "", "### Reproduction", "- CLI release or public commit — …",
+        "- Дистрибутив, версия и архитектура / Distribution, release and architecture / 发行版、版本和架构 — …",
         "- Safe steps on a disposable system — …", "- Expected behavior — …",
         "- Observed behavior and impact — …", "- Workaround, if known — …",
     ])

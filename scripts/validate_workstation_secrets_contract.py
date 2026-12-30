@@ -30,7 +30,7 @@ def validate(root: Path) -> None:
     adr = (root / "docs" / "adr" / "0002-controller-side-sops-decryption.md").read_text(encoding="utf-8")
     makefile = (root / "Makefile").read_text(encoding="utf-8")
 
-    require(passport, "one Ubuntu VPS", "PROJECT_PASSPORT.md")
+    require(passport, "one operator workstation and one Ubuntu or Debian VPS", "PROJECT_PASSPORT.md")
     require(passport, "Windows or Linux workstation", "PROJECT_PASSPORT.md")
     require(roadmap, "home workstation (Windows or Linux)", "ROADMAP.md")
     require(roadmap, "There is exactly one VPS", "ROADMAP.md")

@@ -449,11 +449,20 @@ backup: doctor-admin-local ## EXTERNAL WRITE: run one configured off-site backup
 	@$(MAKE) --no-print-directory backup-check
 
 recover: ## Show the safety-gated lost-VPS recovery entry point without mutating anything
-	@printf '%s\n' \
-		'Solo VPS lost-VPS recovery is intentionally not one destructive command.' \
-		'1. Use a fresh replacement VPS running the same Ubuntu LTS release as the lost host and a verified off-VPS recovery kit.' \
-		'2. Follow docs/disaster-recovery.md; restore operations require explicit target markers/confirmations.' \
-		'3. Use make recovery-kit-verify before any destructive restore step.'
+	@case "$${SOLO_VPS_LANG,,}" in \
+	 en) printf '%s\n' \
+		'1. Use a fresh VPS with the same distribution and release as the lost host (Ubuntu 24.04, Ubuntu 26.04 or Debian 13, amd64).' \
+		'2. Check the off-site recovery kit with make recovery-kit-verify before restoring.' \
+		'3. Follow docs/disaster-recovery.md and confirm the replacement and its markers before writing any data.' ;; \
+	 zh|zh-cn|zh_cn) printf '%s\n' \
+		'1. 准备一台与原主机发行版及版本相同的全新 amd64 VPS（Ubuntu 24.04、Ubuntu 26.04 或 Debian 13）。' \
+		'2. 恢复前先使用 make recovery-kit-verify 验证异地恢复包。' \
+		'3. 按 docs/disaster-recovery.zh.md 操作，写入数据前确认目标主机及其标记。' ;; \
+	 *) printf '%s\n' \
+		'1. Возьмите чистый VPS с тем же дистрибутивом и версией, что на утраченном узле (Ubuntu 24.04, Ubuntu 26.04 или Debian 13, amd64).' \
+		'2. Перед восстановлением проверьте вынесенный с узла комплект командой make recovery-kit-verify.' \
+		'3. Следуйте docs/disaster-recovery.ru.md и до записи данных подтвердите целевой сервер и его маркеры.' ;; \
+	 esac
 
 .PHONY: source-update-plan
 
