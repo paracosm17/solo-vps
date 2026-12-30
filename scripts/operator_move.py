@@ -30,8 +30,19 @@ HASH = re.compile("[0-9a-f]{64}")
 MAX_SIZE = 128 * 1024
 KIT_LIMIT = 32 * 1024**2
 MAX_RESOURCES = 100
+SYSTEMS = {"ubuntu-24.04-amd64": "Ubuntu 24.04 amd64", "ubuntu-26.04-amd64": "Ubuntu 26.04 amd64",
+           "debian-13-amd64": "Debian 13 amd64"}
+
+
+def language(ru, en, zh):
+    from scripts.solo_vps_cli import _language
+    return {"ru": ru, "en": en, "zh": zh}[_language()]
+
+
 REVIEW = {
-    "source": "Obtain the exact Solo VPS source and matching Ubuntu and Coolify versions.",
+    "source": language("Подготовьте точную ревизию Solo VPS и те же версии ОС и Coolify.",
+                       "Obtain the exact Solo VPS source and matching OS and Coolify versions.",
+                       "准备相同的 Solo VPS 源码版本、操作系统和 Coolify 版本。"),
     "access": "Confirm workstation SSH, provider recovery and DNS access.",
     "keys": "Check the separate age backup and access to the previous Coolify key.",
     "credentials": "Confirm the kit's SOPS bundle decrypts and gives access to the restic repository.",
@@ -291,10 +302,13 @@ def response(reason):
 
 def report(data, kit, *, now=None, selected=()):
     now = now or datetime.now(timezone.utc)
-    table(data, {"version", "ubuntu", "coolify", "source_revision", "kit_sha256", "max_age_hours",
+    require(type(table(data).get("version")) is int and data["version"] in (1, 2))
+    legacy = data["version"] == 1
+    field = "ubuntu" if legacy else "system"
+    table(data, {"version", field, "coolify", "source_revision", "kit_sha256", "max_age_hours",
                  "review", "app", "restic", "coolify_db", "postgres", "volume"})
-    require(type(data["version"]) is int and data["version"] == 1)
-    require(data["ubuntu"] in ("24.04", "26.04") and VERSION.fullmatch(data["coolify"]))
+    require(isinstance(data.get(field), str) and data[field] in (("24.04", "26.04") if legacy else SYSTEMS)
+            and VERSION.fullmatch(data["coolify"]))
     revision = data["source_revision"]
     require(REVISION.fullmatch(revision))
     attestation = data.get("kit_sha256", "")
@@ -327,12 +341,17 @@ def report(data, kit, *, now=None, selected=()):
     reason = blockers[0]["status"] if blockers else ("REVIEW_REQUIRED" if missing else "REHEARSAL_CANDIDATE")
     return {
         **response(reason), "checked_at": utc(now), "scope": "OWNER_DECLARED",
-        "ubuntu": data["ubuntu"], "coolify": data["coolify"], "max_age_hours": hours,
+        "schema": f"solo-vps.move.v{data['version']}", field: data[field],
+        "coolify": data["coolify"], "max_age_hours": hours,
         "resource_count": len(rows), "blocked_count": len(blockers),
         "first_blocker": blockers[0]["resource"] if blockers else None,
         "review_required": missing, "resources": rows,
         **({"file_checks": checks} if checks else {}),
     }
+
+
+def platform_label(doc):
+    return SYSTEMS[doc["system"]] if "system" in doc else "Ubuntu " + doc["ubuntu"]
 
 
 def rehearsal(data, doc):
@@ -349,9 +368,14 @@ def rehearsal(data, doc):
     def step(action, resource, instruction, **details):
         steps.append(dict(action=action, resource=resource, instruction=instruction, **details))
 
-    step("ISOLATE", "target", f"Prepare a separate Ubuntu {doc['ubuntu']} target with Coolify {doc['coolify']} "
-         f"and Solo VPS {data['source_revision']}. Keep DNS unchanged. Before restoring, block access to the "
-         "source and production services, including SSH, deployment hooks, mail and background jobs.")
+    versions = f"{platform_label(doc)}, Coolify {doc['coolify']}, Solo VPS {data['source_revision']}"
+    step("ISOLATE", "target", language(
+         f"Подготовьте отдельную машину с {versions}. Сохраните DNS. Перед восстановлением закройте доступ "
+         "к источнику и рабочим сервисам, включая SSH, обработчики выкладки, почту и фоновые задания.",
+         f"Prepare a separate target with {versions}. Keep DNS unchanged. Before restoring, block access to the "
+         "source and production services, including SSH, deployment hooks, mail and background jobs.",
+         f"为 {versions} 准备独立的目标主机。保持 DNS 不变。恢复前，请阻断对源主机和生产服务的访问，"
+         "包括 SSH、部署钩子、邮件和后台任务。"))
     step("VERIFY_KIT", "kit", "Verify the independent kit and keys. Keep the age identity off the target.")
     step("STAGE_FILES", "restic", "Restore into isolated staging. Review individual files before use.")
     step("RESTORE_PANEL", "coolify_db", "Recover the panel and its key. Keep application workers stopped.")
@@ -372,7 +396,7 @@ def rehearsal(data, doc):
 
 def brief_report(doc):
     # Project only after checking the entire inventory, including shared dependencies.
-    return {k: v for k, v in doc.items() if k not in ("resources", "ubuntu", "coolify", "max_age_hours")}
+    return {k: v for k, v in doc.items() if k not in ("resources", "ubuntu", "system", "coolify", "max_age_hours")}
 
 
 def render(doc):
@@ -389,7 +413,9 @@ def render(doc):
         return f"{summary}\n{first} · {doc['reason_code']}\n{hint}\nKeep the original VPS."
     lines = [
         summary,
-        f"Keep Ubuntu {doc['ubuntu']} and Coolify {doc['coolify']} · copy limit {doc['max_age_hours']} h",
+        language(f"Сохраните {platform_label(doc)} и Coolify {doc['coolify']} · возраст копии до {doc['max_age_hours']} ч",
+                 f"Keep {platform_label(doc)} and Coolify {doc['coolify']} · copy limit {doc['max_age_hours']} h",
+                 f"保留 {platform_label(doc)} 和 Coolify {doc['coolify']} · 备份时限为 {doc['max_age_hours']} 小时"),
         ("Local file hashes do not prove a restore. Inventory and tests are owner-reported." if checks
          else "Inventory and tests are owner-reported. Only the local kit is inspected."),
     ]
@@ -443,7 +469,11 @@ def ask_aliases(label):
 def collect():
     print("Prepare a move · one VPS · workstation only")
     print("Use public aliases, never keys, credentials, URLs or actual private identifiers.")
-    ubuntu = prompt("Source Ubuntu", lambda s: s in ("24.04", "26.04"), "Enter 24.04 or 26.04.")
+    release = prompt(language("Версия ОС источника", "Source OS version", "源主机系统版本"),
+                     lambda s: s in ("24.04", "26.04", "13"),
+                     language("Введите 13 для Debian или 24.04 либо 26.04 для Ubuntu.",
+                              "Enter 13 for Debian, or 24.04 or 26.04 for Ubuntu.",
+                              "Debian 请输入 13，Ubuntu 请输入 24.04 或 26.04。"))
     coolify = prompt("Source Coolify", VERSION.fullmatch, "Enter the installed version, e.g. 4.7.10.")
     revision = prompt("Solo VPS revision in the kit", REVISION.fullmatch,
                       "Enter a release tag (vX.Y.Z) or the full lowercase Git commit.")
@@ -453,7 +483,8 @@ def collect():
     lines = [
         "# Private move inventory. Keep it off the VPS. No credentials or private identifiers.",
         "# Fill only verified facts. Leave unknown values empty. Use UTC, e.g. 2026-01-01T12:00:00Z.",
-        "version = 1", f'ubuntu = "{ubuntu}"', f'coolify = "{coolify}"',
+        *(["version = 2", 'system = "debian-13-amd64"'] if release == "13"
+          else ["version = 1", f'ubuntu = "{release}"']), f'coolify = "{coolify}"',
         f'source_revision = "{revision}"', f'max_age_hours = {int(hours)}',
         "# SHA-256 of the independently checked off-VPS kit (64 lowercase hex characters).",
         'kit_sha256 = ""', "", "[review]",
