@@ -5,6 +5,7 @@ import stat
 import sys
 
 import pair as p
+import nodes_pair as nodes
 import v11_history as history
 import v13_accept as accept
 import v13_worker as worker
@@ -74,11 +75,25 @@ def identity(alias, profile):
     print("PASS mismatched systems refused before claim", system, len(cases), flush=True)
 
 
+def drained():
+    status = worker.call("status")
+    need(status["node"] == "apps" and status["phase"] == "RETIRED", "worker not retired")
+    nodes.guest("archived")
+    for query in ("ps -aq", "volume ls -q"):
+        result = p.invoke("edge", "sudo -n /usr/bin/docker --host unix:///run/docker.sock " + query)
+        need(result.stdout == b"", "retired worker occupied")
+
+
 def replace(first, second):
     spec = worker_model.validate(json.loads((worker.state() / "worker.json").read_text()), lab=True)
     schema = worker_model.FORMAT if first == NOBLE else worker_model.PROFILE
     need(spec["name"] == "apps" and spec["schema"] == schema and worker_model.system(spec) == first,
          "unexpected replacement order")
+    # Check again here even when the caller has run the full drain procedure.
+    drained()
+    worker.reboot()
+    drained()
+    print("PASS retired worker reboot, empty Docker and archived enrollment", flush=True)
     accept.replace(worker_model.SYSTEMS[second][1])
 
 

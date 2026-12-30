@@ -29,7 +29,9 @@ class LabTests(unittest.TestCase):
         job = Mock()
         job.state.return_value = self.work
         accept = Mock()
-        modules = dict(pair=pair, v11_history=Mock(), v13_accept=accept, v13_worker=job, v22_agent=v22_agent)
+        nodes = Mock()
+        modules = dict(pair=pair, nodes_pair=nodes, v11_history=Mock(), v13_accept=accept, v13_worker=job,
+                       v22_agent=v22_agent)
         with patch.dict(sys.modules, modules):
             scope = runpy.run_path(str(Path(v22_agent.__file__).with_name("v22_pair.py")))
         sequence = scope["sequence"]
@@ -43,7 +45,31 @@ class LabTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "replacement order"):
                     sequence(([] if reverse else ["--resolute-first"]) + ["replace"])
                 accept.replace.assert_not_called()
+                job.call.return_value = {"node": "apps", "phase": "READY"}
+                with self.assertRaisesRegex(ValueError, "not retired"):
+                    sequence(order + ["replace"])
+                job.reboot.assert_not_called()
+                job.call.return_value["phase"] = "RETIRED"
+                empty = Mock(stdout=b"")
+                for position in range(4):
+                    pair.invoke.side_effect = [empty] * position + [Mock(stdout=b"busy\n")]
+                    with self.assertRaisesRegex(ValueError, "occupied"):
+                        sequence(order + ["replace"])
+                    self.assertEqual(job.reboot.call_count, int(position >= 2))
+                    job.reboot.reset_mock()
+                pair.invoke.side_effect = None
+                pair.invoke.return_value = empty
+                nodes.guest.side_effect = [None, ValueError("registration returned")]
+                with self.assertRaisesRegex(ValueError, "registration returned"):
+                    sequence(order + ["replace"])
+                job.reboot.assert_called_once_with()
+                job.reboot.reset_mock()
+                accept.replace.assert_not_called()
+                nodes.guest.reset_mock(side_effect=True)
                 sequence(order + ["boot", "original", "replace", "replacement"])
+                self.assertEqual([c.args for c in nodes.guest.call_args_list], [("archived",)] * 2)
+                job.reboot.assert_called_once_with()
+                job.reboot.reset_mock()
                 sequence.__globals__["boot"].assert_called_with("26.04" if reverse else "24.04")
                 accept.replace.assert_called_once_with("24.04" if reverse else "26.04")
                 accept.replace.reset_mock()

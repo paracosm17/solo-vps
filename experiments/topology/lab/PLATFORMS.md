@@ -160,7 +160,7 @@ python -Bu v13_accept.py copy refresh drain
 
 ```bash
 python -Bu v13_accept.py refresh absent finish-drain
-python -Bu v13_worker.py reboot retire reboot
+python -Bu v13_worker.py reboot retire
 python -Bu v13_network.py denied
 python -Bu v22_pair.py replace replacement
 python -Bu v13_worker.py prepare
@@ -171,6 +171,12 @@ python -Bu v13_accept.py stale legacy replacement workload
 python -Bu pair.py destroy
 cd "$LAB/src"
 ```
+
+Команда `v22_pair.py replace` сама перезагружает выведенную ВМ. До и после перезагрузки она требует `RETIRED`, архивную запись без активной регистрации, отсутствие контейнеров и томов.
+
+`v22_pair.py replace` reboots the retired guest. Before and after reboot it requires `RETIRED`, an archived receipt with no active enrollment, and no containers or volumes.
+
+`v22_pair.py replace` 会重启已退役的虚拟机。重启前后均须确认状态为 `RETIRED`、注册记录已归档且没有活动注册、容器或卷。
 
 Для проверки вывода узла 26.04 из эксплуатации повторите раздел 4 **на новой паре в отдельном каталоге стенда**. Во всех трёх командах с `v22_pair.py` поставьте `--resolute-first` сразу после имени файла. Тогда первым будет профиль v2 на Ubuntu 26.04, а его заменой станет v1 на чистой Ubuntu 24.04. Версия ОС панели не меняется.
 
