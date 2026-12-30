@@ -91,6 +91,9 @@ class GenerationTests(unittest.TestCase):
                 info["schema"] = model.TYPED_GENERATION
                 info["source"]["system"] = source
             self.assertEqual(model.validate(encode(doc)), doc)
+            captured = Box(identity=info["source"], log={"plan": {"kind": "capture"}})
+            with self.assertRaisesRegex(Stop, "NEW_MACHINE_REQUIRED"):
+                restore.isolation(captured, {"info": info, "sha256": A})
             for dest in model.worker_model.SYSTEMS:
                 new = dict(target, system=dest)
                 if dest == (source or model.LEGACY_SYSTEM):

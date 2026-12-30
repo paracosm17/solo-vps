@@ -139,8 +139,18 @@ def capture():
         sp.run(["age-keygen", "-o", other], check=True, capture_output=True)
         invoke("inspect", archive=data, identity=other, want="DECRYPT_FAILED")
     need(invoke("inspect", archive=data, want="GENERATION_CHECKED")["restore"] == "UNTESTED", "false readiness")
-    invoke("isolate-plan", archive=data, want="DIFFERENT_RECOVERY")
+    same_host()
     print("PASS consistent recovery point, both services reopened, no new public route")
+
+
+def same_host():
+    before = invoke("status", want="CAPTURED")
+    need(not before["reservation"] and before["sha256"] == PIN.read_text(), "source receipt")
+    data = STATE / (before["operation"] + ".age")
+    need(invoke("isolate-plan", archive=data, want="NEW_MACHINE_REQUIRED")["exit_code"] == 2,
+         "source accepted as destination")
+    need(invoke("status", want="CAPTURED") == before, "source receipt changed")
+    print("PASS source refused as its own target, receipt unchanged")
 
 
 def fetch():
@@ -267,4 +277,5 @@ def lose():
 if __name__ == "__main__":
     for action in sys.argv[1:]:
         {"early": early, "claim": claim_loss, "reboot": power_loss, "capture": capture, "external": external,
+         "same-host": same_host,
          "check-external": verify_external, "verify": rehearsal, "lose": lose, "fetch": fetch}[action]()
