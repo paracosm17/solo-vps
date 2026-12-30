@@ -119,6 +119,12 @@ python -Bu experiments/topology/lab/v22_compare.py "${reports[@]}"
 
 **简体中文。** 将原始加密副本和记录保存在 `LAB` 中。使用相同的操作系统和 Git 提交，在独立的新虚拟机上恢复。原始 4.7.10 选择 `restore`，升级后的 4.7.11 选择 `restore-stable`。每条路径都要使用新的虚拟机。替换虚拟机保留自己的管理日志。
 
+**RU.** Для дополнительной проверки обновления восстановленной панели задайте `followup=4.7.13` перед этим блоком. После `restore-stable` и перезагрузки стенд сверяет SHA-256 расшифрованного архива 4.7.11 с записью `test-postcheck`. Версию задаёт тестовый ответ CDN. Проверяются реальный коммит, digest и отсутствие добавленных файлов миграций в исходниках. После записи `followup-attempt` повторная попытка запрещена. При обрыве сохраните результаты и разберите состояние ВМ отдельно. Файл `results/<guest>/followup.json` содержит SHA-256 архива и начальной части `lab.jsonl` до записи результата обновления, идентификатор плана и результаты проверок до и после перезагрузки. Этот шаг не создаёт копию 4.7.13.
+
+**EN.** To check one more upgrade on the recovered panel, set `followup=4.7.13` before this block. After `restore-stable` and reboot, the lab matches the SHA-256 of the decrypted 4.7.11 archive to the `test-postcheck` record. A simulated CDN reply selects the historical version. The lab verifies the real commit, digest and zero added migration files in the upstream source. A recorded `followup-attempt` blocks retries. On interruption, preserve the results and inspect the guest separately. The `results/<guest>/followup.json` receipt records the archive digest, the digest of the `lab.jsonl` prefix before the final upgrade entry, the plan ID and checks before and after reboot. This step does not create a 4.7.13 backup.
+
+**简体中文。** 如需在已恢复的面板上再验证一次升级，请在本段命令前设置 `followup=4.7.13`。完成 `restore-stable` 和重启后，程序会将解密后的 4.7.11 备份 SHA-256 与 `test-postcheck` 记录核对。模拟 CDN 响应只选择历史版本。程序会核对真实提交、镜像摘要并确保上游源码没有新增迁移文件。写入 `followup-attempt` 后禁止重试。若发生中断，请保留结果并单独检查虚拟机。`results/<guest>/followup.json` 中记录备份摘要、写入升级结果之前的 `lab.jsonl` 前缀摘要和计划 ID及重启前后的检查结果。此步骤不会生成 4.7.13 的备份。
+
 ```bash
 recovery_step=restore-stable
 source_guest=$(cat "$LAB/source-$guest_system")
@@ -128,6 +134,9 @@ platform_step replay
 platform_step reboot
 if test "$recovery_step" = restore-stable; then
     platform_step postcheck
+    if test "${followup:-}" = 4.7.13; then
+        python -Bu -m experiments.topology.lab.v22_followup || exit 2
+    fi
 else
     platform_step replay
 fi

@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from experiments.topology.lab import v22_agent, v22_compare, v22_history, v22_measure, v22_updates
+from experiments.topology.lab import v22_agent, v22_compare, v22_followup, v22_history, v22_measure, v22_updates
 from scripts import prove_disposable_clean_target as proof
 from scripts import solo_lab as lab
 from scripts import solo_lab_browser as browser
@@ -22,6 +22,103 @@ from tests import lab_guest, lab_guided
 
 
 class LabTests(unittest.TestCase):
+    def test_only_exact_followup_plan_can_run_and_lost_reply_cannot_repeat(self):
+        key = "c" * 64
+        plan = dict(reason_code="STABLE_PATCH", installed="4.7.11", target="4.7.13", commit=v22_followup.COMMIT,
+                    digest=v22_followup.IMAGE, migrations=0, plan_id=key)
+        self.assertEqual(v22_followup.exact(plan), key)
+        for change in (dict(reason_code="CURRENT"), dict(installed="4.7.10"), dict(target="4.7.14"),
+                       dict(commit="a" * 40), dict(digest="sha256:" + "a" * 64),
+                       dict(migrations=1), dict(migrations=False), dict(plan_id=key[:-1])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                v22_followup.exact(plan | change)
+        guest = Mock(work=self.work, root=self.root, token=self.token, version="13")
+        (self.root / "results").mkdir(mode=0o700)
+        folder = self.root / "results" / self.token
+        folder.mkdir(mode=0o700)
+        guest.stable_cli.side_effect = [json.dumps(plan), TimeoutError()]
+        with patch.object(v22_followup, "revision", return_value="a" * 40), \
+                patch.object(v22_followup, "advance_feed"), patch.object(v22_followup, "check_replacement") as check:
+            check.return_value = dict(archive_sha256="0" * 64, history_sha256="f" * 64)
+            with self.assertRaises(TimeoutError):
+                v22_followup.exercise(guest)
+            self.assertEqual(check.call_count, 2)
+            recorded = json.loads((self.work / "followup-attempt").read_text())
+            self.assertEqual((recorded["plan_id"], recorded["archive_sha256"]), (key, "0" * 64))
+            self.assertFalse((folder / "followup.json").exists())
+            with self.assertRaisesRegex(ValueError, "recorded attempt"):
+                v22_followup.exercise(guest)
+        self.assertEqual([call.args for call in guest.stable_cli.call_args_list],
+                         [("--plan", "--json"), ("--approve-plan", key)])
+        guest.reboot.assert_not_called()
+
+    def test_followup_refuses_a_replaced_archive_and_logs_only_verified_reboot(self):
+        sha, key = "c" * 40, "a" * 64
+        plan = json.dumps(dict(reason_code="STABLE_PATCH", installed="4.7.11", target="4.7.13",
+                               digest=v22_followup.IMAGE, commit=v22_followup.COMMIT, migrations=0, plan_id=key))
+        current = json.dumps(dict(reason_code="CURRENT", installed="4.7.13"))
+        guest = Mock(work=self.work, root=self.root, token=self.token, version="26.04")
+        (self.root / "results").mkdir(mode=0o700)
+        folder = self.root / "results" / self.token
+        folder.mkdir(mode=0o700)
+        original = dict(archive_sha256="0" * 64, history_sha256="1" * 64)
+        guest.stable_cli.side_effect = [plan, plan, "Coolify 4.7.13 verified.", current, current]
+        with patch.object(v22_followup, "revision", return_value=sha), patch.object(lab, "evidence") as note, \
+                patch.object(v22_followup, "advance_feed"), patch.object(v22_followup, "check_replacement") as check:
+            check.side_effect = [original, dict(original, archive_sha256="b" * 64)] + [original] * 3
+            with self.assertRaisesRegex(ValueError, "Different postcheck"):
+                v22_followup.exercise(guest)
+            guest.stable_cli.assert_called_once_with("--plan", "--json")
+            self.assertFalse((self.work / "followup-attempt").exists())
+            note.assert_not_called()
+            v22_followup.exercise(guest)
+            note.assert_called_once_with(self.root, "recovered-stable-4.7.13")
+        guest.reboot.assert_called_once_with()
+        actual = json.loads((folder / "followup.json").read_text())
+        expectation = dict(original, ubuntu="26.04", guided_commit=sha, plan_id=key, installed="4.7.11",
+                           target="4.7.13", commit=v22_followup.COMMIT, digest=v22_followup.IMAGE,
+                           added_migration_files=0, before_reboot="CURRENT", after_reboot="CURRENT", audit="PASS")
+        self.assertEqual(actual, expectation)
+
+    def test_recovered_followup_checks_guest_sequence_and_backup_before_writing(self):
+        sha = "f" * 40
+        guest = Mock(root=self.root, work=self.work, token=self.token, version="13")
+        (self.work / "commit").write_text(sha)
+        (self.work / "stable-verified").write_text("4.7.11\n")
+        (self.work / "fingerprint").write_text("test-key")
+        for name in ("results", "backups"):
+            (self.root / name).mkdir(mode=0o700)
+        results = self.root / "results" / self.token
+        results.mkdir(mode=0o700)
+        journal = results / "lab.jsonl"
+        steps = ["boot", "restore-stable", "test-replay", "test-reboot", "test-postcheck"]
+        rows = [dict(debian="13", step=step, guided_commit=sha) for step in steps]
+        rows[-1]["archive_sha256"] = hashlib.sha256(b"test").hexdigest()
+        cases = (rows[:-1], rows[:3] + rows[4:], rows[:1] + [rows[1] | {"ubuntu": "24.04"}] + rows[2:],
+                 rows[:2] + [rows[2] | {"guided_commit": "a" * 40}] + rows[3:])
+        for bad in cases:
+            journal.write_text("\n".join(map(json.dumps, bad)))
+            with self.assertRaisesRegex(ValueError, "complete recovered"):
+                v22_followup.check_replacement(guest, sha)
+        journal.write_text("\n".join(map(json.dumps, rows)))
+        backup = self.root / "backups" / (self.token + "-4.7.11")
+        backup.mkdir(mode=0o700)
+        record = dict(debian="13", version="4.7.11", host_key="test-key", guest=self.token, digest="verified",
+                      sha256=hashlib.sha256(b"test").hexdigest())
+        with patch.object(lab, "run", return_value=Mock(stdout=b"test")), \
+                patch.object(v22_updates, "check_export", return_value="verified"):
+            for change in (dict(host_key="other"), dict(guest="other"), dict(sha256="0" * 64), dict(digest="other")):
+                (backup / "evidence.json").write_text(json.dumps(record | change))
+                with self.assertRaises(ValueError):
+                    v22_followup.check_replacement(guest, sha)
+            (backup / "evidence.json").write_text(json.dumps(record))
+            self.assertEqual(v22_followup.check_replacement(guest, sha)["archive_sha256"], record["sha256"])
+            rows[-1]["archive_sha256"] = "b" * 64
+            journal.write_text("\n".join(map(json.dumps, rows)))
+            with self.assertRaisesRegex(ValueError, "archive changed"):
+                v22_followup.check_replacement(guest, sha)
+        guest.transfer.assert_not_called()
+
     def test_archived_worker_check_cannot_refresh_the_panel_token(self):
         with patch.object(sys, "path", list(sys.path)), patch.dict(sys.modules, lab_guest=lab_guest):
             check = runpy.run_path(str(Path(v22_agent.__file__).with_name("nodes_guest.py")))["archived"]
@@ -140,6 +237,11 @@ class LabTests(unittest.TestCase):
         target.mkdir(mode=0o700)
         record = dict(debian="13", version="4.7.11", host_key="source", guest=self.token, digest="matched",
                       sha256=hashlib.sha256(b"archive").hexdigest())
+        (self.root / "results").mkdir(mode=0o700)
+        folder = self.root / "results" / self.token
+        folder.mkdir(mode=0o700)
+        receipt = dict(step="test-postcheck", debian="13", guided_commit=sha, archive_sha256=record["sha256"])
+        (folder / "lab.jsonl").write_text(json.dumps(receipt))
         with patch.object(lab, "run", return_value=Mock(stdout=b"archive")) as decrypt, \
                 patch.object(v22_updates, "check_export", return_value="matched"):
             for change in ({"host_key": "other"}, {"guest": "svlab-fedcba9876543210"}, {"ubuntu": "24.04"},
@@ -152,6 +254,17 @@ class LabTests(unittest.TestCase):
             self.assertFalse((self.work / "security-attempt").exists())
             (target / "evidence.json").write_text(json.dumps(record))
             v22_updates.verified_source(guest, sha)
+
+    @patch.object(v22_updates, "verified_source")
+    def test_security_job_rechecks_exact_postcheck_after_dry_run(self, verified):
+        guest = Mock(work=self.work, token=self.token)
+        guest.ssh.return_value = json.dumps(dict(changed={}, announced=[], reboot_requested=False))
+        verified.side_effect = ["2" * 64, "3" * 64]
+        with self.assertRaisesRegex(ValueError, "Different source"):
+            v22_updates.exercise_updates(guest, "9" * 40)
+        self.assertEqual(guest.ssh.call_count, 1)
+        self.assertTrue(guest.ssh.call_args.kwargs["stdin"].endswith(", True)\n"))
+        self.assertFalse((self.work / "security-attempt").exists())
 
     @patch.object(v22_updates, "verified_source")
     def test_no_retry_of_debian_updater_after_loss_of_ack(self, verified):
@@ -174,7 +287,7 @@ class LabTests(unittest.TestCase):
             v22_updates.exercise_updates(guest, sha)
         with self.assertRaises(ValueError):
             v22_updates.exercise_updates(guest, sha)
-        self.assertEqual(verified.call_count, 2)
+        self.assertEqual(verified.call_count, 3)
         self.assertEqual(guest.ssh.call_count, 2)
         guest.reboot.assert_not_called()
 
@@ -614,6 +727,31 @@ class LabTests(unittest.TestCase):
         boot, core = map(json.loads, raw.splitlines())
         self.assertEqual(boot["guest"], "QEMU/KVM")
         self.assertEqual(core["core_sha256"], hashlib.sha256(b"{}").hexdigest())
+
+    def test_postcheck_commits_the_digest_of_the_decrypted_stream_verified_on_the_guest(self):
+        (self.work / "version").write_text("13")
+        (self.work / "image-sha256").write_text("a" * 64)
+        (self.work / "commit").write_text("9" * 40)
+        guest = Mock(work=self.work, version="13")
+        postcheck = platform.Guest.postcheck
+        guest.postcheck.side_effect = lambda: postcheck(guest)
+        guest.stable_cli.return_value = '{"reason_code":"CURRENT","installed":"4.7.11"}'
+        guest.backup.return_value = self.root
+        raw = b"verified-data"
+        path = self.root / "results" / self.token / "lab.jsonl"
+        with patch.object(platform, "Guest", return_value=guest), \
+                patch.object(platform, "run", return_value=Mock(stdout=raw)), \
+                patch.object(platform, "check_export"), patch.object(proof, "tree_fingerprint", return_value="test"):
+            guest.fixture.side_effect = RuntimeError("database check failed")
+            with self.assertRaisesRegex(RuntimeError, "database check failed"):
+                lab.platform_action(self.root, "test-postcheck", "guided")
+            self.assertFalse(path.exists())
+            guest.fixture.side_effect = None
+            lab.platform_action(self.root, "test-postcheck", "guided")
+            with self.assertRaisesRegex(ValueError, "digest"):
+                lab.evidence(self.root, "test-postcheck")
+        self.assertEqual(guest.transfer.call_args.args[1], raw)
+        self.assertEqual(json.loads(path.read_text())["archive_sha256"], hashlib.sha256(raw).hexdigest())
 
     def test_export_rejects_mismatch_duplicates_and_tampering(self):
         files = {"release": b"4.7.10", "counts": b"1|1|42", "canary": b"random",

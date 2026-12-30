@@ -123,28 +123,40 @@ def unattended(token, dry):
     print(json.dumps(result))
 
 
-def verified_source(guest, sha):
-    lab.require(guest.version == "13" and lab.ID.fullmatch(guest.token)
+def verified_archive(guest, sha, receipt):
+    lab.require(guest.version in lab.PLATFORMS and lab.ID.fullmatch(guest.token)
+                and receipt.get("step") == "test-postcheck" and receipt.get("guided_commit") == sha
+                and lab.matches_system(receipt, guest.version)
                 and (guest.work / "commit").read_text() == sha
-                and (guest.work / "stable-verified").read_text().strip() == "4.7.11", "Not a patched Debian source")
+                and (guest.work / "stable-verified").read_text().strip() == "4.7.11", "Missing verified postcheck")
     backup = lab.private(lab.private(guest.root / "backups") / (guest.token + "-4.7.11"))
     record = json.loads((backup / "evidence.json").read_text())
     lab.require(lab.matches_system(record, guest.version) and record["guest"] == guest.token
                 and record["host_key"] == (guest.work / "fingerprint").read_text()
                 and record["version"] == "4.7.11", "Wrong source backup")
     raw = lab.run("age", "-d", "-i", backup / "identity", backup / "guest.tar.age", capture_output=True).stdout
-    lab.require(hashlib.sha256(raw).hexdigest() == record["sha256"]
+    lab.require(hashlib.sha256(raw).hexdigest() == record["sha256"] == receipt.get("archive_sha256")
                 and check_export(raw, "4.7.11") == record["digest"], "Source archive changed")
+    return record["sha256"]
+
+
+def verified_source(guest, sha):
+    lab.require(guest.version == "13" and lab.ID.fullmatch(guest.token), "Debian lab only")
+    folder = lab.private(lab.private(guest.root / "results") / guest.token)
+    rows = (folder / "lab.jsonl").read_text().splitlines()
+    lab.require(rows, "Missing postcheck")
+    return verified_archive(guest, sha, json.loads(rows[-1]))
 
 
 def exercise_updates(guest, sha):
-    verified_source(guest, sha)
+    archive = verified_source(guest, sha)
     attempt = guest.work / "security-attempt"
     lab.require(not os.path.lexists(attempt), "Do not repeat an attempted package update")
     guest.check_app()
     for dry in (True, False):
         guest.stamp()
         if not dry:
+            lab.require(verified_source(guest, sha) == archive, "Different source after dry run")
             with attempt.open("x") as marker:
                 marker.write(sha)
                 marker.flush()

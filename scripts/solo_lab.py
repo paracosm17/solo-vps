@@ -192,8 +192,13 @@ def owned(root):
     return work
 
 
-def evidence(root, step):
+def evidence(root, step, *, archive_sha256=None):
     """Retain only completed steps and their provenance outside disposable overlays."""
+    if step == "test-postcheck":
+        require(isinstance(archive_sha256, str) and re.fullmatch("[a-f0-9]{64}", archive_sha256),
+                "Missing checked export digest.")
+    else:
+        require(archive_sha256 is None, "Unexpected archive witness.")
     work = owned(root)
     results = root / "results"
     results.mkdir(mode=0o700, exist_ok=True)
@@ -209,8 +214,12 @@ def evidence(root, step):
         row.update(platform_source=(work / "platform-source").read_text())
     if step == "test-install":
         row.update(core_sha256=hashlib.sha256((folder / "clean-target-evidence.json").read_bytes()).hexdigest())
+    if step == "test-postcheck":
+        row.update(archive_sha256=archive_sha256)
     with path.open("a") as stream:
         stream.write(json.dumps(row, sort_keys=True) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
 
 
 def reporting_device():
@@ -326,7 +335,7 @@ def platform_action(root, action, profile):
     elif action == "test-stable":
         guest.stable()
     elif action == "test-postcheck":
-        guest.postcheck()
+        return evidence(root, action, archive_sha256=guest.postcheck())
     elif action == "test-backup":
         guest.upload()
         guest.backup("4.7.10")

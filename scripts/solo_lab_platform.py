@@ -530,6 +530,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
                       "-xf - -C /opt/solo-lab/postcheck -- coolify-db.dump counts release", raw)
         self.fixture("database-check")
         self.stable_replay()
+        return hashlib.sha256(raw).hexdigest()
 
     def stable_replay(self):
         self.guided_replay()
