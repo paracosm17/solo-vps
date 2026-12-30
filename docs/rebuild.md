@@ -117,7 +117,7 @@ Start with `rebuild status --state "$SOURCE"` or `rebuild status --state "$TARGE
 
 - **Source on the same boot.** For `CAPTURE_PENDING`, repeat the approved `capture`. Before `STORED`, you can choose `cancel-capture` with the original ID and `--exclusive` instead. If you already started cancellation, finish it. From `STORED`, finish capture. If the original reply was lost after completion, the same `capture` retrieves the existing encrypted bytes while the journal is current.
 
-- **Source restarted or a sealed file is lost.** Recheck the source, its ownership of all writes and stopped jobs. Obtain a new `return-source-plan`. Inspect `next_action`. `ABANDON_GENERATION` means the copy is unusable. Only approve `return-source` if this is still the authoritative host, no replacement has been promoted and you accept the disposition of the copy. Check the services and take a new backup after an abandoned capture.
+- **Source restarted or a sealed file is lost.** Recheck the source, its ownership of all writes and stopped jobs. Obtain a new `return-source-plan`. Inspect `next_action`. `ABANDON_GENERATION` means the copy is unusable. Only approve `return-source` if this is still the authoritative host, no replacement has been promoted and you accept the disposition of the copy. Check the services and take a new backup after an abandoned capture. If the reply is lost, request `return-source-plan` again and check the operation ID. A newly published reservation or a change to `ABORTING` alters the plan. On `PLAN_CHANGED`, recheck the state and approve the new plan separately. A reboot rules out resuming the old freeze.
 
 ```bash
 bin/solo-vps rebuild return-source-plan --state "$SOURCE" --json

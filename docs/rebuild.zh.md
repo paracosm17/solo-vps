@@ -117,7 +117,7 @@ Coolify 启动时可能会自行重建长时间没有上报的 Sentinel。Solo V
 
 - **源主机未重启。** 遇到 `CAPTURE_PENDING` 时重复已批准的 `capture`。在 `STORED` 前也可选择使用原 ID 和 `--exclusive` 执行 `cancel-capture`。已开始的取消必须完成。从 `STORED` 起应完成备份。如果最后的响应丢失，在日志仍指向该操作时，重复同一 `capture` 可以取回已有密文。
 
-- **源主机已重启或密文文件丢失。** 核实原主机状态、唯一写入权及外部任务暂停情况。请求新的 `return-source-plan` 并查看 `next_action`。`ABANDON_GENERATION` 表示该备份不可用。只有在原主机仍是唯一权威写入方、替代主机未启用且您同意对备份的处理时，才批准 `return-source`。放弃该备份后请检查服务并重新备份。
+- **源主机已重启或密文文件丢失。** 核实原主机状态、唯一写入权及外部任务暂停情况。请求新的 `return-source-plan` 并查看 `next_action`。`ABANDON_GENERATION` 表示该备份不可用。只有在原主机仍是唯一权威写入方、替代主机未启用且您同意对备份的处理时，才批准 `return-source`。放弃该备份后请检查服务并重新备份。如果未收到响应，请重新获取 `return-source-plan` 并核对操作 ID。新写入的保留记录或进入 `ABORTING` 阶段都会改变计划。收到 `PLAN_CHANGED` 后请重新核实状态并单独批准新计划。重启后不能继续原冻结操作。
 
 ```bash
 bin/solo-vps rebuild return-source-plan --state "$SOURCE" --json

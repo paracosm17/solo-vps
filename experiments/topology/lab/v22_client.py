@@ -16,9 +16,9 @@ RELEASE = "v2.2.0"
 RECORD = ".local/share/solo-vps/state/cli/installation.json"
 
 
-def exercise(home, revision, published):
+def exercise(home, revision, published, *, moved):
     (home / "tmp").mkdir()
-    previous = checkout(home, PREVIOUS, BASE, moved=True)
+    previous = checkout(home, PREVIOUS, BASE, moved=moved)
     after = checkout(home, RELEASE, revision, moved=True)
     identity = "published" if published else "simulated"
 
@@ -66,7 +66,8 @@ def exercise(home, revision, published):
     offline(home, binary, PREVIOUS)
     need(brief(home, binary) == diagnostic and witness(home) == restored, "rollback drift")
     print("PASS", "PUBLISHED_FETCH" if published else "SIMULATED_IDENTITY",
-          "SIMULATED_HOST", "compact CLI, registered source, rollback, preserved setup and reports", BASE, revision)
+          "SIMULATED_HOST", "ORG_ORIGIN" if moved else "HISTORICAL_ORIGIN",
+          "compact CLI, registered source, rollback, preserved setup and reports", BASE, revision)
 
 
 if __name__ == "__main__":
@@ -77,5 +78,8 @@ if __name__ == "__main__":
     need(os.geteuid() == os.getuid() != 0 and not sys.flags.optimize and PIN.fullmatch(args.new),
          "unprivileged controller, assertions and full candidate pin required")
     os.umask(0o077)
-    with tempfile.TemporaryDirectory(prefix="solo-systems-client-", dir=Path.home()) as folder:
-        exercise(Path(folder), args.new, args.published)
+    # Historical origins are local compatibility inputs only. There is only
+    # one public publisher, and the published exercise contacts that one.
+    for moved in ((True,) if args.published else (False, True)):
+        with tempfile.TemporaryDirectory(prefix="solo-systems-client-", dir=Path.home()) as folder:
+            exercise(Path(folder), args.new, args.published, moved=moved)

@@ -17,7 +17,7 @@ bin/solo-vps maintenance plan docker --json
 
 软件包流程读取系统本地 APT 索引并检查来源。请在计划前自行刷新索引。`index_freshness` 保持 `UNKNOWN`。需要系统 Python、`python3-apt` 和支持的系统和 Docker Deb822 软件源。检查 `blocked`、`ubuntu_security_outside_profile` 或 `debian_security_outside_profile`、目标版本及 `reboot_pending`。
 
-Debian 13 也支持部分云镜像中特定的 `default.list`、`updates.list`、`security.list`、`docker.sources` 组合。对于 `stable`、`stable-updates`、`stable-security` 别名，Solo VPS 校验 `InRelease` 签名、对应的 `trixie` 代号、`main/amd64` 索引的大小和校验和，并与 APT 缓存核对。若 `stable` 切换到下一发行版，计划将停止。请保留这些来源检查。
+Debian 13 也支持部分云镜像中特定的 `default.list`、`updates.list`、`security.list`、`docker.sources` 组合。对于 `stable`、`stable-updates`、`stable-security` 别名，Solo VPS 校验 `InRelease` 签名、对应的 `trixie` 代号、`main/amd64` 索引的大小和校验和，并与 APT 缓存核对。若 `stable` 切换到下一发行版，计划将停止。请保留这些来源检查。此 `.list` 布局需要 `/usr/bin/gpgv` 和 Debian 官方归档密钥环。使用 `debian.sources` 的精简镜像可能只有 `sqv`，此时采用单独的 Deb822 检查。
 
 - `docker` 涵盖已安装的 Docker CE 29、CLI、rootless extras、containerd 2、Compose 2 或 5、Buildx 0，且保持相同主版本。引擎重启可能影响所有应用。
 - `ubuntu` 或 `debian` 仅处理[指定工具和库](https://github.com/smisla-net/solo-vps/blob/v2.2.0/scripts/maintenance_packages.py)中含 `noble-security`（24.04）、`resolute-security`（26.04）或 `trixie-security`（13） 候选项的更新。新增依赖、移除、锁定或版本冲突需要单独审核。另行安排内核更新和重启。
