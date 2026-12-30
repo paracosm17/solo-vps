@@ -10,6 +10,33 @@ from scripts import chart_service as c
 from scripts.existing_common import Stop, digest, encode, save
 
 
+class ChartPlatform(unittest.TestCase):
+    def test_viewer_and_sensor_require_a_qualified_amd64_system(self):
+        guard = c.SEM.setup
+        os_info = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
+        with patch.object(c.platform, "freedesktop_os_release", return_value=os_info), \
+                patch.object(c.platform, "machine", return_value="x86_64") as arch, \
+                patch.object(guard, "debian_amd64", return_value=True) as native, \
+                patch.object(Path, "is_dir", return_value=True) as systemd:
+            self.assertEqual(c.platform_release(), {"system": guard.DEBIAN})
+            for key, wrong in (("ID", "ubuntu"), ("VERSION_ID", "12"), ("VERSION_CODENAME", "forky")):
+                with patch.dict(os_info, {key: wrong}), self.assertRaisesRegex(Stop, "UNSUPPORTED_HOST"):
+                    c.platform_release()
+            native.return_value = False
+            with self.assertRaisesRegex(Stop, "UNSUPPORTED_HOST"):
+                c.platform_release()
+            for version, suite in guard.UBUNTU.items():
+                os_info.update(ID="ubuntu", VERSION_ID=version, VERSION_CODENAME=suite)
+                self.assertEqual(c.platform_release(), {"ubuntu": version})
+            arch.return_value = "aarch64"
+            with self.assertRaisesRegex(Stop, "UNSUPPORTED_HOST"):
+                c.platform_release()
+            arch.return_value = "x86_64"
+            systemd.return_value = False
+            with self.assertRaisesRegex(Stop, "UNSUPPORTED_HOST"):
+                c.platform_release()
+
+
 class Reconciliation(unittest.TestCase):
     def setUp(self):
         ctx = ExitStack()

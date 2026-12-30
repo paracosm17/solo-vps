@@ -59,6 +59,7 @@ def sources():
     modules = [(name, (ROOT / "scripts" / (name + ".py")).read_text()) for name in LIBRARIES]
     modules.append(("guard", (ROOT / "ansible/module_utils/solo_vps_guard.py").read_text()))
     inputs = [PLAY, ROOT / "ansible/ansible.cfg", ROOT / "ansible/library/solo_vps_worker_claim.py",
+              ROOT / "ansible/library/solo_vps_debian_sources.py",
               ROOT / "ansible/filter_plugins/solo_vps_target.py",
               ROOT / "ansible/playbooks/group_vars/all/ubuntu.yml", Path(__file__)]
     for role in ("users", "updates", "ssh"):

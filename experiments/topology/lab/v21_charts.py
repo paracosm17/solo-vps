@@ -85,7 +85,8 @@ def prepare():
     p.fixture("probe", "heartbeat")
     p.login("prod")
     p.pin("edge")
-    check(command("edge", ". /etc/os-release; echo $VERSION_ID").stdout.strip() in (b"24.04", b"26.04"), "Ubuntu")
+    check(command("edge", '. /etc/os-release; echo "$ID:$VERSION_ID:$VERSION_CODENAME"').stdout.strip() in
+          (b"ubuntu:24.04:noble", b"ubuntu:26.04:resolute", b"debian:13:trixie"), "Unexpected sensor OS")
     for guest in ROLES:
         check(command(guest, "test ! -e /usr/local/share/ca-certificates/solo-charts.crt; "
                      "if getent hosts edge.solo.test; then exit 3; fi; python3 -IB -c 'import yaml'").returncode == 0,
@@ -281,6 +282,8 @@ if __name__ == "__main__":
             p.start("edge", p.lab.image(p.HOME, "24.04")[0])
         elif stage == "boot26":
             p.start("edge", p.lab.image(p.HOME, "26.04")[0])
+        elif stage == "boot13":
+            p.start("edge", p.lab.image(p.HOME, "13")[0])
         elif stage in ("cards", "reboot"):
             {"cards": cards, "reboot": reboot}[stage]()
         elif stage == "owner":

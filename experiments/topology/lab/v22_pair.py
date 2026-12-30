@@ -1,4 +1,4 @@
-"""Private two-guest lab. Exercise Noble v1 and Resolute v2 workers in either order."""
+"""Private two-guest lab. Exercise v1 and explicitly bound v2 workers."""
 import json
 import os
 import stat
@@ -15,13 +15,14 @@ from scripts import worker_model
 need = p.lab.require
 NOBLE = "ubuntu-24.04-amd64"
 RESOLUTE = "ubuntu-26.04-amd64"
+TRIXIE = "debian-13-amd64"
 
 
-def boot(first):
+def boot(first, panel_system="26.04"):
     occupied = ("prod", "edge", "current", "pair.sock", ".guest", "copy.age", "copy.agekey", "migrated.age")
     need(not any(os.path.lexists(p.HOME / x) for x in occupied), "Existing guest or pair backup")
-    bases = {v: p.lab.image(p.HOME, v) for v in ("24.04", "26.04")}
-    for node, version in (("prod", "26.04"), ("edge", first)):
+    bases = {v: p.lab.image(p.HOME, v) for v in dict.fromkeys((panel_system, first))}
+    for node, version in (("prod", panel_system), ("edge", first)):
         base, digest = bases[version]
         p.start(node, base)
         p.pin(node)
@@ -55,8 +56,8 @@ def identity(alias, profile):
     need(tuple(p.invoke("edge", command, root=True).stdout.decode().split()) == worker_model.SYSTEMS[system],
          "wrong guest release")
     untouched()
-    other = RESOLUTE if system == NOBLE else NOBLE
-    cases = [dict(correct, schema=worker_model.PROFILE, system=other)]
+    cases = [dict(correct, schema=worker_model.PROFILE, system=other)
+             for other in worker_model.SYSTEMS if other != system]
     if system != NOBLE:
         cases.append({k: v for k, v in dict(correct, schema=worker_model.FORMAT).items() if k != "system"})
     for wrong in cases:
@@ -98,10 +99,12 @@ def replace(first, second):
 
 
 def sequence(steps):
-    first, second = NOBLE, RESOLUTE
+    first, second, controller = NOBLE, RESOLUTE, "26.04"
     if steps[:1] == ["--resolute-first"]:
         first, second, steps = RESOLUTE, NOBLE, steps[1:]
-    actions = {"boot": lambda: boot(worker_model.SYSTEMS[first][1]), "panel": panel,
+    elif steps[:1] == ["--debian"]:
+        first, second, controller, steps = TRIXIE, TRIXIE, "13", steps[1:]
+    actions = {"boot": lambda: boot(worker_model.SYSTEMS[first][1], controller), "panel": panel,
                "patch11": lambda: history.patch("4.7.11"), "patch13": lambda: history.patch("4.7.13"),
                "original": lambda: identity("apps", None if first == NOBLE else first),
                "replace": lambda: replace(first, second),

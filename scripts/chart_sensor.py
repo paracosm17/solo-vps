@@ -1,4 +1,4 @@
-"""A dedicated sensor on an independent Ubuntu machine. No server socket or cloud client."""
+"""A dedicated sensor on an independent Linux machine. No server socket or cloud client."""
 from contextlib import contextmanager
 import fcntl
 import grp

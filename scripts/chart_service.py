@@ -116,7 +116,7 @@ def guided(write):
                     and not lease.job and not lease.operation, "GUIDED_IDLE_REQUIRED")
             registered = hist["identity"]
             release = platform_release()
-            require(registered["machine"] == machine() and registered["ubuntu"] == release
+            require(registered["machine"] == machine() and SEM.setup.recorded_system(registered) == release
                     and registered["manifest"] == digest(maintenance_host.host.MANIFEST.read_bytes())
                     and hist["host"] in set(map(str, setup_host.local_addresses()))
                     and setup_host.valid_domain(hist["domain"]), "WRONG_HOST")
@@ -139,10 +139,10 @@ def guided(write):
 
 
 def platform_release():
-    os_info = platform.freedesktop_os_release()
-    require(os_info["ID"] == "ubuntu" and os_info["VERSION_ID"] in ("24.04", "26.04")
-            and platform.machine() == "x86_64" and Path("/run/systemd/system").is_dir(), "UNSUPPORTED_HOST")
-    return os_info["VERSION_ID"]
+    arch = platform.machine()
+    system = SEM.setup.target_system(platform.freedesktop_os_release(), arch)
+    require(system and arch == "x86_64" and Path("/run/systemd/system").is_dir(), "UNSUPPORTED_HOST")
+    return system
 
 
 def available(uid):

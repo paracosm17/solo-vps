@@ -15,6 +15,7 @@ PROFILE = "solo-vps.worker.v2"
 SYSTEMS = {
     "ubuntu-24.04-amd64": ("ubuntu", "24.04", "noble"),
     "ubuntu-26.04-amd64": ("ubuntu", "26.04", "resolute"),
+    "debian-13-amd64": ("debian", "13", "trixie"),
 }
 
 

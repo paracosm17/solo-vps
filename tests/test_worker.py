@@ -58,10 +58,12 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(encode(old), raw)
         new = dict(old, schema=model.PROFILE, system="ubuntu-26.04-amd64")
         noble = dict(new, system="ubuntu-24.04-amd64")
+        trixie = dict(new, system="debian-13-amd64")
         self.assertEqual(len({model.approval(model.validate(p), "secure", "a", "b", None, "c")
-                              for p in (old, new, noble)}), 3)
-        self.assertEqual(len({digest(encode(p)) for p in (old, new, noble)}), 3)
+                              for p in (old, new, noble, trixie)}), 4)
+        self.assertEqual(len({digest(encode(p)) for p in (old, new, noble, trixie)}), 4)
         for bad in (dict(new, schema=model.FORMAT), dict(old, schema=model.PROFILE), dict(new, system=None),
+                    dict(new, system="debian-13-arm64"), dict(new, system="debian-12-amd64"),
                     dict(new, system="ubuntu-26.04-arm64"), dict(new, schema="v3"), dict(new, system=[])):
             with self.subTest(bad=bad.get("system")), self.assertRaises(Stop):
                 model.validate(bad)
@@ -74,6 +76,20 @@ class ModelTests(unittest.TestCase):
                 target.check_system(p)
             with self.assertRaises(Stop):
                 target.check_system(new)
+            with self.assertRaises(Stop):
+                target.check_system(trixie)
+            release.return_value = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
+            target.check_system(trixie)
+            for p in old, noble, new:
+                with self.assertRaises(Stop):
+                    target.check_system(p)
+            for k, v in (("ID", "ubuntu"), ("VERSION_ID", "12"), ("VERSION_CODENAME", "bookworm")):
+                with patch.dict(release.return_value, {k: v}), self.assertRaises(Stop):
+                    target.check_system(trixie)
+            native.return_value = "i386"
+            with self.assertRaises(Stop):
+                target.check_system(trixie)
+            native.return_value = "amd64"
             release.return_value = dict(ID="ubuntu", VERSION_ID="26.04", VERSION_CODENAME="resolute")
             target.check_system(new)
             for p in old, noble:
