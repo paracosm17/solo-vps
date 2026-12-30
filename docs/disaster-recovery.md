@@ -4,6 +4,8 @@ If the old VPS is still reachable, [inventory its backups, images and volumes](m
 
 The private VM exercises recovered the panel, a sample database and a file on replacements with Ubuntu 24.04 and Ubuntu 26.04. Each used the same Ubuntu release as its source and private HTTPS. Public traffic cutover and cross-release recovery require their own rehearsal.
 
+The [2.2 tests](setup.md#systems-22) use the same OS release and Coolify version on both VMs. This scenario excludes cross-distribution restores and adoption of a running panel with `recover-management`.
+
 ## Recovery sequence
 
 ```text

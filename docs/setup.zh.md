@@ -88,3 +88,15 @@ sudo -n docker restart coolify
 ```
 
 刷新 [http://127.0.0.1:18000](http://127.0.0.1:18000)，立即注册所有者。如果所有者账号已经存在，请使用正常登录页面。注册时限详见 [Coolify 首次注册说明](https://coolify.io/docs/start-with-self-hosted)。
+
+<a id="systems-22"></a>
+
+## 2.2 分支测试
+
+**请按照服务器已安装版本的说明操作。** [v2.1.1 安装技能压缩包](agents.md)适用于 Ubuntu 24.04 amd64。该版本在 Ubuntu 26.04 上可使用安装向导。2.2 版尚未发布。
+
+开发分支在全新的 amd64 主机上测试 Ubuntu 24.04、Ubuntu 26.04 和 Debian 13（trixie）。向导核对系统版本及代号。安装器还会在更改 DNS 前检查软件包的原生架构。Stable 计划必须同时与原注册记录和主机当前系统匹配。
+
+Debian 需要启用有效的 `trixie-security` 仓库。每日 APT 自动更新仅使用这一来源。自动重启已禁用。请单独迁移应用数据和数据库。恢复时使用相同的系统版本及 Coolify 版本。
+
+如果 Debian 上首次安装 Docker 时中断，请保留控制台访问权限。重试前先执行 `sudo dpkg --audit` 并查看 `/var/log/apt/history.log` 与 `/var/log/dpkg.log`。如果 Docker CE、CLI、containerd、Buildx 和 Compose 只装了一部分，角色会停止执行。空白测试机可直接换用新主机。如果已有数据，请先保护数据，再由管理员检查软件包状态。保留 Solo VPS 的日志和注册文件。

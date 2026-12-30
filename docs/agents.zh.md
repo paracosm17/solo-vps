@@ -26,6 +26,8 @@
 
 实验性的 [solo-vps-setup 技能](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip)适用于**一台空的 Ubuntu 24.04 amd64 VPS**。Ubuntu 26.04 请使用[安装向导](setup.md)。保持服务商的恢复控制台打开。
 
+[2.2 分支](setup.md#systems-22)还在 Ubuntu 26.04 和 Debian 13 上测试安装技能。实验室使用待测提交构建的 ZIP。v2.1.1 的 ZIP 不支持这两个系统。
+
 **何时停止。** 遇到 `HOST_KEY` 时，请通过服务商的控制台核验指纹。如果所有者账号已存在，请验证已有的登录方式，避免重复注册。Coolify 4.7.10 的 Chromium 首次配置已在使用测试 DNS 和私有 CA 的私有虚拟机上运行。使用公网 DNS 的端到端 `--apply` 仍未验证。
 
 ### 准备本地电脑

@@ -22,6 +22,8 @@ A new panel records CPU and RAM history by default. [Check the charts, pair a se
 
 **Verification to date.** Clean installs ran on isolated amd64 VMs with both Ubuntu releases. An assisted Ubuntu 24.04 run reached Coolify 4.7.10 over HTTPS with manual owner registration.
 
+For Debian 13, see the [scope of the 2.2 tests](setup.md#systems-22). The v2.1.1 installation commands below target Ubuntu.
+
 ## 1. Connect to the fresh server
 
 **On your workstation:**

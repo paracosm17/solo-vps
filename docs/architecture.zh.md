@@ -100,6 +100,12 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0020`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0020-orientation.md) | 已采纳 | 在接触凭据前确定负责人、定位本机指南并选择第一项检查。 |
 | [`ADR-0021`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0021-chart-history.md) | 已采纳 | 在面板主机保存 CPU 和内存历史，配对无需 Docker 的传感器并单独验证图表恢复。 |
 
+## 2.2 分支
+
+| ADR | 状态 | 提案 |
+| --- | --- | --- |
+| [`ADR-0022`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0022-host-systems.md) | 提议中 | 执行操作前核对系统，并兼容原有的 Ubuntu 记录。 |
+
 ## 信任边界和网络暴露范围
 
 **公网流量。** Web 流量经 80 和 443 端口到达代理。基础配置将 Coolify 管理端口 `8000/6001/6002` 绑定到回环地址。除了 UFW 规则，还要单独检查 [Docker 端口发布](firewall.md)。修改 SSH 时，请保留服务商提供的恢复通道。

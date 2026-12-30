@@ -109,6 +109,8 @@ make setup → make apply → make secure → make platform → make verify
 
 По умолчанию канал **Reviewed** устанавливает [Coolify 4.7.10](config/coolify-release.yml). Экспериментальные **навык установки и Coolify Stable требуют Ubuntu 24.04 amd64**. Применяйте Stable только на одноразовых серверах. Переход 4.7.10 → 4.7.11 проверяли [на частных виртуальных машинах](reviews/2026-12-17-solo-vps-test-lab.md). Если действующую панель 4.7.11 уже перенесли, проверьте [условия восстановления управления](https://docs.solo-vps.smisla.net/ru/move/#recover-management).
 
+**В разработке.** В [ветке 2.2](docs/setup.ru.md#systems-22) проверяем установку с помощью агента и обновление Coolify на Ubuntu 26.04 и Debian 13 amd64. Рабочий узел проверяем на обеих версиях Ubuntu. Для действующих серверов сохраняйте требования своего выпуска.
+
 Для нового тестового VPS можно [скачать навык v2.1.1](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip), [проверить его и подготовить приватный файл](docs/agents.ru.md). Передайте агенту только путь к файлу. Полную установку с `--apply` и публичным DNS ещё предстоит проверить.
 
 Попробуйте [офлайн-демо](experiments/topology/README.md) на вымышленных данных. Для действующей установки сначала проверьте [условия Mini](https://docs.solo-vps.smisla.net/ru/mini/).

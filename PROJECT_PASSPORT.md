@@ -9,6 +9,14 @@
 
 Solo VPS is an opinionated path from a clean Ubuntu VPS to a small, reproducible application platform for a solo developer operating it directly.
 
+**2.2 · [ADR-0022](docs/adr/0022-host-systems.md)**
+
+**Русский.** Ubuntu остаётся основным выбором. Для нового одиночного VPS предлагаем также Debian 13 amd64. Допустимые ОС зависят от самой операции. Смена системы требует другой машины и отдельной проверки переноса данных.
+
+**English.** Ubuntu remains the default. We propose Debian 13 amd64 as an additional option for a fresh single VPS. Each operation defines its supported systems. Changing systems requires a separate host and independent data migration checks.
+
+**简体中文。** 默认系统仍为 Ubuntu。提议为全新单机 VPS 增加 Debian 13 amd64 选项。每项操作单独规定支持的系统。更换系统需要另一台主机并独立验证数据迁移。
+
 The [topology lab](experiments/topology/README.md) explores splitting HTTPS ingress from the application VPS. Its planner, discovery profiles, recovery fixtures and client switch remain outside the maintained single-host contract. No installation, upgrade or skill opts into a cluster.
 
 The default remains one operator workstation and one Ubuntu VPS. The [v1 profile](docs/adr/0010-mini-and-agent-control.md) adds an opt-in ingress node, bounded agent operation and recovery. One Coolify instance owns the application VPS in either profile. The [Mini contract](docs/mini.md) covers one dedicated TLS ingress, an optional private standby and a trusted executor. The owner retains transport, renewal, traffic transfer, backups and application recovery.

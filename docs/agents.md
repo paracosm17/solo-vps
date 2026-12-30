@@ -26,6 +26,8 @@ After a cold move stop at `RECOVERY_REQUIRED`. Follow the [recovery procedure](m
 
 The experimental [solo-vps-setup skill](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip) is for **one empty Ubuntu 24.04 amd64 VPS**. On Ubuntu 26.04 use the [wizard](setup.md). Keep the provider console open.
 
+The [2.2 branch](setup.md#systems-22) also tests the skill on Ubuntu 26.04 and Debian 13. The lab builds its ZIP from the commit under test. The v2.1.1 ZIP does not support these two systems.
+
 **When to stop.** On `HOST_KEY`, verify the fingerprint through the provider console. If the owner already exists, check the existing login. Never register twice. Chromium onboarding with Coolify 4.7.10 ran on a private VM with test DNS and a private CA. An end-to-end `--apply` with public DNS is still unverified.
 
 ### Prepare the workstation

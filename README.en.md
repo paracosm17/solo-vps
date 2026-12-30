@@ -101,6 +101,8 @@ On a registered Linux controller, run `bin/solo-vps next` from a verified v2.1.1
 
 The default **Reviewed** channel installs [Coolify 4.7.10](config/coolify-release.yml). The experimental **setup skill and Coolify Stable require Ubuntu 24.04 amd64**. Use Stable only on disposable hosts. [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) covered the 4.7.10 → 4.7.11 patch. After a cold move of a working 4.7.11 panel, check the [management recovery prerequisites](docs/move.md#recover-management-after-a-cold-move).
 
+**In development.** The [2.2 branch](docs/setup.md#systems-22) tests agent setup and Coolify updates on Ubuntu 26.04 and Debian 13 amd64, plus workers on both Ubuntu versions. Keep following the requirements of the release installed on your server.
+
 For a new test VPS, [download the v2.1.1 skill](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip), [verify it and prepare a private file](docs/agents.md). Share only the file path with the agent. A full `--apply` with public DNS remains unverified.
 
 For a quick tour, use the [offline demo](experiments/topology/README.md) with sample data. To operate a deployment, start with the [Mini requirements](https://docs.solo-vps.smisla.net/mini/).

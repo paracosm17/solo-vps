@@ -98,6 +98,12 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0020`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0020-orientation.md) | **Accepted** | Locate the owner, local guides and next check before using any credentials. |
 | [`ADR-0021`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0021-chart-history.md) | **Accepted** | Keep CPU and RAM history on the panel host, pair a sensor without Docker and verify chart recovery separately. |
 
+## 2.2 branch
+
+| ADR | Status | Proposal |
+| --- | --- | --- |
+| [`ADR-0022`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0022-host-systems.md) | **Proposed** | Check the OS before each operation and retain compatibility with existing Ubuntu records. |
+
 ## Trust and exposure boundaries
 
 **Public traffic.** Web traffic reaches the proxy on ports 80 and 443. The core profile binds Coolify management ports `8000/6001/6002` to loopback. Check [Docker port publishing](firewall.md) separately from UFW. Keep provider recovery access available when changing SSH.

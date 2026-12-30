@@ -1,16 +1,24 @@
 # Solo VPS — ROADMAP
 
-> **Last updated:** 2026-12-29
+> **Last updated:** 2026-12-30
 > **v2.1.1 scope** · [Launcher transition](docs/command-reference.md#github-owner) · [Release notes](releases/v2.1.1.md). The V2 controller exercise covers selection and rollback with a simulated GitHub move and host observation. Server profiles remain as in v2.1.0.
 > **v2.1.0 scope** · [Графики](docs/charts.ru.md) · [Chart history](docs/charts.md) · [图表历史](docs/charts.zh.md) · [Release notes](releases/v2.1.0.md). A fresh panel records host metrics. Independent sensor pairing and the owner’s storage connection each require a separate decision.
 > **v2.0.0 scope** · [Release notes](releases/v2.0.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The launcher and the [ordinary registration](docs/maintenance.md#select-source) have separate upgrade procedures. Only an approved plan selects a compatible registered source.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
-> **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [setup skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
+> **Released baseline** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. In v2.1.1 the [setup skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Check both public launcher downloads before the GitHub transfer and the repository identity and release checksums after it. Extend reliability testing to longer observation windows and additional application profiles on disposable hosts. Require separate evidence for every extension of recovery or deployment authority.
+> **Next action:** Test the 2.2 branch on disposable machines with matching workloads, verify recovery from encrypted copies, and keep public DNS and production access outside this exercise.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
+
+## 2.2 · [ADR-0022](docs/adr/0022-host-systems.md) · [KVM](experiments/topology/lab/PLATFORMS.md)
+
+**Русский.** После переезда GitHub проверили установщик CLI. Дальше проверяем установку агентом, Stable и замену рабочего узла на Ubuntu 26.04 с сохранением совместимости с 24.04. Для Debian 13 amd64 отдельно проверяем одиночный сервер, автоматические обновления безопасности, восстановление и расход ресурсов. Узлы за NAT остаются в планах.
+
+**English.** We checked the CLI installer after the GitHub transfer. Next we are testing agent setup, Stable and worker replacement on Ubuntu 26.04 while retaining compatibility with 24.04. Debian 13 amd64 has a separate single-host exercise covering automatic security updates, recovery and resource usage. Nodes behind NAT remain future work.
+
+**简体中文。** GitHub 迁移后已检查 CLI 安装器。接下来测试 Ubuntu 26.04 的智能体安装、Stable 更新及工作节点替换，同时保持对 24.04 的兼容。Debian 13 amd64 单机另行测试自动安全更新、恢复和资源占用。NAT 后的节点留待后续开发。
 
 ## Solo VPS 2.x coverage
 

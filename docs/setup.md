@@ -88,3 +88,15 @@ sudo -n docker restart coolify
 ```
 
 Reload [http://127.0.0.1:18000](http://127.0.0.1:18000) and register the owner immediately. If the owner account already exists, use the normal sign-in page. See [Coolify’s first-registration instructions](https://coolify.io/docs/start-with-self-hosted) for the registration time limit.
+
+<a id="systems-22"></a>
+
+## Testing the 2.2 branch
+
+**Use the instructions for the version installed on your server.** The [v2.1.1 setup ZIP](agents.md) targets Ubuntu 24.04 amd64. On Ubuntu 26.04 that release provides the wizard. Version 2.2 has not been published.
+
+The development branch tests a fresh amd64 host running Ubuntu 24.04, Ubuntu 26.04 or Debian 13 (trixie). The wizard checks the release and codename. The installer also checks the native package architecture before changing DNS. A Stable plan must match both the original registration and the running OS.
+
+Debian requires an active `trixie-security` repository. Daily unattended APT updates are limited to that source. Automatic reboot is disabled. Move application data and databases separately. For recovery use the same OS release and the same Coolify version.
+
+If the initial Docker installation on Debian stops midway, keep console access. Before retrying run `sudo dpkg --audit` and inspect `/var/log/apt/history.log` and `/var/log/dpkg.log`. The role stops on a partial set of Docker CE, CLI, containerd, Buildx and Compose. For an empty lab, starting with a fresh machine is simplest. On a host with data, preserve the data and have the administrator review the package state. Keep the Solo VPS logs and registration files in place.
