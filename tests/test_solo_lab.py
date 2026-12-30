@@ -5,7 +5,9 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -20,6 +22,40 @@ from tests import lab_guest, lab_guided
 
 
 class LabTests(unittest.TestCase):
+    def test_pair_worker_order_and_old_archive_guard(self):
+        from tests.test_worker import sample
+
+        pair = Mock(HOME=self.root, lab=Mock(require=lab.require))
+        job = Mock()
+        job.state.return_value = self.work
+        accept = Mock()
+        modules = dict(pair=pair, v11_history=Mock(), v13_accept=accept, v13_worker=job, v22_agent=v22_agent)
+        with patch.dict(sys.modules, modules):
+            scope = runpy.run_path(str(Path(v22_agent.__file__).with_name("v22_pair.py")))
+        sequence = scope["sequence"]
+        with patch.dict(sequence.__globals__, boot=Mock(), identity=Mock()):
+            for reverse in (False, True):
+                order = ["--resolute-first"] if reverse else []
+                profile = dict(sample(), name="apps", connect_host="127.0.0.1", connect_port=28221)
+                if reverse:
+                    profile.update(schema="solo-vps.worker.v2", system="ubuntu-26.04-amd64")
+                (self.work / "worker.json").write_text(json.dumps(profile))
+                with self.assertRaisesRegex(ValueError, "replacement order"):
+                    sequence(([] if reverse else ["--resolute-first"]) + ["replace"])
+                accept.replace.assert_not_called()
+                sequence(order + ["boot", "original", "replace", "replacement"])
+                sequence.__globals__["boot"].assert_called_with("26.04" if reverse else "24.04")
+                accept.replace.assert_called_once_with("24.04" if reverse else "26.04")
+                accept.replace.reset_mock()
+                calls = sequence.__globals__["identity"].call_args_list
+                self.assertEqual(calls[-2].args, ("apps", profile.get("system")))
+                self.assertEqual(calls[-1].args, ("replacement", None if reverse else "ubuntu-26.04-amd64"))
+        pair.HOME = self.work
+        (self.work / "copy.age").symlink_to(self.work / "missing")
+        with self.assertRaisesRegex(ValueError, "pair backup"):
+            sequence(["boot"])
+        pair.start.assert_not_called()
+
     def test_scheduled_upgrade_witness_requires_both_fields_in_one_sample(self):
         state = "ActiveState=inactive"
         stamp = "ExecMainStartTimestampMonotonic=0"

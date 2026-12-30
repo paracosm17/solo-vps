@@ -172,6 +172,12 @@ python -Bu pair.py destroy
 cd "$LAB/src"
 ```
 
+Для проверки вывода узла 26.04 из эксплуатации повторите раздел 4 **на новой паре в отдельном каталоге стенда**. Во всех трёх командах с `v22_pair.py` поставьте `--resolute-first` сразу после имени файла. Тогда первым будет профиль v2 на Ubuntu 26.04, а его заменой станет v1 на чистой Ubuntu 24.04. Версия ОС панели не меняется.
+
+To test retiring the 26.04 worker, repeat section 4 **on a fresh pair in a separate lab directory**. Insert `--resolute-first` immediately after `v22_pair.py` in all three invocations. This uses a v2 worker on Ubuntu 26.04 first and replaces it with a fresh v1 worker on Ubuntu 24.04. The panel OS stays the same.
+
+要验证 26.04 工作节点退役，请在**独立实验目录中的全新虚拟机对**上重复第 4 节。在三条涉及 `v22_pair.py` 的命令中，均紧接文件名加上 `--resolute-first`。先在 Ubuntu 26.04 使用 v2 配置，然后替换为使用 v1 配置的全新 Ubuntu 24.04 工作节点。面板的操作系统保持不变。
+
 ## 5. Уборка · Cleanup · 清理
 
 - **RU.** Сверьте `results/*/lab.jsonl`, `resources.json` и контрольные суммы копий. Закройте свою ВМ через `platform_step destroy`. Для отдельного стенда worker используйте его [порядок удаления](README.md). После остановки всех гостей сверьте индекс и имя TAP по [инструкции](../../../docs/testing.md#solo-vps-test-lab), удалите только свой интерфейс. Сохраните обезличенные итоги, удалите собственные временные файлы и тестовые ключи. Проверьте место повторно.

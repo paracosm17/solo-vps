@@ -1,4 +1,4 @@
-"""Private two-guest lab. Replace a v1 Noble worker with a v2 Resolute worker."""
+"""Private two-guest lab. Exercise Noble v1 and Resolute v2 workers in either order."""
 import json
 import os
 import stat
@@ -16,11 +16,11 @@ NOBLE = "ubuntu-24.04-amd64"
 RESOLUTE = "ubuntu-26.04-amd64"
 
 
-def boot():
-    need(not any(os.path.lexists(p.HOME / x) for x in ("prod", "edge", "current", "pair.sock", ".guest")),
-         "Active or unfinished guest")
+def boot(first):
+    occupied = ("prod", "edge", "current", "pair.sock", ".guest", "copy.age", "copy.agekey", "migrated.age")
+    need(not any(os.path.lexists(p.HOME / x) for x in occupied), "Existing guest or pair backup")
     bases = {v: p.lab.image(p.HOME, v) for v in ("24.04", "26.04")}
-    for node, version in (("prod", "26.04"), ("edge", "24.04")):
+    for node, version in (("prod", "26.04"), ("edge", first)):
         base, digest = bases[version]
         p.start(node, base)
         p.pin(node)
@@ -74,13 +74,30 @@ def identity(alias, profile):
     print("PASS mismatched systems refused before claim", system, len(cases), flush=True)
 
 
+def replace(first, second):
+    spec = worker_model.validate(json.loads((worker.state() / "worker.json").read_text()), lab=True)
+    schema = worker_model.FORMAT if first == NOBLE else worker_model.PROFILE
+    need(spec["name"] == "apps" and spec["schema"] == schema and worker_model.system(spec) == first,
+         "unexpected replacement order")
+    accept.replace(worker_model.SYSTEMS[second][1])
+
+
+def sequence(steps):
+    first, second = NOBLE, RESOLUTE
+    if steps[:1] == ["--resolute-first"]:
+        first, second, steps = RESOLUTE, NOBLE, steps[1:]
+    actions = {"boot": lambda: boot(worker_model.SYSTEMS[first][1]), "panel": panel,
+               "patch11": lambda: history.patch("4.7.11"), "patch13": lambda: history.patch("4.7.13"),
+               "original": lambda: identity("apps", None if first == NOBLE else first),
+               "replace": lambda: replace(first, second),
+               "replacement": lambda: identity("replacement", None if second == NOBLE else second)}
+    need(steps and all(arg in actions for arg in steps), "unknown step")
+    for step in steps:
+        actions[step]()
+
+
 if __name__ == "__main__":
     need(not sys.flags.optimize and os.getuid() == os.geteuid() != 0, "isolated lab only")
     need(os.environ.get("SOLO_LAB_SMALL_PAIR") == "1", "set the pair geometry explicitly")
     history.LEGACY = p.BASE = revision()
-    actions = {"boot": boot, "panel": panel, "patch11": lambda: history.patch("4.7.11"),
-               "patch13": lambda: history.patch("4.7.13"), "original": lambda: identity("apps", None),
-               "replace": lambda: accept.replace("26.04"), "replacement": lambda: identity("replacement", RESOLUTE)}
-    need(sys.argv[1:] and all(arg in actions for arg in sys.argv[1:]), "unknown step")
-    for step in sys.argv[1:]:
-        actions[step]()
+    sequence(sys.argv[1:])
