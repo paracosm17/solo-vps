@@ -22,6 +22,15 @@ def logged_installs(delta, changed):
     return True
 
 
+def inactive_start(snapshot):
+    lines = snapshot.splitlines()
+    fields = dict(line.split("=", 1) for line in lines)
+    stamp = fields.get("ExecMainStartTimestampMonotonic", "")
+    if len(lines) != 2 or fields.get("ActiveState") != "inactive" or not stamp.isascii() or not stamp.isdigit():
+        raise ValueError("Cannot exclude scheduled upgrade")
+    return stamp
+
+
 def unattended(token, dry):
     """Sent as source to a new isolated interpreter on the serial-pinned VM."""
     import json
@@ -50,11 +59,8 @@ def unattended(token, dry):
         check(not (state.stdout or state.stderr))
 
     def timer_job():
-        service = "apt-daily-upgrade.service"
-        check(read("systemctl", "show", service, "-p", "ActiveState", "--value") == "inactive")
-        started = read("systemctl", "show", service, "-p", "ExecMainStartTimestampMonotonic", "--value")
-        check(started.isdigit())
-        return started
+        return inactive_start(read("systemctl", "show", "apt-daily-upgrade.service", "--all",
+                                   "-p", "ActiveState", "-p", "ExecMainStartTimestampMonotonic"))
 
     info = platform.freedesktop_os_release()
     check(os.geteuid() == 0 and [info[k] for k in ("ID", "VERSION_ID", "VERSION_CODENAME")] ==
@@ -86,7 +92,6 @@ def unattended(token, dry):
     announced = [line.split("Packages that will be upgraded: ", 1)[1].split()
                  for line in (run.stdout + "\n" + run.stderr).splitlines()
                  if "Packages that will be upgraded: " in line]
-    check(boot.read_text() == start and timer_job() == automatic)
     audit()
     after = installed()
     check(before.keys() <= after.keys() and (not dry or before == after))
@@ -113,8 +118,9 @@ def unattended(token, dry):
         check(version.ver_str == value and any(security(f) for f, _ in version.file_list))
         check(not name.startswith(("docker", "containerd")))
         check(name not in before or apt_pkg.version_compare(before[name], value) < 0)
-    print(json.dumps(dict(changed=changed, announced=announced,
-                          reboot_requested=Path("/run/reboot-required").exists())))
+    result = dict(changed=changed, announced=announced, reboot_requested=Path("/run/reboot-required").exists())
+    check(boot.read_text() == start and timer_job() == automatic)
+    print(json.dumps(result))
 
 
 def verified_source(guest, sha):
@@ -148,7 +154,7 @@ def exercise_updates(guest, sha):
                 os.fsync(directory)
             finally:
                 os.close(directory)
-        code = inspect.getsource(logged_installs) + "\n" + inspect.getsource(unattended)
+        code = "\n".join(inspect.getsource(fn) for fn in (logged_installs, inactive_start, unattended))
         code += f"\nunattended({guest.token!r}, {dry!r})\n"
         result = json.loads(guest.ssh("sudo -n /usr/bin/python3 -IB -", stdin=code, timeout=1800))
         lab.require(type(result.get("changed")) is dict and type(result.get("reboot_requested")) is bool

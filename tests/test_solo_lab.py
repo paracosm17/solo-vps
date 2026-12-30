@@ -20,6 +20,17 @@ from tests import lab_guest, lab_guided
 
 
 class LabTests(unittest.TestCase):
+    def test_scheduled_upgrade_witness_requires_both_fields_in_one_sample(self):
+        state = "ActiveState=inactive"
+        stamp = "ExecMainStartTimestampMonotonic=0"
+        read = v22_updates.inactive_start
+        self.assertEqual(read(stamp + "\n" + state), "0")
+        self.assertEqual(read(state + "\n" + stamp[:-1] + "348123"), "348123")
+        for sample in (state, stamp, "ActiveState=activating\n" + stamp, state + "\n" + stamp[:-1],
+                       state + "\n" + stamp + "\n" + stamp, state + "\n" + stamp + "s"):
+            with self.assertRaises(ValueError):
+                read(sample)
+
     def test_debian_update_witness_requires_exact_installed_events(self):
         check = v22_updates.logged_installs
         needed = {"sample": "1:2-3", "library:amd64": "4", "docs": "5"}
