@@ -18,6 +18,16 @@ Solo VPS 帮助个人用户从一台空服务器开始，在 Coolify 中运行�
 
 主机上的 `maintenance` 和 `rebuild` 需要向导记录。安装向导和安装技能都会保存该记录。手动安装后，请执行 `make verify-coolify`、`make verify` 和 `make audit`。这些检查不会生成向导注册记录。
 
+## 智能体如何找到首项检查
+
+[机器可读指南](https://docs.solo-vps.smisla.net/solo-vps.json) 的 `agent.task_guide.topics` 列出 13 项任务。按所有者的目标选择键名，追加到 `command_prefix`。例如，迁移服务前，在已验证的源码根目录执行以下命令。
+
+```bash
+bin/solo-vps agent --task migrate
+```
+
+`TASK_GUIDE` 返回负责角色 `APPLICATION_OWNER` 和首项检查 `CHECK_BOTH_WRITERS`。迁移前请先确认哪一端允许写入。该指南离线可用，无需 SSH，不探测服务器，也不会修改写权限。`full_source_required=true` 表示实际操作需要完整源码。[迁移条件](portable.md) · [智能体索引](https://docs.solo-vps.smisla.net/llms.txt)
+
 ## 实测结果
 
 在配有 2 个虚拟 CPU 和 4 GiB 内存的[全新 Debian 公网 VPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.zh.md) 上，候选版本用 **20 分 58 秒**达到 `DASHBOARD_READY`。计时不包括准备 DNS 和修复供应商镜像中的 SSH 主机密钥生成服务。重启后再次验证了 HTTPS 证书和登录。重复执行 `make platform`，六个容器均未重启。测试通过 SSH 传输了提交 `2966ce9`，计时不包括从 GitHub 下载发布包。

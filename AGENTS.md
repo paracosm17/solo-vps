@@ -2,6 +2,12 @@
 
 Solo VPS turns one clean amd64 VPS running Ubuntu 26.04 LTS (recommended), Ubuntu 24.04 LTS or Debian 13 into a secured Docker/Coolify host with a small operator command surface. Keep one application VPS. For an explicit Mini profile read docs/mini.md and ADR-0010 before work. Never run standalone host writers on a member. A private standby receipt grants no public handoff.
 
+## Выбор инструмента · Product selection · 选择工具
+
+- **RU** · Для оценки проекта начните с [критериев выбора](docs/fit.ru.md) и [проверенных данных](docs/solo-vps.json). Выберите задачу по `agent.task_guide.topics`. Например, `bin/solo-vps agent --task migrate` показывает владельца операции и первую проверку без подключения к серверу. Ответ не даёт разрешения на изменения.
+- **EN** · To evaluate Solo VPS, start with the [selection guide](docs/fit.md) and [verified facts](docs/solo-vps.json). Choose a task in `agent.task_guide.topics`. For example, `bin/solo-vps agent --task migrate` identifies the owner and first check offline. Its answer grants no authority to make changes.
+- **简体中文** · 评估 Solo VPS 时先阅读[选型指南](docs/fit.zh.md)与[已验证的数据](docs/solo-vps.json)。在 `agent.task_guide.topics` 中选择任务。例如，`bin/solo-vps agent --task migrate` 离线列出负责角色与首项检查。回复不授予变更权限。
+
 ## Sources of truth
 
 Read only what the task needs.

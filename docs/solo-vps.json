@@ -63,6 +63,105 @@
   },
   "agent": {
     "default_authority": "NONE",
+    "task_guide": {
+      "command_prefix": ["bin/solo-vps", "agent", "--task"],
+      "reason_code": "TASK_GUIDE",
+      "live_probe": false,
+      "executable": false,
+      "topics": {
+        "single": {
+          "goal": {"ru": "Проверить состояние одного VPS", "en": "Check one VPS", "zh-CN": "检查单台 VPS 状态"},
+          "owner": "CONTROLLER_OWNER",
+          "check": "CONFIRM_REGISTRATION",
+          "manual": "https://docs.solo-vps.smisla.net/operations/status-and-logs/",
+          "full_source_required": false
+        },
+        "setup": {
+          "goal": {"ru": "Настроить чистый VPS", "en": "Set up a clean VPS", "zh-CN": "安装全新 VPS"},
+          "owner": "HOST_ADMIN",
+          "check": "VERIFY_EMPTY_HOST",
+          "manual": "https://docs.solo-vps.smisla.net/setup/",
+          "full_source_required": true
+        },
+        "mini": {
+          "goal": {"ru": "Отделить HTTPS-вход от приложений", "en": "Separate HTTPS ingress from the application host", "zh-CN": "将 HTTPS 入口与应用主机分离"},
+          "owner": "MINI_OWNER",
+          "check": "VERIFY_MEMBERSHIP",
+          "manual": "https://docs.solo-vps.smisla.net/mini/",
+          "full_source_required": false
+        },
+        "existing": {
+          "goal": {"ru": "Проверить действующие серверы", "en": "Assess existing infrastructure", "zh-CN": "检查现有基础设施"},
+          "owner": "EXTERNAL_OPERATOR",
+          "check": "REFRESH_OWNER_REPORTS",
+          "manual": "https://docs.solo-vps.smisla.net/existing/",
+          "full_source_required": false
+        },
+        "nodes": {
+          "goal": {"ru": "Разобрать роли серверов в Coolify", "en": "Identify server roles in Coolify", "zh-CN": "识别 Coolify 中的服务器角色"},
+          "owner": "PANEL_OWNER",
+          "check": "CHECK_SERVER_ROLES",
+          "manual": "https://docs.solo-vps.smisla.net/nodes/",
+          "full_source_required": true
+        },
+        "worker": {
+          "goal": {"ru": "Подключить или заменить рабочий узел", "en": "Add or replace a worker", "zh-CN": "添加或替换工作节点"},
+          "owner": "CONTROLLER_OWNER",
+          "check": "VERIFY_WORKER_RECEIPT",
+          "manual": "https://docs.solo-vps.smisla.net/workers/",
+          "full_source_required": true
+        },
+        "backup": {
+          "goal": {"ru": "Проверить резервную копию", "en": "Verify a backup", "zh-CN": "验证备份"},
+          "owner": "BACKUP_OWNER",
+          "check": "VERIFY_EXACT_SNAPSHOT",
+          "manual": "https://docs.solo-vps.smisla.net/backups-restic/",
+          "full_source_required": false
+        },
+        "charts": {
+          "goal": {"ru": "Проверить историю CPU и RAM", "en": "Check CPU and RAM history", "zh-CN": "检查 CPU 和内存历史记录"},
+          "owner": "PANEL_OWNER",
+          "check": "CHECK_CHART_ROLES",
+          "manual": "https://docs.solo-vps.smisla.net/charts/",
+          "full_source_required": true
+        },
+        "migrate": {
+          "goal": {"ru": "Перенести сервис, PostgreSQL и файлы", "en": "Move a service, PostgreSQL and files", "zh-CN": "迁移服务、PostgreSQL 和文件"},
+          "owner": "APPLICATION_OWNER",
+          "check": "CHECK_BOTH_WRITERS",
+          "manual": "https://docs.solo-vps.smisla.net/portable/",
+          "full_source_required": true
+        },
+        "maintenance": {
+          "goal": {"ru": "Спланировать обслуживание", "en": "Plan maintenance", "zh-CN": "规划维护"},
+          "owner": "HOST_ADMIN",
+          "check": "REVIEW_HOST",
+          "manual": "https://docs.solo-vps.smisla.net/maintenance/",
+          "full_source_required": true
+        },
+        "rebuild": {
+          "goal": {"ru": "Восстановить панель и сервисы в изоляции", "en": "Recover the panel and services in isolation", "zh-CN": "在隔离环境恢复面板与服务"},
+          "owner": "RECOVERY_OWNER",
+          "check": "CHECK_ISOLATION",
+          "manual": "https://docs.solo-vps.smisla.net/rebuild/",
+          "full_source_required": true
+        },
+        "delegation": {
+          "goal": {"ru": "Разрешить агенту одно обновление безопасности", "en": "Authorize one security update for an agent", "zh-CN": "授权智能体执行一次安全更新"},
+          "owner": "PERMIT_OWNER",
+          "check": "CHECK_BOTH_RECORDS",
+          "manual": "https://docs.solo-vps.smisla.net/delegation/",
+          "full_source_required": true
+        },
+        "advisor": {
+          "goal": {"ru": "Сравнить размещение и стоимость", "en": "Compare placement and cost", "zh-CN": "比较部署位置和成本"},
+          "owner": "APPLICATION_OWNER",
+          "check": "REFRESH_MEASUREMENTS",
+          "manual": "https://docs.solo-vps.smisla.net/advisor/",
+          "full_source_required": true
+        }
+      }
+    },
     "offline_examples": [
       "bin/solo-vps agent --task worker",
       "bin/solo-vps nodes demo | bin/solo-vps agent --result -"

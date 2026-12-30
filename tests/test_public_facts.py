@@ -6,7 +6,7 @@ import unittest
 import yaml
 
 from experiments.topology.lab.v22_compare import compare, unique
-from scripts import worker_model
+from scripts import operator_next, worker_model
 
 ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = {"ru": ("README.md", ".ru", "ru/"), "en": ("README.en.md", "", ""),
@@ -66,6 +66,31 @@ class PublicFacts(unittest.TestCase):
             self.assertIn(vps["commit"], provider)
             self.assertIn(str(vps["elapsed_seconds"]), provider.replace(",", "."))
             self.assertIn("FAILED_HOST_UNITS", provider)
+
+    def test_published_task_index_is_the_offline_operator_contract(self):
+        guide = self.facts["agent"]["task_guide"]
+        self.assertEqual(guide["command_prefix"], ["bin/solo-vps", "agent", "--task"])
+        self.assertEqual(set(guide["topics"]), set(operator_next.TOPICS))
+        self.assertEqual(len(guide["topics"]), 13)
+        for task, row in guide["topics"].items():
+            observed = operator_next.orientation("TASK_GUIDE", **operator_next.topic(task, True))
+            for key in ("owner", "check", "manual", "full_source_required"):
+                self.assertEqual(row[key], observed[key], (task, key))
+            for key in ("reason_code", "live_probe", "executable"):
+                self.assertEqual(guide[key], observed[key])
+            self.assertEqual(observed["authority"], "NONE")
+            self.assertEqual(set(row["goal"]), set(LANGUAGES))
+            self.assertTrue(row["manual"].startswith(SITE) and row["manual"].endswith("/"))
+            page = row["manual"][len(SITE):-1]
+            for lang, (_, suffix, _) in LANGUAGES.items():
+                self.assertTrue(row["goal"][lang].strip())
+                self.assertTrue((ROOT / "docs" / (page + suffix + ".md")).is_file(), (task, lang))
+        example = guide["topics"]["migrate"]
+        for _, suffix, _ in LANGUAGES.values():
+            fit = read("docs/fit" + suffix + ".md")
+            for value in ("agent.task_guide.topics", "bin/solo-vps agent --task migrate",
+                          example["owner"], example["check"], guide["reason_code"]):
+                self.assertIn(value, fit)
 
     def test_completion_and_registration_depend_on_the_install_method(self):
         install = self.facts["first_install"]

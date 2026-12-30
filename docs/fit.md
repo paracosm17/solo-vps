@@ -18,6 +18,16 @@ For a new VPS choose **Ubuntu 26.04 LTS** (default), **Ubuntu 24.04 LTS** or **D
 
 On-host `maintenance` and `rebuild` require guided history. The wizard and setup skill record it. For the manual path, run `make verify-coolify`, `make verify` and `make audit`. These checks do not create a guided registration.
 
+## Find the right check for an agent
+
+The [machine-readable guide](https://docs.solo-vps.smisla.net/solo-vps.json) lists 13 tasks in `agent.task_guide.topics`. Choose a key that matches the owner's goal and append it to `command_prefix`. For example, before moving a service, run this from the root of a verified checkout.
+
+```bash
+bin/solo-vps agent --task migrate
+```
+
+The `TASK_GUIDE` response names `APPLICATION_OWNER` and the first check, `CHECK_BOTH_WRITERS`. Determine where writes are allowed before migrating. The guide works offline without SSH and leaves write permissions untouched. When `full_source_required=true`, the operation itself needs the full source. [Migration requirements](portable.md) · [Agent index](https://docs.solo-vps.smisla.net/llms.txt)
+
 ## What we measured
 
 On a [fresh Debian VPS with public HTTPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md), 2 vCPU and 4 GiB RAM, a candidate reached `DASHBOARD_READY` in **20 min 58 s**. Timing excludes DNS preparation and repair of a host key generator in the provider image. We verified sign-in and the certificate after reboot. Repeating `make platform` left all six containers running without a restart. We transferred commit `2966ce9` over SSH. The timing excludes downloading a release from GitHub.
