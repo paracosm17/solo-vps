@@ -555,6 +555,40 @@ class ControlTests(unittest.TestCase):
                     control.reference(item, name, "sha256:" + C)
                 docker.side_effect = [docker.return_value, "sha256:" + A]
                 self.assertEqual(control.reference(item, name, "sha256:" + A), ref + "@sha256:" + B)
+                canonical = "docker.io/" + ("library/" if name != "coolify" else "") + qualified
+                for names in ([canonical], [canonical, qualified]):
+                    docker.side_effect = [encode(["sha256:" + A, names]), "sha256:" + A]
+                    immutable = ref + "@sha256:" + B
+                    self.assertEqual(control.reference(item, name, "sha256:" + A), immutable)
+                    docker.assert_called_with("image", "inspect", "-f", "{{.Id}}", immutable)
+                for names in ([canonical, qualified.replace(B, C)], ["other.invalid/" + qualified],
+                              ["docker.io/foreign/" + qualified], [], None):
+                    docker.side_effect = [encode(["sha256:" + A, names])]
+                    with self.assertRaisesRegex(Stop, "CONTROL_IMAGE_DRIFT"):
+                        control.reference(item, name, "sha256:" + A)
+                docker.side_effect = [encode(["sha256:" + A, [canonical]]), "sha256:" + C]
+                with self.assertRaisesRegex(Stop, "CONTROL_IMAGE_DRIFT"):
+                    control.reference(item, name, "sha256:" + A)
+                docker.side_effect = [encode(["sha256:" + A, [canonical]])]
+                with self.assertRaisesRegex(Stop, "CONTROL_IMAGE_DRIFT"):
+                    control.reference(dict(item, image=ref + "@sha256:" + D), name, "sha256:" + A)
+
+    def test_interrupted_first_claim_checks_executor_and_boot_before_publication(self):
+        for phase in ("CLOSING", "FENCING"):
+            for change in ({"code": C}, {"boot": D}):
+                plan = dict(code=A, boot=B, kind="capture" if phase == "CLOSING" else "restore")
+                plan.update(change)
+                book = object.__new__(ledger.Ledger)
+                book.log = dict(phase=phase, plan=plan, key=model.fingerprint(plan))
+                book.current = None
+                with self.subTest(phase=phase, change=change), patch.object(ledger, "code", return_value=A), \
+                        patch.object(ledger, "boot", return_value=B), patch.object(ledger, "first_entry") as write, \
+                        patch.object(ledger, "require_unit") as scope:
+                    with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                        book.begin(plan)
+                    scope.assert_not_called()
+                    write.assert_not_called()
+                    self.assertIsNone(book.current)
 
     def test_panel_environment_publication_sync_and_failure(self):
         with tempfile.TemporaryDirectory() as tmp:

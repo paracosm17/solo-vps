@@ -227,6 +227,42 @@ def encode_json(record):
     return (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
 
 
+def delegation_settled(job, read):
+    """Run under the host lock. A new request also needs that lock.
+
+    Only terminal records are stable while we hold it. An owner's later
+    revoked request can supersede an already closed permission for this host.
+    This is accounting only. It never authorizes or resumes installation.
+    """
+    if job is None or "permission" not in job:
+        return True
+    try:
+        raw = read(Path("/var/lib/solo-vps-agent/permission.json"))
+        row = json.loads(raw, object_pairs_hook=_unique_fields)
+        if (not isinstance(row, dict) or len(raw) > 65536 or encode_json(row) != raw
+                or set(row) != {"request", "phase", "installer", "signature"}):
+            return False
+        req, plan = row["request"], job["plan"]
+        target = encode_json([plan[k] for k in ("machine", "installation", "session")])
+        component = plan["component"]
+        if (component not in ("debian", "ubuntu") or req["schema"] != f"solo-vps-{component}-v1"
+                or req["action"] != f"{component}.install-security-plan"
+                or req["target"] != hashlib.sha256(target).hexdigest()
+                or not all(re.fullmatch("[0-9a-f]{64}", s) for s in (job["permission"], req["operation"]))):
+            return False
+        if req["operation"] != job["permission"]:
+            return (row["phase"] == "REVOKED" and row["installer"] is None
+                    and type(req["generation"]) is int and req["generation"] > 1)
+        if req["plan_id"] != job["key"] or req["boot"] != plan["boot"] or req["packages"] != plan["changes"]:
+            return False
+        if job["state"] == "CANCELLED":
+            return row["phase"] == "CANCELLED" and row["installer"] is None
+        return (job["state"] == "VERIFIED" and row["phase"] == "DONE" and row["installer"] == job["installer"]
+                and isinstance(row["signature"], str) and 0 < len(row["signature"]) <= 4096)
+    except (GuardError, OSError, KeyError, TypeError, ValueError, RecursionError):
+        return False
+
+
 def _matches(pattern, value):
     return isinstance(value, str) and pattern.fullmatch(value) is not None
 

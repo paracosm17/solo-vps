@@ -224,11 +224,25 @@ def reference(item, name, expected):
     image_id, available = decode(host.docker("image", "inspect", "-f",
                                 "[{{json .Id}},{{json .RepoDigests}}]", ref))
     require(image_id == expected, "CONTROL_IMAGE_DRIFT")
-    base = ref.split("@")[0].rsplit(":", 1)[0].removeprefix("docker.io/").removeprefix("library/")
-    choices = [v for v in available or [] if re.fullmatch(re.escape(base) + "@sha256:[a-f0-9]{64}", v)]
-    require(len(choices) == 1 and host.docker("image", "inspect", "-f", "{{.Id}}", choices[0]) == image_id,
+    tagged, _, pinned_digest = ref.partition("@")
+    base = tagged.rsplit(":", 1)[0].removeprefix("docker.io/")
+    if base.startswith("library/") and base.count("/") == 1:
+        base = base.removeprefix("library/")
+    # Docker can display familiar or fully qualified Docker Hub names.
+    # Only official single-component names have a library/ alias.
+    aliases = {base}
+    if "/" not in base or "." not in base.partition("/")[0] and base.partition("/")[0] != "localhost":
+        aliases.add("docker.io/" + base)
+    if "/" not in base:
+        aliases.update(("library/" + base, "docker.io/library/" + base))
+    require(isinstance(available, list) and all(isinstance(v, str) for v in available), "CONTROL_IMAGE_DRIFT")
+    choices = {value for repo, _, value in (v.partition("@") for v in available)
+               if repo in aliases and re.fullmatch(r"sha256:[a-f0-9]{64}", value)}
+    require(len(choices) == 1 and (not pinned_digest or pinned_digest in choices), "CONTROL_IMAGE_DRIFT")
+    resolved = tagged + "@" + choices.pop()
+    require(host.docker("image", "inspect", "-f", "{{.Id}}", resolved) == image_id,
             "CONTROL_IMAGE_DRIFT")
-    return ref.split("@")[0] + "@" + choices[0].split("@")[1]
+    return resolved
 
 
 def pinned(platform):

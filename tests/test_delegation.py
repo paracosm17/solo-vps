@@ -245,6 +245,32 @@ class Delegation(unittest.TestCase):
                 cli.execute(args)
             apt.assert_not_called()
 
+    def test_profile_handoff_checks_the_actual_post_release_receipt(self):
+        self.admit()
+        self.job.update(state="VERIFIED", installer="SUCCESS")
+        guard = host.guard.delegation_settled
+
+        def read(path):
+            return (self.root / path.name).read_bytes()
+
+        self.assertTrue(guard(None, read))
+        permit.outcome(self.job, released=False)
+        self.assertFalse(guard(self.job, read))
+        permit.outcome(self.job, released=True)
+        self.assertTrue(guard(self.job, read))
+        for field in ("plan_id", "operation", "target", "boot", "schema", "action", "packages"):
+            with self.subTest(field=field):
+                row = permit.current()
+                row["request"][field] = "d"*64
+                self.assertFalse(guard(self.job, lambda _: encode(row)))
+        self.assertFalse(guard(dict(self.job, installer="UNKNOWN"), read))
+        self.assertFalse(guard(self.job, lambda _: b'{"a":1,"a":2}'))
+        self.assertFalse(guard(self.job, Mock(side_effect=FileNotFoundError)))
+        new = permit.prepare(self.plan, "agent", 100)["request"]
+        self.assertFalse(guard(self.job, read))
+        permit.revoke(new["operation"])
+        self.assertTrue(guard(self.job, read))
+
     def test_receipt_must_be_unique_and_private(self):
         self.approve()
         file = self.root / "permission.json"

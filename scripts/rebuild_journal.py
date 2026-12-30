@@ -113,6 +113,9 @@ class Ledger:
 
     def begin(self, plan):
         key = m.fingerprint(plan)
+        # A previous executor may have died after writing FENCING or CLOSING
+        # but before publishing its lease. Do not acquire it with different code.
+        require(plan["code"] == code() and plan["boot"] == boot(), "PLAN_CHANGED")
         require_unit(key)
         require(not self.current and self.log == journal()
                 and not guard.read_reservation(self.fd, RESERVATION.name, 0), "OTHER_WRITER")
@@ -172,5 +175,6 @@ def locked(write):
             require(setup.recorded_system(session["identity"]) is not None, "HOST_MISMATCH")
             host.check_identity(session)
             job = maintenance.receipt()
-            require(not job or job["state"] in ("CANCELLED", "VERIFIED"), "MAINTENANCE_PENDING")
+            require((not job or job["state"] in ("CANCELLED", "VERIFIED"))
+                    and guard.delegation_settled(job, read), "MAINTENANCE_PENDING")
             yield Ledger(fd, session)

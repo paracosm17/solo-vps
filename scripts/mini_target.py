@@ -293,7 +293,7 @@ def configure(data, role, activate):
     verify(data, role)
 
 
-def check_writers(fd, role):
+def check_writers(fd, role, guard):
     """Do not turn an interrupted standalone transaction into a Mini membership."""
     names = set(os.listdir(fd)) if fd is not None else set()
     initial = {"setup.json", "setup.log", "." + STATE.name + ".lock"} if role == "prod" else set()
@@ -312,6 +312,7 @@ def check_writers(fd, role):
              and (job.get("state"), job.get("installer")) in
              (("CANCELLED", "NOT_STARTED"), ("VERIFIED", "SUCCESS"))
              and raw == m.encode(job) + b"\n", "GUARD_CONFLICT")
+        need(guard.delegation_settled(job, lambda path: protected(path, private=True)), "GUARD_CONFLICT")
     except (ValueError, TypeError) as exc:
         raise Blocked("GUARD_CONFLICT") from exc
 
@@ -323,7 +324,7 @@ def lease(guard, role, write):
             _, fd = stack.enter_context(guard._reservation_directory(STATE, 0, create=write and role == "ingress"))
         except FileNotFoundError:
             need(not write and role == "ingress", "GUIDED_REQUIRED")
-            check_writers(None, role)
+            check_writers(None, role, guard)
             yield None, None
             return
         try:
@@ -331,7 +332,7 @@ def lease(guard, role, write):
                                                       create=write and role == "ingress"))
         except FileNotFoundError:
             need(not write and role == "ingress" and not guard._exists(fd, STATE.name), "GUARD_CONFLICT")
-        check_writers(fd, role)
+        check_writers(fd, role, guard)
         record = guard.read_private_json(fd, STATE.name, 0)
         need((record is None and not guard._exists(fd, STATE.name)) or
              (isinstance(record, dict) and record.get("kind") == "mini"), "GUARD_CONFLICT")
