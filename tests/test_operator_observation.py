@@ -256,19 +256,25 @@ class OperatorObservationTests(unittest.TestCase):
             module_text = module_text.replace('Path("/etc/machine-id").read_bytes()', 'b"5"*32')
             self.assertEqual(module_text.count("platform.freedesktop_os_release()"), 1)
 
-            def guest_release(version, codename, distro="ubuntu"):
-                release = dict(ID=distro, VERSION_ID=version, VERSION_CODENAME=codename)
-                (library / "solo_vps_operation_guard.py").write_text(
-                    module_text.replace("platform.freedesktop_os_release()", repr(release)))
-
-            guest_release("24.04", "noble")
             module_utils = source / "ansible/module_utils"
             module_utils.mkdir(mode=0o700)
             for name in ("guard", "setup", "stable"):
                 shutil.copy(source_root / f"ansible/module_utils/solo_vps_{name}.py", module_utils)
             target = module_utils / "solo_vps_stable.py"
-            target.write_text(target.read_text().replace("/etc/machine-id", str(root / "machine")).replace(
-                "/etc/ssh/ssh_host_ed25519_key.pub", str(root / "host.pub")))
+            stable_text = target.read_text().replace("/etc/machine-id", str(root / "machine")).replace(
+                "/etc/ssh/ssh_host_ed25519_key.pub", str(root / "host.pub"))
+            self.assertEqual(stable_text.count("platform.freedesktop_os_release()"), 1)
+
+            def guest_release(version, codename, distro="ubuntu", *, recovery_release=None):
+                # Both the observer and the recovered lease inspect the guest.
+                # Neither should see the OS running the test controller.
+                release = dict(ID=distro, VERSION_ID=version, VERSION_CODENAME=codename)
+                (library / "solo_vps_operation_guard.py").write_text(
+                    module_text.replace("platform.freedesktop_os_release()", repr(release)))
+                target.write_text(stable_text.replace("platform.freedesktop_os_release()",
+                                                       repr(recovery_release or release)))
+
+            guest_release("24.04", "noble")
             (root / "machine").write_bytes(b"5"*32)
             (root / "host.pub").write_bytes(b"ssh-ed25519 fixture")
             (source / "ansible/ansible.cfg").write_text("[defaults]\nlibrary = library\nmodule_utils = module_utils\n")
@@ -414,6 +420,21 @@ class OperatorObservationTests(unittest.TestCase):
             private("recovered.json", dict(schema=1, installation_id="b"*32, plan=plan, plan_id=recovery.proof(plan)))
             docker.write_text(docker.read_text().replace(receipt["digest"], origin["digest"]).replace(
                 receipt["image_id"], origin["digest"]))
+            self.assertEqual(probe()["stable"], "verified")
+            guest_release("24.04", "noble", recovery_release=dict(
+                ID="ubuntu", VERSION_ID="26.04", VERSION_CODENAME="resolute"))
+            self.assertEqual(probe()["stable"], "invalid")
+            guest_release("26.04", "resolute")
+            self.assertEqual(probe()["stable"], "invalid")
+            plan["identity"]["ubuntu"] = "26.04"
+            private("recovered.json", dict(schema=2, installation_id="b"*32, plan=plan, plan_id=recovery.proof(plan)))
+            self.assertEqual(probe()["stable"], "verified")
+            guest_release("13", "trixie", "debian")
+            self.assertEqual(probe()["stable"], "invalid")
+            del plan["identity"]["ubuntu"]
+            plan["identity"]["system"] = dict(schema="solo-vps.system.v1", distribution="debian",
+                                              version="13", codename="trixie", architecture="amd64")
+            private("recovered.json", dict(schema=2, installation_id="b"*32, plan=plan, plan_id=recovery.proof(plan)))
             self.assertEqual(probe()["stable"], "verified")
             (root / "host.pub").write_bytes(b"ssh-ed25519 changed")
             self.assertEqual(probe()["stable"], "invalid")
