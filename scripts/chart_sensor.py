@@ -12,7 +12,7 @@ import time
 
 from metrics import series
 from scripts import chart_probe
-from scripts.chart_service import FILES, platform_release, protected, sync, write_file
+from scripts.chart_service import FILES, installed_binding, platform_release, protected, sync, write_file
 from scripts.existing_common import Stop, decode, digest, encode, publish, read, require, save
 
 NAME = "solo-vps-sensor"
@@ -241,7 +241,8 @@ def sensor(kit, binding, action, approval, recheck):
             protected(BASE)
             require(os.path.lexists(BASE / "private/intent"), "INSPECT_INSTALL")
             ticket = decode(read(BASE / "private/intent"))
-            require(encode(ticket) == encode(dict(binding, boot=ticket["boot"], unit=digest(unit(kit)))),
+            expected = installed_binding(binding, ticket)
+            require(encode(ticket) == encode(dict(expected, boot=ticket["boot"], unit=digest(unit(kit)))),
                     "INSPECT_INSTALL")
             effective(kit, ticket, running=True)
         key = digest(encode(ticket))

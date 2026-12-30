@@ -27,6 +27,10 @@ BINARY = "python@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0
 PAYLOAD = ("series.py", "receiver.py", "view/index.html", "view/charts.css", "view/charts.js")
 SEM = maintenance_host.reservation
 IMAGE = "docker.io/library/" + BINARY
+# Both published 2.1 tags shipped the same code. These identifiers allow
+# readback of a complete Ubuntu pair only, never dispatch or reconciliation.
+LEGACY_CODES = {"sensor": "52a197a481c76e0da13f7c03e8722817a0398cc496636b079b3257e674cf39c4",
+                "viewer": "79ea05bdfbce8ed47369c4682fcca05488aae348bd4bb60522e7c3fc84455aa2"}
 
 
 def workload(node, site, uid):
@@ -141,8 +145,19 @@ def guided(write):
 def platform_release():
     arch = platform.machine()
     system = SEM.setup.target_system(platform.freedesktop_os_release(), arch)
-    require(system and arch == "x86_64" and Path("/run/systemd/system").is_dir(), "UNSUPPORTED_HOST")
+    require(system and arch == "x86_64" and ("ubuntu" not in system or SEM.setup.debian_amd64())
+            and Path("/run/systemd/system").is_dir(), "UNSUPPORTED_HOST")
     return system
+
+
+def installed_binding(binding, ticket):
+    require(type(ticket) is dict and isinstance(ticket.get("boot"), str), "INSPECT_INSTALL")
+    if binding["schema"] == 2 and ticket.get("schema") == 1:
+        require(binding["system"] in ("ubuntu-24.04-amd64", "ubuntu-26.04-amd64"), "INSPECT_INSTALL")
+        previous = dict(binding, schema=1, code=LEGACY_CODES[binding["role"]])
+        del previous["system"]
+        return previous
+    return binding
 
 
 def available(uid):
@@ -293,12 +308,14 @@ def prepare(kit, hist, current, panel, binding):
 def ticket_at(slot, binding, hist):
     private_dir(slot / "receipt")
     ticket = decode(read(slot / "receipt/intent"))
+    expected = installed_binding(binding, ticket)
     fields = {"panel", "service", "uid", "pair", "installation", "profile", "inventory"}
-    require(set(ticket) == set(binding) | fields and type(ticket["uid"]) is int
+    require(set(ticket) == set(expected) | fields and type(ticket["uid"]) is int
             and 60001 <= ticket["uid"] <= 60064 and all(HEX.fullmatch(ticket[f])
             for f in ("panel", "pair", "profile", "inventory"))
             and ticket["service"] == service_pin(files()) and ticket["installation"] == hist["installation_id"]
-            and all(ticket[k] == v for k, v in binding.items() if k != "boot"), "INSPECT_INSTALL")
+            and encode({k: ticket[k] for k in expected}) == encode(dict(expected, boot=ticket["boot"])),
+            "INSPECT_INSTALL")
     return ticket
 
 
@@ -440,6 +457,7 @@ def viewer(kit, binding, action, approval, recheck, absent=False):
             key = digest(encode(ticket))
             matches(slot, kit, ticket["uid"], ticket)
             if set(os.listdir(slot / "receipt")) == {"intent"}:
+                require(ticket["schema"] == binding["schema"], "INSPECT_DISPATCH")
                 return resolve(slot, kit, binding, hist, version, panel, ticket,
                                action, approval, recheck, absent)
             require(not absent and (action != "apply" or approval == key), "PLAN_CHANGED")

@@ -385,7 +385,8 @@ class Configuration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)
             with patch.object(install, "BASE", path):
-                ticket = dict(boot="a", unit=digest(install.unit(kit)))
+                binding = dict(boot="b", schema=2, system="debian-13-amd64")
+                ticket = dict(binding, boot="a", unit=digest(install.unit(kit)))
             (path / 'private').mkdir()
             (path / 'private/intent').write_bytes(encode(ticket))
             for name in ("sensor.py", "series.py"):
@@ -400,7 +401,7 @@ class Configuration(unittest.TestCase):
                  patch.object(install, "fixed", side_effect=existing), patch.object(install, "system") as system:
                 for action in ("status", "plan", "apply"):
                     with self.assertRaisesRegex(Stop, "INSPECT_UNIT"):
-                        install.sensor(kit, {"boot": "b"}, action, digest(encode(ticket)), lambda: None)
+                        install.sensor(kit, binding, action, digest(encode(ticket)), lambda: None)
                 system.assert_not_called()
         with patch.object(install.pwd, "getpwnam", return_value=object()):
             with self.assertRaisesRegex(Stop, "USER_CONFLICT"):

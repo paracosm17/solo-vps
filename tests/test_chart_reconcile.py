@@ -3,10 +3,11 @@ from contextlib import ExitStack, nullcontext
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from scripts import chart_service as c
+from scripts import chart_service as c, chart_sensor as sensor, operator_charts as cli
 from scripts.existing_common import Stop, digest, encode, save
 
 
@@ -27,6 +28,10 @@ class ChartPlatform(unittest.TestCase):
                 c.platform_release()
             for version, suite in guard.UBUNTU.items():
                 os_info.update(ID="ubuntu", VERSION_ID=version, VERSION_CODENAME=suite)
+                native.return_value = False
+                with self.assertRaisesRegex(Stop, "UNSUPPORTED_HOST"):
+                    c.platform_release()
+                native.return_value = True
                 self.assertEqual(c.platform_release(), {"ubuntu": version})
             arch.return_value = "aarch64"
             with self.assertRaisesRegex(Stop, "UNSUPPORTED_HOST"):
@@ -35,6 +40,42 @@ class ChartPlatform(unittest.TestCase):
             systemd.return_value = False
             with self.assertRaisesRegex(Stop, "UNSUPPORTED_HOST"):
                 c.platform_release()
+
+    def test_change_of_system_cancels_the_plan_before_dispatch(self):
+        state = Path("/example/solo-charts")
+        role = encode(dict(schema=cli.VERSION, role="sensor", node="edge", site="viewer.example.com",
+                           ingest="a" * 64))
+        with patch.object(cli, "workspace", return_value=state), patch.object(cli, "lock", return_value=nullcontext(9)), \
+                patch.object(cli, "same_directory"), patch.object(cli.os, "listdir", return_value=[cli.SENSOR]), \
+                patch.object(cli, "read", return_value=role), patch.object(cli.os, "geteuid", return_value=0), \
+                patch.object(cli.os, "getuid", return_value=0), patch.object(c, "protected"), \
+                patch.object(c, "machine", return_value="b" * 64), patch.object(cli.Path, "read_text", return_value="a"*36), \
+                patch.object(c, "platform_release", side_effect=[{"ubuntu": "24.04"}, {"system": c.SEM.setup.DEBIAN}]), \
+                patch.object(sensor, "sensor") as dispatch, self.assertRaisesRegex(Stop, "ROLE_FILES_CHANGED"):
+            cli.execute(SimpleNamespace(state=state, role="sensor", action="plan"))
+        dispatch.assert_not_called()
+
+    def test_existing_sensor_requires_verified_runtime_and_exact_legacy_code(self):
+        kit = dict(node="edge", site="viewer.example.com")
+        binding = dict(schema=2, code=cli.fingerprint("sensor"), machine="c"*64, system="ubuntu-26.04-amd64",
+                       role="sensor", node="edge", boot="b"*36, kit="d"*64)
+        old = dict(binding, schema=1, code=c.LEGACY_CODES["sensor"], boot="a"*36, unit=digest(sensor.unit(kit)))
+        del old["system"]
+        with patch.object(sensor, "host_lock", return_value=nullcontext()), patch.object(sensor, "independent"), \
+                patch.object(sensor.os.path, "lexists", return_value=True), patch.object(sensor, "protected"), \
+                patch.object(sensor, "read", return_value=encode(old)) as read, \
+                patch.object(sensor, "effective", return_value={"running": True}) as checked, \
+                patch.object(sensor.chart_probe, "probe"), patch.object(sensor.chart_probe, "report", return_value=(3, 5, True)), \
+                patch.object(sensor, "sample_id", return_value="sample"), patch.object(sensor, "install") as install:
+            result = sensor.sensor(kit, binding, "status", None, lambda: None)
+            self.assertEqual((result["reason_code"], result["changes"]), ("SENDING", 0))
+            checked.assert_called_with(kit, old, running=True)
+            for change in (dict(code="0"*64), dict(code=c.LEGACY_CODES["viewer"]), dict(machine="e"*64),
+                           dict(schema=True), dict(system=binding["system"])):
+                read.return_value = encode(dict(old, **change))
+                with self.assertRaisesRegex(Stop, "INSPECT_INSTALL"):
+                    sensor.sensor(kit, binding, "plan", None, lambda: None)
+            install.assert_not_called()
 
 
 class Reconciliation(unittest.TestCase):
@@ -84,6 +125,24 @@ class Reconciliation(unittest.TestCase):
 
     def run_action(self, action, approval=None, absent=False):
         return c.viewer(self.kit, self.binding, action, approval, lambda: None, absent)
+
+    def test_complete_legacy_viewer_only(self):
+        self.binding.update(schema=2, system="ubuntu-24.04-amd64", code=cli.fingerprint("viewer"))
+        self.ticket["code"] = c.LEGACY_CODES["viewer"]
+        intent = self.slot / "receipt/intent"
+        save(intent, encode(self.ticket), previous=intent.read_bytes())
+        for action in ("plan", "apply"):
+            with self.assertRaisesRegex(Stop, "INSPECT_DISPATCH"):
+                self.run_action(action, digest(encode(self.ticket)))
+        self.assertFalse(self.record.exists())
+        save(self.record, encode(self.saved))
+        self.assertEqual(self.run_action("status")["reason_code"], "RECEIVING")
+        self.assertEqual(self.run_action("plan")["changes"], 0)
+        self.binding["system"] = "debian-13-amd64"
+        with self.assertRaisesRegex(Stop, "INSPECT_INSTALL"):
+            self.run_action("status")
+        self.assertEqual(intent.read_bytes(), encode(self.ticket))
+        self.create.assert_not_called()
 
     def test_lost_answer_reconciles_only_the_verified_instance(self):
         with self.assertRaisesRegex(Stop, "INSPECT_DISPATCH"):

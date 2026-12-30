@@ -88,7 +88,8 @@ def restore(folder):
 
 def fingerprint(role):
     files = ["scripts/operator_charts.py", "scripts/chart_probe.py", "scripts/existing_common.py",
-             "scripts/chart_service.py", "metrics/series.py", "metrics/receiver.py"]
+             "scripts/chart_service.py", "metrics/series.py", "metrics/receiver.py",
+             "ansible/module_utils/solo_vps_setup.py"]
     if role == "sensor":
         files += ["scripts/chart_sensor.py", "metrics/sensor.py"]
     else:
@@ -124,13 +125,17 @@ def execute(args):
             approval = args.approve_plan
         boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
         require(re.fullmatch("[a-f0-9-]{36}", boot), "CHECK_HOST")
-        binding = dict(schema=1, node=kit["node"], role=role, boot=boot, machine=chart_service.machine(),
-                       code=fingerprint(role), kit=digest(content))
+        def system():
+            return chart_service.SEM.setup.amd64_profile(chart_service.platform_release())
+
+        binding = dict(schema=2, node=kit["node"], role=role, boot=boot, machine=chart_service.machine(),
+                       code=fingerprint(role), kit=digest(content), system=system())
 
         def recheck():
             same_directory(folder, fd)
             require(set(os.listdir(fd)) == {path.name} and read(path) == content
-                    and binding["code"] == fingerprint(role) and binding["machine"] == chart_service.machine(),
+                    and binding["code"] == fingerprint(role) and binding["machine"] == chart_service.machine()
+                    and binding["system"] == system(),
                     "ROLE_FILES_CHANGED")
 
         recheck()
