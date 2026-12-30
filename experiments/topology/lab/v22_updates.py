@@ -8,6 +8,20 @@ from scripts import solo_lab as lab
 from scripts.solo_lab_platform import check_export
 
 
+def logged_installs(delta, changed):
+    """Require a fresh, exact installed-state entry for each observed version."""
+    events = set()
+    for line in delta.splitlines():
+        fields = line.split()
+        if len(fields) == 6 and fields[2:4] == ["status", "installed"]:
+            events.add((fields[4], fields[5]))
+    for name, version in changed.items():
+        aliases = [name] if ":" in name else [name, name + ":amd64", name + ":all"]
+        if not any((pkg, version) in events for pkg in aliases):
+            return False
+    return True
+
+
 def unattended(token, dry):
     """Sent as source to a new isolated interpreter on the serial-pinned VM."""
     import json
@@ -31,6 +45,17 @@ def unattended(token, dry):
         return {name: version for name, version, state in (line.split("\t") for line in rows.splitlines())
                 if state == "installed"}
 
+    def audit():
+        state = subprocess.run(["/usr/bin/dpkg", "--audit"], capture_output=True, check=True)
+        check(not (state.stdout or state.stderr))
+
+    def timer_job():
+        service = "apt-daily-upgrade.service"
+        check(read("systemctl", "show", service, "-p", "ActiveState", "--value") == "inactive")
+        started = read("systemctl", "show", service, "-p", "ExecMainStartTimestampMonotonic", "--value")
+        check(started.isdigit())
+        return started
+
     info = platform.freedesktop_os_release()
     check(os.geteuid() == 0 and [info[k] for k in ("ID", "VERSION_ID", "VERSION_CODENAME")] ==
           ["debian", "13", "trixie"] and read("/usr/bin/dpkg", "--print-architecture") == "amd64")
@@ -47,19 +72,30 @@ def unattended(token, dry):
     for unit in ("apt-daily.timer", "apt-daily-upgrade.timer"):
         check(read("systemctl", "is-enabled", unit) == "enabled")
         check(read("systemctl", "is-active", unit) == "active")
-    check(not read("dpkg", "--audit"))
+    audit()
+    automatic = timer_job()
     boot = Path("/proc/sys/kernel/random/boot_id")
     start = boot.read_text()
     before = installed()
+    log = Path("/var/log/dpkg.log")
+    prior = log.stat()
     if dry:
         read("/usr/bin/apt-get", "-o", "APT::Update::Error-Mode=any", "update")
-        read("/usr/bin/unattended-upgrade", "--dry-run", "-v")
-    else:
-        read("/usr/bin/unattended-upgrade", "-v")
-    check(boot.read_text() == start and not read("dpkg", "--audit"))
+    command = ["/usr/bin/unattended-upgrade", "-v"] + (["--dry-run"] if dry else [])
+    run = subprocess.run(command, env=dict(os.environ, LC_ALL="C"), capture_output=True, text=True, check=True)
+    announced = [line.split("Packages that will be upgraded: ", 1)[1].split()
+                 for line in (run.stdout + "\n" + run.stderr).splitlines()
+                 if "Packages that will be upgraded: " in line]
+    check(boot.read_text() == start and timer_job() == automatic)
+    audit()
     after = installed()
     check(before.keys() <= after.keys() and (not dry or before == after))
     changed = {key: value for key, value in after.items() if before.get(key) != value}
+    with log.open("rb") as stream:
+        current = os.fstat(stream.fileno())
+        check(os.path.samestat(prior, current) and current.st_size >= prior.st_size)
+        stream.seek(prior.st_size)
+        check(logged_installs(stream.read().decode(), changed))
     sources = apt_pkg.SourceList()
     sources.read_main_list()
     cache = apt_pkg.Cache(None)
@@ -77,7 +113,8 @@ def unattended(token, dry):
         check(version.ver_str == value and any(security(f) for f, _ in version.file_list))
         check(not name.startswith(("docker", "containerd")))
         check(name not in before or apt_pkg.version_compare(before[name], value) < 0)
-    print(json.dumps(dict(changed=changed, reboot_requested=Path("/run/reboot-required").exists())))
+    print(json.dumps(dict(changed=changed, announced=announced,
+                          reboot_requested=Path("/run/reboot-required").exists())))
 
 
 def verified_source(guest, sha):
@@ -111,14 +148,18 @@ def exercise_updates(guest, sha):
                 os.fsync(directory)
             finally:
                 os.close(directory)
-        code = inspect.getsource(unattended) + f"\nunattended({guest.token!r}, {dry!r})\n"
+        code = inspect.getsource(logged_installs) + "\n" + inspect.getsource(unattended)
+        code += f"\nunattended({guest.token!r}, {dry!r})\n"
         result = json.loads(guest.ssh("sudo -n /usr/bin/python3 -IB -", stdin=code, timeout=1800))
         lab.require(type(result.get("changed")) is dict and type(result.get("reboot_requested")) is bool
-                    and (not dry or not result["changed"]), "Unexpected updater response")
+                    and type(result.get("announced")) is list and (not dry or not result["changed"]),
+                    "Unexpected updater response")
+        if dry:
+            dry_selection = result["announced"]
         print("PASS Debian unattended", "dry run" if dry else "run", len(result["changed"]),
               "package changes, reboot requested", result["reboot_requested"], flush=True)
     guest.check_app()
     guest.reboot()
     guest.stable_replay()
     with (guest.work / "security-result.json").open("x") as record:
-        json.dump(result, record, sort_keys=True)
+        json.dump(dict(result, dry_selection=dry_selection), record, sort_keys=True)

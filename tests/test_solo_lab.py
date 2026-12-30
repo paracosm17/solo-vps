@@ -20,6 +20,19 @@ from tests import lab_guest, lab_guided
 
 
 class LabTests(unittest.TestCase):
+    def test_debian_update_witness_requires_exact_installed_events(self):
+        check = v22_updates.logged_installs
+        needed = {"sample": "1:2-3", "library:amd64": "4", "docs": "5"}
+        lines = ("2026-01-01 10:00:00 status installed sample:amd64 1:2-3\n"
+                 "2026-01-01 10:00:01 status installed library:amd64 4\n"
+                 "2026-01-01 10:00:02 status installed docs:all 5\n")
+        self.assertTrue(check("", {}))
+        self.assertTrue(check(lines, needed))
+        self.assertFalse(check("", needed))
+        for old, new in (("1:2-3", "1:2-30"), ("library:amd64", "library:i386"),
+                         ("docs:all", "docs:arm64"), ("status installed", "status unpacked")):
+            self.assertFalse(check(lines.replace(old, new), needed))
+
     def test_debian_updates_require_the_matching_verified_archive(self):
         sha = "a" * 40
         guest = Mock(root=self.root, work=self.work, token=self.token, version="13")
@@ -56,7 +69,7 @@ class LabTests(unittest.TestCase):
             compile(stdin, "guest-updater", "exec")
             if stdin.endswith(", True)\n"):
                 self.assertFalse(marker.exists())
-                return json.dumps(dict(changed={}, reboot_requested=False))
+                return json.dumps(dict(changed={}, announced=[], reboot_requested=False))
             self.assertTrue(stdin.endswith(", False)\n"))
             self.assertEqual(marker.read_text(), sha)
             raise OSError("dropped")
