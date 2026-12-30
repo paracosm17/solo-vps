@@ -57,12 +57,13 @@ install -m600 /root/solo-rebuild/experiments/topology/lab/v16_probe.py /opt/solo
 
 def sensor_profile():
     from scripts import rebuild_sensor
-    before = guest("docker inspect -f '{{.Id}} {{.Image}}' coolify-sentinel").stdout
-    ref, image = before.decode().split()
-    need(model.HEX.fullmatch(ref), "expected full sensor ID")
+    inspect = "docker inspect -f '{{.Id}} {{.Image}} {{.State.Health.Status}} {{.State.StartedAt}}' coolify-sentinel"
+    before = guest(inspect).stdout
+    ref, image, health, started = before.decode().split()
+    need(model.HEX.fullmatch(ref) and health == "healthy" and started.endswith("Z"), "expected healthy sensor")
     expected = rebuild_sensor.version(dict(version=model.VERSION, images={"coolify-sentinel": image}))
     actual = guest(f"docker exec {ref} curl -qfsS --max-time 8 http://127.0.0.1:8888/api/version")
-    after = guest("docker inspect -f '{{.Id}} {{.Image}}' coolify-sentinel").stdout
+    after = guest(inspect).stdout
     need(actual.stdout.decode().strip() == expected and before == after, "unexpected sensor process")
     print("PASS checked sensor version and image", expected, image)
     return image
@@ -88,8 +89,10 @@ image = test.docker("image", "inspect", "-f", "{{.Id}}", tag)
 test.need(image in target.sensor.SENTINEL_110_IDS, "unqualified sensor")
 before = target.sensor.instance()
 target.panel.php(target.SENSOR_PROFILE + target.sensor.START["1.1.10"])
-test.wait_for("sensor changed", lambda: target.sensor.instance() != before and
-              test.docker("inspect", "-f", "{{.Image}}", "coolify-sentinel") == image)
+def replaced():
+    ref, actual = test.docker("inspect", "-f", "{{.Id}} {{.Image}}", "coolify-sentinel").split()
+    return ref != before and actual == image
+test.wait_for("sensor changed", replaced)
 """)
     p.fixture("sentinel-trust", "heartbeat")
     need(sensor_profile() in rebuild_sensor.SENTINEL_110_IDS, "observed patch not running")
