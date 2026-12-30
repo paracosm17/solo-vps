@@ -189,7 +189,7 @@ class Guest:
                 run("git", "clone", "--quiet", "--no-hardlinks", "--branch", "v0.2.8", ROOT, source)
             require(output("git", "rev-parse", "HEAD", cwd=source) == ORIGIN
                     and not output("git", "status", "--porcelain", cwd=source), "Unexpected origin source.")
-        if source != ROOT and self.version == "26.04":
+        if source != ROOT and self.version in ("26.04", "13"):
             # The historical controller only supports Noble. Use the current controller
             # and substitute just the reviewed origin manifest in a private copy.
             with tempfile.TemporaryDirectory(dir=self.work) as folder:
@@ -199,7 +199,7 @@ class Guest:
                     archive.extractall(tree, filter="data")
                 manifest = Path("config/coolify-release.yml")
                 (tree / manifest).write_bytes((source / manifest).read_bytes())
-                print("LAB origin manifest on current Ubuntu 26.04 controller", flush=True)
+                print("LAB origin manifest on current controller for", self.version, flush=True)
                 self.make("platform", source=tree)
         else:
             self.make("platform", source=source)

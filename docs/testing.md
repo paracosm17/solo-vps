@@ -121,15 +121,28 @@ The test network uses a dedicated, unbridged Linux TAP on a fixed private /30 an
 )
 ```
 
-Choose one profile per run. Do not use a production inventory, login, DNS name or age identity. The lab generates its own keys. Each fresh image must pass Ubuntu's signed checksum verification. The controller matches the SSH host key to the guest's serial console and checks its disposable identity before provisioning.
+**RU** · Для базового прогона `make lab-test-all` последовательно создаёт по одной ВМ на Ubuntu 26.04, Ubuntu 24.04 и Debian 13. Образы Ubuntu проверяются по подписанным суммам. Для Debian проверяется SHA-512 одного датированного файла в описи Debian и в коде. Чтобы запустить отдельный опыт на Debian с 3 ГиБ ОЗУ, выполните команды ниже. Параметры системы и ОЗУ относятся только к `lab-create`. Для новой ВМ нужны новые тестовые ключи. При ошибке сначала разберите состояние гостя.
+
+**EN** · The default core suite boots Ubuntu 26.04, Ubuntu 24.04 and Debian 13 in sequence. Ubuntu uses signed checksums. For Debian, the SHA-512 of a single dated image must match both the Debian manifest and the pin in source. The example creates an independent Debian VM with 3 GiB of RAM. System and memory overrides belong to `lab-create` only. If a check fails, inspect the guest before continuing.
+
+**简体中文** · 默认的 `make lab-test-all` 依次创建 Ubuntu 26.04、Ubuntu 24.04 和 Debian 13 虚拟机。Ubuntu 使用已签名的校验和。Debian 的指定日期镜像必须同时符合官方清单与源码中固定的 SHA-512。下例单独创建 3 GiB 内存的 Debian 虚拟机。系统与内存参数仅用于 `lab-create`。每次使用新的测试密钥。若测试失败，请先检查虚拟机状态。
+
+```bash
+make lab-create LAB_SYSTEM=13 LAB_MEMORY_MIB=3072
+make lab-test-install
+# After success / После проверки / 验证通过后
+make lab-destroy
+```
+
+Choose one profile per run. Do not use a production inventory, login, DNS name or age identity. The lab generates its own keys. The controller matches the SSH host key to the guest's serial console and checks its disposable identity before provisioning.
 
 | Command | Coverage |
 | --- | --- |
-| `make lab-test-all` | Boot Ubuntu 26.04 and 24.04 in turn. Run CRIT-004 in each, including SSH hardening, independent login, an audit and a second bootstrap with zero changes. |
+| `make lab-test-all` | Boot Ubuntu 26.04, Ubuntu 24.04 and Debian 13 in turn. Run CRIT-004 in each, including SSH hardening, independent login, an audit and a second bootstrap with zero changes. |
 | `make lab-test-all LAB_PROFILE=reviewed` | Run the Ubuntu 26.04 Reviewed transition with an encrypted checkpoint and test workload. Interrupt before promotion, resume, check HTTPS and Sentinel, reboot and replay the platform. |
 | `make lab-test-all LAB_PROFILE=full` | Run both previous profiles. On Ubuntu 24.04, exercise guided setup, interrupt and resume Stable, then restore the pre-update and migrated exports on two separate replacements. The current checkout commit must be fetchable from the official repository. |
 
-For step-by-step diagnosis, start each row with `make lab-create LAB_UBUNTU=26.04` or `make lab-create LAB_UBUNTU=24.04`. Run the targets in order on that guest. On success, use `make lab-destroy` before the next row. Keep the original guest's verified exports outside its disk for both replacement tests.
+For step-by-step diagnosis, start each row with `make lab-create LAB_SYSTEM=26.04`, `make lab-create LAB_SYSTEM=24.04` or `make lab-create LAB_SYSTEM=13`. The old `LAB_UBUNTU` selector still accepts the two Ubuntu releases. Run the targets in order on that guest. On success, use `make lab-destroy` before the next row. Keep the original guest's verified exports outside its disk for both replacement tests.
 
 | Fresh guest | Make targets in order |
 | --- | --- |

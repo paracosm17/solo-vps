@@ -20,8 +20,8 @@ from scripts import prove_disposable_clean_target as proof
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ("26.04", "24.04")
-# The legacy Ubuntu proof matrix stays unchanged. The platform driver opts in
-# to one dated Debian generic image with its own pin, never a mutable latest.
+# Keep --ubuntu specific to Ubuntu. Debian uses a dated generic image and
+# its own pin, never a mutable latest.
 PLATFORMS = (*VERSIONS, "13")
 DEBIAN_BUILD = "20261217-2695"
 DEBIAN_IMAGE = f"debian-13-generic-amd64-{DEBIAN_BUILD}.qcow2"
@@ -357,7 +357,7 @@ def suite(root, profile):
     from scripts.solo_lab_platform import Guest
 
     if profile in ("core", "full"):
-        for version in VERSIONS:
+        for version in PLATFORMS:
             create(root, version)
             core(root)
             destroy(root)
@@ -441,14 +441,19 @@ def main():
                                            "test-stable", "test-reboot", "test-recovery", "test-backup", "test-replay",
                                            "test-postcheck", "test-verify", "test-stable-recovery", "test-wizard",
                                            "test-browser"))
-    parser.add_argument("--ubuntu", choices=VERSIONS, default=VERSIONS[0])
+    system = parser.add_mutually_exclusive_group()
+    system.add_argument("--ubuntu", choices=VERSIONS)
+    system.add_argument("--system", choices=PLATFORMS)
+    parser.add_argument("--memory-mib", choices=(3072, 3584, 4096, 6144), type=int)
     parser.add_argument("--profile", choices=("core", "reviewed", "full"), default="core")
     args = parser.parse_args()
+    if args.action != "create" and (args.system or args.memory_mib):
+        parser.error("--system and --memory-mib only apply to create")
     with lab() as root:
         if args.action == "test-all":
             suite(root, args.profile)
         elif args.action == "create":
-            create(root, args.ubuntu)
+            create(root, args.system or args.ubuntu or VERSIONS[0], memory_mib=args.memory_mib or 6144)
         elif args.action == "destroy":
             destroy(root)
         elif args.action == "test-install":

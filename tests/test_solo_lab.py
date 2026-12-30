@@ -448,6 +448,24 @@ class LabTests(unittest.TestCase):
             external.assert_not_called()
         self.assertNotIn("13", lab.VERSIONS)
 
+    def test_explicit_lab_os_and_memory_only_create_the_requested_guest(self):
+        for args, version, memory in (([], "26.04", 6144), (["--ubuntu", "24.04"], "24.04", 6144),
+                                      (["--system", "13", "--memory-mib", "3072"], "13", 3072)):
+            with self.subTest(args=args), patch.object(sys, "argv", ["lab", "create", *args]), \
+                    patch.object(lab, "lab") as home, patch.object(lab, "create") as create:
+                home.return_value.__enter__.return_value = self.root
+                lab.main()
+                create.assert_called_once_with(self.root, version, memory_mib=memory)
+        for args in (["create", "--ubuntu", "13"], ["create", "--system", "12"],
+                     ["create", "--system", "13", "--ubuntu", "24.04"],
+                     ["create", "--memory-mib", "512"], ["test-all", "--system", "13"]):
+            with self.subTest(args=args), patch.object(sys, "argv", ["lab", *args]), \
+                    patch.object(sys, "stderr", io.StringIO()), patch.object(lab, "lab") as home, \
+                    self.assertRaises(SystemExit) as caught:
+                lab.main()
+            self.assertEqual(caught.exception.code, 2)
+            home.assert_not_called()
+
     def test_lab_backup_matches_exactly_one_distribution(self):
         self.assertEqual(lab.system_field("13"), {"debian": "13"})
         self.assertEqual(lab.system_field("24.04"), {"ubuntu": "24.04"})
@@ -803,6 +821,7 @@ class LabTests(unittest.TestCase):
             lab.suite(self.root, "full")
         self.assertEqual(calls, [("create", "26.04"), ("core",), ("destroy",),
                                  ("create", "24.04"), ("core",), ("destroy",),
+                                 ("create", "13"), ("core",), ("destroy",),
                                  ("create", "26.04"), ("destroy",),
                                  ("create", "24.04"), ("destroy",), ("create", "24.04"), ("destroy",),
                                  ("create", "24.04"), ("destroy",)])

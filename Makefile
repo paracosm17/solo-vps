@@ -132,15 +132,21 @@ DISPOSABLE_TARGET_CONFIRM ?=
 DISPOSABLE_TARGET_PROVIDER_RECOVERY_CONFIRM ?=
 DISPOSABLE_TARGET_EVIDENCE_DIR ?= $(SOLO_VPS_EVIDENCE_DIR)/disposable-clean-target/$(DISPOSABLE_TARGET_ID)
 LAB_UBUNTU ?= 26.04
+LAB_SYSTEM ?=
+LAB_MEMORY_MIB ?= 6144
 LAB_PROFILE ?= core
-export SOLO_VPS_LAB_ROOT LAB_UBUNTU LAB_PROFILE
+export SOLO_VPS_LAB_ROOT LAB_UBUNTU LAB_SYSTEM LAB_MEMORY_MIB LAB_PROFILE
 LAB_TARGETS := lab-create lab-test-install lab-destroy lab-test-all lab-prepare-platform lab-platform lab-onboard \
                lab-test-upgrade lab-test-reboot lab-test-recovery lab-test-stable lab-test-guided lab-test-backup \
                lab-test-replay lab-test-postcheck lab-test-verify lab-test-stable-recovery lab-test-wizard lab-test-browser
 .PHONY: $(LAB_TARGETS)
 $(LAB_TARGETS): export SOLO_VPS_DATA_DIR := $(SOLO_VPS_DATA_DIR)
 $(LAB_TARGETS):
-	@$(PYTHON) -B -m scripts.solo_lab $(@:lab-%=%) --ubuntu "$$LAB_UBUNTU" --profile "$$LAB_PROFILE"
+	@if [ "$@" = lab-create ]; then \
+		if [ -n "$$LAB_SYSTEM" ]; then set -- --system "$$LAB_SYSTEM"; else set -- --ubuntu "$$LAB_UBUNTU"; fi; \
+		set -- "$$@" --memory-mib "$$LAB_MEMORY_MIB"; \
+	else set --; fi; \
+	$(PYTHON) -B -m scripts.solo_lab $(@:lab-%=%) "$$@" --profile "$$LAB_PROFILE"
 
 UPTIME_HEALTH_URL ?=
 UPTIME_INTERVAL_SECONDS ?= 300
