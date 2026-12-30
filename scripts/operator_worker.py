@@ -59,7 +59,8 @@ def sources():
     modules = [(name, (ROOT / "scripts" / (name + ".py")).read_text()) for name in LIBRARIES]
     modules.append(("guard", (ROOT / "ansible/module_utils/solo_vps_guard.py").read_text()))
     inputs = [PLAY, ROOT / "ansible/ansible.cfg", ROOT / "ansible/library/solo_vps_worker_claim.py",
-              Path(__file__)]
+              ROOT / "ansible/filter_plugins/solo_vps_target.py",
+              ROOT / "ansible/playbooks/group_vars/all/ubuntu.yml", Path(__file__)]
     for role in ("users", "updates", "ssh"):
         inputs.extend(p for p in (ROOT / "ansible/roles" / role).rglob("*") if p.is_file())
     versions = [(str(p.relative_to(ROOT)), digest(p.read_bytes())) for p in sorted(inputs)]

@@ -25,6 +25,21 @@ def sample():
 
 
 class ModelTests(unittest.TestCase):
+    def test_worker_approval_covers_the_distribution_filter_and_release_map(self):
+        profile = sample()
+        baseline = operator_worker.sources()[1]
+        original = Path.read_bytes
+        for name in ("ansible/filter_plugins/solo_vps_target.py", "ansible/playbooks/group_vars/all/ubuntu.yml"):
+            def changed(path):
+                return original(path) + (b"\n# test\n" if path == operator_worker.ROOT / name else b"")
+
+            with self.subTest(name=name), patch.object(Path, "read_bytes", changed):
+                revision = operator_worker.sources()[1]
+                self.assertNotEqual(baseline, revision)
+                self.assertNotEqual(model.approval(profile, "prepare", "m", "b", None, baseline),
+                                    model.approval(profile, "prepare", "m", "b", None, revision))
+        self.assertEqual(operator_worker.sources()[1], baseline)
+
     def test_ansible_does_not_leave_plugin_bytecode_in_the_source(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(operator_worker.subprocess, "run") as run:
             run.return_value = SimpleNamespace(returncode=0)
