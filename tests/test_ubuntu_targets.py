@@ -161,19 +161,34 @@ class DebianSources(unittest.TestCase):
 
 
 class UbuntuTargetsTests(unittest.TestCase):
-    def test_previous_coolify_lifecycle_requires_ubuntu_before_reservation(self):
+    def test_lifecycle_uses_the_same_early_preflight_and_native_debian_probe(self):
         roles = ROOT / "ansible/roles"
         checks = yaml.safe_load((roles / "preflight/tasks/main.yml").read_text())
-        condition, = [expr for task in checks for expr in task.get("ansible.builtin.assert", {}).get("that", [])
-                      if "solo_vps_preflight_ubuntu_only" in expr]
-        accept = ansible_jinja().compile_expression(condition)
+        probe, = [t for t in checks if t.get("register") == "solo_vps_preflight_dpkg"]
+        self.assertEqual(probe["ansible.builtin.command"]["argv"], ["/usr/bin/dpkg", "--print-architecture"])
+        self.assertIs(probe["changed_when"], False)
+        self.assertIs(probe["check_mode"], False)
+        env = ansible_jinja()
+        applies = env.compile_expression(probe["when"])
+        fails = env.compile_expression(probe["failed_when"])
+        self.assertTrue(applies(ansible_facts=dict(distribution="Debian")))
+        self.assertFalse(applies(ansible_facts=dict(distribution="Ubuntu")))
+        for rc, arch in ((0, "amd64"), (1, "amd64"), (0, "arm64"), (0, "i386"), (0, ""), (0, "amd64 i386")):
+            self.assertEqual(fails(solo_vps_preflight_dpkg=NS(rc=rc, stdout=arch)), (rc, arch) != (0, "amd64"))
+        common, = yaml.safe_load((ROOT / "ansible/playbooks/preflight.yml").read_text())
+        self.assertEqual(common["roles"], [{"role": "preflight"}])
         for name in ("recover-coolify", "coolify-upgrade", "coolify-upgrade-resume", "coolify-upgrade-preflight",
                      "proxy-upgrade", "coolify-evaluate-upgrade", "coolify-evaluate-resume", "coolify-evaluate-preflight"):
             entry = yaml.safe_load((ROOT / "ansible/playbooks" / (name + ".yml")).read_text())[0]
             self.assertEqual(entry["ansible.builtin.import_playbook"], "preflight.yml")
-            self.assertFalse(accept(**entry["vars"], ansible_facts=dict(distribution="Debian")))
-            self.assertTrue(accept(**entry["vars"], ansible_facts=dict(distribution="Ubuntu")))
-        self.assertTrue(accept(ansible_facts=dict(distribution="Debian")))
+            if name == "proxy-upgrade":
+                # The registered controller handles the qualified proxy write path.
+                env.filters["solo_vps_proxy_source_qualified"] = lambda _: False
+                condition = env.compile_expression(entry["when"])
+                for mode in ("preflight", "upgrade", "resume"):
+                    self.assertTrue(condition(ansible_check_mode=False, solo_vps_proxy_mode=mode))
+            else:
+                self.assertEqual(set(entry), {"name", "ansible.builtin.import_playbook"})
 
     @patch("scripts.setup_host.setup_guard.debian_amd64", return_value=True)
     def test_setup_and_stable_match_exact_os_records(self, native):

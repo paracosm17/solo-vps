@@ -48,14 +48,6 @@
       Supported target detected: {{ ansible_facts.distribution }}
       {{ ansible_facts.distribution_version }} ({{ ansible_facts.distribution_release }}).
 
-- name: Preserve the Ubuntu scope of the older lifecycle procedures
-  ansible.builtin.assert:
-    that:
-      - not (solo_vps_preflight_ubuntu_only | default(false)) or ansible_facts.distribution == 'Ubuntu'
-    fail_msg: >-
-      Эта операция доступна только на Ubuntu.
-      This operation requires Ubuntu. 此操作仅适用于 Ubuntu。
-
 - name: Confirm the native Debian package architecture before any host change
   ansible.builtin.command:
     argv:

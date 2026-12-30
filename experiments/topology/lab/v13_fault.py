@@ -35,21 +35,47 @@ def run(action, point, plan):
         os._exit(71)
 
 
+def loader_conflict(original, before):
+    # Enable only. Never execute the stock ruleset or flush lab firewall state.
+    load = link.worker("systemctl show -p LoadState --value nftables.service").stdout.strip()
+    need(load in (b"not-found", b"loaded"), "unknown loader")
+    missing = load == b"not-found"
+    if missing:
+        # The minimal Debian image has no nftables package before secure.
+        # Keep that initial condition for the actual installation.
+        path = "/run/systemd/system/nftables.service"
+        unit = b"[Service]\nType=oneshot\nExecStart=/usr/bin/true\n[Install]\nWantedBy=multi-user.target\n"
+        link.worker("test ! -e /usr/sbin/nft && test ! -L /usr/sbin/nft || exit 1")
+        p.invoke("edge", f"set -Ceu; test ! -L {path}; cat > {path}", unit, root=True)
+    else:
+        link.worker('state=$(systemctl show -p UnitFileState --value nftables.service); '
+                    'test "$state" = disabled; tables=$(nft list tables); test -z "$tables"')
+    try:
+        if missing:
+            link.worker('systemctl daemon-reload; systemctl --runtime enable nftables.service; '
+                        'state=$(systemctl show -p UnitFileState --value nftables.service); '
+                        'test "$state" = enabled-runtime')
+        else:
+            link.worker('systemctl enable nftables.service; tables=$(nft list tables); test -z "$tables"')
+        link.worker('state=$(systemctl show -p ActiveState --value nftables.service); test "$state" = inactive')
+        need(w.approved("secure", original["plan_id"], code=2)["reason_code"] == "EXISTING_FILTER"
+             and w.witness() == before, "enabled generic loader")
+    finally:
+        if missing:
+            p.invoke("edge", f"set -eu; cmp - {path}; systemctl --runtime disable nftables.service; "
+                     f"rm -f -- {path}; systemctl daemon-reload", unit, root=True)
+            link.worker('state=$(systemctl show -p LoadState --value nftables.service); test "$state" = not-found')
+        else:
+            link.worker("systemctl disable nftables.service")
+    print("PASS inactive but enabled loader refused", "temporary unit" if missing else "stock unit")
+
+
 def interstage():
     """Only on this freshly PREPARED guest. The root session stays available."""
     need(w.call("status")["phase"] == "PREPARED", "worker already sealed")
     before = w.witness()
     original = w.call("secure-plan")
-    # Enable only. Never execute the stock ruleset or flush lab firewall state.
-    link.worker('state=$(systemctl show -p UnitFileState --value nftables.service); '
-                'test "$state" = disabled; tables=$(nft list tables); test -z "$tables"')
-    try:
-        link.worker('systemctl enable nftables.service; tables=$(nft list tables); test -z "$tables"')
-        need(w.approved("secure", original["plan_id"], code=2)["reason_code"] == "EXISTING_FILTER"
-             and w.witness() == before, "enabled generic loader")
-    finally:
-        link.worker("systemctl disable nftables.service")
-    print("PASS inactive but enabled loader refused on empty ruleset")
+    loader_conflict(original, before)
     key = w.state() / "bootstrap"
     saved = key.with_name("bootstrap.saved")
     need(not saved.exists(), "backup conflict")

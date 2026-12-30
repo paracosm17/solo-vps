@@ -1,8 +1,6 @@
 ---
 - name: Run target preflight before disposable Coolify candidate inspection
   ansible.builtin.import_playbook: preflight.yml
-  vars:
-    solo_vps_preflight_ubuntu_only: true
 
 - name: Inspect the disposable previous to reviewed target evaluation path without mutation
   hosts: all

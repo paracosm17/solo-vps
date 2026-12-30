@@ -1,8 +1,6 @@
 ---
 - name: Run target preflight before explicit Coolify upgrade recovery
   ansible.builtin.import_playbook: preflight.yml
-  vars:
-    solo_vps_preflight_ubuntu_only: true
 
 - name: Resume only a known interrupted Coolify previous-to-current transition
   hosts: all

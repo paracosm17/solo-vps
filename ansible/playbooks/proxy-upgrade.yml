@@ -1,8 +1,6 @@
 ---
 - name: Run target preflight before explicit native proxy lifecycle
   ansible.builtin.import_playbook: preflight.yml
-  vars:
-    solo_vps_preflight_ubuntu_only: true
   when: >-
     (not ansible_check_mode or solo_vps_proxy_mode | default('preflight') != 'preflight') and
     (solo_vps_proxy_mode | default('preflight') == 'preflight' or not ('' | solo_vps_proxy_source_qualified))
