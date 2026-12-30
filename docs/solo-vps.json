@@ -44,7 +44,22 @@
       "solo-vps-setup"
     ],
     "in_place_distribution_change": false,
-    "verified_state": "DASHBOARD_READY"
+    "completion": {
+      "manual": {
+        "guided_registration": false,
+        "required_checks": ["make verify-coolify", "make verify", "make audit"]
+      },
+      "setup": {
+        "guided_registration": true,
+        "terminal_text": "Dashboard ready",
+        "verification_reason": "OK"
+      },
+      "solo-vps-setup": {
+        "guided_registration": true,
+        "success_event": "DASHBOARD_READY"
+      }
+    },
+    "guided_history_required_for": ["host_maintenance", "rebuild"]
   },
   "agent": {
     "default_authority": "NONE",
@@ -94,6 +109,7 @@
       "reboot": true,
       "provider_image_repair_before_timing": true,
       "source_selection": "pinned_commit",
+      "github_release_download_timed": false,
       "platform_replay_changes": 0,
       "report": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md"
     },

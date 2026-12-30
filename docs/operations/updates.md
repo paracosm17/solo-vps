@@ -251,7 +251,7 @@ Coolify 4.7.10 can start Traefik 3.8.2 or 3.8.3 even though the reviewed upgrade
 
 ### Sentinel on Coolify 4.7.10
 
-A healthy Sentinel 1.1.10 appeared on the assisted installation after it passed with 1.1.5. The Ubuntu package update started later. On amd64, `make verify-coolify` and `make verify` accept this second image only with the expected Docker Hub identity, matching agent API version and exact configured HTTPS endpoint. Keep debug disabled. The upgrade contract remains at 1.1.5. `versions` can explain `sentinel_compatibility` with `VERIFY_ONLY` and still block an update. Check the address and **In sync** in Coolify. Never replace an image based on a matching version string alone.
+A healthy Sentinel 1.1.10 appeared on the assisted installation after it passed with 1.1.5. The Ubuntu package update started later. On amd64, `make verify-coolify` and `make verify` accept this second image only with the expected Docker Hub identity, matching agent API version and exact configured HTTPS endpoint. Keep debug disabled. A Reviewed upgrade requires 1.1.5. On 1.1.10, `versions` may return `VERIFY_ONLY` in `sentinel_compatibility`. Stable checks the pinned 1.1.10 image and HTTPS endpoint separately. On a guided host, request `sudo bin/solo-vps update --channel stable --plan` and review all other requirements. Check the address and **In sync** in Coolify. Never replace an image based on a matching version string alone.
 
 ## Monitor dependencies and stage a reviewed release
 

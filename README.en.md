@@ -51,7 +51,7 @@ After the second worker joins, three servers appear in Coolify. The gateway keep
 
 ### 📊 What we measured
 
-**20 min 58 s to a dashboard over public HTTPS** on a [fresh Debian 13 VPS](reviews/v2.2-provider.md) with 2 vCPU and 4 GiB RAM. DNS preparation and the repair of a host key generator in the provider image were separate. We signed in again after reboot. Repeating `make platform` left all six containers running without a restart.
+**20 min 58 s to a dashboard over public HTTPS** on a [fresh Debian 13 VPS](reviews/v2.2-provider.md) with 2 vCPU and 4 GiB RAM. DNS preparation and the repair of a host key generator in the provider image were separate. We signed in again after reboot. Repeating `make platform` left all six containers running without a restart. We transferred commit `2966ce9` over SSH. The timing excludes downloading a release from GitHub.
 
 A separate comparison verified **5,400 HTTPS responses**. Each OS ran on one VM with 4 vCPUs, 3 GiB RAM and the same images for eight containers. The table shows medians across three two-minute windows at five requests per second.
 
@@ -102,6 +102,8 @@ Choose **one** installation path. [v2.2.0](releases/v2.2.0.md) supports all thre
 - **[Set up the VPS and Coolify](https://docs.solo-vps.smisla.net/quick-start/)** to work through the commands yourself. The guide includes the configuration and administrator-login check between stages.
 - **[Use the wizard](docs/setup.md)** for prompts in two SSH sessions. Keep the provider console available. Register the first owner in your browser.
 - **[Install with an agent](docs/agents.md)** on Linux or WSL. Verify the [v2.2.0 skill ZIP](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-setup.zip), prepare a private file on your workstation and share only its path.
+
+For agent-managed package updates or server recovery with `rebuild`, choose the wizard or setup skill. Both record the guided history these operations require. The manual Make path does not create that history.
 
 The manual route runs Make and Ansible on the VPS in this order. Follow the guide for account switches and checks between commands.
 

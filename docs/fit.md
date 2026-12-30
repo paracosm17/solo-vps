@@ -16,9 +16,11 @@ Solo VPS takes a single owner from an empty server to an application in Coolify.
 
 For a new VPS choose **Ubuntu 26.04 LTS** (default), **Ubuntu 24.04 LTS** or **Debian 13** on amd64. Allow at least 2 vCPU, 2 GiB RAM and 30 GiB free disk before application workloads. You need a dedicated public IPv4 address, DNS control, root SSH, provider console access and inbound TCP 22, 80 and 443. Agent setup runs on a trusted Linux or WSL workstation. Check the [profile and version](setup.md#systems-22) for each operation.
 
+On-host `maintenance` and `rebuild` require guided history. The wizard and setup skill record it. For the manual path, run `make verify-coolify`, `make verify` and `make audit`. These checks do not create a guided registration.
+
 ## What we measured
 
-On a [fresh Debian VPS with public HTTPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md), 2 vCPU and 4 GiB RAM, a candidate reached `DASHBOARD_READY` in **20 min 58 s**. Timing excludes DNS preparation and repair of a host key generator in the provider image. We verified sign-in and the certificate after reboot. Repeating `make platform` left all six containers running without a restart.
+On a [fresh Debian VPS with public HTTPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md), 2 vCPU and 4 GiB RAM, a candidate reached `DASHBOARD_READY` in **20 min 58 s**. Timing excludes DNS preparation and repair of a host key generator in the provider image. We verified sign-in and the certificate after reboot. Repeating `make platform` left all six containers running without a restart. We transferred commit `2966ce9` over SSH. The timing excludes downloading a release from GitHub.
 
 We compared matching Coolify and test application images on three separate VMs with 4 vCPUs and 3 GiB RAM each. We report the median across three two-minute windows per OS at five HTTPS requests per second.
 

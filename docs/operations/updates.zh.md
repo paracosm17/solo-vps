@@ -251,7 +251,7 @@ sudo bin/solo-vps update --channel stable --cancel-plan PLAN_ID
 
 ### Coolify 4.7.10 上的 Sentinel
 
-通过辅助安装流程以 Sentinel 1.1.5 完成初次验证后，新主机曾出现运行正常的 Sentinel 1.1.10。Ubuntu 软件包更新是在此之后才开始的。在 amd64 上，`make verify-coolify` 和 `make verify` 只有在 Docker Hub 镜像标识、Sentinel 代理的 API 版本和配置的 HTTPS 端点均匹配时，才接受这个较新的镜像。保持调试关闭。升级要求仍固定在 1.1.5。`versions` 可能通过 `sentinel_compatibility` 返回 `VERIFY_ONLY`，并继续阻止升级。请在 Coolify 中检查连接地址和 **In sync** 状态。仅凭相同版本号无法核验镜像。
+通过辅助安装流程以 Sentinel 1.1.5 完成初次验证后，新主机曾出现运行正常的 Sentinel 1.1.10。Ubuntu 软件包更新是在此之后才开始的。在 amd64 上，`make verify-coolify` 和 `make verify` 只有在 Docker Hub 镜像标识、Sentinel 代理的 API 版本和配置的 HTTPS 端点均匹配时，才接受这个较新的镜像。保持调试关闭。Reviewed 渠道升级要求使用 1.1.5。使用 1.1.10 时，`versions` 可能在 `sentinel_compatibility` 字段中返回 `VERIFY_ONLY`。Stable 会单独核验固定的 1.1.10 镜像和 HTTPS 端点。在保留向导注册记录的主机上运行 `sudo bin/solo-vps update --channel stable --plan`，再检查其他条件。请在 Coolify 中检查连接地址和 **In sync** 状态。仅凭相同版本号无法核验镜像。
 
 ## 监控依赖版本并准备已审核的发布版
 

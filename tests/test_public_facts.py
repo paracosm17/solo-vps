@@ -47,7 +47,11 @@ class PublicFacts(unittest.TestCase):
         vps = f["evidence"]["public_vps"]
         self.assertEqual(vps["level"], "V3")
         self.assertIs(vps["provider_image_repair_before_timing"], True)
+        self.assertIs(vps["github_release_download_timed"], False)
+        self.assertEqual(vps["source_selection"], "pinned_commit")
         for lang, (name, suffix, prefix) in LANGUAGES.items():
+            for path in (name, "docs/fit" + suffix + ".md"):
+                self.assertIn(vps["commit"][:7], read(path))
             self.assertTrue(f["purpose"][lang].strip())
             guide = f["guides"][lang]
             for key, route in (("agent", "agents"), ("operator", "orientation"), ("selection", "fit"),
@@ -62,6 +66,27 @@ class PublicFacts(unittest.TestCase):
             self.assertIn(vps["commit"], provider)
             self.assertIn(str(vps["elapsed_seconds"]), provider.replace(",", "."))
             self.assertIn("FAILED_HOST_UNITS", provider)
+
+    def test_completion_and_registration_depend_on_the_install_method(self):
+        install = self.facts["first_install"]
+        end = install["completion"]
+        self.assertNotIn("verified_state", install)
+        self.assertEqual(set(end), set(install["methods"]))
+        self.assertEqual(install["guided_history_required_for"], ["host_maintenance", "rebuild"])
+        manual = end["manual"]
+        self.assertIs(manual["guided_registration"], False)
+        self.assertEqual(manual["required_checks"], ["make verify-coolify", "make verify", "make audit"])
+        for _, suffix, _ in LANGUAGES.values():
+            self.assertIn("\n".join(manual["required_checks"]), read("docs/quick-start" + suffix + ".md"))
+        wizard = end["setup"]
+        self.assertIs(wizard["guided_registration"], True)
+        setup = read("scripts/operator_setup.py")
+        self.assertIn(wizard["terminal_text"], setup)
+        self.assertIn('host.guard.verified(before, "' + wizard["verification_reason"] + '")', setup)
+        skill = end["solo-vps-setup"]
+        self.assertIs(skill["guided_registration"], True)
+        self.assertIn('announce("' + skill["success_event"] + '")',
+                      read("skills/solo-vps-setup/scripts/install.py"))
 
     def test_all_three_reports_reproduce_every_published_measurement(self):
         benchmark = self.facts["evidence"]["comparison"]

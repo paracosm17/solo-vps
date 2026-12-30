@@ -51,7 +51,7 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 ### 📊 实测结果
 
-在[全新 Debian 13 VPS](reviews/v2.2-provider.zh.md) 上使用 2 个虚拟 CPU 和 4 GiB 内存，**20 分 58 秒**后即可通过公网 HTTPS 访问面板。时间不包括准备 DNS 和修复供应商镜像中的主机密钥生成服务。重启后再次登录，重复执行 `make platform`，六个容器均未重启。
+在[全新 Debian 13 VPS](reviews/v2.2-provider.zh.md) 上使用 2 个虚拟 CPU 和 4 GiB 内存，**20 分 58 秒**后通过公网 HTTPS 访问了面板。时间不包括准备 DNS 和修复供应商镜像中的主机密钥生成服务。重启后再次登录，重复执行 `make platform`，六个容器均未重启。测试通过 SSH 传输了提交 `2966ce9`，计时不包括从 GitHub 下载发布包。
 
 另一次对比共验证了 **5,400 次 HTTPS 响应**。每个系统各用一台虚拟机，配有 4 个虚拟 CPU、3 GiB 内存，八个容器使用相同镜像。下表为三个两分钟窗口的中位数，每秒发出五个请求。
 
@@ -102,6 +102,8 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 - **[手动配置 VPS 和 Coolify](https://docs.solo-vps.smisla.net/zh/quick-start/)**。逐条执行命令，按步骤完成配置并验证管理员登录。
 - **[使用安装向导](docs/setup.zh.md)**。按提示在两个 SSH 会话中操作。保持服务商控制台可用，在浏览器中注册首个所有者账户。
 - **[使用智能体安装](docs/agents.zh.md)**。在 Linux 或 WSL 工作站上验证 [v2.2.0 技能 ZIP](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-setup.zip)，准备私有配置文件，只向智能体提供路径。
+
+若计划让智能体更新软件包或使用 `rebuild` 恢复服务器，请选择安装向导或安装技能。两者都会保存这些操作所需的向导记录。手动执行 Make 命令不会生成此记录。
 
 手动安装时，Make 和 Ansible 在 VPS 上按下列顺序运行。请按指南在各阶段之间切换账户并完成检查。
 
