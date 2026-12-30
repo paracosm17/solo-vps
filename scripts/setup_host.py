@@ -126,6 +126,17 @@ def usable_addresses():
                   and ip.is_global and not ip.is_multicast)
 
 
+def check_units():
+    """Do not wait for final platform verification to detect an unhealthy base image."""
+    try:
+        result = subprocess.run(["/usr/bin/systemctl", "--failed", "--no-pager", "--no-legend", "list-units"],
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Stop("PREREQUISITES") from exc
+    require(result.returncode == 0, "PREREQUISITES")
+    require(not result.stdout.strip(), "FAILED_HOST_UNITS")
+
+
 def check_capacity():
     memory = int(Path("/proc/meminfo").read_text().split("MemTotal:", 1)[1].split()[0]) // 1024
     require((os.cpu_count() or 0) >= 2 and memory >= 1900, "CAPACITY")
@@ -193,6 +204,7 @@ class SetupHost:
             require({p.name for p in state.iterdir()} == {"operation-guard"}
                     and {p.name for p in (state / "operation-guard").iterdir()} <= {".reservation.json.lock"},
                     "EXISTING_STATE")
+        check_units()
         check_capacity()
 
     def inspect(self):

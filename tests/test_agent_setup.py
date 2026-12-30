@@ -234,7 +234,7 @@ class ConfigTests(unittest.TestCase):
         source = f"https://github.com/{ORG}.git"
         commit = "a"*40
         conn = transport.Connection([], "root", "/unused")
-        with patch.object(conn, "command") as run:
+        with patch.object(conn, "command", return_value=b"") as run:
             for wrong in (source + "/extra", source + ";echo", "https://other.example/x"):
                 with self.assertRaises(config.Stop):
                     conn.prepare(wrong, commit)
@@ -257,6 +257,20 @@ class ConfigTests(unittest.TestCase):
 
 
 class FlowTests(unittest.TestCase):
+    def test_failed_service_stops_before_dns_and_any_install(self):
+        conn = transport.Connection([], "root", "/unused")
+        with (patch.object(install, "release_source", return_value=(transport.UPSTREAMS[0], "a"*40)),
+              patch.object(install, "host_pin"), patch.object(install, "announce"),
+              patch.object(install, "connect", return_value=nullcontext(conn)),
+              patch.object(conn, "command", return_value=b"private-name.service failed") as probe,
+              patch.object(install, "ensure_dns") as dns, patch.object(conn, "prepare") as prepare):
+            with self.assertRaisesRegex(config.Stop, "^FAILED_HOST_UNITS$"):
+                install.provision(dict(VPS_IP="192.0.2.1", DASHBOARD_DOMAIN="panel.example.org"),
+                                  "key", None, None, False)
+            self.assertIn("systemctl --failed", probe.call_args.args[0])
+            dns.assert_not_called()
+            prepare.assert_not_called()
+
     def test_profile_is_checked_before_dns_and_before_preparing_source(self):
         # Execute the actual shell, replacing only the host facts, not the allowlist.
         conn = transport.Connection([], "root", "/unused")
@@ -278,7 +292,7 @@ class FlowTests(unittest.TestCase):
             ("v2.2.0", "ubuntu", "25.10", "questing", "x86_64", False),
         ):
             with self.subTest(release=release, version=version, machine=machine, codename=codename):
-                with patch.object(transport, "TAG", release), patch.object(conn, "command") as probe:
+                with patch.object(transport, "TAG", release), patch.object(conn, "command", return_value=b"") as probe:
                     conn.fresh()
                 script = probe.call_args.args[0].split("for f in ", 1)[0]
                 script = script.replace(". /etc/os-release", ":").replace("$(id -u)", "0")

@@ -167,10 +167,12 @@ class Connection:
         # A development skill still pinned to the published 2.1.1 bridge
         # must stop before DNS on a platform that bridge cannot install.
         legacy = 'test "$VERSION_ID" = 24.04 || exit 2\n' if TAG == "v2.1.1" else ""
-        self.command(HOST_PLATFORM + legacy + """
+        failed = self.command(HOST_PLATFORM + legacy + """
 for f in /root/solo-vps /root/.local/share/solo-vps /data/coolify /var/lib/solo-vps /var/lib/docker /etc/docker /run/docker.sock /usr/bin/docker; do
     if test -e "$f" || test -L "$f"; then exit 2; fi
-done""", "CHECK_FRESH_HOST")
+done
+/usr/bin/systemctl --failed --no-pager --no-legend list-units""", "CHECK_FRESH_HOST")
+        need(not failed.strip(), "FAILED_HOST_UNITS")
 
     def prepare(self, upstream, commit):
         need(upstream in UPSTREAMS and re.fullmatch("[a-f0-9]{40}", commit), "RELEASE_UNAVAILABLE")

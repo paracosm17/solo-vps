@@ -37,6 +37,9 @@ HINTS = {
                          "Use Ubuntu 26.04 or 24.04 LTS (amd64, arm64) or Debian 13 (amd64). "
                          "请使用 Ubuntu 26.04 或 24.04 LTS（amd64、arm64）或 Debian 13（amd64）。"),
     "PREREQUISITES": "Check systemd, cgroup v2, make and sudo on the VPS.",
+    "FAILED_HOST_UNITS": ("Выполните systemctl --failed и устраните причину сбоя до установки. "
+                          "Run systemctl --failed and resolve the failure before installation. "
+                          "请运行 systemctl --failed，排除故障后再安装。"),
     "CAPACITY": "Use at least 2 vCPU and 2 GiB RAM.",
     "DISK": "Provide at least 30 GiB free on /.",
     "ADDRESS": "Use a VPS with a public IPv4 address directly assigned to a local interface.",
