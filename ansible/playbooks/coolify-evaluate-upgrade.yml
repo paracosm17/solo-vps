@@ -1,6 +1,8 @@
 ---
 - name: Run target preflight before disposable Coolify candidate mutation
   ansible.builtin.import_playbook: preflight.yml
+  vars:
+    solo_vps_preflight_ubuntu_only: true
 
 - name: Evaluate the exact Coolify previous to reviewed target transition
   hosts: all

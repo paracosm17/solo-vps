@@ -18,6 +18,7 @@ def distribution(facts, ubuntu):
     # release from /etc/debian_version. Do not admit testing or a derivative.
     if (name == "Debian" and facts.get("distribution_major_version") == "13"
             and re.fullmatch(r"13(?:[.][0-9]+)?", version)
+            and facts.get("userspace_architecture") == "x86_64"
             and codename == "trixie" and arch == "x86_64"):
         return "debian"
     return ""

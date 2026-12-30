@@ -8,7 +8,8 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace as NS
+from unittest.mock import Mock, patch
 
 import yaml
 from jinja2 import Environment, StrictUndefined
@@ -32,19 +33,91 @@ RELEASES = (
 )
 
 
-def ansible_jinja():
+def local_module(path):
     # The controller may already have an unrelated installed ansible package.
-    plugin = ROOT / "ansible/filter_plugins/solo_vps_target.py"
-    spec = importlib.util.spec_from_file_location("solo_vps_target", plugin)
+    plugin = ROOT / "ansible" / path
+    spec = importlib.util.spec_from_file_location(plugin.stem, plugin)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+def ansible_jinja():
+    module = local_module("filter_plugins/solo_vps_target.py")
     env = Environment(undefined=StrictUndefined, trim_blocks=True)
     env.filters.update(module.FilterModule().filters())
     return env
 
 
+class DebianSources(unittest.TestCase):
+    def setUp(self):
+        self.apt = local_module("library/solo_vps_debian_sources.py")
+        self.active = NS(exists=True, has_packages=True, size=4096, is_trusted=True,
+                         archive_uri=lambda path: "https://download.docker.com/linux/debian/" + path)
+        self.sources = Mock()
+        self.sources.find_index.return_value = self.active
+
+    def test_only_active_trusted_security_index_matches(self):
+        entry = NS(origin="Debian", label="Debian-Security", component="main", architecture="amd64",
+                   not_source=False, codename="trixie-security")
+        self.assertTrue(self.apt.security_available(self.sources, [entry]))
+        self.assertFalse(self.apt.security_available(self.sources, []))
+        for attr, value in (("component", "contrib"), ("architecture", "arm64"), ("not_source", True),
+                            ("label", "Debian"), ("origin", "Other"), ("codename", "trixie")):
+            bad = NS(**(vars(entry) | {attr: value}))
+            self.assertFalse(self.apt.security_available(self.sources, [bad]))
+        for inactive in (None, NS(**(vars(self.active) | {"is_trusted": False})),
+                         NS(**(vars(self.active) | {"size": 0})), NS(exists=False)):
+            self.sources.find_index.return_value = inactive
+            self.assertFalse(self.apt.security_available(self.sources, [entry]))
+
+    def test_exact_docker_candidates_on_a_fresh_host(self):
+        version = "5:29.10.2-1~debian.13~trixie"
+        entry = NS(origin="Docker", label="Docker CE", component="stable", architecture="amd64",
+                   not_source=False, archive="trixie")
+        candidates = {k: NS(ver_str=version if k.startswith("docker-ce") else "2.4.3-1~debian.13~trixie",
+                            arch="amd64", file_list=[(entry, 0)]) for k in self.apt.DOCKER}
+        cache = {name: NS(name=name, current_ver=None) for name in candidates}
+        policy = NS(get_candidate_ver=lambda package: candidates[package.name])
+
+        def pins(ce=version):
+            return self.apt.docker_pins(self.sources, cache, policy, ce)
+
+        self.assertEqual(pins(), [name + "=" + candidate.ver_str for name, candidate in candidates.items()])
+        for wrong in ("5:30.0.1-1~debian.13~trixie", "29.10.2", "5:29.10.1-1~debian.13~trixie",
+                      "5:29..1-1~debian.13~trixie"):
+            with self.assertRaises(ValueError):
+                pins(wrong)
+        foreign = NS(**(vars(entry) | {"archive": "bookworm"}))
+        for item, field, value in (
+            (entry, "component", "test"), (entry, "origin", "Other"), (entry, "label", "Other"),
+            (self.active, "archive_uri", lambda _: "https://example.invalid/linux/debian/"),
+            (self.active, "is_trusted", False), (cache["docker-ce"], "current_ver", object()),
+            (candidates["docker-ce-cli"], "ver_str", "29.0.0"),
+            (candidates["docker-buildx-plugin"], "file_list", [(entry, 0), (foreign, 1)]),
+            (candidates["containerd.io"], "file_list", []), (candidates["docker-compose-plugin"], "arch", "arm64"),
+        ):
+            with self.subTest(field=field), patch.object(item, field, value), self.assertRaises(ValueError):
+                pins()
+
+
 class UbuntuTargetsTests(unittest.TestCase):
-    def test_setup_and_stable_match_exact_os_records(self):
+    def test_previous_coolify_lifecycle_requires_ubuntu_before_reservation(self):
+        roles = ROOT / "ansible/roles"
+        checks = yaml.safe_load((roles / "preflight/tasks/main.yml").read_text())
+        condition, = [expr for task in checks for expr in task.get("ansible.builtin.assert", {}).get("that", [])
+                      if "solo_vps_preflight_ubuntu_only" in expr]
+        accept = ansible_jinja().compile_expression(condition)
+        for name in ("recover-coolify", "coolify-upgrade", "coolify-upgrade-resume", "coolify-upgrade-preflight",
+                     "proxy-upgrade", "coolify-evaluate-upgrade", "coolify-evaluate-resume", "coolify-evaluate-preflight"):
+            entry = yaml.safe_load((ROOT / "ansible/playbooks" / (name + ".yml")).read_text())[0]
+            self.assertEqual(entry["ansible.builtin.import_playbook"], "preflight.yml")
+            self.assertFalse(accept(**entry["vars"], ansible_facts=dict(distribution="Debian")))
+            self.assertTrue(accept(**entry["vars"], ansible_facts=dict(distribution="Ubuntu")))
+        self.assertTrue(accept(ansible_facts=dict(distribution="Debian")))
+
+    @patch("scripts.setup_host.setup_guard.debian_amd64", return_value=True)
+    def test_setup_and_stable_match_exact_os_records(self, native):
         from scripts.setup_host import setup_guard as guard
 
         for name, version, codename, valid in RELEASES:
@@ -60,6 +133,23 @@ class UbuntuTargetsTests(unittest.TestCase):
                                  expected if valid and name == "Ubuntu" else None)
                 self.assertEqual(guard.stable_system(dict(active, recovery={}), info, "x86_64"),
                                  valid and expected == {"ubuntu": "24.04"})
+        native.return_value = False
+        info = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
+        self.assertIsNone(guard.target_system(info, "x86_64"))
+        self.assertFalse(guard.stable_system(dict(identity={"system": guard.DEBIAN}), info, "x86_64"))
+
+    def test_native_debian_arch_needs_a_successful_unambiguous_dpkg_probe(self):
+        from scripts.setup_host import setup_guard as guard
+        with patch.object(subprocess, "run") as probe:
+            for value in (b"amd64\n", b"i386\n", b"", b"amd64\ni386\n"):
+                probe.return_value.stdout = value
+                self.assertEqual(guard.debian_amd64(), value == b"amd64\n")
+                self.assertEqual(probe.call_args.args[0], ["/usr/bin/dpkg", "--print-architecture"])
+                self.assertIs(probe.call_args.kwargs["check"], True)
+            for error in (FileNotFoundError(), subprocess.TimeoutExpired("dpkg", 10),
+                          subprocess.CalledProcessError(1, "dpkg")):
+                probe.side_effect = error
+                self.assertFalse(guard.debian_amd64())
 
     def test_guided_panel_support_does_not_expand_noble_only_operations(self):
         from scripts import maintenance_host as maintenance, rebuild_journal as rebuild
@@ -139,6 +229,7 @@ class UbuntuTargetsTests(unittest.TestCase):
                         "distribution_major_version": major,
                         "distribution_release": codename,
                         "architecture": arch,
+                        "userspace_architecture": arch,
                     }
                     values = dict(defaults, **shared, ansible_facts=facts)
                     if role == "docker":
@@ -146,6 +237,9 @@ class UbuntuTargetsTests(unittest.TestCase):
                             values[name] = jinja.from_string(values[name]).render(**values)
                     allowed = all(rule(**values) for rule in assertions)
                     self.assertEqual(allowed, expected)
+                    if expected and distro == "Debian":
+                        wrong = dict(values, ansible_facts=dict(facts, userspace_architecture="i386"))
+                        self.assertFalse(all(rule(**wrong) for rule in assertions))
                     if role == "docker" and expected:
                         self.assertEqual(values["solo_vps_docker_key_url"],
                                          f"https://download.docker.com/linux/{distro.lower()}/gpg")

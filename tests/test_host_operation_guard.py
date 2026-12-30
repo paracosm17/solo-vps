@@ -84,12 +84,15 @@ class HostOperationGuardTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_stable_reader_checks_os_and_version_against_the_guided_session(self):
+        from scripts.setup_host import setup_guard
+
         marker = b"e" * 32 + b"\n"
         identity = dict(ubuntu="26.04", machine=hashlib.sha256(marker).hexdigest(), manifest="ok")
         session = dict(identity=identity)
         lease = types.SimpleNamespace(session=session, active={"schema": 1}, job=None, operation=None)
         utils = types.ModuleType("ansible.module_utils")
         utils.solo_vps_stable = types.SimpleNamespace(
+            setup=setup_guard,
             ACTIVE="stable.json", JOB="job", RECOVERED="recovered",
             lease=lambda **kw: contextlib.nullcontext(lease), active_release=lambda *args: "verified")
         (self.directory / "stable.json").touch()
@@ -118,6 +121,14 @@ class HostOperationGuardTests(unittest.TestCase):
             del session["recovery"]
             identity["ubuntu"] = "24.04"
             self.assertEqual(read(), "invalid")
+            distro.return_value = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
+            identity["system"] = dict(setup_guard.DEBIAN)
+            with patch.object(setup_guard, "debian_amd64", return_value=True) as native:
+                self.assertEqual(read(), "invalid")
+                del identity["ubuntu"]
+                self.assertEqual(read(), "verified")
+                native.return_value = False
+                self.assertEqual(read(), "invalid")
 
     def test_recover_only_interrupted_child_not_its_guided_parent(self):
         guard = _GUARD_UTIL

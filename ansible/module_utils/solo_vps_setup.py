@@ -28,13 +28,24 @@ DEBIAN = {"schema": "solo-vps.system.v1", "distribution": "debian", "version": "
           "codename": "trixie", "architecture": "amd64"}
 
 
+def debian_amd64():
+    # A 64-bit kernel can still be running an i386 userspace.
+    try:
+        result = subprocess.run(["/usr/bin/dpkg", "--print-architecture"], check=True,
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=10,
+                                env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.stdout == b"amd64\n"
+
+
 def target_system(info, machine):
     """Bind the actual guest. Keep the original Ubuntu identity bytes."""
     distro, version, codename = (info.get(k) for k in ("ID", "VERSION_ID", "VERSION_CODENAME"))
     if (distro == "ubuntu" and version in UBUNTU and UBUNTU[version] == codename
             and machine in ("x86_64", "aarch64")):
         return {"ubuntu": version}
-    if (distro, version, codename, machine) == ("debian", "13", "trixie", "x86_64"):
+    if (distro, version, codename, machine) == ("debian", "13", "trixie", "x86_64") and debian_amd64():
         return {"system": dict(DEBIAN)}
     return None
 

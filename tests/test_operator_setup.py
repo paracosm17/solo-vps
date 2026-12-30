@@ -423,6 +423,15 @@ class InputTests(unittest.TestCase):
             with self.assertRaisesRegex(host.Stop, "UNSUPPORTED_HOST"):
                 host.SetupHost(ROOT, None).inspect()
 
+    def test_reject_mixed_debian_architecture_before_first_claim(self):
+        release = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
+        with patch.object(host, "SOURCE", ROOT), patch.object(os, "geteuid", return_value=0), \
+                patch.object(host.platform, "freedesktop_os_release", return_value=release), \
+                patch.object(host.platform, "machine", return_value="x86_64"), \
+                patch.object(host.setup_guard, "debian_amd64", return_value=False):
+            with self.assertRaisesRegex(host.Stop, "UNSUPPORTED_HOST"):
+                host.SetupHost(ROOT, None).inspect()
+
     def test_https_only_succeeds_with_the_health_response(self):
         addresses = [(socket.AF_INET, socket.SOCK_STREAM, 0, "", (IP, 443))]
         with patch.object(socket, "getaddrinfo", return_value=addresses), \

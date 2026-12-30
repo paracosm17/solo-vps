@@ -1,6 +1,8 @@
 ---
 - name: Run target preflight before Coolify recovery
   ansible.builtin.import_playbook: preflight.yml
+  vars:
+    solo_vps_preflight_ubuntu_only: true
 
 - name: Recover an interrupted Solo VPS Coolify first install
   hosts: all

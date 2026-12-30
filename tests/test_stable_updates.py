@@ -164,7 +164,11 @@ class Boundaries(unittest.TestCase):
             system = dict(schema="solo-vps.system.v1", distribution="debian", version="13",
                           codename="trixie", architecture="amd64")
             identity["system"] = system
-            host.check_identity(session)
+            with patch.object(host.setup_host.setup_guard, "debian_amd64", return_value=False):
+                with self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
+                    host.check_identity(session)
+            with patch.object(host.setup_host.setup_guard, "debian_amd64", return_value=True):
+                host.check_identity(session)
             with self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
                 host.check_identity(session | dict(recovery={}))
             for change in (dict(ubuntu="24.04"), dict(system=dict(system, schema="solo-vps.system.v2")),

@@ -145,6 +145,11 @@
       - "'URIs: ' ~ solo_vps_docker_repository_uri in solo_vps_docker_repository_text"
       - "'Suites: ' ~ ansible_facts.distribution_release in solo_vps_docker_repository_text"
       - "'Signed-By: ' ~ solo_vps_docker_key_path in solo_vps_docker_repository_text"
+      - >-
+        ansible_facts.distribution != 'Debian' or
+        solo_vps_docker_repository_text.splitlines() ==
+        ['# Managed by Solo VPS.', 'Types: deb', 'URIs: https://download.docker.com/linux/debian',
+         'Suites: trixie', 'Components: stable', 'Architectures: amd64', 'Signed-By: /etc/apt/keyrings/docker.asc']
       - solo_vps_docker_daemon_config.get('log-driver') == solo_vps_docker_log_driver
       - solo_vps_docker_daemon_config.get('log-opts', {}).get('max-size') == solo_vps_docker_log_max_size
       - solo_vps_docker_daemon_config.get('log-opts', {}).get('max-file') == (solo_vps_docker_log_max_file | string)

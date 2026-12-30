@@ -1,6 +1,8 @@
 ---
 - name: Run target preflight before disposable candidate forward resume
   ansible.builtin.import_playbook: preflight.yml
+  vars:
+    solo_vps_preflight_ubuntu_only: true
 
 - name: Resume only the exact interrupted previous to reviewed target evaluation
   hosts: all

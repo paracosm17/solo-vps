@@ -181,10 +181,20 @@
       silently. Upgrade the Solo VPS source only after that Docker major has been reviewed and tested.
   when: solo_vps_docker_missing_packages | length > 0
 
+- name: Resolve exact Docker package versions from the configured Debian repository
+  solo_vps_debian_sources:
+    docker_candidate: "{{ solo_vps_docker_ce_candidate_version }}"
+  register: solo_vps_docker_debian
+  when:
+    - ansible_facts.distribution == 'Debian'
+    - solo_vps_docker_missing_packages | length > 0
+
 - name: Install Docker Engine, Buildx, and Compose plugin packages
   ansible.builtin.apt:
-    name: "{{ solo_vps_docker_packages }}"
+    name: "{{ solo_vps_docker_debian.pins if ansible_facts.distribution == 'Debian' else solo_vps_docker_packages }}"
     state: present
+    fail_on_autoremove: true
+  when: ansible_facts.distribution == 'Ubuntu' or solo_vps_docker_missing_packages | length > 0
 
 - name: Ensure the Docker daemon configuration directory exists
   ansible.builtin.file:

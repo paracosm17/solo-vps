@@ -4,6 +4,16 @@
     that:
       - ansible_facts | solo_vps_distribution(solo_vps_ubuntu_releases) in ['ubuntu', 'debian']
 
+- name: Refresh stale Debian metadata before checking the security archive
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts.distribution == 'Debian'
+
+- name: Confirm Debian security updates are available before changing APT policy
+  solo_vps_debian_sources:
+  when: ansible_facts.distribution == 'Debian'
+
 - name: Install unattended security update tooling
   ansible.builtin.apt:
     name: "{{ solo_vps_updates_packages }}"

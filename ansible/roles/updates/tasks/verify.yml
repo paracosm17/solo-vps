@@ -1,4 +1,8 @@
 ---
+- name: Recheck the configured Debian security package index
+  solo_vps_debian_sources:
+  when: ansible_facts.distribution == 'Debian'
+
 - name: Gather installed package facts for update verification
   ansible.builtin.package_facts:
     manager: apt
