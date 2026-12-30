@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from owner_config import Stop, admin_public_key, ensure_dns, need, read_config, validate
 from onboarding import TUNNEL, onboard, private_page
+import transport
 from transport import connect, host_pin, prerequisites, release_source
 
 
@@ -102,9 +103,9 @@ def main(args=None):
     parser.add_argument("--config", required=True, help="absolute path to a private file")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--check", action="store_true", help="local checks only (default)")
+    systems = "Ubuntu 24.04" if transport.TAG == "v2.1.1" else "Ubuntu 24.04 / 26.04, Debian 13"
     modes.add_argument("--apply", action="store_true",
-                       help="Установить на чистую Ubuntu 24.04 amd64 / Install on fresh Ubuntu 24.04 amd64 / "
-                            "在全新的 Ubuntu 24.04 amd64 上安装")
+                       help=f"Установка на чистый сервер · Install on a fresh server · 安装到全新服务器 ({systems}, amd64)")
     modes.add_argument("--finish", action="store_true", help="finish after first registration")
     options = parser.parse_args(args)
     try:

@@ -30,9 +30,9 @@ TOOLS = ("ssh", "ssh-keygen", "ssh-keyscan", "git")
 HOST_PLATFORM = """set -eu
 test "$(id -u)" = 0
 . /etc/os-release
+test "$(dpkg --print-architecture)" = amd64 || exit 2
 case "$ID:$VERSION_ID:$VERSION_CODENAME:$(uname -m)" in
-    ubuntu:24.04:noble:x86_64|ubuntu:26.04:resolute:x86_64) ;;
-    debian:13:trixie:x86_64) test "$(dpkg --print-architecture)" = amd64 || exit 2 ;;
+    ubuntu:24.04:noble:x86_64|ubuntu:26.04:resolute:x86_64|debian:13:trixie:x86_64) ;;
     *) exit 2 ;;
 esac
 """

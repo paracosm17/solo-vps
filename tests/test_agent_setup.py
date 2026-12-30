@@ -36,6 +36,19 @@ def example():
 
 
 class ConfigTests(unittest.TestCase):
+    def test_apply_help_uses_the_release_platforms(self):
+        for tag, newer in (("v2.1.1", False), ("v2.2.0", True)):
+            output = io.StringIO()
+            with patch.object(transport, "TAG", tag), patch.object(install.os, "umask"), \
+                    redirect_stdout(output), self.assertRaises(SystemExit) as complete:
+                install.main(["--help"])
+            self.assertEqual(complete.exception.code, 0)
+            help_text = " ".join(output.getvalue().split())
+            for text in ("Установка", "fresh server", "全新服务器", "Ubuntu 24.04", "amd64"):
+                self.assertIn(text, help_text)
+            for text in ("26.04", "Debian 13"):
+                self.assertIs(text in help_text, newer)
+
     def setUp(self):
         # Honour a private TMPDIR outside any checkout, just like the operator.
         folder = tempfile.TemporaryDirectory()
@@ -270,10 +283,14 @@ class FlowTests(unittest.TestCase):
                 script = probe.call_args.args[0].split("for f in ", 1)[0]
                 script = script.replace(". /etc/os-release", ":").replace("$(id -u)", "0")
                 script = script.replace("$(uname -m)", machine)
+                foreign = script.replace("$(dpkg --print-architecture)", "i386")
                 script = script.replace("$(dpkg --print-architecture)", "amd64")
                 result = subprocess.run(["/bin/sh", "-c", script], capture_output=True,
                                         env={"ID": target, "VERSION_ID": version, "VERSION_CODENAME": codename})
                 self.assertEqual(result.returncode == 0, valid)
+                self.assertNotEqual(subprocess.run(
+                    ["/bin/sh", "-c", foreign], capture_output=True,
+                    env={"ID": target, "VERSION_ID": version, "VERSION_CODENAME": codename}).returncode, 0)
 
         with (patch.object(install, "release_source", return_value=(transport.UPSTREAMS[0], "a"*40)),
               patch.object(install, "host_pin"), patch.object(install, "announce"),

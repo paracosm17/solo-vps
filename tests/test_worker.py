@@ -39,7 +39,8 @@ class ModelTests(unittest.TestCase):
                     dict(new, system="ubuntu-26.04-arm64"), dict(new, schema="v3"), dict(new, system=[])):
             with self.subTest(bad=bad.get("system")), self.assertRaises(Stop):
                 model.validate(bad)
-        with patch.object(target.os, "geteuid", return_value=0), \
+        with patch.object(target, "run", return_value="amd64") as native, \
+                patch.object(target.os, "geteuid", return_value=0), \
                 patch.object(target.platform, "machine", return_value="x86_64") as machine, \
                 patch.object(target.platform, "freedesktop_os_release") as release:
             release.return_value = dict(ID="ubuntu", VERSION_ID="24.04", VERSION_CODENAME="noble")
@@ -56,6 +57,10 @@ class ModelTests(unittest.TestCase):
             with self.assertRaises(Stop):
                 target.check_system(new)
             release.return_value["VERSION_CODENAME"] = "resolute"
+            native.return_value = "i386"
+            with self.assertRaises(Stop):
+                target.check_system(new)
+            native.return_value = "amd64"
             machine.return_value = "aarch64"
             with self.assertRaises(Stop):
                 target.check_system(new)

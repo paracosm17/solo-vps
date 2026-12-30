@@ -48,6 +48,8 @@ def check_system(profile):
     actual = tuple(release.get(key) for key in ("ID", "VERSION_ID", "VERSION_CODENAME"))
     require(os.geteuid() == 0 and platform.machine() == "x86_64"
             and actual == model.SYSTEMS[model.system(profile)], "UNSUPPORTED_HOST")
+    require(run("/usr/bin/dpkg", "--print-architecture", reason="UNSUPPORTED_HOST") == "amd64",
+            "UNSUPPORTED_HOST")
 
 
 def identity(profile, connection):
