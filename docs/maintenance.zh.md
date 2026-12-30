@@ -17,6 +17,8 @@ bin/solo-vps maintenance plan docker --json
 
 软件包流程读取系统本地 APT 索引并检查来源。请在计划前自行刷新索引。`index_freshness` 保持 `UNKNOWN`。需要系统 Python、`python3-apt` 和支持的系统和 Docker Deb822 软件源。检查 `blocked`、`ubuntu_security_outside_profile` 或 `debian_security_outside_profile`、目标版本及 `reboot_pending`。
 
+成功安装 Debian 13 并不保证主机符合 `maintenance` 软件包更新条件。Deb822 配置仅使用 `debian.sources` 和 `docker.sources`。`debian.sources` 应包含两段，第一段为 `trixie trixie-updates trixie-backports`，第二段为 `trixie-security`。每段按 `Types`、`URIs`、`Suites`、`Components`、`Signed-By` 排列字段，使用 `main` 组件、官方镜像和 Debian 归档密钥环。可直接指定镜像地址或使用经过核验的 `mirror+file` 列表。遇到 `APT_SOURCES` 时请对照[检查条件](https://github.com/smisla-net/solo-vps/blob/v2.2.0/scripts/maintenance_packages.py)。如配置不同，请保留现有软件源并单独维护软件包。
+
 Debian 13 也支持部分云镜像中特定的 `default.list`、`updates.list`、`security.list`、`docker.sources` 组合。对于 `stable`、`stable-updates`、`stable-security` 别名，Solo VPS 校验 `InRelease` 签名、对应的 `trixie` 代号、`main/amd64` 索引的大小和校验和，并与 APT 缓存核对。若 `stable` 切换到下一发行版，计划将停止。请保留这些来源检查。此 `.list` 布局需要 `/usr/bin/gpgv` 和 Debian 官方归档密钥环。使用 `debian.sources` 的精简镜像可能只有 `sqv`，此时采用单独的 Deb822 检查。
 
 - `docker` 涵盖已安装的 Docker CE 29、CLI、rootless extras、containerd 2、Compose 2 或 5、Buildx 0，且保持相同主版本。引擎重启可能影响所有应用。

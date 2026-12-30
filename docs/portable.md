@@ -37,6 +37,8 @@ Fill `profile.json` with verified IPv4 addresses, SSH ports, both Ed25519 host p
 
 The `solo-vps.portable.v1` example assumes Ubuntu 24.04 on both sides. For a new profile set `schema` to `solo-vps.portable.v2` and add `system` under both `source` and `target`. Choose `ubuntu-24.04-amd64`, `ubuntu-26.04-amd64` or `debian-13-amd64` for each host. Check both systems before freezing writes.
 
+The Debian 13 trial used the same OS on both hosts. For a pair of different distributions, rehearse on test data first and check the return path before transferring write access.
+
 If one Docker engine uses the classic store and the other uses containerd, keep both classic IDs in the top-level `image` and `postgres` fields. Add the field below at the same level. Set `side` to the containerd host (`source` or `target`) and insert its full IDs. Solo VPS follows the local manifest to its image configuration with `ctr`. A matching tag alone is insufficient. Keep the verified profile with the protected copy. The archive alone cannot recover every ID from both stores.
 
 ```json

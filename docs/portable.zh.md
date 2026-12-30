@@ -37,6 +37,8 @@ mkdir -p "$(dirname "$m")" && mkdir "$m" &&
 
 示例 `solo-vps.portable.v1` 仅适用于两端都是 Ubuntu 24.04 的情况。新配置请将 `schema` 设为 `solo-vps.portable.v2`，在 `source` 和 `target` 中分别加入 `system`。取值为 `ubuntu-24.04-amd64`、`ubuntu-26.04-amd64` 或 `debian-13-amd64`。冻结写入前核对两台主机的系统。
 
+Debian 13 的实测使用了两台相同系统的主机。若两端发行版不同，请先用测试数据演练，在移交写权限前验证返回流程。
+
 若一端使用传统 Docker 镜像存储，另一端使用 containerd，请将传统存储的两个 ID 填入顶层 `image` 和 `postgres`，再添加下列同级字段。`side` 指定使用 containerd 的一端（`source` 或 `target`），并填入该端的两个完整 ID。Solo VPS 使用 `ctr` 从本地清单核对镜像配置。仅标签相同无法通过检查。请将已验证的配置与受保护的副本一起保存。仅凭归档无法恢复两个存储中的所有 ID。
 
 ```json
