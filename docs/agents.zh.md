@@ -28,7 +28,9 @@
 
 三个系统均需满足[系统要求](setup.md#systems-22)。旧版 v2.1.1 ZIP 仅支持 Ubuntu 24.04 amd64。
 
-**何时停止。** 遇到 `HOST_KEY` 时，请通过服务商的控制台核验指纹。如果所有者账号已存在，请验证已有的登录方式，避免重复注册。Coolify 4.7.10 的 Chromium 首次配置已在使用测试 DNS 和私有 CA 的私有虚拟机上运行。使用公网 DNS 的端到端 `--apply` 仍未验证。
+**何时停止。** 遇到 `HOST_KEY` 时，请通过服务商的控制台核验指纹。如果所有者账号已存在，请验证已有的登录方式，避免重复注册。
+
+**验证记录。** [全新 Debian 13 VPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.zh.md) 已通过安装、公网 DNS、HTTPS 和 Chromium 登录 Coolify 4.7.10 的验证。测试使用发布前的完整候选提交 SHA，计时不包括从 GitHub 下载发布包。三个系统版本也都通过了使用测试 CA 的私网安装验证。
 
 ### 准备本地电脑
 

@@ -82,6 +82,8 @@ For a one-command encrypted Coolify database/configuration/proxy export straight
 
 ## 3. Prepare new Solo VPS source
 
+**Before v2.1.1** the existing checkout may reject the new GitHub organization. Save the output of `make paths` and finish pending operations with their original version. Skip the `make source-update-prepare` block below. Follow the [GitHub ownership change procedure](../command-reference.md#github-owner) with the full verified commit SHA. Keep the previous checkout, its `origin` and the registration intact. Check the new checkout separately before switching.
+
 In the **old** project directory, retain the `make paths` output, then enter the exact published tag from Releases:
 
 ```bash

@@ -28,7 +28,9 @@ Use the [solo-vps-setup skill](https://github.com/smisla-net/solo-vps/releases/d
 
 Check the [system requirements](setup.md#systems-22) for all three platforms. The previous v2.1.1 ZIP supports Ubuntu 24.04 amd64 only.
 
-**When to stop.** On `HOST_KEY`, verify the fingerprint through the provider console. If the owner already exists, check the existing login. Never register twice. Chromium onboarding with Coolify 4.7.10 ran on a private VM with test DNS and a private CA. An end-to-end `--apply` with public DNS is still unverified.
+**When to stop.** On `HOST_KEY`, verify the fingerprint through the provider console. If the owner already exists, check the existing login. Never register twice.
+
+**Evidence.** A [fresh Debian 13 VPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md) passed installation, public DNS, HTTPS and Chromium login to Coolify 4.7.10. The controller used the full candidate SHA before publication. Timing excludes GitHub release downloads. All three OS versions also passed a private install with a test CA.
 
 ### Prepare the workstation
 

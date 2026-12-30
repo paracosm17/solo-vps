@@ -88,6 +88,23 @@ class PublicFacts(unittest.TestCase):
         self.assertIn('announce("' + skill["success_event"] + '")',
                       read("skills/solo-vps-setup/scripts/install.py"))
 
+    def test_install_scope_and_pre_transfer_update_routes(self):
+        for _, suffix, _ in LANGUAGES.values():
+            with self.subTest(suffix=suffix):
+                install = read("docs/coolify-installation" + suffix + ".md")
+                for system in ("Ubuntu 24.04", "Ubuntu 26.04", "Debian 13"):
+                    self.assertIn(system, install)
+                report = f"reviews/v2.2-provider{suffix}.md"
+                self.assertIn(report, read(f"docs/agents{suffix}.md"))
+                self.assertIn("2966ce98", read(report))
+                self.assertIn('id="github-owner"', read(f"docs/command-reference{suffix}.md"))
+                for doc in ("operations/updates", "upgrades"):
+                    guide = read(f"docs/{doc}{suffix}.md")
+                    note = guide.index("command-reference.md#github-owner")
+                    self.assertLess(note, guide.index("\nmake source-update-prepare "))
+                    self.assertIn("v2.1.1", guide[:note])
+                    self.assertIn("`origin`", guide[note:note + 300])
+
     def test_all_three_reports_reproduce_every_published_measurement(self):
         benchmark = self.facts["evidence"]["comparison"]
         files = (ROOT / "reviews" / "v2.2-resources").glob("*.json")

@@ -14,7 +14,7 @@ Solo VPS 帮助个人用户从一台空服务器开始，在 Coolify 中运行�
 | 需要增加服务器 | 在同一控制面板下[准备工作节点](workers.md)。[迁移数据](portable.md)需要单独操作。 |
 | 无法登录或操作中断 | 保留日志，重试前[查看上次结果](receipts.md)。发生灾难时[选择恢复方案](disaster-recovery.md)。 |
 
-全新 VPS 可选择 amd64 架构的 **Ubuntu 26.04 LTS**（默认）、**Ubuntu 24.04 LTS** 或 **Debian 13**。应用负载之外至少需要 2 个虚拟 CPU、2 GiB 内存、30 GiB 可用磁盘空间。还需独立公网 IPv4、DNS 管理权限、root SSH、服务商控制台以及入站 TCP 22、80 和 443。智能体安装需要可信的 Linux 或 WSL 工作站。请按操作核对[配置和版本](setup.zh.md#systems-22)。
+全新 VPS 可选择 amd64 架构的 **Ubuntu 26.04 LTS**（默认）、**Ubuntu 24.04 LTS** 或 **Debian 13**。应用负载之外至少需要 2 个虚拟 CPU、2 GiB 内存、30 GiB 可用磁盘空间。还需独立公网 IPv4、DNS 管理权限、root SSH、服务商控制台以及入站 TCP 22、80 和 443。智能体安装需要可信的 Linux 或 WSL 工作站。请按操作核对[配置和版本](setup.md#systems-22)。
 
 主机上的 `maintenance` 和 `rebuild` 需要向导记录。安装向导和安装技能都会保存该记录。手动安装后，请执行 `make verify-coolify`、`make verify` 和 `make audit`。这些检查不会生成向导注册记录。
 

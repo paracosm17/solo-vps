@@ -30,6 +30,8 @@ Updating Solo VPS source and updating Coolify are separate actions. Small review
 
 ## Update Solo VPS source
 
+**Before v2.1.1** the existing checkout may reject the new GitHub organization. Save the output of `make paths` and finish pending operations with their original version. Skip the `make source-update-prepare` block below. Follow the [GitHub ownership change procedure](command-reference.md#github-owner) with the full verified commit SHA. Keep the previous checkout, its `origin` and the registration intact. Check the new checkout separately before switching.
+
 Solo VPS source is updated by opening a **new checkout of a reviewed release**, not by running `git pull` in the active checkout. Installation-specific config, inventory and encrypted operator state live outside the source tree, so both checkouts use the same persistent state.
 
 This procedure updates between published releases. Choose a target from [GitHub Releases](https://github.com/smisla-net/solo-vps/releases), then run the following in the **old checkout**, replacing the example with that published tag:

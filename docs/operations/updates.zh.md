@@ -82,6 +82,8 @@ Coolify 的通知只表明官方发布了新版本。通过 **Reviewed** 更新�
 
 ## 3. 准备新的 Solo VPS 源码
 
+**早于 v2.1.1 的版本**可能拒绝新的 GitHub 组织地址。请保存 `make paths` 输出，并用原版本完成未结束的操作。跳过下方的 `make source-update-prepare` 命令块，按 [GitHub 所有者变更步骤](../command-reference.md#github-owner)核验完整提交 SHA。保持原目录、`origin` 和注册记录不变。切换前单独检查新目录。
+
 在**旧项目目录**中保存 `make paths` 的输出，然后输入从发布页面取得的准确标签。
 
 ```bash

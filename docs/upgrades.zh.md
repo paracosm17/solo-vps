@@ -30,6 +30,8 @@ Solo VPS 源码和 Coolify 分别更新。小范围兼容性修复可以随 Solo
 
 ## 更新 Solo VPS 源码
 
+**早于 v2.1.1 的版本**可能拒绝新的 GitHub 组织地址。请保存 `make paths` 输出，并用原版本完成未结束的操作。跳过下方的 `make source-update-prepare` 命令块，按 [GitHub 所有者变更步骤](command-reference.md#github-owner)核验完整提交 SHA。保持原目录、`origin` 和注册记录不变。切换前单独检查新目录。
+
 为已审核的版本**新建独立源码目录**。不要在正在使用的目录中运行 `git pull`。每套安装的配置、主机清单和加密状态均位于源码目录之外，新旧版本使用相同的持久化状态。
 
 本流程适用于两个正式发布的版本。从 [GitHub Releases](https://github.com/smisla-net/solo-vps/releases) 选择目标版本，在**旧源码目录**中执行以下命令，把示例标签替换为所选的正式标签。
