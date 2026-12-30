@@ -34,7 +34,7 @@
 - name: Inspect the supported OpenSSH layout
   ansible.builtin.import_tasks: inspect-platform.yml
 
-- name: Ensure the Ubuntu OpenSSH drop-in directory exists
+- name: Ensure the OpenSSH drop-in directory exists
   ansible.builtin.file:
     path: "{{ solo_vps_sshd_dropin_dir }}"
     state: directory
