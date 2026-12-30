@@ -213,7 +213,7 @@ def return_after_boot(book, request):
     ledger.require_unit(book.key)
     if not book.current:
         require(book.phase == "CLOSING", "CLAIM_LOST")
-        book.begin(plan)
+        book.begin(plan, return_boot=approved["boot"])
     book.checked()
     if book.phase in ("CAPTURED", "CANCELLED") and not lost:
         book.release_source()

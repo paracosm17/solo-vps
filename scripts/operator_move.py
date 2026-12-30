@@ -396,7 +396,9 @@ def rehearsal(data, doc):
 
 def brief_report(doc):
     # Project only after checking the entire inventory, including shared dependencies.
-    return {k: v for k, v in doc.items() if k not in ("resources", "ubuntu", "system", "coolify", "max_age_hours")}
+    brief = {k: v for k, v in doc.items() if k not in ("resources", "ubuntu", "system", "coolify", "max_age_hours")}
+    # Neither the OS field nor the inventory version belongs to the compact contract.
+    return dict(brief, schema="solo-vps.move.v1")
 
 
 def render(doc):

@@ -704,6 +704,48 @@ class ControlTests(unittest.TestCase):
             capture.return_after_boot(book, dict(req, action="return-source", key=plan["plan_id"]))
             self.assertTrue(reopen.call_args.kwargs["abort"])
 
+    def test_new_boot_can_only_claim_unpaired_closing_for_an_approved_return(self):
+        spec = generation()["info"]["inventory"]
+        first = dict(kind="capture", inventory=spec, boot=B, code=ledger.code(), observed=dict(panel=A),
+                     apps={v["slot"]: dict(boot=B) for v in spec["services"]})
+        book = object.__new__(ledger.Ledger)
+        book.log = dict(phase="CLOSING", plan=first, key=model.fingerprint(first), detail={})
+        book.current, book.fd, book.session = None, 42, {}
+        req = dict(inventory=spec, action="return-source-plan")
+        app = Box(inspect_state=lambda **_: dict(boot=A))
+        with tempfile.TemporaryDirectory() as home, patch.object(ledger, "HOME", Path(home)), \
+                patch.object(ledger, "journal", side_effect=lambda: book.log), \
+                patch.object(ledger.guard, "read_reservation", return_value=None), \
+                patch.object(ledger, "ticket", return_value=dict(operation=book.key)), \
+                patch.object(ledger, "save") as save, patch.object(book, "checked"), \
+                patch.object(ledger, "first_entry") as claim, patch.object(ledger, "require_unit"), \
+                patch.object(capture, "app", return_value=app), patch.object(capture, "check_panel"), \
+                patch.object(capture.host, "docker", return_value="exited"), \
+                patch.object(ledger, "boot", return_value=A) as boot, patch.object(capture, "reopen") as reopen:
+            offer = capture.return_after_boot(book, req)
+            self.assertEqual(offer["reason_code"], "RETURN_SOURCE_PLAN")
+            apply = dict(req, action="return-source", key=offer["plan_id"])
+            with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                book.begin(first)
+            with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                capture.return_after_boot(book, dict(apply, key=C))
+            boot.side_effect = [A, D]
+            with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                capture.return_after_boot(book, apply)
+            boot.side_effect = None
+            book.log["phase"] = "FENCING"
+            with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                book.begin(first, return_boot=A)
+            book.log["phase"] = "CLOSING"
+            claim.assert_not_called()
+            save.assert_not_called()
+            reopen.assert_not_called()
+            self.assertEqual(capture.return_after_boot(book, apply)["reason_code"], "SOURCE_RETURNED")
+            self.assertEqual(book.phase, "ABORTING")
+            claim.assert_called_once_with(book.fd, ledger.RESERVATION.name, ledger.guard.encode_json(book.current))
+            save.assert_called_once()
+            reopen.assert_called_once_with(book, first, abort=True)
+
     def test_no_remote_or_shared_storage(self):
         name = "test-pg"
         base = dict(Name=name, Driver="local", Scope="local", Options=None,

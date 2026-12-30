@@ -279,6 +279,21 @@ class MoveTests(unittest.TestCase):
         self.assertIn("REHEARSAL_CANDIDATE", issue)
         self.assertNotIn("debian", issue)
 
+    def test_v2_inventory_keeps_a_v1_brief_on_success_and_refusal(self):
+        source = self.text.replace("version = 1", "version = 2").replace(
+            'ubuntu = "24.04"', 'system = "debian-13-amd64"')
+        for data, code in ((source, 0), (source.split("[volume.uploads]")[0], 2)):
+            with self.subTest(code=code):
+                self.save(data)
+                full = self.invoke(code=code, version=2)
+                brief = self.invoke("--brief", code=code)
+                self.assertEqual(full["system"], "debian-13-amd64")
+                for field in ("resources", "system", "ubuntu", "coolify", "max_age_hours"):
+                    self.assertNotIn(field, brief)
+                for field in ("reason_code", "first_blocker", "blocked_count", "resource_count", "next_action"):
+                    self.assertEqual(brief[field], full[field])
+                self.assertEqual(brief["reason_code"], "MISSING_COPY" if code else "REHEARSAL_CANDIDATE")
+
     def test_init_private_shared_dependencies_and_empty_defaults(self):
         self.generate(["26.04", "4.7.10", "a" * 40, "", "bad.path", "blog", "db", "uploads", "y",
                        "site", "db", "", "-", "n"])

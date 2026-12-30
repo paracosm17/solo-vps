@@ -111,11 +111,20 @@ class Ledger:
                 and self.current == guard.read_reservation(self.fd, RESERVATION.name, 0)
                 and self.log["plan"]["code"] == code(), "CLAIM_LOST")
 
-    def begin(self, plan):
+    def begin(self, plan, *, return_boot=None):
         key = m.fingerprint(plan)
         # A previous executor may have died after writing FENCING or CLOSING
         # but before publishing its lease. Do not acquire it with different code.
-        require(plan["code"] == code() and plan["boot"] == boot(), "PLAN_CHANGED")
+        require(plan["code"] == code(), "PLAN_CHANGED")
+        current_boot = boot()
+        if return_boot is None:
+            require(plan["boot"] == current_boot, "PLAN_CHANGED")
+        else:
+            # Only an approved source return may claim an old unpaired CLOSING
+            # on a new boot. The original freeze is never resumed in this case.
+            require(not self.current and self.phase == "CLOSING" and self.key == key
+                    and plan["kind"] == "capture" and self.log["plan"] == plan
+                    and plan["boot"] != current_boot == return_boot, "PLAN_CHANGED")
         require_unit(key)
         require(not self.current and self.log == journal()
                 and not guard.read_reservation(self.fd, RESERVATION.name, 0), "OTHER_WRITER")
