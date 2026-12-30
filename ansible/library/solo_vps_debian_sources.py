@@ -52,6 +52,9 @@ def main():
     try:
         import apt_pkg
         apt_pkg.init()
+        # An audit must not rebuild the system's binary APT caches.
+        apt_pkg.config.set("Dir::Cache::pkgcache", "")
+        apt_pkg.config.set("Dir::Cache::srcpkgcache", "")
         sources = apt_pkg.SourceList()
         sources.read_main_list()
         cache = apt_pkg.Cache(None)

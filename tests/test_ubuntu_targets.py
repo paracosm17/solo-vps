@@ -50,6 +50,23 @@ def ansible_jinja():
 
 
 class DebianSources(unittest.TestCase):
+    def test_partial_installation_stops_before_docker_repository_changes(self):
+        tasks = yaml.safe_load((ROOT / "ansible/roles/docker/tasks/main.yml").read_text())
+        guard, = [task for task in tasks if task["name"].startswith("Stop on partial Debian")]
+        for task in tasks[:tasks.index(guard)]:
+            self.assertTrue({"ansible.builtin.import_tasks", "ansible.builtin.package_facts",
+                             "ansible.builtin.set_fact"} & task.keys())
+        env = ansible_jinja()
+        applies = env.compile_expression(guard["when"])
+        self.assertFalse(applies(ansible_facts=dict(distribution="Ubuntu")))
+        self.assertTrue(applies(ansible_facts=dict(distribution="Debian")))
+        condition, = guard["ansible.builtin.assert"]["that"]
+        accept = env.compile_expression(condition)
+        for count in range(len(self.apt.DOCKER) + 1):
+            self.assertEqual(accept(solo_vps_docker_packages=self.apt.DOCKER,
+                                    solo_vps_docker_missing_packages=self.apt.DOCKER[:count]),
+                             count in (0, len(self.apt.DOCKER)))
+
     def setUp(self):
         self.apt = local_module("library/solo_vps_debian_sources.py")
         self.active = NS(exists=True, has_packages=True, size=4096, is_trusted=True,

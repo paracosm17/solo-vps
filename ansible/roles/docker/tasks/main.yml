@@ -6,6 +6,23 @@
   ansible.builtin.package_facts:
     manager: apt
 
+- name: Derive whether Docker package installation is still required
+  ansible.builtin.set_fact:
+    solo_vps_docker_missing_packages: >-
+      {{ solo_vps_docker_packages
+         | difference(ansible_facts.packages.keys() | list)
+         | list }}
+
+- name: Stop on partial Debian installations before changing the Docker repository
+  ansible.builtin.assert:
+    that:
+      - solo_vps_docker_missing_packages | length in [0, solo_vps_docker_packages | length]
+    fail_msg: >-
+      Установка Docker не завершена. Проверьте dpkg --audit и журнал APT.
+      Incomplete Docker installation. Review dpkg --audit and the APT log.
+      Docker 安装未完成。请检查 dpkg --audit 和 APT 日志。
+  when: ansible_facts.distribution == 'Debian'
+
 - name: Inspect whether Docker Engine is already installed before any repository mutation
   ansible.builtin.stat:
     path: "{{ solo_vps_docker_binary }}"
@@ -116,13 +133,6 @@
     group: root
     mode: "0644"
   register: solo_vps_docker_repository_source_result
-
-- name: Derive whether Docker package installation is still required
-  ansible.builtin.set_fact:
-    solo_vps_docker_missing_packages: >-
-      {{ solo_vps_docker_packages
-         | difference(ansible_facts.packages.keys() | list)
-         | list }}
 
 - name: Refresh APT metadata after Docker repository changes or before first install
   ansible.builtin.apt:
