@@ -1,6 +1,6 @@
 # Deployment workers
 
-Add a server for applications while keeping one Coolify panel. This opt-in workflow uses a **new Ubuntu 24.04 amd64 machine**, a separate management connection, an existing private IPv4 network and a trusted Linux controller. The [server inventory](nodes.md) describes placement groups. A gateway, Mini member or existing application server cannot be repurposed with this workflow.
+Add a server for applications while keeping one Coolify panel. This opt-in workflow uses a **fresh amd64 machine running Ubuntu 26.04, Ubuntu 24.04 or Debian 13**, a separate management connection, an existing private IPv4 network and a trusted Linux controller. The [server inventory](nodes.md) describes placement groups. A gateway, Mini member or existing application server cannot be repurposed with this workflow.
 
 ## Before the first plan
 
@@ -8,7 +8,7 @@ Before changing the server, verify **Coolify 4.7.13** and the [registration prer
 
 Require sole control of the firewall. Exclude boot jobs that reload or flush nftables. Solo VPS refuses an active or enabled stock `nftables.service` and leaves it untouched. Use a distinct Ed25519 bootstrap key. From the first claim through hardening the receipt pins its public fingerprint. Keep the exact file until `READY`.
 
-Use a clean, verified full v2.1.1 checkout. The installed launcher reports `FULL_SOURCE`. Keep a tested recovery console open. Confirm the machine is dedicated and empty and that no other operator, automation or provider provisioning job can write to it. A plan contacts the host over pinned SSH. Only `nodes demo` and `nodes list` inspect the inventory offline.
+Use a clean, verified full v2.2.0 checkout. The installed launcher reports `FULL_SOURCE`. Keep a tested recovery console open. Confirm the machine is dedicated and empty and that no other operator, automation or provider provisioning job can write to it. A plan contacts the host over pinned SSH. Only `nodes demo` and `nodes list` inspect the inventory offline.
 
 - Use key-only root bootstrap on guest port 22. A management NAT can use another external port. Keep the console and the bootstrap key until `secure` succeeds. Avoid customized sshd include trees and Match blocks.
 - Use a separate physical or virtual private NIC with a directly connected panel peer. The owner protects this path and its source addresses. VPN endpoints on the worker, existing firewalls, custom forwarding, public application ports and shared hosts are outside this profile. The inbound policy permits management SSH, the declared private deployment listener, return traffic, DHCP and ICMP. Forwarding is closed to new traffic from outside Docker bridges.
@@ -42,9 +42,9 @@ Keep the root login key at `$w/bootstrap` and a dedicated automation key at `$w/
 }
 ```
 
-**Development branch.** Published version 2.1.1 only reads `solo-vps.worker.v1` for Ubuntu 24.04 amd64. Keep that format on existing workers. Complete pending operations with their original source version.
+**Compatibility.** The `solo-vps.worker.v1` example means Ubuntu 24.04 amd64 only. Keep the existing registration in its original format. Finish pending operations with their original code.
 
-To test a **new, clean machine** with a verified development checkout, change `schema` in the example to `solo-vps.worker.v2` and add the top-level field `"system": "ubuntu-26.04-amd64"` or `"system": "ubuntu-24.04-amd64"` to match the installed OS. Both the schema and the OS are part of the membership fingerprint and plan. Stop before preparation if the OS differs. For a replacement, use a distinct name, new keys and the retirement procedure below.
+For a new worker set `"schema": "solo-vps.worker.v2"` and add `system` beside `schema`. Use `"system": "debian-13-amd64"` for Debian, or `ubuntu-26.04-amd64` or `ubuntu-24.04-amd64` for Ubuntu. The plan and membership bind both fields. Stop on an OS mismatch. For a replacement, use a distinct name, new keys and the retirement procedure below.
 
 ## Prepare and secure
 

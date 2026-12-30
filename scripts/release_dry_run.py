@@ -204,6 +204,30 @@ V211_CONTRACT = {
         "install --tag v2.1.1", "versions --offline") for suffix in ("", ".ru", ".zh")},
     "experiments/topology/lab/v211_client.py": ("v2.1.0", "v2.1.1", "SIMULATED", "PUBLISHED", "--transferred"),
 }
+V22_CONTRACT = {
+    **V211_CONTRACT,
+    "releases/v2.2.0.md": ("Debian 13", "26.04", "24.04", "FULL_SOURCE", "solo-vps-setup", "solo-vps-operator"),
+    "scripts/operator_next.py": ('CLIENT_RELEASE = "v2.2.0"', *V211_CONTRACT["scripts/operator_next.py"][1:]),
+    "skills/solo-vps-setup/scripts/transport.py": (
+        'TAG = "v2.2.0"', *V211_CONTRACT["skills/solo-vps-setup/scripts/transport.py"][1:]),
+    **{f"skills/{name}/SKILL.md": ("v2.2.0", *V211_CONTRACT[f"skills/{name}/SKILL.md"][1:])
+       for name in ("solo-vps-setup", "solo-vps-operator")},
+    **{"docs/command-reference" + suffix + ".md": (
+        '<a id="github-owner"></a>', "1385408074", "smisla-net/solo-vps", "install --tag v2.2.0",
+        "versions --offline") for suffix in ("", ".ru", ".zh")},
+    **{"reviews/v2.2-acceptance" + suffix + ".md": ("V3", "24.04", "26.04", "Debian 13", "trixie-security")
+       for suffix in ("", ".ru", ".zh")},
+    **{"reviews/v2.2-provider" + suffix + ".md": ("V3", "FAILED_HOST_UNITS", "DASHBOARD_READY", "2966ce9")
+       for suffix in ("", ".ru", ".zh")},
+    **{"docs/fit" + suffix + ".md": ("Debian 13", "amd64", "DASHBOARD_READY", "solo-vps.json")
+       for suffix in ("", ".ru", ".zh")},
+    "docs/solo-vps.json": ("solo-vps.fit.v1", "v2.2.0", "5400", "DASHBOARD_READY"),
+    "docs/llms.txt": ("v2.2.0", "solo-vps.json", "docs.solo-vps.smisla.net"),
+    "scripts/maintenance_packages.py": ("trixie-security", "def signed_index(", "def cloud_cache("),
+    "scripts/maintenance_permission.py": ("solo-vps-ubuntu-v1", "solo-vps-debian-v1", "PERMIT_EXPIRED", "ALREADY_ADMITTED"),
+    "experiments/topology/lab/v22_client.py": ("v2.1.1", "v2.2.0", "SIMULATED_IDENTITY", "PUBLISHED_FETCH"),
+    "experiments/topology/lab/v22_agent.py": ("def revision(", "def packaged_skill(", "def pack("),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
@@ -218,6 +242,7 @@ CONTRACTS = {
     "v2.0.0": V20_CONTRACT,
     "v2.1.0": V21_CONTRACT,
     "v2.1.1": V211_CONTRACT,
+    "v2.2.0": V22_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"

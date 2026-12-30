@@ -1,17 +1,17 @@
 # Install with the setup wizard
 
-Use the first session to configure Ubuntu, administrator access and Docker. In the second session install Coolify, register the owner and verify the dashboard over HTTPS. The v2.1.1 wizard stores settings and host inventory outside the checkout.
+Use the first session to configure the operating system, administrator access and Docker. In the second session install Coolify, register the owner and verify the dashboard over HTTPS. The v2.2.0 wizard stores settings and host inventory outside the checkout.
 
-**Verification to date.** An assisted Ubuntu 24.04 installation reached **Dashboard ready** on Coolify 4.7.10 with manual owner registration. The same stage passed on an isolated Ubuntu 26.04 VM with a test account.
+**Test results.** Installation, reboot and recovery on a fresh VM passed on all three amd64 systems. A separate public Debian 13 VPS run verified DNS, HTTPS, sign-in after reboot and a zero-change `make platform` replay. [Measurements and limits](fit.md).
 
 A new panel records CPU and RAM history by default. [Check the charts, pair a sensor and set up S3 backups](charts.md).
 
 ## Prepare
 
-- Use a fresh Ubuntu 26.04 LTS or 24.04 LTS server with systemd, cgroup v2, 2 vCPU, 2 GiB RAM and **30 GiB free on /**. Leave extra space for packages and tools. Keep the provider recovery console available and allow TCP 22, 80 and 443.
+- Use a fresh Ubuntu 26.04 LTS, Ubuntu 24.04 LTS or Debian 13 (amd64) server with systemd, cgroup v2, 2 vCPU, 2 GiB RAM and **30 GiB free on /**. Leave extra space for packages and tools. Keep the provider recovery console available and allow TCP 22, 80 and 443.
 - Use a public IPv4 assigned directly to this server, a dashboard name you control and one unproxied A record. The wizard checks the addresses resolved on the VPS. Hosts behind NAT, multiple addresses for this name, AAAA records and DNS proxies are outside this guided path.
 - Use an existing workstation Ed25519 key or create one using [the administrator key instructions](quick-start.md#human-admin-key). Keep both key files on the workstation until the wizard asks for the public line. Reserve this setup window for one operator.
-- On the VPS as root, place the **reviewed full source for v2.1.1** in an empty `/root/solo-vps`. Use a clean checkout from the official repository at the reviewed commit, or a reviewed source archive. Check the archive digest against your trusted copy before extraction. The launcher bundle alone lacks the roles and Makefile. The wizard checks local source continuity. It cannot establish the origin of an archive.
+- On the VPS as root, place the **reviewed full source for v2.2.0** in an empty `/root/solo-vps`. Use a clean checkout from the official repository at the reviewed commit, or a reviewed source archive. Check the archive digest against your trusted copy before extraction. The launcher bundle alone lacks the roles and Makefile. The wizard checks local source continuity. It cannot establish the origin of an archive.
 
 In the root SSH session, install the prerequisites. If the full source is already in `/root/solo-vps`, continue to step 1 after installing the packages. Otherwise, get it from the official repository.
 
@@ -22,11 +22,11 @@ apt-get update && apt-get install -y --no-install-recommends make git python3 py
 In the same session on the VPS:
 
 ```bash
-git clone --branch v2.1.1 --single-branch https://github.com/smisla-net/solo-vps.git /root/solo-vps &&
+git clone --branch v2.2.0 --single-branch https://github.com/smisla-net/solo-vps.git /root/solo-vps &&
 git -C /root/solo-vps rev-parse HEAD
 ```
 
-Compare the full commit SHA with the one in the [v2.1.1 release notes](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1). Keep the source owned by root and read-only to other users. Keep both project copies unchanged until verification finishes.
+Compare the full commit SHA with the one in the [v2.2.0 release notes](https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0). Keep the source owned by root and read-only to other users. Keep both project copies unchanged until verification finishes.
 
 ## 1. Prepare the server
 
@@ -91,11 +91,13 @@ Reload [http://127.0.0.1:18000](http://127.0.0.1:18000) and register the owner i
 
 <a id="systems-22"></a>
 
-## Testing the 2.2 branch
+## Systems and checks in 2.2
 
-**Use the instructions for the version installed on your server.** The [v2.1.1 setup ZIP](agents.md) targets Ubuntu 24.04 amd64. On Ubuntu 26.04 that release provides the wizard. Version 2.2 has not been published.
+**Follow the instructions for the installed version.** The v2.1.1 setup ZIP supports Ubuntu 24.04 amd64 only. Use the [v2.2.0 skill](agents.md) for all three systems.
 
-The development branch tests a fresh amd64 host running Ubuntu 24.04, Ubuntu 26.04 or Debian 13 (trixie). The wizard checks the release and codename. The installer also checks the native package architecture before changing DNS. A Stable plan must match both the original registration and the running OS.
+On a fresh machine the wizard verifies the release and codename. The skill also checks the native package architecture before changing DNS. Stable requires the recorded and running systems to match. Do not change distributions in place.
+
+If the agent reports `FAILED_HOST_UNITS`, keep your current session open. Check `systemctl --failed`, then `systemctl status` and `journalctl -u` for each affected unit. On [one Debian 13 image](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md) the provider script still requested a DSA key after OpenSSH 10 removed support. Do not clear the failed state just to continue. Ask the provider for a corrected image or diagnose the fault with an administrator. Verify the host fingerprint in the console, a new login and a clean systemd state before retrying.
 
 Debian requires an active `trixie-security` repository. Daily unattended APT updates are limited to that source. Automatic reboot is disabled. Move application data and databases separately. For recovery use the same OS release and the same Coolify version.
 

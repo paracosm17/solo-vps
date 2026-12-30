@@ -37,7 +37,7 @@ EDITIONS = {
             "[разверните приложение и подключите CI/CD](https://docs.solo-vps.smisla.net/ru/operations/first-app/)",
         ),
         (
-            "навык установки и Coolify Stable требуют Ubuntu 24.04 amd64",
+            "навык установки и Coolify Stable доступны на трёх системах amd64",
             "2 vCPU, 2 ГиБ памяти и 30 ГиБ свободного места",
             "одного VPS для приложений",
             "Резервные копии и мониторинг подключаются отдельно",
@@ -64,7 +64,7 @@ EDITIONS = {
             "[Deploy an application and enable CI/CD](https://docs.solo-vps.smisla.net/operations/first-app/)",
         ),
         (
-            "setup skill and Coolify Stable require Ubuntu 24.04 amd64",
+            "setup skill and Coolify Stable are available on all three amd64 systems",
             "2 vCPU, 2 GiB RAM and 30 GiB free disk",
             "one application VPS",
             "Backups and monitoring are optional",
@@ -91,7 +91,7 @@ EDITIONS = {
             "[部署应用并启用 CI/CD](https://docs.solo-vps.smisla.net/zh/operations/first-app/)",
         ),
         (
-            "智能体安装技能和 Coolify Stable 通道仅支持 Ubuntu 24.04 amd64",
+            "智能体安装技能和 Coolify Stable 通道适用于三种 amd64 系统",
             "2 个虚拟 CPU、2 GiB 内存、30 GiB 可用磁盘空间",
             "一台应用服务器",
             "备份和监控按需启用",
@@ -214,7 +214,7 @@ def validate_edition(root: Path, name: str, edition: Readme, targets: set[str]) 
     if ordered != sorted(ordered):
         raise ContractError("README Quick Start must order setup -> apply -> secure -> platform -> verify")
 
-    for phrase in ("Ubuntu 26.04 LTS", "Ubuntu 24.04 LTS", *edition.boundaries):
+    for phrase in ("Ubuntu 26.04 LTS", "Ubuntu 24.04 LTS", "Debian 13", "docs/solo-vps.json", *edition.boundaries):
         if phrase not in readme:
             raise ContractError(f"{name} missing product/safety boundary: {phrase}")
     if readme.index("Ubuntu 26.04 LTS") >= readme.index("Ubuntu 24.04 LTS"):
@@ -245,7 +245,7 @@ def validate_readme(root: Path) -> None:
 
     # Detailed first-install actions belong to the canonical tutorial, not README.
     for phrase in (
-        "fresh **Ubuntu 26.04 LTS** (recommended) or **Ubuntu 24.04 LTS** VPS",
+        "fresh amd64 VPS running **Ubuntu 26.04 LTS** (recommended), **Ubuntu 24.04 LTS** or **Debian 13**",
         "provider's recovery console",
         "SERVER_IP",
         "ADMIN_USER",

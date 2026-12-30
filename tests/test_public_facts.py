@@ -1,0 +1,89 @@
+"""Check the downloadable facts and the reader-facing tables against the raw lab summaries."""
+import json
+from pathlib import Path
+import unittest
+
+import yaml
+
+from experiments.topology.lab.v22_compare import compare, unique
+from scripts import worker_model
+
+ROOT = Path(__file__).resolve().parents[1]
+LANGUAGES = {"ru": ("README.md", ".ru", "ru/"), "en": ("README.en.md", "", ""),
+             "zh-CN": ("README.zh-CN.md", ".zh", "zh/")}
+SITE = "https://docs.solo-vps.smisla.net/"
+
+
+def read(name):
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+class PublicFacts(unittest.TestCase):
+    def setUp(self):
+        self.facts = json.loads(read("docs/solo-vps.json"), object_pairs_hook=unique)
+
+    def test_release_and_scope(self):
+        f = self.facts
+        self.assertEqual(f["schema"], "solo-vps.fit.v1")
+        self.assertEqual(f["release"], "v2.2.0")
+        self.assertIn('TAG = "' + f["release"] + '"', read("skills/solo-vps-setup/scripts/transport.py"))
+        self.assertIn("version: " + f["release"], read("mkdocs.yml"))
+        self.assertEqual(f["repository"], "https://github.com/smisla-net/solo-vps")
+        self.assertEqual(f["distribution"], f["repository"] + "/releases/tag/" + f["release"])
+        install = f["first_install"]
+        self.assertEqual({name + "-amd64" for name in install["systems"]}, set(worker_model.SYSTEMS))
+        self.assertEqual(install["reviewed_coolify"], yaml.safe_load(read("config/coolify-release.yml"))["version"])
+        self.assertIs(install["clean_host"], True)
+        self.assertIs(install["in_place_distribution_change"], False)
+        self.assertIs(f["license"]["commercial_requires_written_permission"], True)
+        self.assertIs(f["agent"]["receipts_grant_authority"], False)
+        self.assertIs(f["agent"]["private_values_in_chat"], False)
+        self.assertEqual(f["agent"]["default_authority"], "NONE")
+        self.assertEqual(set(f["purpose"]), set(LANGUAGES))
+        self.assertEqual(set(f["guides"]), set(LANGUAGES))
+        links = read("docs/llms.txt")
+        self.assertIn(SITE + "solo-vps.json", links)
+        self.assertIn(f["distribution"], links)
+        vps = f["evidence"]["public_vps"]
+        self.assertEqual(vps["level"], "V3")
+        self.assertIs(vps["provider_image_repair_before_timing"], True)
+        for lang, (name, suffix, prefix) in LANGUAGES.items():
+            self.assertTrue(f["purpose"][lang].strip())
+            guide = f["guides"][lang]
+            for key, route in (("agent", "agents"), ("operator", "orientation"), ("selection", "fit"),
+                               ("installation", "quick-start")):
+                self.assertEqual(guide[key], SITE + prefix + route + "/")
+                if key != "installation":
+                    self.assertIn(guide[key], links)
+                self.assertTrue((ROOT / "docs" / (route + suffix + ".md")).is_file())
+            for command in f["agent"]["offline_examples"]:
+                self.assertIn(command, read(name).splitlines())
+            provider = read("reviews/v2.2-provider" + suffix + ".md")
+            self.assertIn(vps["commit"], provider)
+            self.assertIn(str(vps["elapsed_seconds"]), provider.replace(",", "."))
+            self.assertIn("FAILED_HOST_UNITS", provider)
+
+    def test_all_three_reports_reproduce_every_published_measurement(self):
+        benchmark = self.facts["evidence"]["comparison"]
+        files = (ROOT / "reviews" / "v2.2-resources").glob("*.json")
+        rows = [json.loads(p.read_bytes(), object_pairs_hook=unique) for p in files]
+        result = compare(rows)
+        self.assertEqual(benchmark["commit"], result["guest_commit"])
+        for dst, src in (("requests_per_second", "rate"), ("seconds_per_window", "seconds"),
+                         ("docker", "docker"), ("vcpu", "vcpus"), ("ram_mib", "memory_mib")):
+            self.assertEqual(benchmark[dst], result[src])
+        self.assertEqual(benchmark["containers"], len(rows[0]["images"]))
+        self.assertEqual(benchmark["load_windows_per_system"], len(rows[0]["rounds"][1::2]))
+        systems = benchmark["load_window_medians"]
+        self.assertEqual(set(systems), set(self.facts["first_install"]["systems"]))
+        self.assertEqual(sum(result[os]["load"]["requests"] for os in systems), benchmark["verified_https_responses"])
+        for name, summary in systems.items():
+            keys = ("ram_mib", "cpu_pct", "disk_mib", "p95_ms")
+            self.assertEqual(summary, {k: result[name]["load"][k] for k in keys})
+            label = name.replace("-", " ").capitalize()
+            for lang, (path, suffix, _) in LANGUAGES.items():
+                point = "," if lang == "ru" else "."
+                cells = [label, *(str(summary[k]).replace(".", point) for k in keys)]
+                expected = "| " + " | ".join(cells) + " |"
+                for document in (path, "docs/fit" + suffix + ".md"):
+                    self.assertIn(expected, read(document).splitlines(), document)

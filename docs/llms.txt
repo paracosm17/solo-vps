@@ -1,0 +1,34 @@
+# Solo VPS v2.2.0
+
+> Один чистый VPS с Debian или Ubuntu, Coolify и проверяемые действия агента.
+> One fresh Debian or Ubuntu VPS, Coolify and verifiable agent operations.
+> 在全新 Debian 或 Ubuntu VPS 上运行 Coolify，核验智能体执行的操作。
+
+[JSON](https://docs.solo-vps.smisla.net/solo-vps.json) · [GitHub](https://github.com/smisla-net/solo-vps) · [v2.2.0](https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0)
+
+## Русский
+
+Сначала определите роль сервера. Для действующей системы начните с чтения сохранённого ответа. Секреты остаются у владельца. Отчёт не даёт разрешения менять сервер.
+
+- [Требования, замеры и ограничения](https://docs.solo-vps.smisla.net/ru/fit/)
+- [Агент и установка](https://docs.solo-vps.smisla.net/ru/agents/)
+- [Состояние и следующий шаг](https://docs.solo-vps.smisla.net/ru/orientation/)
+- [Лицензия для личного некоммерческого использования](https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSE)
+
+## English
+
+Identify the host role first. For an existing installation, start with a saved response. The owner keeps secrets. Reading a report grants no authority to change the server.
+
+- [Requirements, measurements and limits](https://docs.solo-vps.smisla.net/fit/)
+- [Agents and setup](https://docs.solo-vps.smisla.net/agents/)
+- [State and next step](https://docs.solo-vps.smisla.net/orientation/)
+- [Personal, non-commercial license](https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSE)
+
+## 简体中文
+
+先确认主机角色。对于已有安装，请先读取已保存的响应。密钥由所有者保管。读取报告不会获得更改服务器的权限。
+
+- [要求、测量与限制](https://docs.solo-vps.smisla.net/zh/fit/)
+- [智能体与安装](https://docs.solo-vps.smisla.net/zh/agents/)
+- [状态与下一步](https://docs.solo-vps.smisla.net/zh/orientation/)
+- [个人非商业许可证](https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSE)

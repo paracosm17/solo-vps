@@ -1,6 +1,6 @@
 # Solo VPS agent guide
 
-Solo VPS turns one clean Ubuntu 26.04 VPS (recommended) or Ubuntu 24.04 VPS into a secured Docker/Coolify host with a small operator command surface. Keep one application VPS. For an explicit Mini profile read docs/mini.md and ADR-0010 before work. Never run standalone host writers on a member. A private standby receipt grants no public handoff.
+Solo VPS turns one clean amd64 VPS running Ubuntu 26.04 LTS (recommended), Ubuntu 24.04 LTS or Debian 13 into a secured Docker/Coolify host with a small operator command surface. Keep one application VPS. For an explicit Mini profile read docs/mini.md and ADR-0010 before work. Never run standalone host writers on a member. A private standby receipt grants no public handoff.
 
 ## Sources of truth
 

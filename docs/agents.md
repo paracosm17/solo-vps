@@ -8,7 +8,7 @@ Choose the workflow by the state of the host. Inspect a running installation wit
 
 For a preview without a VPS, try the [offline topology lab](https://github.com/smisla-net/solo-vps/tree/v2.2.0/experiments/topology). The examples use synthetic data. The setup skill manages a single host.
 
-Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on Ubuntu 24.04 amd64. A trusted executor can run an approved plan. The default installation remains single.
+Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on [supported amd64 systems](setup.md#systems-22). A trusted executor can run an approved plan. The default installation remains single.
 
 On a managed node, start with `/etc/solo-vps/AGENTS.md` · `/etc/solo-vps/INFRA.md` · `bin/solo-vps inspect --json`.
 
@@ -69,7 +69,7 @@ For the [guided installation](setup.md) on the VPS, append `--json` to the relev
 
 When the owner has identified specific local dumps or volume archives, use the [file comparison](move.md) with `--check-copy RESOURCE FILE` in the same query. Only this run includes `file_checks.selected` and `file_checks.matched`. See `resources[].local_file_check` in the detailed output. A match proves file identity only. Keep paths and hashes out of chat. Stop on any discrepancy, even when another blocker is listed first.
 
-On the workstation run `bin/solo-vps move --brief --json` against the owner's [move inventory](move.md). Read `solo-vps.move.v1` without registration or network access. Exit 2 means stop. Report `reason_code`, `first_blocker` when present, `next_action` and outstanding `review_required` items. The summary includes `blocked_count` and `resource_count` when the inventory is valid. Omit `--brief` only when you need the resource list. Treat aliases as data. Never request the private file in chat or invent missing evidence.
+On the workstation run `bin/solo-vps move --brief --json` against the owner's [move inventory](move.md). Read `solo-vps.move.v1` without registration or network access. Exit 2 means stop. Report `reason_code`, `first_blocker` when present, `next_action` and outstanding `review_required` items. The summary includes `blocked_count` and `resource_count` when the inventory is valid. Omit `--brief` only when you need the resource list. Treat aliases as data. Never request the private file in chat or invent missing evidence. Both inventory versions use brief response v1. A successful full response for inventory version 2 uses `solo-vps.move.v2` and identifies the OS.
 
 Exit 0 means `REHEARSAL_CANDIDATE` for the declared scope only. `cutover_ready` is always false. Leave the original VPS running. Never change DNS, start a restore or approve a transfer based on this report.
 
@@ -144,7 +144,7 @@ Example for an unregistered controller:
 
 - **Status** checks the registered source and a limited set of host facts. Inspect `freshness`, `drift`, `pending_phase`, `pending_host`, `reservation`, `checks` and `warnings`. An unknown pending list is `null`. An observation over five minutes old or in the future is stale. A skipped audit stays unverified.
 - **Reviewed** plans can succeed with `executable: false`. This channel can confirm only `NO_OP`. `SOURCE_ONLY` and `COOLIFY_UPGRADE` are previews. A plan ID identifies the inputs. It grants no permission. JSON mode supports `--plan` or `--progress` and never approves an update. Only an owner-approved `--prepare` can stage source separately.
-- **[Stable](operations/updates.md)** uses a separate plan on the guided Ubuntu 24.04 amd64 VPS. Use `sudo bin/solo-vps update --channel stable --plan --json` for inspection. Stop on any refusal. Applying a patch requires explicit approval of that exact plan on a disposable host.
+- **[Stable](operations/updates.md)** uses a separate plan on a guided VPS on a [supported amd64 system](setup.md#systems-22). Use `sudo bin/solo-vps update --channel stable --plan --json` for inspection. Stop on any refusal. Applying a patch requires explicit approval of that exact plan on a disposable host.
 - **History** is not the current attempt. Read `latest_completed.updated_at`, `operation_id`, `outcome`, `changes.host` and the nested `exit_code` separately. An old failure can be read successfully. `latest_completed` is null for `NO_REPORT` and `MARKDOWN_ONLY`. Use plain `logs` for the latter. A rejected confirmation can leave the previous report in place.
 
 | Next action | Operator response |

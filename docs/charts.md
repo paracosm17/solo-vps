@@ -1,6 +1,6 @@
 # CPU and RAM in Coolify
 
-On a new Solo VPS v2.1.1 host, open **Servers → your server → Metrics**. After setting up HTTPS, give Sentinel a few minutes to collect the first samples. It stores a sample every 10 seconds and keeps 7 days of history by default. For a server without Docker, add a separate [chart card](#sensor) to the Coolify dashboard.
+On a new Solo VPS v2.2.0 host, open **Servers → your server → Metrics**. After setting up HTTPS, give Sentinel a few minutes to collect the first samples. It stores a sample every 10 seconds and keeps 7 days of history by default. For a server without Docker, add a separate [chart card](#sensor) to the Coolify dashboard.
 
 | What to check | Where to look |
 | --- | --- |
@@ -26,13 +26,13 @@ sudo bin/solo-vps charts local
 
 ## A server without Docker
 
-Experimental profile. The panel host must have completed [guided setup](setup.md) and `verify`. Use local Coolify 4.7.10 or verified Stable 4.7.13 with one owner and one local destination in team 0. Install one sensor on an independent machine without Docker, Solo VPS, Mini or a worker registration. Both machines use Ubuntu 24.04 or 26.04 amd64 with systemd. The sensor needs outbound HTTPS, DNS and accurate time. The panel receives no SSH access to this machine.
+Experimental profile. The panel host must have completed [guided setup](setup.md) and `verify`. Use local Coolify 4.7.10 or verified Stable 4.7.13 with one owner and one local destination in team 0. Install one sensor on an independent machine without Docker, Solo VPS, Mini or a worker registration. Both machines use Ubuntu 26.04, Ubuntu 24.04 or Debian 13 on amd64 with systemd. The sensor needs outbound HTTPS, DNS and accurate time. The panel receives no SSH access to this machine.
 
 **Before approval.** A new project and service change the panel inventory. Check your backups, wait for an empty queue and reserve both machines. The extra service falls outside [`rebuild capture`](rebuild.md). If an external observer is in use, arrange a separate review of the new inventory. Never accept drift automatically. Reserve an unused DNS name resolving only to the panel host's registered address. Check certificate issuance, conflicts and port 443. Keep any existing Access policy for the panel. Use a separate hostname for the charts. This profile requires direct HTTPS without an intermediate sign-in page.
 
 ### 1. Prepare a pair on the owner's workstation
 
-From the reviewed v2.1.1 checkout on Linux, replace `edge` with the node alias and `charts.example.org` with your domain. Use a new directory outside Git for each pair.
+From the reviewed v2.2.0 checkout on Linux, replace `edge` with the node alias and `charts.example.org` with your domain. Use a new directory outside Git for each pair.
 
 ```bash
 umask 077

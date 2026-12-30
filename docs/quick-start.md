@@ -1,6 +1,6 @@
 # Set up the VPS and Coolify
 
-Use the steps on this page to control each stage of installation. You will finish with a verified host and a Coolify dashboard you can sign in to over HTTPS. For a guided terminal session, use the [setup wizard](setup.md). The experimental [agent skill](agents.md) is also available on Ubuntu 24.04 amd64.
+Use the steps on this page to control each stage of installation. You will finish with a verified host and a Coolify dashboard you can sign in to over HTTPS. For a guided terminal session, use the [setup wizard](setup.md). The experimental [agent skill](agents.md) is also available on all three amd64 systems.
 
 Each step tells you where to work. Workstation commands cover Windows PowerShell and Linux/WSL. Make and Ansible run on the VPS.
 
@@ -10,7 +10,7 @@ A new panel records CPU and RAM history by default. [Check the charts, pair a se
 
 ## Before you begin
 
-- A fresh **Ubuntu 26.04 LTS** (recommended) or **Ubuntu 24.04 LTS** VPS with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk**. Allow additional space for your applications and databases.
+- A fresh amd64 VPS running **Ubuntu 26.04 LTS** (recommended), **Ubuntu 24.04 LTS** or **Debian 13** with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk**. Allow additional space for your applications and databases.
 - Initial SSH access as `root` and access to the provider's recovery console. Allow inbound TCP **22, 80 and 443** in your provider's firewall.
 - A workstation with `ssh` and `scp`, access to the Solo VPS source and access to your domain's DNS records.
 
@@ -20,9 +20,9 @@ A new panel records CPU and RAM history by default. [Check the charts, pair a se
 | `ADMIN_USER` | The name for the new Linux administrator. It goes in `admin.user` |
 | `COOLIFY_DOMAIN` | The Coolify dashboard hostname, for example `coolify.example.com` |
 
-**Verification to date.** Clean installs ran on isolated amd64 VMs with both Ubuntu releases. An assisted Ubuntu 24.04 run reached Coolify 4.7.10 over HTTPS with manual owner registration.
+**Test results.** Installation, reboot and recovery on a fresh VM passed on all three amd64 systems. A separate public Debian 13 VPS run verified DNS, HTTPS, sign-in after reboot and a zero-change `make platform` replay. [Measurements and limits](fit.md).
 
-For Debian 13, see the [scope of the 2.2 tests](setup.md#systems-22). The v2.1.1 installation commands below target Ubuntu.
+Check `systemctl --failed` on the VPS before installing. If a unit failed, keep your SSH session open and diagnose it from the provider console. [Handling `FAILED_HOST_UNITS`](setup.md#systems-22).
 
 ## 1. Connect to the fresh server
 
@@ -44,7 +44,7 @@ For Debian 13, see the [scope of the 2.2 tests](setup.md#systems-22). The v2.1.1
 
 For the first connection, compare the SSH fingerprint with the provider console, accept the connection and enter the password supplied by the provider.
 
-You now have an Ubuntu shell. Run the next commands on the VPS.
+Run the next commands in your open SSH session on the VPS.
 
 ## 2. Install the prerequisites and get Solo VPS
 
@@ -56,23 +56,23 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
 The first command refreshes package indexes; the second installs the tools needed to obtain and configure the project.
 
-Use [Solo VPS v2.1.1](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1) on either Ubuntu release. Choose Git or ZIP.
+Use [Solo VPS v2.2.0](https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0). Choose Git or ZIP.
 
 === "Git"
 
     **On the VPS as root:**
 
     ```bash
-    git clone --branch v2.1.1 https://github.com/smisla-net/solo-vps.git solo-vps &&
+    git clone --branch v2.2.0 https://github.com/smisla-net/solo-vps.git solo-vps &&
     cd solo-vps &&
     git rev-parse HEAD
     ```
 
-    Compare all 40 characters on the last line with the commit SHA in the [release notes](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1). Stop if they differ. A detached HEAD notice is expected for a tag.
+    Compare all 40 characters on the last line with the commit SHA in the [release notes](https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0). Stop if they differ. A detached HEAD notice is expected for a tag.
 
 === "ZIP"
 
-    On the workstation save the [v2.1.1 source archive](https://github.com/smisla-net/solo-vps/archive/refs/tags/v2.1.1.zip) as `solo-vps.zip`. It contains a `solo-vps-2.1.1` directory. The separate `solo-vps-setup.zip` contains the agent skill, license texts and a source reference.
+    On the workstation save the [v2.2.0 source archive](https://github.com/smisla-net/solo-vps/archive/refs/tags/v2.2.0.zip) as `solo-vps.zip`. It contains a `solo-vps-2.2.0` directory. The separate `solo-vps-setup.zip` contains the agent skill, license texts and a source reference.
 
     **On the VPS as root:**
 
@@ -103,9 +103,9 @@ Use [Solo VPS v2.1.1](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1
 
     ```bash
     test ! -e /root/solo-vps && test ! -L /root/solo-vps &&
-    test ! -e /root/solo-vps-2.1.1 && test ! -L /root/solo-vps-2.1.1 &&
+    test ! -e /root/solo-vps-2.2.0 && test ! -L /root/solo-vps-2.2.0 &&
     unzip -q /root/solo-vps-upload/solo-vps.zip -d /root &&
-    mv -T /root/solo-vps-2.1.1 /root/solo-vps &&
+    mv -T /root/solo-vps-2.2.0 /root/solo-vps &&
     cd /root/solo-vps && ls Makefile scripts ansible &&
     rm -- /root/solo-vps-upload/solo-vps.zip && rmdir /root/solo-vps-upload
     ```
@@ -348,7 +348,7 @@ make verify
 make audit
 ```
 
-The checks cover Ubuntu and Coolify health, the pinned images and the HTTPS Sentinel endpoint. When they pass, close the tunnel with **Ctrl+C** in its terminal.
+The checks cover host and Coolify health, the pinned images and the HTTPS Sentinel endpoint. When they pass, close the tunnel with **Ctrl+C** in its terminal.
 
 ## What to do next
 

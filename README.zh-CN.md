@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.zh-CN.svg" width="100%" alt="Solo VPS · Ubuntu 与 Coolify"></a>
+  <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.zh-CN.svg" width="100%" alt="Solo VPS · Debian、Ubuntu 与 Coolify"></a>
 </h1>
 
 <p align="center">
@@ -7,12 +7,11 @@
   <a href="README.md">Русский</a> &nbsp;·&nbsp; <a href="README.en.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong>
 </p>
 
-<p align="center"><strong>配置 Ubuntu 服务器，用 Coolify 启动第一个应用。</strong></p>
+<p align="center"><strong>从全新 VPS 开始，通过 HTTPS 访问 Coolify，部署应用、规划更新并演练恢复。</strong></p>
 
 <p align="center">
   <a href="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="仓库持续集成"></a>
   <a href="https://docs.solo-vps.smisla.net/zh/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="英文、俄文和简体中文文档"></a>
-  <a href="https://docs.solo-vps.smisla.net/zh/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Personal%20%2B%20Apache--2.0-455a64" alt="Personal + Apache-2.0 许可证"></a>
 </p>
@@ -23,7 +22,9 @@
   <a href="https://github.com/smisla-net/solo-vps/issues">🐞&nbsp;报告问题</a>
 </p>
 
-通过 HTTPS 面板运行现成的服务、部署 Docker 镜像，或接入 GitHub Actions 构建流程。
+Solo VPS 在你的服务器上配置 SSH、防火墙、Docker 和 Coolify。你可以通过 GitHub Actions 或现成镜像部署应用。操作中断时，智能体可以离线读取已保存的结果，解释原因并建议下一步。
+
+**[Solo VPS 适合你吗？](docs/fit.zh.md)** · [智能体可读数据](docs/solo-vps.json) · [个人非商业用途](LICENSE)
 
 **[Solo VPS v2.2.0](releases/v2.2.0.md)** · [迁移 GitHub 仓库时更新客户端](docs/command-reference.zh.md#github-owner) · [CPU 和内存图表](docs/charts.zh.md) · [让智能体了解各台服务器的职责](docs/orientation.zh.md)
 
@@ -47,6 +48,20 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 </p>
 
 接入第二个工作节点后，Coolify 中会显示三台服务器。入口仍然只负责流量转发。
+
+### 📊 实测结果
+
+在[全新 Debian 13 VPS](reviews/v2.2-provider.zh.md) 上使用 2 个虚拟 CPU 和 4 GiB 内存，**20 分 58 秒**后即可通过公网 HTTPS 访问面板。时间不包括准备 DNS 和修复供应商镜像中的主机密钥生成服务。重启后再次登录，重复执行 `make platform`，六个容器均未重启。
+
+另一次对比共验证了 **5,400 次 HTTPS 响应**。每个系统各用一台虚拟机，配有 4 个虚拟 CPU、3 GiB 内存，八个容器使用相同镜像。下表为三个两分钟窗口的中位数，每秒发出五个请求。
+
+| 系统 | 内存（MiB） | CPU（%） | 磁盘（MiB） | p95（毫秒） |
+| --- | ---: | ---: | ---: | ---: |
+| Ubuntu 26.04 | 1084.7 | 7.889 | 4863.7 | 89.86 |
+| Ubuntu 24.04 | 1032 | 6.229 | 4607.4 | 71.8 |
+| Debian 13 | 1100.1 | 3.552 | 3800.3 | 50.08 |
+
+每次请求都新建 TLS 连接，验证 32 字节的响应，不查询数据库。内存和磁盘覆盖整台虚拟机。物理主机的负载会变化。[方法、数据与复算命令](reviews/v2.2-acceptance.zh.md)。
 
 ### 🧭 接下来做什么
 
@@ -77,15 +92,16 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 | 准备项目 | 要求 |
 | --- | --- |
-| VPS | 全新安装 **Ubuntu 26.04 LTS**（推荐）或 **Ubuntu 24.04 LTS**，至少 **2 个虚拟 CPU、2 GiB 内存、30 GiB 可用磁盘空间**。请为应用预留额外资源 |
+| VPS | 全新安装 **Ubuntu 26.04 LTS**（推荐）、**Ubuntu 24.04 LTS** 或 **Debian 13**，amd64 架构，公网 IPv4。至少 **2 个虚拟 CPU、2 GiB 内存、30 GiB 可用磁盘空间**。请为应用预留额外资源 |
 | 访问权限 | 初始 root SSH 登录权限、服务商的恢复控制台，以及入站 TCP 端口 22、80 和 443 |
 | 工作站 | 支持 SSH 和 SCP 的 Windows PowerShell 或 Linux/WSL |
 | 域名 | 可修改 DNS 记录 |
 
-以下方式**任选其一**。[v2.2.0](releases/v2.2.0.md) 的手动安装和安装向导均支持上述两个 Ubuntu 版本。
+请只选择**一种**安装方式。[v2.2.0](releases/v2.2.0.md) 在以上三个系统上都支持这三种方式。
 
 - **[手动配置 VPS 和 Coolify](https://docs.solo-vps.smisla.net/zh/quick-start/)**。逐条执行命令，按步骤完成配置并验证管理员登录。
 - **[使用安装向导](docs/setup.zh.md)**。按提示在两个 SSH 会话中操作。保持服务商控制台可用，在浏览器中注册首个所有者账户。
+- **[使用智能体安装](docs/agents.zh.md)**。在 Linux 或 WSL 工作站上验证 [v2.2.0 技能 ZIP](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-setup.zip)，准备私有配置文件，只向智能体提供路径。
 
 手动安装时，Make 和 Ansible 在 VPS 上按下列顺序运行。请按指南在各阶段之间切换账户并完成检查。
 
@@ -99,11 +115,9 @@ make setup → make apply → make secure → make platform → make verify
 
 在已注册的 Linux 控制端上，进入已验证的 v2.2.0 源码目录，运行 `bin/solo-vps next` 查看当前状态和上次报告。若操作中断，请保留操作日志，先[检查原因](docs/agents.zh.md)再重试。
 
-默认的 **Reviewed** 通道安装 [Coolify 4.7.10](config/coolify-release.yml)。实验性的**智能体安装技能和 Coolify Stable 通道仅支持 Ubuntu 24.04 amd64**。Stable 仅用于可随时重建的测试主机。[私有虚拟机测试](reviews/2026-12-17-solo-vps-test-lab.md)覆盖了从 4.7.10 到 4.7.11 的补丁升级。如果已对正常运行的 4.7.11 面板执行冷迁移，请核对[恢复管理能力的前提条件](https://docs.solo-vps.smisla.net/zh/move/#recover-management)。
+默认 **Reviewed** 通道安装 [Coolify 4.7.10](config/coolify-release.yml)。实验性的**智能体安装技能和 Coolify Stable 通道适用于三种 amd64 系统**。Stable 仅用于可随时重建的测试主机。[私有虚拟机测试](reviews/v2.2-acceptance.zh.md)覆盖了 4.7.10 → 4.7.11 → 4.7.13 两次升级及中间的恢复流程。
 
-**开发中。** [2.2 分支](docs/setup.zh.md#systems-22)已在运行 Ubuntu 24.04、Ubuntu 26.04 和 Debian 13 的私有 amd64 虚拟机上通过智能体安装、Coolify 更新和恢复测试。两个 Ubuntu 版本都已测试独立工作节点。[测试结果与资源对比](reviews/v2.2-acceptance.zh.md)。现有服务器请继续遵循其已安装版本的要求。
-
-若要用新的测试 VPS 试用安装技能，请[下载 v2.2.0 安装包](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-setup.zip)，然后[验证文件并准备私有配置](docs/agents.zh.md)。只向智能体提供文件路径。使用公网 DNS 的完整 `--apply` 流程仍待验证。
+已有服务器请核对[适用条件](docs/setup.zh.md#systems-22)。未完成的操作应使用原版本继续。迁移已运行的面板后，请核对[恢复管理能力的前提条件](https://docs.solo-vps.smisla.net/zh/move/#recover-management)。
 
 可以先用示例数据运行[离线演示](experiments/topology/README.md)。操作实际部署前，请先核对 [Mini 的要求](https://docs.solo-vps.smisla.net/zh/mini/)。
 

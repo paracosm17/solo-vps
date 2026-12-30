@@ -1,0 +1,139 @@
+{
+  "schema": "solo-vps.fit.v1",
+  "release": "v2.2.0",
+  "repository": "https://github.com/smisla-net/solo-vps",
+  "distribution": "https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0",
+  "purpose": {
+    "ru": "Установить Coolify на чистый VPS, проверить доступ и передать агенту состояние сервера без ключей.",
+    "en": "Install Coolify on a fresh VPS, verify access and give an agent server status without sharing keys.",
+    "zh-CN": "在全新 VPS 上安装 Coolify、验证访问，并在不共享密钥的情况下向智能体提供服务器状态。"
+  },
+  "license": {
+    "terms": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSE",
+    "personal_noncommercial": true,
+    "commercial_requires_written_permission": true,
+    "previous_apache_2_0": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSES/Apache-2.0.txt"
+  },
+  "first_install": {
+    "profile": "single",
+    "architecture": "amd64",
+    "systems": [
+      "ubuntu-26.04",
+      "ubuntu-24.04",
+      "debian-13"
+    ],
+    "default_system": "ubuntu-26.04",
+    "clean_host": true,
+    "dedicated_public_ipv4": true,
+    "provider_recovery_console": true,
+    "bootstrap_ssh_user": "root",
+    "tcp_in": [
+      22,
+      80,
+      443
+    ],
+    "dns_control": true,
+    "min_vcpu": 2,
+    "min_ram_gib": 2,
+    "min_free_disk_gib": 30,
+    "workload_capacity_included": false,
+    "reviewed_coolify": "4.7.10",
+    "methods": [
+      "manual",
+      "setup",
+      "solo-vps-setup"
+    ],
+    "in_place_distribution_change": false,
+    "verified_state": "DASHBOARD_READY"
+  },
+  "agent": {
+    "default_authority": "NONE",
+    "offline_examples": [
+      "bin/solo-vps agent --task worker",
+      "bin/solo-vps nodes demo | bin/solo-vps agent --result -"
+    ],
+    "receipts_grant_authority": false,
+    "setup_skill": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/skills/solo-vps-setup/SKILL.md",
+    "operator_skill": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/skills/solo-vps-operator/SKILL.md",
+    "private_values_in_chat": false,
+    "backup_offsite_requires_configuration": true,
+    "automatic_traffic_cutover": false
+  },
+  "guides": {
+    "ru": {
+      "selection": "https://docs.solo-vps.smisla.net/ru/fit/",
+      "installation": "https://docs.solo-vps.smisla.net/ru/quick-start/",
+      "agent": "https://docs.solo-vps.smisla.net/ru/agents/",
+      "operator": "https://docs.solo-vps.smisla.net/ru/orientation/"
+    },
+    "en": {
+      "selection": "https://docs.solo-vps.smisla.net/fit/",
+      "installation": "https://docs.solo-vps.smisla.net/quick-start/",
+      "agent": "https://docs.solo-vps.smisla.net/agents/",
+      "operator": "https://docs.solo-vps.smisla.net/orientation/"
+    },
+    "zh-CN": {
+      "selection": "https://docs.solo-vps.smisla.net/zh/fit/",
+      "installation": "https://docs.solo-vps.smisla.net/zh/quick-start/",
+      "agent": "https://docs.solo-vps.smisla.net/zh/agents/",
+      "operator": "https://docs.solo-vps.smisla.net/zh/orientation/"
+    }
+  },
+  "evidence": {
+    "public_vps": {
+      "level": "V3",
+      "system": "debian-13",
+      "architecture": "amd64",
+      "commit": "2966ce98135b0129b514cf826697cb535007216d",
+      "vcpu": 2,
+      "ram_gib": 4,
+      "disk_gib": 40,
+      "elapsed_seconds": 1258.3,
+      "public_dns": "preconfigured_A",
+      "https": "Let’s Encrypt",
+      "reboot": true,
+      "provider_image_repair_before_timing": true,
+      "source_selection": "pinned_commit",
+      "platform_replay_changes": 0,
+      "report": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md"
+    },
+    "comparison": {
+      "level": "V3",
+      "commit": "0f7deae3953595ed05dbde967c87aca9789937e5",
+      "hypervisor": "KVM",
+      "guests_per_system": 1,
+      "vcpu": 4,
+      "ram_mib": 3072,
+      "docker": "29.10.2",
+      "containers": 8,
+      "load_windows_per_system": 3,
+      "seconds_per_window": 120,
+      "requests_per_second": 5,
+      "verified_https_responses": 5400,
+      "database_in_request_path": false,
+      "load_window_medians": {
+        "ubuntu-26.04": {
+          "ram_mib": 1084.7,
+          "cpu_pct": 7.889,
+          "disk_mib": 4863.7,
+          "p95_ms": 89.86
+        },
+        "ubuntu-24.04": {
+          "ram_mib": 1032,
+          "cpu_pct": 6.229,
+          "disk_mib": 4607.4,
+          "p95_ms": 71.8
+        },
+        "debian-13": {
+          "ram_mib": 1100.1,
+          "cpu_pct": 3.552,
+          "disk_mib": 3800.3,
+          "p95_ms": 50.08
+        }
+      },
+      "report": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.md",
+      "data": "https://github.com/smisla-net/solo-vps/tree/v2.2.0/reviews/v2.2-resources",
+      "recompute": "python3 -B -m experiments.topology.lab.v22_compare reviews/v2.2-resources/*.json"
+    }
+  }
+}

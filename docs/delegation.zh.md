@@ -1,10 +1,10 @@
 # 委托智能体执行一次安全更新
 
-管理员可以把一组已审查的 Ubuntu 安全更新交给智能体。所有者在离线工作站上对具体请求签名。智能体能启动任务、查看结果并在响应丢失后核对记录，不能选择其他软件包或延长授权。
+管理员可以把一组已审查的 Ubuntu 或 Debian 安全更新交给智能体。所有者在离线工作站上对具体请求签名。智能体能启动任务、查看结果并在响应丢失后核对记录，不能选择其他软件包或延长授权。
 
 ## 适用范围
 
-使用已验证的 **v2.1.1** 完整源码。精简版 CLI 返回 `FULL_SOURCE`。此功能适用于向导安装的 Ubuntu 24.04 amd64 单机，目前为实验功能。它沿用 [Ubuntu 安全更新策略](maintenance.md)，仅支持部分来自可信 `noble-security` 源的候选包。管理员仍需处理其他安全修复。计划使用本地 APT 索引，需自行确认索引时间。
+使用已验证的 **v2.2.0** 完整源码。精简版 CLI 返回 `FULL_SOURCE`。此功能适用于向导安装的 Ubuntu 24.04、Ubuntu 26.04 或 Debian 13（amd64） 单机，目前为实验功能。它沿用 [系统安全更新策略](maintenance.md)，仅支持部分来自可信 `noble-security`、`resolute-security` 或 `trixie-security` 源的候选包。管理员仍需处理其他安全修复。计划使用本地 APT 索引，需自行确认索引时间。
 
 授权不涵盖 Docker、Coolify 更新，重启服务或主机，切换流量或迁移应用。软件包自身的安装脚本可能影响正在运行的服务。Mini 使用[单独的授权流程](mini.md)，不能在其成员上运行单机维护命令。一次只处理一台主机。先用原版本完成未结束的任务。
 
@@ -56,6 +56,8 @@ jq -cS .request "$work/request.json" > "$work/request"
 ```
 
 通过经过身份验证的通道只将生成的 `request` 文件发送到工作站。将 `REQUEST` 设为该文件路径，`SIGNING_KEY` 设为专用私钥路径。核对动作、操作编号、代次、智能体 UID、主机、本次启动标识、执行程序、计划哈希、软件包、前置确认和过期时间。将它们与独立记录对照。签名覆盖包括末尾换行在内的原始字节。不要仅根据智能体提供的请求签名。
+
+签名前请独立核实操作系统。以下命令签署两个 Ubuntu 版本的 `ubuntu.install-security-plan`。Debian 13 的 `debian.install-security-plan` 仅需将 `-n solo-vps-ubuntu-v1` 替换为 `-n solo-vps-debian-v1`。操作与系统不符时请拒绝签名。在 Debian 上，后文的手动 `maintenance` 命令使用 `debian` 代替 `ubuntu`。
 
 ```bash
 jq . "$REQUEST"

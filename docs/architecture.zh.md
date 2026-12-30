@@ -2,7 +2,7 @@
 
 对于由外部团队管理的入口，请[先查看各方提供的快照](existing.md)，保留两份控制器注册记录。
 
-一台 Ubuntu VPS 运行 Docker、Coolify 和应用。管理命令在控制端执行，安装期间 VPS 本身可以充当控制端。所有者需要在独立的工作站上保留登录主机和恢复数据的手段。
+一台使用 Ubuntu 24.04、Ubuntu 26.04 或 Debian 13（amd64） 的 VPS 运行 Docker、Coolify 和应用。管理命令在控制端执行，安装期间 VPS 本身可以充当控制端。所有者需要在独立的工作站上保留登录主机和恢复数据的手段。
 
 普通主机通过 Sentinel 保存 CPU 和内存历史。独立[传感器](charts.md)通过 HTTPS 向专用 Coolify 服务发送成对采样，无权访问 Docker、面板 SSH 或 S3。接收端和本地 Sentinel 分别核验。
 
@@ -12,9 +12,9 @@
 
 ## 基本架构
 
-**[Mini](mini.md)** 在 Ubuntu 24.04 amd64 上为一台应用服务器增加一个独立 HTTPS 入口。可信执行器可以运行已签署的计划。默认仍为单机安装。
+**[Mini](mini.md)** 在 Ubuntu 24.04、Ubuntu 26.04 或 Debian 13（amd64） 上为一台应用服务器增加一个独立 HTTPS 入口。可信执行器可以运行已签署的计划。默认仍为单机安装。
 
-- **Ansible** 配置登录权限、Ubuntu、防火墙和 Docker，并执行主机检查。
+- **Ansible** 配置登录权限、系统、防火墙和 Docker，并执行主机检查。
 - **Coolify** 管理应用、域名、HTTPS、数据库、部署和实时日志。
 - **GitHub Actions** 在 VPS 外构建并测试应用镜像，**GHCR** 存储镜像。
 - **SOPS 和 age** 保护基础设施凭据。**restic 和异地存储** 保护选定的文件。数据库转储和控制面板导出文件分别有自己的恢复流程。
@@ -23,7 +23,7 @@
 
 <a id="v210"></a>
 
-## v2.1.1 首次安装
+## v2.2.0 首次安装
 
 [工作站上的智能体技能](agents.md)在本机读取私有配置文件。服务器端仅接收公开的安装字段，并检查同一份安装历史。在尚未部署应用的主机上，程序按摘要锁定正在运行的代理镜像，并在任务完成前独占共享的操作位置。中断后必须先检查原因。此安装方式无法用于升级已有部署。
 
@@ -44,7 +44,7 @@ Ansible 负责维护带版本号的私有交接记录。只有当目标主机上
 ## 组件关系
 
 ```text
-工作站 ────── SSH / Ansible ─────► Ubuntu VPS
+工作站 ────── SSH / Ansible ─────► Ubuntu 或 Debian VPS
                                   ├─ Docker
 GitHub Actions ──► GHCR ────────► ├─ Coolify ──► 应用和数据库
                                   └─ restic ───► 异地存储
@@ -94,7 +94,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0014`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0014-portable-services.md) | 已采纳 | 在单一写入权限下迁移应用、文件和 PostgreSQL |
 | [`ADR-0015`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0015-maintenance.md) | 已采纳 | 逐项批准更新，保留安装结果并复核运行中的服务。 |
 | [`ADR-0016`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0016-rebuild.md) | 已采纳 | 在隔离状态下从指定的备份恢复一台主机。 |
-| [`ADR-0017`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | 已采纳 | 所有者签署一次 Ubuntu 软件包更新，智能体在授权范围内执行。 |
+| [`ADR-0017`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | 已采纳 | 所有者签署一次 Ubuntu 或 Debian 软件包更新，智能体在授权范围内执行。 |
 | [`ADR-0018`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0018-placement.md) | 已采纳 | 按实测余量、响应时间和所有者提供的价格比较部署位置。 |
 | [`ADR-0019`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0019-receipts.md) | 已采纳 | 在不读取注册信息或恢复作业的情况下解释一份结果。 |
 | [`ADR-0020`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0020-orientation.md) | 已采纳 | 在接触凭据前确定负责人、定位本机指南并选择第一项检查。 |
@@ -104,7 +104,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 
 | ADR | 状态 | 提案 |
 | --- | --- | --- |
-| [`ADR-0022`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0022-host-systems.md) | 提议中 | 执行操作前核对系统，并兼容原有的 Ubuntu 记录。 |
+| [`ADR-0022`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0022-host-systems.md) | 已采纳 | 执行操作前核对系统，并兼容原有的 Ubuntu 记录。 |
 
 ## 信任边界和网络暴露范围
 
@@ -116,7 +116,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 
 ## 当前验证范围
 
-已在 amd64 私有虚拟机上测试 Ubuntu 24.04 和 26.04，包括使用相同操作系统版本的替代主机。在受控冷迁移中验证了 Stable 4.7.11 的管理恢复流程。跨独立服务商的恢复和公网 DNS 切换仍待验证。其余待测内容见 `ROADMAP.md`。
+已在 amd64 私有虚拟机上测试 Ubuntu 24.04、Ubuntu 26.04 和 Debian 13，包括使用相同操作系统版本的替代主机。在受控冷迁移中验证了 Stable 4.7.11 的管理恢复流程。跨独立服务商的恢复和公网 DNS 切换仍待验证。其余待测内容见 `ROADMAP.md`。
 
 ## 如何变更架构
 

@@ -14,8 +14,8 @@ operator → SSH ─────────────────────
 
 ## Prepare both nodes
 
-1. Use **Ubuntu 24.04 amd64** on each node, IPv4 only, SSH 22 and UFW. On a clean application server finish the [wizard](setup.md) first. An existing verified wizard installation uses the same path. v1 requires Reviewed Coolify 4.7.10 and Traefik 3.7.16 pinned by digest. Stop on a mismatch. Do not downgrade a Stable installation. Keep one exact application name with a fixed, non-secret HTTPS health response of at most 64 KiB. Hash the exact body, including its final newline.
-2. Use a trusted Linux checkout of v2.1.1, Python 3.12+, OpenSSH, the project Ansible environment and pinned host keys. On each dedicated entry VPS use the following two stages. Set ROOT and OPS to absolute inventory paths for the same single host with their respective SSH users and verified keys. Set ADMIN to a private YAML file containing the admin mapping below. Replace every example value. Use a separate human key.
+1. Use **Ubuntu 26.04, Ubuntu 24.04 or Debian 13 on amd64** on each node, IPv4 only, SSH 22 and UFW. On a clean application server finish the [wizard](setup.md) first. An existing verified wizard installation uses the same path. Both schemas require Reviewed Coolify 4.7.10 and Traefik 3.7.16 pinned by digest. Stop on a mismatch. Do not downgrade a Stable installation. Keep one exact application name with a fixed, non-secret HTTPS health response of at most 64 KiB. Hash the exact body, including its final newline.
+2. Use a trusted Linux checkout of v2.2.0, Python 3.12+, OpenSSH, the project Ansible environment and pinned host keys. On each dedicated entry VPS use the following two stages. Set ROOT and OPS to absolute inventory paths for the same single host with their respective SSH users and verified keys. Set ADMIN to a private YAML file containing the admin mapping below. Replace every example value. Use a separate human key.
 
 ```yaml
 admin:
@@ -44,7 +44,7 @@ ansible-playbook -i "$OPS" playbooks/ingress.yml -e "@$ADMIN" \
 cd ..
 ```
 
-The entry point uses system HAProxy 2.8 without Docker. Configure the following prerequisites separately.
+Use the system HAProxy package without Docker at the ingress. Match the package series to the host. Ubuntu 24.04 uses 2.8, Ubuntu 26.04 uses 3.2 and Debian 13 uses 3.0. Configure the following prerequisites separately.
 
 - Enable a dedicated wg-quick interface on both ends. Each has one private address, one peer and exactly the other address as AllowedIPs /32. Use separate keys and a UDP port other than 443. Restrict it to the peer.
 - Install a root-owned 0600 PEM chain and matching private key at `/etc/solo-vps/ingress.pem` on the entry point. Use a unique key and a single DNS SAN equal to the app name with more than one hour left. Put the origin trust chain at `/etc/solo-vps/origin-ca.pem`. Use the same CA file on the controller. Verify app HTTPS through the private route first.
@@ -53,6 +53,8 @@ The entry point uses system HAProxy 2.8 without Docker. Configure the following 
 ## Validate the profile
 
 Use absolute paths in a private directory. The executor must own all local input files, including CA files, with mode 0600. Use a separate plain file for each, no links. Replace the placeholders. For each host, obtain the second field of `/etc/ssh/ssh_host_ed25519_key.pub` from its trusted console. It is the base64 public key. Keep private keys on the executor.
+
+The `"schema": 1` example binds every role to Ubuntu 24.04 amd64. For a new profile with another OS, set `"schema": 2`. Add `"system": "debian-13-amd64"` or the matching value `ubuntu-26.04-amd64` or `ubuntu-24.04-amd64` to each machine (`prod`, `ingress` and optional `standby.ingress`). Keep enrolled schemas unchanged. Complete pending maintenance and verify final receipts before enrollment.
 
 ```json
 {

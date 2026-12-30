@@ -653,7 +653,7 @@ validate-readme-contract: ## Validate the M26 public README/Quick Start contract
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(README_CONTRACT_VALIDATOR) .
 
 test-readme-contract: ## Run local positive/negative tests for the M26 README contract
-	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_readme_contract
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest tests.test_readme_contract tests.test_public_facts
 
 validate-architecture-docs: ## Validate M27 architecture boundaries, ADR statuses, and source links
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $(ARCHITECTURE_DOCS_VALIDATOR) .

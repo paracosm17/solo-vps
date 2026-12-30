@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.en.svg" width="100%" alt="Solo VPS · Ubuntu and Coolify"></a>
+  <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.en.svg" width="100%" alt="Solo VPS · Debian, Ubuntu and Coolify"></a>
 </h1>
 
 <p align="center">
@@ -7,12 +7,11 @@
   <a href="README.md">Русский</a> &nbsp;·&nbsp; <strong>English</strong> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-<p align="center"><strong>Set up an Ubuntu server and launch your first app in Coolify.</strong></p>
+<p align="center"><strong>From a fresh VPS to Coolify over HTTPS. Deploy apps, plan updates and rehearse recovery.</strong></p>
 
 <p align="center">
   <a href="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://docs.solo-vps.smisla.net/en/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="Documentation in English, Russian and Simplified Chinese"></a>
-  <a href="https://docs.solo-vps.smisla.net/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Personal%20%2B%20Apache--2.0-455a64" alt="Personal + Apache-2.0 license"></a>
 </p>
@@ -23,7 +22,9 @@
   <a href="https://github.com/smisla-net/solo-vps/issues">🐞&nbsp;Report&nbsp;a&nbsp;bug</a>
 </p>
 
-Use the HTTPS dashboard to run a ready-made service, deploy a Docker image or connect a GitHub Actions build.
+Solo VPS sets up SSH, a firewall, Docker and Coolify on your server. Deploy from GitHub Actions or a prebuilt image. If an operation stops, an agent can read the saved result, explain what happened and suggest the next step offline.
+
+**[Is Solo VPS a good fit?](docs/fit.md)** · [Machine-readable facts](docs/solo-vps.json) · [Personal, non-commercial use](LICENSE)
 
 **[Solo VPS v2.2.0](releases/v2.2.0.md)** · [Update the client across the GitHub move](docs/command-reference.md#github-owner) · [CPU and RAM charts](docs/charts.md) · [Show an agent what each server does](docs/orientation.md)
 
@@ -47,6 +48,20 @@ In this example, Solo VPS finds a controller, a worker, an ingress and a planned
 </p>
 
 After the second worker joins, three servers appear in Coolify. The gateway keeps its traffic role.
+
+### 📊 What we measured
+
+**20 min 58 s to a dashboard over public HTTPS** on a [fresh Debian 13 VPS](reviews/v2.2-provider.md) with 2 vCPU and 4 GiB RAM. DNS preparation and the repair of a host key generator in the provider image were separate. We signed in again after reboot. Repeating `make platform` left all six containers running without a restart.
+
+A separate comparison verified **5,400 HTTPS responses**. Each OS ran on one VM with 4 vCPUs, 3 GiB RAM and the same images for eight containers. The table shows medians across three two-minute windows at five requests per second.
+
+| OS | RAM, MiB | CPU, % | Disk, MiB | p95, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Ubuntu 26.04 | 1084.7 | 7.889 | 4863.7 | 89.86 |
+| Ubuntu 24.04 | 1032 | 6.229 | 4607.4 | 71.8 |
+| Debian 13 | 1100.1 | 3.552 | 3800.3 | 50.08 |
+
+Each request verified 32 bytes over a new TLS connection without a database query. RAM and disk cover the whole VM. Physical host load varied. [Method, data and command to reproduce the table](reviews/v2.2-acceptance.md).
 
 ### 🧭 Choose your next step
 
@@ -77,15 +92,16 @@ Start with **one application VPS**. Solo VPS configures it and Coolify runs your
 
 | Prepare | Requirements |
 | --- | --- |
-| VPS | Fresh **Ubuntu 26.04 LTS** (recommended) or **Ubuntu 24.04 LTS** with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk**. Reserve additional capacity for your workloads |
+| VPS | Fresh **Ubuntu 26.04 LTS** (recommended), **Ubuntu 24.04 LTS** or **Debian 13** on amd64. Public IPv4. At least **2 vCPU, 2 GiB RAM and 30 GiB free disk**. Reserve additional capacity for your workloads |
 | Access | Initial root SSH login, provider's recovery console and incoming TCP ports 22, 80 and 443 |
 | Workstation | Windows PowerShell or Linux/WSL with SSH and SCP |
 | Domain | Permission to update DNS records |
 
-Choose **one** installation path. Both the manual guide and wizard in [v2.2.0](releases/v2.2.0.md) support both Ubuntu releases.
+Choose **one** installation path. [v2.2.0](releases/v2.2.0.md) supports all three methods on the systems listed above.
 
 - **[Set up the VPS and Coolify](https://docs.solo-vps.smisla.net/quick-start/)** to work through the commands yourself. The guide includes the configuration and administrator-login check between stages.
 - **[Use the wizard](docs/setup.md)** for prompts in two SSH sessions. Keep the provider console available. Register the first owner in your browser.
+- **[Install with an agent](docs/agents.md)** on Linux or WSL. Verify the [v2.2.0 skill ZIP](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-setup.zip), prepare a private file on your workstation and share only its path.
 
 The manual route runs Make and Ansible on the VPS in this order. Follow the guide for account switches and checks between commands.
 
@@ -99,11 +115,9 @@ make setup → make apply → make secure → make platform → make verify
 
 On a registered Linux controller, run `bin/solo-vps next` from a verified v2.2.0 checkout. This reads the current state and last report. For an interrupted operation, preserve the journal and [inspect the reason](docs/agents.md) before retrying.
 
-The default **Reviewed** channel installs [Coolify 4.7.10](config/coolify-release.yml). The experimental **setup skill and Coolify Stable require Ubuntu 24.04 amd64**. Use Stable only on disposable hosts. [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) covered the 4.7.10 → 4.7.11 patch. After a cold move of a working 4.7.11 panel, check the [management recovery prerequisites](docs/move.md#recover-management-after-a-cold-move).
+The default **Reviewed** channel installs [Coolify 4.7.10](config/coolify-release.yml). The experimental **setup skill and Coolify Stable are available on all three amd64 systems**. Use Stable only on disposable hosts. [Private VM tests](reviews/v2.2-acceptance.md) covered 4.7.10 → 4.7.11 → 4.7.13 with recovery between upgrades.
 
-**In development.** The [2.2 branch](docs/setup.md#systems-22) passed agent setup, Coolify updates and recovery on private amd64 VMs running Ubuntu 24.04, Ubuntu 26.04 and Debian 13. Separate workers were tested on both Ubuntu releases. [Results and resource comparison](reviews/v2.2-acceptance.md). Follow the requirements for the release installed on your server.
-
-For a new test VPS, [download the v2.2.0 skill](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-setup.zip), [verify it and prepare a private file](docs/agents.md). Share only the file path with the agent. A full `--apply` with public DNS remains unverified.
+For an existing installation, check the [profile limits](docs/setup.md#systems-22). Finish pending operations with their original version. If you have moved a working panel, check the [management recovery prerequisites](docs/move.md#recover-management-after-a-cold-move).
 
 For a quick tour, use the [offline demo](experiments/topology/README.md) with sample data. To operate a deployment, start with the [Mini requirements](https://docs.solo-vps.smisla.net/mini/).
 

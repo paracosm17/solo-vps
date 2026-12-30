@@ -50,7 +50,7 @@ class ReadmeContractTests(unittest.TestCase):
                         following = following.split(next_anchor)[1]
                     self.assertRegex(following, r"^\s*#{2,3} [^\n]+")
                     if "v200" in section:
-                        self.assertIn("v2.1.1", following.strip().splitlines()[0])
+                        self.assertIn("v2.2.0", following.strip().splitlines()[0])
 
     def test_documentation_is_single_origin_and_preserves_revision_verification(self):
         from scripts import docs_site
@@ -166,7 +166,7 @@ class ReadmeContractTests(unittest.TestCase):
             ("README.zh-CN.md", "](docs/rebuild.zh.md)", "](docs/missing.md)"),
             ("README.zh-CN.md", "delivery-flow.zh-CN.svg", "delivery-flow.svg"),
             ("README.en.md", "fleet-en.svg", "fleet-ru.svg"),
-            ("README.md", "make platform", "make other"),
+            ("README.md", "make secure → make platform", "make secure → make other"),
             ("README.zh-CN.md", "bin/solo-vps agent --task worker", "bin/solo-vps agent"),
             ("docs/assets/brand/solo-vps-banner.zh-CN.svg", ">smisla.net</text>", ">Solo VPS</text>"),
         )
@@ -174,7 +174,7 @@ class ReadmeContractTests(unittest.TestCase):
             with self.subTest(name=name, old=old):
                 root = self.make_fixture()
                 self.mutate(root, name, old, new)
-                with self.assertRaises(ContractError):
+                with self.assertRaises(ContractError, msg=f"{name}: {old}"):
                     validate_readme(root)
 
     def test_supported_ubuntu_releases_prioritize_2604(self) -> None:
@@ -204,7 +204,7 @@ class ReadmeContractTests(unittest.TestCase):
         self.mutate(
             root,
             "README.en.md",
-            "setup skill and Coolify Stable require Ubuntu 24.04 amd64",
+            "setup skill and Coolify Stable are available on all three amd64 systems",
             "setup skill and Coolify Stable support both releases",
         )
         with self.assertRaises(ContractError):
@@ -262,7 +262,7 @@ class ReadmeContractTests(unittest.TestCase):
 
     def test_banner_requires_accessible_project_title(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "README.en.md", 'alt="Solo VPS · Ubuntu and Coolify"', 'alt=""')
+        self.mutate(root, "README.en.md", 'alt="Solo VPS · Debian, Ubuntu and Coolify"', 'alt=""')
         with self.assertRaisesRegex(ContractError, "accessible title"):
             validate_readme(root)
 

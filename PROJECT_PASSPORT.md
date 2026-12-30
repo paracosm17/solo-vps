@@ -7,19 +7,19 @@
 > **Owner ideas and open design questions:** [Product backlog](BACKLOG.md).
 > **Engineering process:** [`.agents/skills/solo-vps-project-engineer/SKILL.md`](.agents/skills/solo-vps-project-engineer/SKILL.md).
 
-Solo VPS is an opinionated path from a clean Ubuntu VPS to a small, reproducible application platform for a solo developer operating it directly.
+Solo VPS is an opinionated path from a clean Ubuntu or Debian VPS to a small, reproducible application platform for a solo developer operating it directly.
 
 **2.2 · [ADR-0022](docs/adr/0022-host-systems.md)**
 
-**Русский.** Ubuntu остаётся основным выбором. Для нового одиночного VPS предлагаем также Debian 13 amd64. Допустимые ОС зависят от самой операции. Смена системы требует другой машины и отдельной проверки переноса данных.
+**Русский.** Ubuntu остаётся основным выбором. Для новых узлов также поддерживается Debian 13 amd64. Допустимые ОС зависят от самой операции. Смена системы требует другой машины и отдельной проверки переноса данных.
 
-**English.** Ubuntu remains the default. We propose Debian 13 amd64 as an additional option for a fresh single VPS. Each operation defines its supported systems. Changing systems requires a separate host and independent data migration checks.
+**English.** Ubuntu remains the default. New hosts can also run Debian 13 amd64. Each operation defines its supported systems. Changing systems requires a separate host and independent data migration checks.
 
-**简体中文。** 默认系统仍为 Ubuntu。提议为全新单机 VPS 增加 Debian 13 amd64 选项。每项操作单独规定支持的系统。更换系统需要另一台主机并独立验证数据迁移。
+**简体中文。** 默认系统仍为 Ubuntu。新主机也支持 Debian 13 amd64。每项操作单独规定支持的系统。更换系统需要另一台主机并独立验证数据迁移。
 
 The [topology lab](experiments/topology/README.md) explores splitting HTTPS ingress from the application VPS. Its planner, discovery profiles, recovery fixtures and client switch remain outside the maintained single-host contract. No installation, upgrade or skill opts into a cluster.
 
-The default remains one operator workstation and one Ubuntu VPS. The [v1 profile](docs/adr/0010-mini-and-agent-control.md) adds an opt-in ingress node, bounded agent operation and recovery. One Coolify instance owns the application VPS in either profile. The [Mini contract](docs/mini.md) covers one dedicated TLS ingress, an optional private standby and a trusted executor. The owner retains transport, renewal, traffic transfer, backups and application recovery.
+The default remains one operator workstation and one Ubuntu or Debian VPS. The [v1 profile](docs/adr/0010-mini-and-agent-control.md) adds an opt-in ingress node, bounded agent operation and recovery. One Coolify instance owns the application VPS in either profile. The [Mini contract](docs/mini.md) covers one dedicated TLS ingress, an optional private standby and a trusted executor. The owner retains transport, renewal, traffic transfer, backups and application recovery.
 
 ---
 
@@ -37,7 +37,7 @@ An owner can delegate one security package transaction to a separate local user 
 
 The opt-in recovery profile protects one guided host and its declared Portable services as a single encrypted generation. The trusted controller holds the backup identity and an independently authenticated digest. A distinct empty installation must prove quarantine on a new boot before import. A private recovery retains its reservation. The owner remains responsible for fencing the retired source and authorizing any future public handoff.
 
-The opt-in maintenance workflow uses a full checkout. A separate administrator can select a staged, compatible source for the ordinary CLI registration. The guided host grants one action per plan under the host reservation. Coolify stays under Stable. A narrowly scoped APT transaction covers Docker or a reviewed set of Ubuntu packages. An interrupted installer with ambiguous effects requires operator review.
+The opt-in maintenance workflow uses a full checkout. A separate administrator can select a staged, compatible source for the ordinary CLI registration. The guided host grants one action per plan under the host reservation. Coolify stays under Stable. A narrowly scoped APT transaction covers Docker or a reviewed set of Ubuntu or Debian security packages. An interrupted installer with ambiguous effects requires operator review.
 
 An owner may [transfer a portable service](docs/adr/0014-portable-services.md) over pinned SSH. Coolify supplies both deployments, credentials and identical images. Solo VPS coordinates the opt-in application gate, a dedicated database and uploads during an exclusive outage. The owner controls the public route.
 
@@ -90,7 +90,7 @@ The normal ownership model is:
 ```text
 Windows or Linux workstation
         +
-one Ubuntu VPS
+one Ubuntu or Debian VPS
 ```
 
 A managed external service such as GitHub, GHCR, object storage, or Grafana Cloud does not become another operator-managed compute node.
@@ -129,7 +129,7 @@ Solo VPS is not designed as the default answer for:
 
 **The Ansible project owns the host layer**:
 
-- supported Ubuntu baseline;
+- supported OS baseline;
 - administrator identity, SSH and sudo policy;
 - UFW host-input policy;
 - unattended security updates;
@@ -203,7 +203,7 @@ The **core Quick Start** must not require Tailscale, Grafana/Alloy, error tracki
 
 Required for the normal product path:
 
-- supported Ubuntu VPS;
+- supported Ubuntu or Debian VPS;
 - Ansible host automation;
 - verified non-root administrative access;
 - UFW + unattended security updates;
@@ -395,7 +395,7 @@ Evidence levels are defined in [`ROADMAP.md`](ROADMAP.md) and range from static/
 Before a public alpha is treated as a credible single-VPS platform, the project should have at minimum:
 
 - bounded source CI and real hosted repository evidence;
-- complete fresh-user replay on Ubuntu 26.04 and regression replay on Ubuntu 24.04;
+- complete fresh-user replay on Ubuntu 26.04 and regression replay on Ubuntu 24.04 and Debian 13;
 - second-run idempotency for host automation;
 - external off-site backup plus restore evidence;
 - PostgreSQL logical restore evidence for a stateful example/fixture;

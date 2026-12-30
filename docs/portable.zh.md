@@ -4,9 +4,9 @@
 
 ## 检查兼容性
 
-此实验流程适用于使用[服务模板](https://github.com/smisla-net/solo-vps/blob/v2.1.1/templates/portable/compose.yaml)的应用。现有应用如采用不同布局，请先[清点部署内容](move.md)。现有部署的初次导入、环境变量、路由和后台任务需要单独处理。
+此实验流程适用于使用[服务模板](https://github.com/smisla-net/solo-vps/blob/v2.2.0/templates/portable/compose.yaml)的应用。现有应用如采用不同布局，请先[清点部署内容](move.md)。现有部署的初次导入、环境变量、路由和后台任务需要单独处理。
 
-- 已验证的组合是通过向导安装并更新到 Stable Coolify 4.7.13 的 Ubuntu 24.04 amd64 主机，以及该面板中[已注册](nodes.md)的[工作节点](workers.md)。不适用于 Mini、入口服务器或其他主机配置。分别检查工作节点和面板，先完成所有主机操作。
+- 适用于通过向导安装并更新到 Stable Coolify 4.7.13 的 Ubuntu 24.04、Ubuntu 26.04 或 Debian 13 主机（amd64），以及该面板中[已注册](nodes.md)的[工作节点](workers.md)。不适用于 Mini、入口服务器或其他主机配置。分别检查工作节点和面板，先完成所有主机操作。
 - 只允许一个受信任的前台 Web 进程，UID 和 GID 均为 `10001`。镜像须有 Python 3、`/usr/bin/psql`、只读根文件系统和模板中的两个挂载。`GET http://127.0.0.1:8080/health` 须返回 HTTP 200，正文恰为 `ready`。迁移期间禁止其他写入、公网端口、后台任务、自动迁移及表结构变更。
 - 使用模板中的 PostgreSQL 16、一个非空数据库 `portable`、应用角色 `solo_app`，以及 `public` 中的普通持久表、序列和索引。数据库不超过 96 MiB。自定义格式转储加上传文件、纯文本转储各自不超过 64 MiB。用实际模式演练。附加模式、函数、显式表授权、`plpgsql` 以外的扩展、复制和大对象可能阻止迁移。
 - 上传文件存放在 `/solo/files/data`，设置 `umask 077`。最多 4096 个条目、16 层。只允许 `10001:10001` 所有的普通文件和目录，禁止链接、特殊文件及组或其他用户写入。每台主机最多检查 256 个容器，包括已停止的容器。存储路径不得重叠。
@@ -15,7 +15,7 @@
 
 ## 准备两个服务
 
-各主机均使用已验证的 v2.1.1 完整源码。精简启动器返回 `FULL_SOURCE`。**首次部署**前在源主机上从 root 控制的源码目录执行以下命令。另一台主机的两条命令都改用 `target`。每份计划都有 `plan_id`，审阅后将它赋给相应操作的 `PLAN`。请勿重新初始化已有目录。
+各主机均使用已验证的 v2.2.0 完整源码。精简启动器返回 `FULL_SOURCE`。**首次部署**前在源主机上从 root 控制的源码目录执行以下命令。另一台主机的两条命令都改用 `target`。每份计划都有 `plan_id`，审阅后将它赋给相应操作的 `PLAN`。请勿重新初始化已有目录。
 
 ```bash
 sudo bin/solo-vps migrate init-plan --slot blog --mode source
@@ -33,7 +33,21 @@ mkdir -p "$(dirname "$m")" && mkdir "$m" &&
   install -m 600 templates/portable/profile.json.example "$m/profile.json"
 ```
 
-在 `profile.json` 填入已核实的 IPv4 地址、SSH 端口、从控制台核对的 Ed25519 主机公钥（两列）、Coolify **服务** UUID、目录名和 `age` 公共接收方。解密密钥单独保存。两个镜像均填写运行中 Docker 容器的 `.Image` ID，两台机器必须一致。登录用的 Ed25519 私钥仅在可信控制端保存为 `$m/source`、`$m/target`，权限 `0600`。要求 `ops` 免交互登录和 `sudo -n`。
+在 `profile.json` 填入已核实的 IPv4 地址、SSH 端口、从控制台核对的 Ed25519 主机公钥（两列）、Coolify **服务** UUID、目录名和 `age` 公共接收方。解密密钥单独保存。若两端镜像存储方式相同，请填写两台主机上相同的运行中 Docker 容器 `.Image` ID。登录用的 Ed25519 私钥仅在可信控制端保存为 `$m/source`、`$m/target`，权限 `0600`。要求 `ops` 免交互登录和 `sudo -n`。
+
+示例 `solo-vps.portable.v1` 仅适用于两端都是 Ubuntu 24.04 的情况。新配置请将 `schema` 设为 `solo-vps.portable.v2`，在 `source` 和 `target` 中分别加入 `system`。取值为 `ubuntu-24.04-amd64`、`ubuntu-26.04-amd64` 或 `debian-13-amd64`。冻结写入前核对两台主机的系统。
+
+若一端使用传统 Docker 镜像存储，另一端使用 containerd，请将传统存储的两个 ID 填入顶层 `image` 和 `postgres`，再添加下列同级字段。`side` 指定使用 containerd 的一端（`source` 或 `target`），并填入该端的两个完整 ID。Solo VPS 使用 `ctr` 从本地清单核对镜像配置。仅标签相同无法通过检查。请将已验证的配置与受保护的副本一起保存。仅凭归档无法恢复两个存储中的所有 ID。
+
+```json
+{
+  "containerd": {
+    "side": "source",
+    "image": "sha256:REPLACE_WITH_RUNNING_WEB_IMAGE_ID",
+    "postgres": "sha256:REPLACE_WITH_RUNNING_DATABASE_IMAGE_ID"
+  }
+}
+```
 
 ## 停机期间准备副本
 

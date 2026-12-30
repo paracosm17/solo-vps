@@ -8,7 +8,7 @@
 
 无需租用 VPS 即可试用[离线拓扑规划器](https://github.com/smisla-net/solo-vps/tree/v2.2.0/experiments/topology)。示例使用模拟数据。安装技能仍然只管理一台服务器。
 
-**[Mini](mini.md)** 在 Ubuntu 24.04 amd64 上为一台应用服务器增加一个独立 HTTPS 入口。可信执行器可以运行已签署的计划。默认仍为单机安装。
+**[Mini](mini.md)** 在 [支持的 amd64 系统](setup.md#systems-22) 上为一台应用服务器增加一个独立 HTTPS 入口。可信执行器可以运行已签署的计划。默认仍为单机安装。
 
 在托管节点上先查看 `/etc/solo-vps/AGENTS.md` · `/etc/solo-vps/INFRA.md` · `bin/solo-vps inspect --json`.
 
@@ -69,7 +69,7 @@
 
 当所有者已指定本地数据库转储或卷归档时，在同一次[文件对比查询](move.md)中使用 `--check-copy RESOURCE FILE`。只有本次运行包含 `file_checks.selected` 和 `file_checks.matched`。详细输出参见 `resources[].local_file_check`。匹配只证明文件一致。不要在对话中分享路径和哈希值。遇到任何不一致，请立即停止，即使列表中先显示的是其他阻塞项。
 
-在本地电脑上针对所有者的[迁移清单](move.md)运行 `bin/solo-vps move --brief --json`。读取 `solo-vps.move.v1` 无需注册或联网。退出码为 2 时停止。报告 `reason_code`、存在时的 `first_blocker`、`next_action` 和尚待处理的 `review_required` 项。清单有效时，摘要包含 `blocked_count` 和 `resource_count`。只有在需要资源列表时才省略 `--brief`。别名应当作数据处理。切勿要求用户在对话中提供私有文件，也不要捏造缺失的证据。
+在本地电脑上针对所有者的[迁移清单](move.md)运行 `bin/solo-vps move --brief --json`。读取 `solo-vps.move.v1` 无需注册或联网。退出码为 2 时停止。报告 `reason_code`、存在时的 `first_blocker`、`next_action` 和尚待处理的 `review_required` 项。清单有效时，摘要包含 `blocked_count` 和 `resource_count`。只有在需要资源列表时才省略 `--brief`。别名应当作数据处理。切勿要求用户在对话中提供私有文件，也不要捏造缺失的证据。两版清单的摘要格式均为 v1。版本 2 清单的完整成功响应采用 `solo-vps.move.v2`，并标明操作系统。
 
 退出码 0 只表示申报的范围是 `REHEARSAL_CANDIDATE`。`cutover_ready` 始终为 false。保持原 VPS 运行。切勿依据此报告修改 DNS、开始恢复或批准传输。
 
@@ -144,7 +144,7 @@ Status 通过配置好的连接观测主机。Versions 和计划查询还会从 
 
 - **Status** 检查已注册源码和有限的主机信息。查看 `freshness`、`drift`、`pending_phase`、`pending_host`、`reservation`、`checks` 和 `warnings`。未知的待处理列表为 `null`。超过五分钟或时间戳在未来的观测都视为过期。跳过的审计仍然未验证。
 - **Reviewed** 计划可以成功返回 `executable: false`。此渠道只能确认 `NO_OP`。`SOURCE_ONLY` 和 `COOLIFY_UPGRADE` 均为预览。计划 ID 标识其输入，不代表授权。JSON 模式支持 `--plan` 或 `--progress`，不会批准更新。必须经所有者批准，才能用 `--prepare` 单独暂存源码。
-- **[Stable](operations/updates.md)** 在通过向导安装的 Ubuntu 24.04 amd64 VPS 上使用单独的计划。用 `sudo bin/solo-vps update --channel stable --plan --json` 检查。如被拒绝，立即停止。应用补丁需要在一次性主机上针对该确切计划获得明确批准。
+- **[Stable](operations/updates.md)** 在通过向导安装的 [受支持的 amd64 主机](setup.md#systems-22) 上使用单独的计划。用 `sudo bin/solo-vps update --channel stable --plan --json` 检查。如被拒绝，立即停止。应用补丁需要在一次性主机上针对该确切计划获得明确批准。
 - **History** 记录已完成的历史操作。分别查看 `latest_completed.updated_at`、`operation_id`、`outcome`、`changes.host` 及嵌套的 `exit_code`。查询成功也可能返回过去的失败。遇到 `NO_REPORT` 或 `MARKDOWN_ONLY` 时，`latest_completed` 为 null。对于后者，使用不带格式选项的 `logs`。确认被拒绝时，之前的报告可能仍保留。
 
 | 下一步 | 运维响应 |

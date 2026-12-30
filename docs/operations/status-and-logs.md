@@ -6,7 +6,7 @@ When Coolify or Grafana is unavailable, use these read-only checks from the acti
 
 ## Find the next action
 
-If needed, [register the installation](../command-reference.md#register) first. Run this command from the v2.1.1 checkout on the controller.
+If needed, [register the installation](../command-reference.md#register) first. Run this command from the v2.2.0 checkout on the controller.
 
 ```bash
 bin/solo-vps next
@@ -28,7 +28,7 @@ A verified Stable patch has `reason_code: OK`, `channel: stable` and an empty `d
 export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/state-recovered"
 ```
 
-On the guided Ubuntu 24.04 amd64 path, the check compares the protected Stable record, installation history, manifest, marker and observed Coolify image, including digest and ID. It also checks the images and health of Traefik and Sentinel. On `VERSION_DRIFT`, compare the images and marker. On `CHECKS_INCOMPLETE`, check container health. For unfinished work, inspect the [recorded phase](updates.md). Use `make audit` for the security audit.
+On the guided Ubuntu 24.04, Ubuntu 26.04 or Debian 13 (amd64) path, the check compares the protected Stable record, installation history, manifest, marker and observed Coolify image, including digest and ID. It also checks the images and health of Traefik and Sentinel. On `VERSION_DRIFT`, compare the images and marker. On `CHECKS_INCOMPLETE`, check container health. For unfinished work, inspect the [recorded phase](updates.md). Use `make audit` for the security audit.
 
 ## Find a container and read recent output
 

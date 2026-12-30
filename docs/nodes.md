@@ -2,7 +2,7 @@
 
 For a clean dedicated host, follow [Prepare a deployment worker](workers.md). Use the private listener port from that profile when entering the worker below. Continue with this page if your host already meets the prerequisites.
 
-Use the **full v2.1.1 source** on Linux. The installed launcher returns `FULL_SOURCE`. This experiment adds prepared application servers to one Coolify 4.7.13 team. A single controller runs the panel. Each group describes placement. The operator owns isolation, scheduling and availability. Keep [observation](existing.md) separate.
+Use the **full v2.2.0 source** on Linux. The installed launcher returns `FULL_SOURCE`. This experiment adds prepared application servers to one Coolify 4.7.13 team. A single controller runs the panel. Each group describes placement. The operator owns isolation, scheduling and availability. Keep [observation](existing.md) separate.
 
 ## Inspect groups offline
 
@@ -42,7 +42,7 @@ Run `bin/solo-vps nodes list --state "$d"` for the local declaration. `UNCHECKED
 
 Only `demo` and `list` work offline. Other commands require a trusted operator with existing Docker access on the panel host. The client resolves the running `coolify` container through the local Docker socket and sends the token over standard input to that exact container. The API request stays on `127.0.0.1:8080` inside its network namespace. Keep Docker, the container and its administrators trusted. Never grant these privileges to an agent. Before registration verify `SSH_HOST_KEY_CHECKING=enforce`. This global change can affect every existing server. Rehearse it separately. The CLI leaves it unchanged.
 
-1. Test backup and recovery. Prepare a dedicated Ubuntu 24.04 amd64 host with Docker, Compose, git, curl and jq. Verify private routing from the panel, directory permissions, closed private ports, placement policy and independent rescue access. Add a dedicated SSH key in Coolify and allow it root access only to this worker from the panel network. Keep personal keys separate.
+1. Test backup and recovery. Prepare a dedicated [amd64 worker](workers.md) with Docker, Compose, git, curl and jq. Verify private routing from the panel, directory permissions, closed private ports, placement policy and independent rescue access. Add a dedicated SSH key in Coolify and allow it root access only to this worker from the panel network. Keep personal keys separate.
 2. Before enabling the API, confirm external denial across every tunnel and proxy. For 4.7.13, store a short-lived read/write token without sensitive read, deploy or delete in `$d/api-token` (0600). Use one OS account and one directory consistently. Stay with `list` when isolation is uncertain.
 3. Replace the planned `apps` entry with the following template. Supply the real private IPv4 address and the **public** host key without its comment. `prepared_until` is the owner's readiness attestation, a Unix timestamp up to 900 seconds ahead. Zero blocks creation. Choose the intended group.
 
@@ -67,7 +67,7 @@ For Coolify to validate the worker over SSH, include `--validate` on **both** pl
 
 ## Add a second worker
 
-Start with a registered `apps` worker in the blue group and an unused `future` declaration in green. In the [2.0 lab](https://github.com/smisla-net/solo-vps/blob/v2.1.1/reviews/v2.0-acceptance.md), both groups shared **one** Coolify 4.7.13 panel. Each worker had its own private link, host key and deployment key.
+Start with a registered `apps` worker in the blue group and an unused `future` declaration in green. In the [2.0 lab](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.0-acceptance.md), both groups shared **one** Coolify 4.7.13 panel. Each worker had its own private link, host key and deployment key.
 
 ![Coolify manages primary, apps and future. The front gateway is recorded only in Solo VPS.](assets/brand/fleet-en.svg)
 

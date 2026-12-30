@@ -1,8 +1,8 @@
 # Recover from a lost VPS
 
-If the old VPS is still reachable, [inventory its backups, images and volumes](move.md) while you can fill any gaps. If the server is lost, use a fresh Ubuntu LTS replacement on the same Ubuntu LTS release, with the exact reviewed Solo VPS source and Coolify version recorded with the backup.
+If the old VPS is still reachable, [inventory its backups, images and volumes](move.md) while you can fill any gaps. If the server is lost, use a fresh replacement on the same distribution and release, with the exact reviewed Solo VPS source and Coolify version recorded with the backup.
 
-The private VM exercises recovered the panel, a sample database and a file on replacements with Ubuntu 24.04 and Ubuntu 26.04. Each used the same Ubuntu release as its source and private HTTPS. Public traffic cutover and cross-release recovery require their own rehearsal.
+The private VM exercises recovered the panel, a sample database and a file on replacements with Ubuntu 24.04, Ubuntu 26.04 and Debian 13. Each used the same OS release as its source and private HTTPS. Public traffic cutover and cross-release recovery require their own rehearsal.
 
 The [2.2 tests](setup.md#systems-22) use the same OS release and Coolify version on both VMs. This scenario excludes cross-distribution restores and adoption of a running panel with `recover-management`.
 
@@ -11,7 +11,7 @@ The [2.2 tests](setup.md#systems-22) use the same OS release and Coolify version
 ```text
 old VPS lost
 ↓
-fresh replacement with the same Ubuntu LTS release
+fresh replacement with the same distribution and release
 ↓
 restore Solo VPS operator inputs
 ↓
@@ -66,7 +66,7 @@ An export can include non-secret config, public SOPS policy, encrypted bundles a
 
 ## 2. Prepare the replacement VPS
 
-Provision Ubuntu 26.04 or Ubuntu 24.04, matching the original host. Before restoring data, keep public traffic and any deployment jobs pointed away from the new host.
+Provision Ubuntu 26.04, Ubuntu 24.04 or Debian 13, matching the original host. Before restoring data, keep public traffic and any deployment jobs pointed away from the new host.
 
 On the new VPS, prepare the work directory and extract the verified kit into the external data directory. The command refuses to overwrite existing files. Use the same `SOLO_VPS_DATA_DIR` for extraction and subsequent setup when using a custom data directory.
 

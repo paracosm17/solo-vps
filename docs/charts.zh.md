@@ -1,6 +1,6 @@
 # 在 Coolify 中查看 CPU 与内存
 
-在新安装 Solo VPS v2.1.1 的主机上，打开 **Servers → 目标服务器 → Metrics**。配置 HTTPS 后，请等待几分钟，让 Sentinel 收集首批数据。默认每 10 秒采样一次，保留 7 天历史。对于未安装 Docker 的服务器，可以在 Coolify 首页添加一张[独立的图表卡片](#sensor)。
+在新安装 Solo VPS v2.2.0 的主机上，打开 **Servers → 目标服务器 → Metrics**。配置 HTTPS 后，请等待几分钟，让 Sentinel 收集首批数据。默认每 10 秒采样一次，保留 7 天历史。对于未安装 Docker 的服务器，可以在 Coolify 首页添加一张[独立的图表卡片](#sensor)。
 
 | 想检查的内容 | 查看位置 |
 | --- | --- |
@@ -26,13 +26,13 @@ sudo bin/solo-vps charts local
 
 ## 未安装 Docker 的服务器
 
-实验性配置。面板主机必须完成[向导安装](setup.md)和 `verify`。请使用本机 Coolify 4.7.10 或已验证的 Stable 4.7.13，团队 0 中只有一个所有者和一个本机部署目标。每台独立主机安装一个采集器，主机上不能有 Docker、Solo VPS、Mini 或 worker 注册。两台主机均需使用带 systemd 的 Ubuntu 24.04 或 26.04 amd64。采集器需要出站 HTTPS、DNS 和准确的时钟。面板不会获得该主机的 SSH 权限。
+实验性配置。面板主机必须完成[向导安装](setup.md)和 `verify`。请使用本机 Coolify 4.7.10 或已验证的 Stable 4.7.13，团队 0 中只有一个所有者和一个本机部署目标。每台独立主机安装一个采集器，主机上不能有 Docker、Solo VPS、Mini 或 worker 注册。两台主机均需使用带 systemd 的 Ubuntu 26.04、Ubuntu 24.04 或 Debian 13（amd64）。采集器需要出站 HTTPS、DNS 和准确的时钟。面板不会获得该主机的 SSH 权限。
 
 **批准前。** 新项目和服务会改变面板清单。请先确认备份和空队列，独占两台机器的操作窗口。增加服务后会超出 [`rebuild capture`](rebuild.md) 的适用范围。如有外部观察器，请预先安排新清单的独立审核，切勿自动接受偏差。预留一个只解析到面板主机已注册地址的空闲域名。检查证书签发、域名冲突和 443 端口。保留面板原有的 Access 策略。图表使用独立域名，该配置要求 HTTPS 直连，中间不能有登录页面。
 
 ### 1. 在所有者的工作站上配对
 
-在 Linux 上使用已验证的 v2.1.1 源码，将 `edge` 换成节点短名，将 `charts.example.org` 换成自己的域名。每一对都要在 Git 目录之外创建新目录。
+在 Linux 上使用已验证的 v2.2.0 源码，将 `edge` 换成节点短名，将 `charts.example.org` 换成自己的域名。每一对都要在 Git 目录之外创建新目录。
 
 ```bash
 umask 077
