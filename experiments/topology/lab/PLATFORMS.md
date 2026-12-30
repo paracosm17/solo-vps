@@ -100,7 +100,45 @@ fi
 platform_step destroy
 ```
 
-## 4. Уборка · Cleanup · 清理
+## 4. Замена рабочего узла · Worker replacement · 替换工作节点
+
+- **RU.** Сначала удалите одиночную ВМ. Для пары нужны свободные локальные порты 28220, 28221, 28440 и 28441, место для двух дисков и запас ОЗУ сверх 4 608 МиБ. Панель на Ubuntu 26.04 обновляется с 4.7.10 до 4.7.13 через 4.7.11. За ней подключается чистый worker на Ubuntu 24.04 с прежним профилем v1. В этой паре `edge` означает рабочий узел. Никогда не запускайте эти шаги на шлюзе.
+- **EN.** Destroy the single guest first. Reserve local ports 28220, 28221, 28440 and 28441, two disks and memory headroom above 4,608 MiB. Upgrade the Ubuntu 26.04 panel from 4.7.10 through 4.7.11 to 4.7.13. Then enroll a clean Ubuntu 24.04 worker with the original v1 profile. In this pair `edge` is the worker. Never use these steps on a gateway.
+- **简体中文。** 先销毁单机测试虚拟机。预留本地端口 28220、28221、28440 和 28441、两块磁盘的空间以及超过 4,608 MiB 的额外内存余量。将 Ubuntu 26.04 上的面板从 4.7.10 经 4.7.11 升级到 4.7.13，再用原来的 v1 配置注册一台全新的 Ubuntu 24.04 工作节点。在这组测试中 `edge` 表示工作节点。禁止在网关上执行。
+
+```bash
+cd "$LAB/src/experiments/topology/lab"
+export SOLO_LAB_SMALL_PAIR=1 ANSIBLE_PLAYBOOK="$LAB/env/bin/ansible-playbook"
+python -Bu v22_pair.py boot panel patch11 patch13
+python -Bu nodes_pair.py copy note outage strict
+python -Bu v22_pair.py original
+python -Bu v13_worker.py prepare
+python -Bu v13_fault.py interstage harden
+python -Bu v13_network.py keys login active source volume publication
+python -Bu v13_fault.py override before after ack
+python -Bu v13_accept.py legacy worker workload
+python -Bu v13_accept.py copy refresh drain
+```
+
+- **RU.** Сверьте результаты приложения, панели и копии по [сценарию worker](NODES.md). Дождитесь истечения допуска регистрации и подтвердите отсутствие прежней записи и приложения в панели. Следующий блок удаляет остатки тестовой нагрузки и уничтожает старую ВМ после вывода из эксплуатации. Замена получает новое имя, ключи и профиль v2 для Ubuntu 26.04. На обеих машинах проверяется отказ при неверной ОС до выдачи разрешения на запись.
+- **EN.** Check the application, panel and backup results against the [worker exercise](NODES.md). Wait for the enrollment window to expire and confirm that the old registration and application are absent in the panel. The next block removes residual test workloads and destroys the retired guest. The replacement uses a distinct name, new keys and a v2 profile for Ubuntu 26.04. Both workers must refuse an OS mismatch before acquiring a write reservation.
+- **简体中文。** 按照[工作节点验证流程](NODES.md)核对应用、面板和备份结果。等待注册授权过期，并确认面板中已无原注册记录及应用。下一组命令会清理剩余测试负载并销毁已退役的虚拟机。新主机采用独立名称、新密钥和适用于 Ubuntu 26.04 的 v2 配置。两台工作节点都应在取得写入预留之前拒绝不匹配的操作系统。
+
+```bash
+python -Bu v13_accept.py refresh absent finish-drain
+python -Bu v13_worker.py reboot retire reboot
+python -Bu v13_network.py denied
+python -Bu v22_pair.py replace replacement
+python -Bu v13_worker.py prepare
+python -Bu v13_fault.py interstage harden
+python -Bu v13_network.py keys login active source volume publication
+python -Bu v13_fault.py override before after ack
+python -Bu v13_accept.py stale legacy replacement workload
+python -Bu pair.py destroy
+cd "$LAB/src"
+```
+
+## 5. Уборка · Cleanup · 清理
 
 - **RU.** Сверьте `results/*/lab.jsonl`, `resources.json` и контрольные суммы копий. Закройте свою ВМ через `platform_step destroy`. Для отдельного стенда worker используйте его [порядок удаления](README.md). После остановки всех гостей сверьте индекс и имя TAP по [инструкции](../../../docs/testing.md#solo-vps-test-lab), удалите только свой интерфейс. Сохраните обезличенные итоги, удалите собственные временные файлы и тестовые ключи. Проверьте место повторно.
 - **EN.** Verify `results/*/lab.jsonl`, `resources.json` and the backup checksums. Stop your VM with `platform_step destroy`. Use the [pair cleanup procedure](README.md) for the separate worker lab. With all guests stopped, verify the TAP index and alias in the [guide](../../../docs/testing.md#solo-vps-test-lab) and remove only your interface. Keep sanitized results and delete your own temporary files and test keys. Recheck disk usage.

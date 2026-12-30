@@ -42,6 +42,10 @@ Keep the root login key at `$w/bootstrap` and a dedicated automation key at `$w/
 }
 ```
 
+**Development branch.** Published version 2.1.1 only reads `solo-vps.worker.v1` for Ubuntu 24.04 amd64. Keep that format on existing workers. Complete pending operations with their original source version.
+
+To test a **new, clean machine** with a verified development checkout, change `schema` in the example to `solo-vps.worker.v2` and add the top-level field `"system": "ubuntu-26.04-amd64"` or `"system": "ubuntu-24.04-amd64"` to match the installed OS. Both the schema and the OS are part of the membership fingerprint and plan. Stop before preparation if the OS differs. For a replacement, use a distinct name, new keys and the retirement procedure below.
+
 ## Prepare and secure
 
 Run each command separately. Assign the returned `plan_id` to the corresponding shell variable only after reviewing that action on the intended machine. `--exclusive` and `--console` confirm your checks. The plan does not grant permission.
