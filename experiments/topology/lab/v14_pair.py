@@ -55,9 +55,39 @@ def images(*, standalone=False):
     if standalone:
         return image
     guest("edge", "gzip -d | docker load", image)
-    proof = [guest(node, f"docker image inspect --format '{{{{.Id}}}}' {IMAGE} {PG}").stdout for node in NODES]
-    need(proof[0] == proof[1] and len(proof[0].splitlines()) == 2, "image identity mismatch")
-    print("PASS exact application and PostgreSQL image IDs")
+    image_pins(*NODES)
+
+
+def image_pins(left, right):
+    """Derive both pins independently of the move reader, from the disposable guests only."""
+    import hashlib
+    rows = [json.loads(guest(n, f"docker image inspect {IMAGE} {PG}").stdout) for n in (left, right)]
+    need(all(len(v) == 2 for v in rows), "image count")
+    ids = [dict(image=app["Id"], postgres=db["Id"]) for app, db in rows]
+    if ids[0] == ids[1]:
+        print("PASS exact application and PostgreSQL image IDs")
+        return ids[0]
+    modern, = [i for i in range(2) if all(v.get("Descriptor") for v in rows[i])]
+    old = 1 - modern
+    host = (left, right)[modern]
+
+    def blob(ref):
+        need(re.fullmatch("sha256:[0-9a-f]{64}", ref), "digest")
+        raw = guest(host, "ctr --address /run/containerd/containerd.sock --namespace moby content get " + ref).stdout
+        need("sha256:" + hashlib.sha256(raw).hexdigest() == ref, "exact local content")
+        return json.loads(raw)
+
+    for pinned, classic in zip(rows[modern], rows[old]):
+        manifest = blob(pinned["Id"])
+        if "manifests" in manifest:
+            candidate, = [v for v in manifest["manifests"] if v.get("platform", {}).get("os") == "linux"
+                          and v["platform"].get("architecture") == "amd64"]
+            manifest = blob(candidate["digest"])
+        need(not classic.get("Descriptor") and classic["Id"] == manifest["config"]["digest"]
+             and classic["RootFS"]["Layers"] == pinned["RootFS"]["Layers"] == blob(classic["Id"])["rootfs"]["diff_ids"],
+             "config or layers differ")
+    print("PASS exact Docker IDs, configuration bytes and layer IDs across stores")
+    return dict(ids[old], containerd=dict(ids[modern], side=("source", "target")[modern]))
 
 
 
@@ -137,8 +167,7 @@ def config(left="prod", right="edge", start="notes", end="notes", state=STATE):
     if not identity.exists():
         sp.run(["age-keygen", "-o", identity], capture_output=True, check=True)
     recipient = sp.check_output(["age-keygen", "-y", identity], text=True).strip()
-    app, database = guest(left, f"docker image inspect --format '{{{{.Id}}}}' {IMAGE} {PG}").stdout.decode().split()
-    spec = dict(schema=portable.PROFILE, app="notes", image=app, postgres=database, recipient=recipient)
+    spec = dict(schema=portable.PROFILE, app="notes", recipient=recipient, **image_pins(left, right))
     for side, name, slot in [("source", left, start), ("target", right, end)]:
         work = p.lab.owned(p.work(name))
         row = json.loads((work / ("service-" + physical(slot))).read_bytes())
@@ -151,7 +180,7 @@ def config(left="prod", right="edge", start="notes", end="notes", state=STATE):
         system = os_name.stdout.decode().strip()
         need(system in worker_model.SYSTEMS, "guest system")
         spec[side] = dict(row, host="127.0.0.1", port=p.port(name), ssh_host_key=public, system=system)
-    if all(spec[side]["system"] == "ubuntu-24.04-amd64" for side in ("source", "target")):
+    if "containerd" not in spec and all(spec[side]["system"] == "ubuntu-24.04-amd64" for side in ("source", "target")):
         spec["schema"] = portable.FORMAT
         for side in ("source", "target"):
             del spec[side]["system"]
@@ -249,4 +278,4 @@ def stop_obsolete():
 
 if __name__ == "__main__":
     for step in sys.argv[1:]:
-        {"images": images, "copy": load_tools, "init": provision, "isolate": isolate, "deploy": deploy, "ready": wait_ready, "restart": restart, "config": config, "plans": plans, "rehearse": rehearsal, "old": stop_obsolete}[step]()
+        {"images": images, "pins": lambda: image_pins(*NODES), "copy": load_tools, "init": provision, "isolate": isolate, "deploy": deploy, "ready": wait_ready, "restart": restart, "config": config, "plans": plans, "rehearse": rehearsal, "old": stop_obsolete}[step]()

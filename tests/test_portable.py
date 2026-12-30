@@ -94,6 +94,62 @@ class TransferTests(unittest.TestCase):
         with self.assertRaises(Stop):
             model.profile(example(), True)
 
+    def test_two_stores_verify_the_pinned_index_manifest_and_config(self):
+        svc = target.service
+        blobs = {}
+
+        def blob(data):
+            raw = encode(data)
+            ref = "sha256:" + digest(raw)
+            blobs[ref] = raw
+            return ref
+
+        config_id = blob(dict(os="linux", architecture="amd64"))
+        manifest = blob(dict(schemaVersion=2, mediaType=svc.MANIFEST[0],
+                             config=dict(mediaType=svc.CONFIG[0], digest=config_id)))
+        selected = dict(mediaType=svc.MANIFEST[0], digest=manifest, platform=dict(os="linux", architecture="amd64"))
+        index = blob(dict(schemaVersion=2, mediaType=svc.INDEX[0], manifests=[selected]))
+        pins = dict(side="source", image=index, postgres="sha256:" + "3" * 64)
+        doc = dict(example(), image=config_id, containerd=pins)
+        with self.assertRaisesRegex(Stop, "IMAGE_ID"):
+            model.profile(doc, False)
+        doc["schema"] = model.PROFILE
+        for role in ("source", "target"):
+            doc[role]["system"] = "debian-13-amd64"
+        for bad in (None, {}, dict(pins, tag="latest"), dict(pins, side="both"),
+                    dict(pins, image=config_id), dict(pins, postgres=None), dict(pins, image="short")):
+            with self.subTest(bad=bad), self.assertRaisesRegex(Stop, "IMAGE_ID"):
+                model.profile(dict(doc, containerd=bad), False)
+        model.profile(doc, False)
+        classic = dict(Image=config_id)
+        modern = dict(Image=index, ImageManifestDescriptor=selected)
+        with patch.object(svc, "run", side_effect=lambda *args, **kw: blobs[args[-1]]) as read:
+            svc.image_match(classic, doc, doc["target"], "image")
+            read.assert_not_called()
+            svc.image_match(modern, doc, doc["source"], "image")
+            self.assertEqual([call.args[-1] for call in read.call_args_list], [index, manifest, config_id])
+            self.assertEqual(read.call_args.args[:5],
+                             ("/usr/bin/ctr", "--address", "/run/containerd/containerd.sock", "--namespace", "moby"))
+            direct = dict(doc, containerd=dict(pins, side="target", image=manifest))
+            svc.image_match(dict(modern, Image=manifest), direct, direct["target"], "image")
+            svc.image_match(classic, direct, direct["source"], "image")
+            for other in (classic, dict(modern, Image=manifest), dict(modern, ImageManifestDescriptor=None),
+                          dict(modern, ImageManifestDescriptor=dict(selected, digest=config_id))):
+                with self.assertRaisesRegex(Stop, "IMAGE_OR_RUNTIME"):
+                    svc.image_match(other, doc, doc["source"], "image")
+            for duplicate in ([selected, selected], [dict(selected, platform=dict(os="linux", architecture="arm64"))]):
+                wrong = blob(dict(schemaVersion=2, mediaType=svc.INDEX[0], manifests=duplicate))
+                with self.assertRaisesRegex(Stop, "IMAGE_OR_RUNTIME"):
+                    svc.image_match(dict(modern, Image=wrong), dict(doc, containerd=dict(pins, image=wrong)),
+                                    doc["source"], "image")
+            with self.assertRaisesRegex(Stop, "IMAGE_OR_RUNTIME"):
+                svc.image_match(modern, dict(doc, image=example()["image"]), doc["source"], "image")
+            with self.assertRaisesRegex(Stop, "IMAGE_OR_RUNTIME"):
+                svc.image_match(modern, example(), doc["source"], "image")
+            for ref in (index, manifest, config_id):
+                with patch.dict(blobs, {ref: blobs[ref] + b" "}), self.assertRaisesRegex(Stop, "IMAGE_OR_RUNTIME"):
+                    svc.image_match(modern, doc, doc["source"], "image")
+
     def test_explicit_systems_change_the_approval_and_never_relax_v1(self):
         stored = example()
         self.assertEqual(model.system(stored, "source"), "ubuntu-24.04-amd64")

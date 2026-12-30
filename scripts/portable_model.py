@@ -29,8 +29,14 @@ def system(doc, side):
 
 def profile(doc, lab):
     require(isinstance(doc, dict) and doc.get("schema") in (FORMAT, PROFILE)
-            and set(doc) == {"schema", "app", "image", "postgres", "recipient", "source", "target"}
+            and set(doc) - {"containerd"} == {"schema", "app", "image", "postgres", "recipient", "source", "target"}
             and ID.fullmatch(doc["app"]), "MOVE_PROFILE")
+    images = [doc]
+    if "containerd" in doc:
+        pins = doc["containerd"]
+        require(doc["schema"] == PROFILE and type(pins) is dict and set(pins) == {"side", "image", "postgres"}
+                and pins["side"] in ("source", "target"), "IMAGE_ID")
+        images.append(pins)
     for name in ("source", "target"):
         endpoint = doc[name]
         fields = {"host", "port", "ssh_host_key", "service", "slot"}
@@ -49,8 +55,9 @@ def profile(doc, lab):
     first, second = doc["source"], doc["target"]
     require(first["ssh_host_key"] != second["ssh_host_key"] and first["service"] != second["service"]
             and (first["host"], first["port"]) != (second["host"], second["port"]), "DISTINCT_HOSTS_REQUIRED")
-    require(all(re.fullmatch("sha256:[a-f0-9]{64}", doc[k]) for k in ("image", "postgres"))
-            and doc["image"] != doc["postgres"], "IMAGE_ID")
+    ids = [row[k] for row in images for k in ("image", "postgres")]
+    require(all(isinstance(value, str) and re.fullmatch("sha256:[a-f0-9]{64}", value) for value in ids)
+            and len(set(ids)) == len(ids), "IMAGE_ID")
     require(re.fullmatch("age1[a-z0-9]{58}", doc["recipient"]), "RECIPIENT")
     return doc
 
