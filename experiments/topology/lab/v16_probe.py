@@ -93,7 +93,8 @@ def main():
     def inspect(*args, **kwargs):
         result = docker(*args, **kwargs)
         if (interrupt == "FOREIGN_SENSOR_IMAGE"
-                and args == ("image", "inspect", "-f", "{{.Id}}", "docker.io/coollabsio/sentinel:1.1.5")):
+                and args[:-1] == ("image", "inspect", "-f", "{{.Id}}")
+                and args[-1] in {"docker.io/coollabsio/sentinel:" + v for v in target.sensor.START}):
             # Never change a real tag while Coolify can run independent jobs.
             return "sha256:" + "0" * 64
         return result

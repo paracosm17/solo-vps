@@ -55,6 +55,46 @@ install -m600 /root/solo-rebuild/experiments/topology/lab/v16_probe.py /opt/solo
     print("PASS private recovery handlers", rev)
 
 
+def sensor_profile():
+    from scripts import rebuild_sensor
+    before = guest("docker inspect -f '{{.Id}} {{.Image}}' coolify-sentinel").stdout
+    ref, image = before.decode().split()
+    need(model.HEX.fullmatch(ref), "expected full sensor ID")
+    expected = rebuild_sensor.version(dict(version=model.VERSION, images={"coolify-sentinel": image}))
+    actual = guest(f"docker exec {ref} curl -qfsS --max-time 8 http://127.0.0.1:8888/api/version")
+    after = guest("docker inspect -f '{{.Id}} {{.Image}}' coolify-sentinel").stdout
+    need(actual.stdout.decode().strip() == expected and before == after, "unexpected sensor process")
+    print("PASS checked sensor version and image", expected, image)
+    return image
+
+
+def observed():
+    """Request Coolify's observed patch only on a marked, unreserved synthetic guest."""
+    from scripts import rebuild_journal, rebuild_sensor
+    p.login("prod")
+    need(sensor_profile() not in rebuild_sensor.SENTINEL_110_IDS, "already on the observed patch")
+    cmd = "python3 -IB - " + shlex.quote(p.token("prod")) + " " + rebuild_journal.code()
+    guest(cmd, br"""import os, sys
+sys.path.insert(0, "/opt/solo-lab/tests")
+import lab_guest as test
+test.check_guest(sys.argv[1])
+sys.path.insert(0, "/root/solo-rebuild")
+from scripts import rebuild_journal as journal, rebuild_restore as target
+test.need(journal.code() == sys.argv[2] and not os.path.lexists(journal.HOME)
+          and not os.path.lexists(journal.RESERVATION), "claimed or changed fixture")
+tag = "docker.io/coollabsio/sentinel:1.1.10"
+test.docker("pull", tag)
+image = test.docker("image", "inspect", "-f", "{{.Id}}", tag)
+test.need(image in target.sensor.SENTINEL_110_IDS, "unqualified sensor")
+before = target.sensor.instance()
+target.panel.php(target.SENSOR_PROFILE + target.sensor.START["1.1.10"])
+test.wait_for("sensor changed", lambda: target.sensor.instance() != before and
+              test.docker("inspect", "-f", "{{.Image}}", "coolify-sentinel") == image)
+""")
+    p.fixture("sentinel-trust", "heartbeat")
+    need(sensor_profile() in rebuild_sensor.SENTINEL_110_IDS, "observed patch not running")
+
+
 def build():
     need(not ROOT.exists(), "existing lab")
     ROOT.mkdir(mode=0o700)
@@ -226,4 +266,4 @@ if __name__ == "__main__":
     for step in sys.argv[1:]:
         {"code": helpers, "build": build, "retire": retire_fixture, "admin": owner_setup, "seed": lambda: write(True),
          "before": lambda: former_key(before=True), "configure": lambda: configure(True), "preview": lambda: invoke("capture-plan"),
-         "status": lambda: invoke("status")}[step]()
+         "sensor": sensor_profile, "observed": observed, "status": lambda: invoke("status")}[step]()

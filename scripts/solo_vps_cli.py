@@ -397,7 +397,8 @@ def main(argv=None):
     commands.add_parser("advisor", help="compare capacity, price and response times without making changes")
     if argv[:1] == ["rebuild"]:
         if not all((ROOT / p).is_file() for p in ("scripts/operator_rebuild.py", "scripts/rebuild_host.py",
-                                                 "scripts/rebuild_restore.py", "templates/portable/runner.py")):
+                                                 "scripts/rebuild_restore.py", "scripts/rebuild_sensor.py",
+                                                 "templates/portable/runner.py")):
             print('{"schema":"solo-vps.rebuild.v1","request_ok":false,"reason_code":"FULL_SOURCE","exit_code":2}')
             return 2
         from scripts import operator_rebuild

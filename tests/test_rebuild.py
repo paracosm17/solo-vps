@@ -13,10 +13,18 @@ from scripts import coolify_instance_restore as instance
 from scripts import operator_rebuild as cli, portable_files
 from scripts import rebuild_capture as capture, rebuild_compose as compose, rebuild_fence as fence
 from scripts import rebuild_host as host, rebuild_journal as ledger, rebuild_model as model
-from scripts import rebuild_control as control, rebuild_restore as restore
+from scripts import rebuild_control as control, rebuild_restore as restore, rebuild_sensor as sensor_check
+from scripts.coolify_release import load_release
 from scripts.existing_common import Stop, digest, encode
+from tests.test_coolify_sentinel_inspect import fixture as sensor_fixture
 
 A, B, C, D = [c * 64 for c in "abcd"]
+
+
+def reviewed_sensor():
+    info = generation()["info"]
+    info["platform"]["images"]["coolify-sentinel"] = load_release()["sentinel"]["image_id_x86_64"]
+    return info
 
 
 def generation():
@@ -146,6 +154,27 @@ class GenerationTests(unittest.TestCase):
 
 
 class GateTests(unittest.TestCase):
+    def test_source_preview_rejects_replaced_sensor_and_mixed_readings(self):
+        platform = reviewed_sensor()["platform"]
+        image = platform["images"]["coolify-sentinel"]
+        components = {"agent_id": image, "sentinel": "1.1.5"}
+        book = Box(phase=None, current=False, session={}, common=lambda _: {})
+        raw = dict(version=model.VERSION, components=components, environment=A)
+        with patch.object(model, "owner", return_value={"services": []}), patch.object(capture.os, "access", return_value=True), \
+                patch.object(capture.host, "inspect", return_value=raw), patch.object(capture, "panel") as panel, \
+                patch.object(capture, "scope", return_value=dict(platform=platform, key=A)), \
+                patch.object(sensor_check, "instance") as current:
+            panel.instance.parse_env.return_value = {"APP_KEY": "test"}
+            panel.control.database.return_value = "t"
+            panel.credentials.return_value = {"key": B}
+            current.side_effect = [A, A, B, C, C]
+            self.assertEqual(capture.preview(book, {})["observed"]["platform"], platform)
+            with self.assertRaisesRegex(Stop, "CHECK_SENSOR"):
+                capture.preview(book, {})
+            components.update(sentinel="1.1.10", agent_id=sorted(sensor_check.SENTINEL_110_IDS)[0])
+            with self.assertRaisesRegex(Stop, "SENTINEL_PROFILE"):
+                capture.preview(book, {})
+
     def test_fence_does_not_accept_partial_controls(self):
         fence.verify_text(fence.NUMERIC)
         for change in ("hook output", "hook forward", "hook prerouting", "ct direction 1", "tcp dport 22", "policy drop"):
@@ -238,10 +267,10 @@ sys.exit(0 if data==b"private" else 2)"""
                 self.assertNotIn("private-input", str(result))
 
     def test_empty_replacement_pins_checked_sensor_profile_not_the_disposable_container(self):
-        info = generation()["info"]
+        info = reviewed_sensor()
         book = Box(identity={}, session=dict(admin="ops", domain="panel.example.org"))
         local = dict(access=dict(uuid=digest(A.encode()), public=B))
-        checked = dict(sentinel="1.1.5", agent_id="sha256:" + A)
+        checked = dict(sentinel="1.1.5", agent_id=info["platform"]["images"]["coolify-sentinel"])
         with patch.object(model, "distinct"), patch.object(restore, "sensor_preflight") as preflight, \
                 patch.object(restore.os.path, "lexists", return_value=False), \
                 patch.object(restore, "panel") as panel, patch.object(restore, "host") as runtime:
@@ -255,7 +284,7 @@ sys.exit(0 if data==b"private" else 2)"""
             runtime.components.return_value = checked
             sensors = iter([B, B, C, C, B, C, B, B])
             runtime.docker.side_effect = lambda *args: (
-                args[-1] if args[0] == "image" else f"{next(sensors)} sha256:{A} true")
+                args[-1] if args[0] == "image" else f"{next(sensors)} {checked['agent_id']} true")
             first = restore.empty(book, info)
             self.assertEqual(restore.empty(book, info), first)
             self.assertEqual(first["agent_image"], checked["agent_id"])
@@ -427,17 +456,62 @@ class ControlTests(unittest.TestCase):
             with self.assertRaisesRegex(Stop, "KEY_HISTORY"):
                 control.history(expected)
 
-    def test_sensor_tag_must_still_match_the_captured_image(self):
+    def test_exact_sensor_generation_version_tag_and_post_import_process(self):
+        source = load_release()["sentinel"]
+        profiles = {"1.1.5": [source["image_id_x86_64"], source["image_config_id_x86_64"]],
+                    "1.1.10": sorted(sensor_check.SENTINEL_110_IDS)}
         info = generation()["info"]
-        with patch.object(restore.host, "docker", return_value="sha256:" + A) as docker:
+        platform = info["platform"]
+        with self.assertRaisesRegex(Stop, "SENTINEL_PROFILE"):
             restore.sensor_image(info)
-            self.assertEqual(docker.call_args.args[-1], "docker.io/coollabsio/sentinel:1.1.5")
-            docker.return_value = "sha256:" + B
+        for expected, images in profiles.items():
+            other = "1.1.10" if expected == "1.1.5" else "1.1.5"
+            for image in images:
+                platform["images"]["coolify-sentinel"] = image
+                sensor_check.match({"sentinel": expected, "agent_id": image}, platform)
+                for version, wrong in ((other, image), (other, profiles[other][0]),
+                                       (expected, next(d for d in images if d != image))):
+                    with self.assertRaisesRegex(Stop, "SENTINEL_PROFILE"):
+                        sensor_check.match({"sentinel": version, "agent_id": wrong}, platform)
+                tag = "docker.io/coollabsio/sentinel:" + expected
+                with patch.object(restore.host, "docker", return_value=image) as docker:
+                    restore.sensor_image(info)
+                    self.assertEqual(docker.call_args.args[-1], tag)
+                    docker.return_value = profiles[other][0]
+                    with self.assertRaisesRegex(Stop, "SENTINEL_DRIFT"):
+                        restore.sensor_image(info)
+                    rows = sensor_fixture()
+                    rows[0].update(Id=B, Image=image)
+                    rows[0]["Config"]["Image"] = tag
+                    for actual, domain in ((expected, "coolify.example.com"), (other, "coolify.example.com"),
+                                           (expected, "wrong.example.com")):
+                        docker.side_effect = [encode(rows), actual]
+                        if actual == expected and domain == "coolify.example.com":
+                            sensor_check.verify(B, platform, domain)
+                        else:
+                            with self.assertRaisesRegex(Stop, "CHECK_SENSOR"):
+                                sensor_check.verify(B, platform, domain)
+                        self.assertEqual(docker.call_args.args[:2], ("exec", B))
+
+    def test_observed_patch_start_is_literal_and_tag_drift_after_intent_stops_before_call(self):
+        info = generation()["info"]
+        image = sorted(sensor_check.SENTINEL_110_IDS)[0]
+        info["platform"]["images"]["coolify-sentinel"] = image
+        with patch.object(restore.panel, "php") as php, patch.object(restore, "running_sensor", return_value=A), \
+                patch.object(restore.host, "docker", return_value=image) as docker:
+            intents = []
+            book = Box(advance=lambda phase, **kw: intents.append((phase, kw)))
+            restore.start_sensor(book, info)
+            self.assertEqual(intents, [("BINDING_SENSOR", {"sensor_before": A})])
+            self.assertIn("StartSentinel::run($server, true, '1.1.10')", php.call_args.args[0])
+            php.reset_mock()
+            docker.side_effect = [image, "sha256:" + C]
             with self.assertRaisesRegex(Stop, "SENTINEL_DRIFT"):
-                restore.sensor_image(info)
+                restore.start_sensor(book, info)
+            php.assert_called_once_with(restore.SENSOR_PROFILE)
 
     def test_registry_rejection_must_not_publish_an_ambiguous_launch(self):
-        info = generation()["info"]
+        info = reviewed_sensor()
         phases = []
         book = Box(advance=lambda phase, **kw: phases.append((phase, kw)))
         with patch.object(restore, "sensor_image"), patch.object(restore.panel, "php") as php, \
@@ -460,7 +534,8 @@ class ControlTests(unittest.TestCase):
         detail = {}
         book = Box(log=dict(plan=dict(target=dict(agent=A)), detail=detail))
         book.advance = lambda phase, **values: detail.update(values)
-        with patch.object(restore, "sensor_preflight"), patch.object(restore.panel, "php") as php, \
+        with patch.object(restore, "sensor_preflight"), patch.object(restore, "sensor_image"), \
+                patch.object(sensor_check, "version", return_value="1.1.5"), patch.object(restore.panel, "php") as php, \
                 patch.object(restore.panel, "images", return_value=info["platform"]), \
                 patch.object(restore.host, "docker") as docker:
             def sensor(ref, image=A):
@@ -507,11 +582,12 @@ class ControlTests(unittest.TestCase):
             return [f"{ref} sha256:{A} true", start, A, encode([network]), *links]
 
         with patch.object(restore.host, "check_queue") as queue, patch.object(restore.host, "docker") as docker, \
-                patch.object(control, "LocalDatabase") as database:
+                patch.object(control, "LocalDatabase") as database, patch.object(sensor_check, "verify") as verify:
             db = database.return_value
             db.sql.return_value = "15|15"
             docker.side_effect = observation() + observation()
             self.assertTrue(restore.verify_sensor(book, info))
+            verify.assert_called_once_with(B, info["platform"], book.session["domain"])
             queue.assert_called_once_with(first)
             self.assertIn(first, db.sql.call_args.args[0])
             self.assertIn("interval '5 minutes'", db.sql.call_args.args[0])

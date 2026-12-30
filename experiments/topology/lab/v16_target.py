@@ -197,6 +197,21 @@ def closed():
     outbound(False)
 
 
+def mismatch():
+    """Refuse the other real, healthy Sentinel version before claiming a fresh guest."""
+    data, _ = q.cli.decrypt(SimpleNamespace(
+        archive=ROOT / "generation.age", identity=q.PRIVATE, sha256=q.PIN.read_text()))
+    from scripts import rebuild_sensor
+    before = witness(unclaimed=True)
+    actual = q.sensor_profile()
+    source = data["platform"]["images"]["coolify-sentinel"]
+    need((actual in rebuild_sensor.SENTINEL_110_IDS) != (source in rebuild_sensor.SENTINEL_110_IDS),
+         "expected different versions")
+    invoke("isolate-plan", want="CHECK_SENSOR")
+    need(invoke("status", want="NO_RECOVERY")["changes"] == 0 and before == witness(unclaimed=True), "claimed guest")
+    print("PASS different running sensor refused before a reservation or import")
+
+
 def wrong_image():
     """Retag only the disposable guest's Redis image, leaving its process untouched."""
     original, image, other = guest("""docker inspect -f '{{.Config.Image}} {{.Image}}' coolify-redis
@@ -270,7 +285,8 @@ lab_guest.need(record["phase"]=="ISOLATED" and record["plan"]["code"]==journal.c
 t.fence.verify()
 t.sensor_preflight(record["detail"]["evidence"])
 prior=t.running_sensor(record["detail"]["evidence"])
-t.panel.php(t.SENSOR_PROFILE + r"App\Actions\Server\StartSentinel::run($server, true, '1.1.5');")
+tag = t.sensor.version(record["detail"]["evidence"]["platform"])
+t.panel.php(t.SENSOR_PROFILE + t.sensor.START[tag])
 lab_guest.wait_for("replacement", lambda: lab_guest.docker(
     "inspect", "-f", "{{.State.Health.Status}}", "coolify-sentinel") == "healthy")
 lab_guest.need(prior != t.running_sensor(record["detail"]["evidence"]), "sensor was not replaced")
@@ -458,11 +474,14 @@ def final():
     need(invoke("status", want="PRIVATE_VERIFIED")["public_handoff"] is False, "public claim")
     proof(False)
     need(before == witness(), "read-only recheck changed the deployment")
+    q.sensor_profile()
     print("PASS new writes, exact old data and source-independent reboot")
 
 
-def witness():
-    return guest("""sha256sum /var/lib/solo-vps-rebuild/journal.json /var/lib/solo-vps/operation-guard/reservation.json
+def witness(*, unclaimed=False):
+    check = ("test ! -e /var/lib/solo-vps-rebuild; test ! -e /var/lib/solo-vps/operation-guard/reservation.json"
+             if unclaimed else "sha256sum /var/lib/solo-vps-rebuild/journal.json /var/lib/solo-vps/operation-guard/reservation.json")
+    return guest(check + """
 ids=$(docker ps -aq --no-trunc)
 test -n "$ids"
 docker inspect -f '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $ids | sort""").stdout
@@ -472,7 +491,8 @@ if __name__ == "__main__":
     for step in sys.argv[1:]:
         {"new": fresh, "new-current": lambda: fresh(current=True),
          "preload": preload, "branch": lambda: trial(True), "blank": lambda: trial(False),
-         "code": q.helpers, "retag": wrong_image, "isolate": isolate, "closed": closed, "rollover": rollover,
+         "code": q.helpers, "retag": wrong_image, "mismatch": mismatch, "observed": q.observed,
+         "isolate": isolate, "closed": closed, "rollover": rollover,
          "uncertain": lambda: fault("PANEL_DATABASE"), "reauthorize": reauthorize,
          "interrupt": lambda: fault("PANEL_IMPORTED", "SENSOR_REPLACED", "STARTING_SERVICE",
                                     "DEPLOYED", "STAGED", "FIRST_WRITER"),

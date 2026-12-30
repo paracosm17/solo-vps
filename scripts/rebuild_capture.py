@@ -4,7 +4,7 @@ import time
 
 from scripts import rebuild_compose as compose
 from scripts import portable_database as pg, portable_model, rebuild_model as m, rebuild_panel as panel
-from scripts import rebuild_journal as ledger, stable_host as host
+from scripts import rebuild_journal as ledger, rebuild_sensor as sensor, stable_host as host
 from scripts.existing_common import Stop, digest, encode, read, require, save
 
 
@@ -30,13 +30,15 @@ def preview(book, spec):
     inventory = m.owner(spec)
     rows = inventory["services"]
     require(os.access("/usr/bin/age", os.X_OK), "AGE_REQUIRED")
+    previous = sensor.instance()
     raw = host.inspect(book.session, None)
-    require(raw["version"] == m.VERSION and raw["components"]["sentinel"] == "1.1.5", "PLATFORM")
+    require(raw["version"] == m.VERSION, "PLATFORM")
     env = panel.instance.parse_env(host.ENV)
     require(env.get("APP_KEY") and not env.get("APP_PREVIOUS_KEYS"), "KEY_HISTORY_UNSUPPORTED")
     panel.inventory(rows, present={r["slot"] for r in rows})
     panel.owner_access()
     target = scope(True, rows)
+    sensor.match(raw["components"], target["platform"])
     require(panel.control.database("SELECT pg_database_size(current_database()) <= 268435456") == "t",
             "CONTROL_DATABASE_SIZE")
     access = panel.credentials(target["key"])
@@ -50,6 +52,7 @@ def preview(book, spec):
         configs[row["slot"]] = compose.witness(row, running=True)
         require(configs[row["slot"]]["command"] == state["command"], "SERVICE_COMMAND")
         states[row["slot"]] = state
+    require(previous == sensor.instance(), "CHECK_SENSOR")
     return dict(book.common("capture"), inventory=inventory, observed=target, apps=states, configs=configs,
                 environment=raw["environment"])
 

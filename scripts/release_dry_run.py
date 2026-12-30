@@ -206,6 +206,7 @@ V211_CONTRACT = {
 }
 V22_CONTRACT = {
     **V211_CONTRACT,
+    "scripts/rebuild_sensor.py": ("SENTINEL_PROFILE", "SENTINEL_110_IDS", "1.1.5", "1.1.10", "evaluate_inspect"),
     "releases/v2.2.0.md": ("Debian 13", "26.04", "24.04", "FULL_SOURCE", "solo-vps-setup", "solo-vps-operator"),
     "scripts/operator_next.py": ('CLIENT_RELEASE = "v2.2.0"', *V211_CONTRACT["scripts/operator_next.py"][1:]),
     "skills/solo-vps-setup/scripts/transport.py": (
