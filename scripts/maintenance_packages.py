@@ -1,10 +1,13 @@
 """Narrow APT transaction for a guided host. Never add or remove packages."""
 from contextlib import contextmanager
+from email.utils import parsedate_to_datetime
+from hashlib import file_digest
 import os
 from pathlib import Path
 import re
 import stat
 import subprocess
+import time
 
 from scripts.existing_common import digest, encode, require, Stop
 
@@ -121,8 +124,74 @@ def stanzas(path, expected):
     return [row for group in groups for row in group], digest(raw)
 
 
+# A second Debian cloud image uses three one-line sources without Signed-By.
+# Only allow its exact profile while every local signed index still targets 13.
+DEBIAN_LISTS = {
+    "default.list": ("http://deb.debian.org/debian", ""),
+    "updates.list": ("http://deb.debian.org/debian", "-updates"),
+    "security.list": ("http://security.debian.org/", "-security"),
+}
+LISTS = Path("/var/lib/apt/lists")
+
+
+def signed_index(api, url, suffix):
+    base = url.removeprefix("http://").rstrip("/").replace("/", "_") + "_dists_stable" + suffix
+    meta = LISTS / (base + "_InRelease")
+    check_file(meta, 2 << 20)
+    raw = meta.read_bytes()
+    result = subprocess.run(["/usr/bin/gpgv", "--keyring", "/usr/share/keyrings/debian-archive-keyring.pgp",
+                             "--output", "-", "-"], input=raw, capture_output=True, timeout=15, env=ENV)
+    require(result.returncode == 0, "APT_SOURCES")
+    try:
+        info = api.TagSection(result.stdout.decode("utf-8"))
+        security = suffix == "-security"
+        require(info["Suite"] == "stable" + suffix and info["Codename"] == "trixie" + suffix
+                and info["Origin"] == "Debian" and info["Label"] == ("Debian-Security" if security else "Debian"),
+                "APT_SOURCES")
+        now = time.time()
+        require(parsedate_to_datetime(info["Date"]).timestamp() <= now + 10, "APT_SOURCES")
+        if suffix or info.get("Valid-Until"):
+            require(parsedate_to_datetime(info["Valid-Until"]).timestamp() > now, "APT_SOURCES")
+        (checksum, size, _), = [fields for row in info["SHA256"].splitlines()
+                               if (fields := row.split()) and fields[-1] == "main/binary-amd64/Packages"]
+    except (KeyError, ValueError, TypeError, OverflowError, SystemError) as exc:
+        raise Stop("APT_SOURCES") from exc
+    path = LISTS / (base + "_main_binary-amd64_Packages")
+    check_file(path, 256 << 20)
+    with path.open("rb") as stream:
+        require(str(os.fstat(stream.fileno()).st_size) == size
+                and file_digest(stream, "sha256").hexdigest() == checksum, "APT_SOURCES")
+    return digest(raw)
+
+
+def debian_lists(api, folder):
+    require(Path(api.config.find_dir("Dir::State::lists")) == LISTS, "APT_POLICY")
+    meta = LISTS.lstat()
+    require(stat.S_ISDIR(meta.st_mode) and meta.st_uid == 0 and not meta.st_mode & 0o022, "APT_SOURCES")
+    lines, indexes = {}, {}
+    expected = [("https://download.docker.com/linux/debian/", "trixie")]
+    for name, (url, suffix) in DEBIAN_LISTS.items():
+        path = folder / name
+        check_file(path, 4096)
+        raw = path.read_bytes()
+        require(raw == f"deb {url} stable{suffix} main\n".encode(), "APT_SOURCES")
+        lines[name] = digest(raw)
+        expected.append((url.rstrip("/") + "/", "stable" + suffix))
+    empty = folder / ".list"
+    if os.path.lexists(empty):
+        check_file(empty, 1)
+        require(empty.read_bytes() == b"\n", "APT_SOURCES")
+        lines[empty.name] = digest(b"\n")
+    sources = api.SourceList()
+    require(sources.read_main_list() and sorted((m.uri, m.dist) for m in sources.list) == sorted(expected)
+            and all(m.is_trusted for m in sources.list), "APT_SOURCES")
+    for name, (url, suffix) in DEBIAN_LISTS.items():
+        indexes[name] = signed_index(api, url, suffix)
+    return digest(encode(lines)), indexes
+
+
 def apt_configuration(api, suite):
-    """Only the dedicated Deb822 profile. Do not accept Trusted or insecure overrides."""
+    """Only reviewed sources, never Trusted or insecure overrides."""
     flags = ("APT::Get::AllowUnauthenticated", "Acquire::AllowInsecureRepositories",
              "Acquire::AllowWeakRepositories", "Acquire::AllowDowngradeToInsecureRepositories",
              "Debug::NoLocking")
@@ -139,13 +208,16 @@ def apt_configuration(api, suite):
     info = folder.lstat()
     require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022, "APT_SOURCES")
     distro = distribution(suite)
-    require({p.name for p in folder.iterdir() if p.suffix in (".list", ".sources")}
-            == {distro + ".sources", "docker.sources"}, "APT_SOURCES")
+    names = {p.name for p in folder.iterdir() if p.suffix in (".list", ".sources")}
     legacy = Path("/etc/apt/sources.list")
     if os.path.lexists(legacy):
         require(not data_lines(legacy), "APT_SOURCES")
-    lines, os_digest = stanzas(folder / (distro + ".sources"), [5, 5])
-    mirrors = os_sources(lines, suite)
+    if suite == "trixie" and names == set(DEBIAN_LISTS) | {"docker.sources"}:
+        os_digest, mirrors = debian_lists(api, folder)
+    else:
+        require(names == {distro + ".sources", "docker.sources"}, "APT_SOURCES")
+        lines, os_digest = stanzas(folder / (distro + ".sources"), [5, 5])
+        mirrors = os_sources(lines, suite)
     docker, docker_digest = stanzas(folder / "docker.sources", [6])
     require(docker == ["Types: deb", "URIs: https://download.docker.com/linux/" + distro, "Suites: " + suite,
                        "Components: stable", "Architectures: amd64", "Signed-By: /etc/apt/keyrings/docker.asc"],
@@ -337,7 +409,6 @@ def commit(cache, api, component, changes, install, suite):
                 require(path.parent == Path("/var/cache/apt/archives") and path.name.endswith(".deb")
                         and stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022
                         and info.st_size <= 512 * 1024**2 and item.complete, "ARCHIVE_INVALID")
-                from hashlib import file_digest
                 with path.open("rb") as stream:
                     seen.add((file_digest(stream, "sha256").hexdigest(), info.st_size))
             require(seen == expected and len(fetcher.items) == len(seen), "PACKAGE_SET_CHANGED")

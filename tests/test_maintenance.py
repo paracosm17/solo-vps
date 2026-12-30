@@ -71,6 +71,72 @@ class Cli(unittest.TestCase):
 
 
 class Packages(unittest.TestCase):
+    def test_signed_stable_alias_is_pinned_to_trixie_and_the_installed_index(self):
+        body = b"synthetic package index"
+        verified = dict(Suite="stable-security", Codename="trixie-security", Label="Debian-Security",
+                        Origin="Debian", Date="Wed, 30 Dec 2026 10:00:00 UTC",
+                        SHA256=f"{digest(body)} {len(body)} main/binary-amd64/Packages")
+        verified["Valid-Until"] = "Wed, 06 Jan 2027 10:00:00 UTC"
+        api = Mock()
+        with tempfile.TemporaryDirectory() as tmp, patch.object(apt, "LISTS", Path(tmp)), \
+                patch.object(apt, "check_file"), patch.object(apt.time, "time", return_value=1798646400), \
+                patch.object(apt.subprocess, "run") as verify:
+            path = Path(tmp) / "security.debian.org_dists_stable-security_main_binary-amd64_Packages"
+            path.write_bytes(body)
+            (Path(tmp) / "security.debian.org_dists_stable-security_InRelease").write_bytes(b"raw")
+            verify.return_value = NS(returncode=0, stdout=b"verified")
+            args = apt.DEBIAN_LISTS["security.list"]
+            api.TagSection.return_value = verified
+            self.assertEqual(apt.signed_index(api, *args), digest(b"raw"))
+            self.assertIn("/usr/share/keyrings/debian-archive-keyring.pgp", verify.call_args.args[0])
+            self.assertEqual(verify.call_args.kwargs["input"], b"raw")
+            api.TagSection.assert_called_once_with("verified")
+            for key, value in [("Codename", "forky-security"), ("Suite", "testing-security"),
+                               ("Label", "Debian"), ("Origin", "other"), ("Date", "Sat, 30 Dec 2028 10:00:00 UTC"),
+                               ("Valid-Until", "Wed, 30 Dec 2026 10:00:00 UTC"),
+                               ("SHA256", verified["SHA256"] + "\n" + verified["SHA256"])]:
+                api.TagSection.return_value = {**verified, key: value}
+                with self.subTest(field=key), self.assertRaisesRegex(Stop, "APT_SOURCES"):
+                    apt.signed_index(api, *args)
+            api.TagSection.return_value = verified
+            path.write_bytes(b"X" + body[1:])
+            with self.assertRaisesRegex(Stop, "APT_SOURCES"):
+                apt.signed_index(api, *args)
+            path.write_bytes(body)
+            verify.return_value.returncode = 1
+            with self.assertRaisesRegex(Stop, "APT_SOURCES"):
+                apt.signed_index(api, *args)
+
+    def test_cloud_lists_reject_trusted_overrides_and_implicit_mirrors(self):
+        api = Mock()
+        api.config.find_dir.return_value = str(apt.LISTS)
+        sources = api.SourceList.return_value
+        sources.read_main_list.return_value = True
+        sources.list = [NS(uri="https://download.docker.com/linux/debian/", dist="trixie", is_trusted=True)]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(apt, "check_file"), \
+                patch.object(Path, "lstat", return_value=NS(st_mode=0o40755, st_uid=0)), \
+                patch.object(apt, "signed_index", return_value="verified") as index:
+            folder = Path(tmp)
+            for name, (url, suffix) in apt.DEBIAN_LISTS.items():
+                (folder / name).write_bytes(f"deb {url} stable{suffix} main\n".encode())
+                sources.list.append(NS(uri=url.rstrip("/") + "/", dist="stable" + suffix, is_trusted=True))
+            line = "deb http://deb.debian.org/debian stable main\n"
+            self.assertEqual(len(apt.debian_lists(api, folder)[1]), 3)
+            self.assertEqual(index.call_count, 3)
+            sources.list[-1].is_trusted = False
+            with self.assertRaisesRegex(Stop, "APT_SOURCES"):
+                apt.debian_lists(api, folder)
+            sources.list[-1].is_trusted = True
+            sources.list.append(sources.list[-1])
+            with self.assertRaisesRegex(Stop, "APT_SOURCES"):
+                apt.debian_lists(api, folder)
+            sources.list.pop()
+            for source in (line + line, line.replace("deb ", "deb [trusted=yes] "),
+                           line.replace("stable", "testing"), line.replace("deb.debian", "other.debian")):
+                (folder / "default.list").write_text(source)
+                with self.assertRaisesRegex(Stop, "APT_SOURCES"):
+                    apt.debian_lists(api, folder)
+
     def setUp(self):
         self.api = NS(SELSTATE_HOLD=2, version_compare=lambda a, b: (a > b) - (a < b))
         self.origin = NS(archive="noble", label="Docker CE", origin="Docker",
