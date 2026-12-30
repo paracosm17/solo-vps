@@ -25,6 +25,17 @@ def sample():
 
 
 class ModelTests(unittest.TestCase):
+    def test_ansible_does_not_leave_plugin_bytecode_in_the_source(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(operator_worker.subprocess, "run") as run:
+            run.return_value = SimpleNamespace(returncode=0)
+            root = Path(folder)
+            operator_worker.play("ansible-playbook", "prepare", sample(), root, root, "cap", "revision")
+            run.assert_called_once()
+            env = run.call_args.kwargs["env"]
+            self.assertEqual(env["PYTHONDONTWRITEBYTECODE"], "1")
+            self.assertEqual(env["ANSIBLE_HOST_KEY_CHECKING"], "True")
+            self.assertNotIn("PYTHONPATH", env)
+
     def test_worker_profile_retains_legacy_membership_and_binds_new_hosts_to_the_os(self):
         old = sample()
         raw = encode(old)

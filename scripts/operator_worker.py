@@ -145,7 +145,8 @@ def play(binary, stage, profile, state, temp, capability, revision):
                   solo_vps_ssh_hardening_confirm="I_HAVE_VERIFIED_PROVIDER_RECOVERY",
                   solo_vps_ssh_human_login_confirm="I_HAVE_VERIFIED_WORKSTATION_ADMIN_LOGIN")
     save(temp / "vars.json", encode(values))
-    env = dict(ENV, ANSIBLE_CONFIG=str(ROOT / "ansible/ansible.cfg"), HOME=str(temp),
+    # Loading project filters must leave a verified source checkout untouched.
+    env = dict(ENV, ANSIBLE_CONFIG=str(ROOT / "ansible/ansible.cfg"), HOME=str(temp), PYTHONDONTWRITEBYTECODE="1",
                ANSIBLE_SSH_ARGS=" ".join([*OPTIONS, "-oUserKnownHostsFile=" + str(temp / "known_hosts")]),
                ANSIBLE_LOCAL_TEMP=str(temp / "ansible"), ANSIBLE_HOST_KEY_CHECKING="True")
     result = subprocess.run([binary, "-i", temp / "inventory.yml", PLAY, "-e", "@" + str(temp / "vars.json")],
