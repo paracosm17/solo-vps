@@ -71,6 +71,17 @@ class Cli(unittest.TestCase):
 
 
 class Packages(unittest.TestCase):
+    def test_cloud_cache_uses_the_same_uncompressed_package_files(self):
+        indexes = [NS(origin="Debian", component="main", architecture="amd64", codename="trixie"+suffix,
+                      filename=str(apt.stable_index(url, suffix)[1])) for url, suffix in apt.DEBIAN_LISTS.values()]
+        apt.cloud_cache([NS(origin="Docker"), *reversed(indexes)])
+        for invalid in [indexes[1:], indexes + indexes[:1], indexes[:1]*3]:
+            with self.assertRaisesRegex(Stop, "APT_SOURCES"):
+                apt.cloud_cache(invalid)
+        indexes[-1].filename += ".lz4"
+        with self.assertRaisesRegex(Stop, "APT_SOURCES"):
+            apt.cloud_cache(indexes)
+
     def test_signed_stable_alias_is_pinned_to_trixie_and_the_installed_index(self):
         body = b"synthetic package index"
         verified = dict(Suite="stable-security", Codename="trixie-security", Label="Debian-Security",
@@ -85,7 +96,7 @@ class Packages(unittest.TestCase):
             path.write_bytes(body)
             (Path(tmp) / "security.debian.org_dists_stable-security_InRelease").write_bytes(b"raw")
             verify.return_value = NS(returncode=0, stdout=b"verified")
-            args = apt.DEBIAN_LISTS["security.list"]
+            args = (*apt.DEBIAN_LISTS["security.list"], "/usr/share/keyrings/debian-archive-keyring.pgp")
             api.TagSection.return_value = verified
             self.assertEqual(apt.signed_index(api, *args), digest(b"raw"))
             self.assertIn("/usr/share/keyrings/debian-archive-keyring.pgp", verify.call_args.args[0])
@@ -115,27 +126,36 @@ class Packages(unittest.TestCase):
         sources.list = [NS(uri="https://download.docker.com/linux/debian/", dist="trixie", is_trusted=True)]
         with tempfile.TemporaryDirectory() as tmp, patch.object(apt, "check_file"), \
                 patch.object(Path, "lstat", return_value=NS(st_mode=0o40755, st_uid=0)), \
+                patch.object(apt, "pinned_key") as pin, \
                 patch.object(apt, "signed_index", return_value="verified") as index:
             folder = Path(tmp)
             for name, (url, suffix) in apt.DEBIAN_LISTS.items():
                 (folder / name).write_bytes(f"deb {url} stable{suffix} main\n".encode())
                 sources.list.append(NS(uri=url.rstrip("/") + "/", dist="stable" + suffix, is_trusted=True))
             line = "deb http://deb.debian.org/debian stable main\n"
-            self.assertEqual(len(apt.debian_lists(api, folder)[1]), 3)
-            self.assertEqual(index.call_count, 3)
+            for ext in (".gpg", ".pgp"):
+                key = ("/usr/share/keyrings/debian-archive-keyring" + ext, digest(b"current"))
+                pin.return_value = key
+                index.reset_mock()
+                self.assertEqual(len(apt.debian_lists(api, folder, key)[1]), 3)
+                self.assertEqual([call.args[-1] for call in index.call_args_list], [key[0]] * 3)
+                pin.return_value = (key[0], digest(b"changed"))
+                with self.assertRaisesRegex(Stop, "APT_SOURCES"):
+                    apt.debian_lists(api, folder, key)
+                pin.return_value = key
             sources.list[-1].is_trusted = False
             with self.assertRaisesRegex(Stop, "APT_SOURCES"):
-                apt.debian_lists(api, folder)
+                apt.debian_lists(api, folder, key)
             sources.list[-1].is_trusted = True
             sources.list.append(sources.list[-1])
             with self.assertRaisesRegex(Stop, "APT_SOURCES"):
-                apt.debian_lists(api, folder)
+                apt.debian_lists(api, folder, key)
             sources.list.pop()
             for source in (line + line, line.replace("deb ", "deb [trusted=yes] "),
                            line.replace("stable", "testing"), line.replace("deb.debian", "other.debian")):
                 (folder / "default.list").write_text(source)
                 with self.assertRaisesRegex(Stop, "APT_SOURCES"):
-                    apt.debian_lists(api, folder)
+                    apt.debian_lists(api, folder, key)
 
     def setUp(self):
         self.api = NS(SELSTATE_HOLD=2, version_compare=lambda a, b: (a > b) - (a < b))

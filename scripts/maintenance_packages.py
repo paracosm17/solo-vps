@@ -134,12 +134,25 @@ DEBIAN_LISTS = {
 LISTS = Path("/var/lib/apt/lists")
 
 
-def signed_index(api, url, suffix):
+def stable_index(url, suffix):
     base = url.removeprefix("http://").rstrip("/").replace("/", "_") + "_dists_stable" + suffix
-    meta = LISTS / (base + "_InRelease")
+    return LISTS / (base + "_InRelease"), LISTS / (base + "_main_binary-amd64_Packages")
+
+
+def cloud_cache(files):
+    """The in-memory APT cache must select the very files verified by gpgv."""
+    expected = [("trixie" + suffix, str(stable_index(url, suffix)[1]))
+                for url, suffix in DEBIAN_LISTS.values()]
+    active = [(item.codename, item.filename) for item in files
+              if item.origin == "Debian" and item.component == "main" and item.architecture == "amd64"]
+    require(len(active) == len(expected) and set(active) == set(expected), "APT_SOURCES")
+
+
+def signed_index(api, url, suffix, keyring):
+    meta, path = stable_index(url, suffix)
     check_file(meta, 2 << 20)
     raw = meta.read_bytes()
-    result = subprocess.run(["/usr/bin/gpgv", "--keyring", "/usr/share/keyrings/debian-archive-keyring.pgp",
+    result = subprocess.run(["/usr/bin/gpgv", "--keyring", keyring,
                              "--output", "-", "-"], input=raw, capture_output=True, timeout=15, env=ENV)
     require(result.returncode == 0, "APT_SOURCES")
     try:
@@ -156,7 +169,6 @@ def signed_index(api, url, suffix):
                                if (fields := row.split()) and fields[-1] == "main/binary-amd64/Packages"]
     except (KeyError, ValueError, TypeError, OverflowError, SystemError) as exc:
         raise Stop("APT_SOURCES") from exc
-    path = LISTS / (base + "_main_binary-amd64_Packages")
     check_file(path, 256 << 20)
     with path.open("rb") as stream:
         require(str(os.fstat(stream.fileno()).st_size) == size
@@ -164,7 +176,7 @@ def signed_index(api, url, suffix):
     return digest(raw)
 
 
-def debian_lists(api, folder):
+def debian_lists(api, folder, archive_key):
     require(Path(api.config.find_dir("Dir::State::lists")) == LISTS, "APT_POLICY")
     meta = LISTS.lstat()
     require(stat.S_ISDIR(meta.st_mode) and meta.st_uid == 0 and not meta.st_mode & 0o022, "APT_SOURCES")
@@ -186,7 +198,8 @@ def debian_lists(api, folder):
     require(sources.read_main_list() and sorted((m.uri, m.dist) for m in sources.list) == sorted(expected)
             and all(m.is_trusted for m in sources.list), "APT_SOURCES")
     for name, (url, suffix) in DEBIAN_LISTS.items():
-        indexes[name] = signed_index(api, url, suffix)
+        indexes[name] = signed_index(api, url, suffix, archive_key[0])
+    require(pinned_key(Path("/usr/share/keyrings/debian-archive-keyring.gpg")) == archive_key, "APT_SOURCES")
     return digest(encode(lines)), indexes
 
 
@@ -212,8 +225,9 @@ def apt_configuration(api, suite):
     legacy = Path("/etc/apt/sources.list")
     if os.path.lexists(legacy):
         require(not data_lines(legacy), "APT_SOURCES")
+    archive_key = pinned_key(Path(f"/usr/share/keyrings/{distro}-archive-keyring.gpg"))
     if suite == "trixie" and names == set(DEBIAN_LISTS) | {"docker.sources"}:
-        os_digest, mirrors = debian_lists(api, folder)
+        os_digest, mirrors = debian_lists(api, folder, archive_key)
     else:
         require(names == {distro + ".sources", "docker.sources"}, "APT_SOURCES")
         lines, os_digest = stanzas(folder / (distro + ".sources"), [5, 5])
@@ -222,8 +236,7 @@ def apt_configuration(api, suite):
     require(docker == ["Types: deb", "URIs: https://download.docker.com/linux/" + distro, "Suites: " + suite,
                        "Components: stable", "Architectures: amd64", "Signed-By: /etc/apt/keyrings/docker.asc"],
             "APT_SOURCES")
-    keys = [pinned_key(Path(f"/usr/share/keyrings/{distro}-archive-keyring.gpg")),
-            pinned_key(Path("/etc/apt/keyrings/docker.asc"))]
+    keys = [archive_key, pinned_key(Path("/etc/apt/keyrings/docker.asc"))]
     return digest(encode([os_digest, docker_digest, keys, mirrors, installer_policy(api.config), policy_files()]))
 
 
@@ -265,6 +278,8 @@ def database(write, suite):
         with lock:
             cache = apt.Cache(memonly=True)
             try:
+                if suite == "trixie" and os.path.lexists("/etc/apt/sources.list.d/security.list"):
+                    cloud_cache(cache._cache.file_list)
                 require(not cache.broken_count and not cache.get_changes(), "DPKG_INCOMPLETE")
                 installed_audit()
                 yield cache, api
