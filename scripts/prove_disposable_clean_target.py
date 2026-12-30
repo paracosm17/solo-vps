@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Run the provider-neutral CRIT-004 clean Ubuntu target proof.
+"""Run the provider-neutral CRIT-004 clean amd64 target proof.
 
 This maintainer-only harness never creates or destroys provider resources. It
-requires an explicitly marked fresh Ubuntu 24.04 or 26.04 target, keeps all generated
+requires an explicitly marked fresh Ubuntu 24.04, Ubuntu 26.04 or Debian 13 target, keeps all generated
 keys/config in a temporary controller directory, runs the critical host flow,
 and writes only a sanitized machine-readable evidence summary outside the
 source checkout.
@@ -31,9 +31,10 @@ import yaml
 CONFIRMATION = "I_HAVE_REVIEWED_THE_DISPOSABLE_CLEAN_TARGET"
 PROVIDER_RECOVERY_CONFIRMATION = "I_HAVE_VERIFIED_DISPOSABLE_PROVIDER_RECOVERY"
 MARKER_PATH = "/root/.solo-vps-disposable-clean-target"
-SUPPORTED_UBUNTU_RELEASES = {
-    "24.04": ("noble", "Ubuntu 24.04 LTS"),
-    "26.04": ("resolute", "Ubuntu 26.04 LTS"),
+SUPPORTED_SYSTEMS = {
+    ("ubuntu", "24.04", "noble"): "Ubuntu 24.04 LTS",
+    ("ubuntu", "26.04", "resolute"): "Ubuntu 26.04 LTS",
+    ("debian", "13", "trixie"): "Debian 13",
 }
 ID_RE = re.compile(r"^[A-Za-z0-9._-]{12,128}$")
 FINGERPRINT_RE = re.compile(r"^SHA256:[A-Za-z0-9+/]{20,}={0,2}$")
@@ -260,7 +261,14 @@ def ssh_command(identity: Path, known_hosts: Path, user: str, target: str, remot
     ]
 
 
-def remote_clean_preflight(args: argparse.Namespace, known_hosts: Path, *, debian_lab: bool = False) -> dict[str, str]:
+def system_label(facts: dict[str, str]) -> str:
+    profile = (facts.get("OS_ID"), facts.get("OS_VERSION"), facts.get("OS_CODENAME"))
+    if profile not in SUPPORTED_SYSTEMS or (facts.get("ARCH"), facts.get("DPKG_ARCH")) != ("x86_64", "amd64"):
+        raise ProofError("expected native amd64 Ubuntu 24.04 (noble), Ubuntu 26.04 (resolute) or Debian 13 (trixie)")
+    return SUPPORTED_SYSTEMS[profile]
+
+
+def remote_clean_preflight(args: argparse.Namespace, known_hosts: Path) -> dict[str, str]:
     marker = MARKER_PATH
     admin = args.admin_user
     script = f"""
@@ -273,7 +281,7 @@ else
 fi
 . /etc/os-release
 printf 'OS_ID=%s\\nOS_VERSION=%s\\nOS_CODENAME=%s\\n' "$ID" "$VERSION_ID" "${{VERSION_CODENAME:-}}"
-printf 'ARCH=%s\\n' "$(uname -m)"
+printf 'ARCH=%s\\nDPKG_ARCH=%s\\n' "$(uname -m)" "$(dpkg --print-architecture)"
 marker_value=$($ROOT cat {marker})
 marker_mode=$($ROOT stat -c '%U:%G:%a' {marker})
 printf 'MARKER_VALUE=%s\\nMARKER_MODE=%s\\n' "$marker_value" "$marker_mode"
@@ -284,13 +292,13 @@ $ROOT test ! -e /etc/solo-vps || {{ echo 'DIRTY=solo-vps-etc'; exit 42; }}
 $ROOT test ! -e /etc/ssh/sshd_config.d/99-solo-vps.conf || {{ echo 'DIRTY=solo-vps-ssh'; exit 42; }}
 getent passwd {admin} >/dev/null 2>&1 && {{ echo 'DIRTY=managed-admin-exists'; exit 42; }} || true
 if command -v ufw >/dev/null 2>&1; then
-  status=$($ROOT ufw status | head -n 1 || true)
-  [ "$status" != 'Status: active' ] || {{ echo 'DIRTY=ufw-active'; exit 42; }}
+  status=$($ROOT env LC_ALL=C ufw status)
+  [ "$status" = 'Status: inactive' ] || {{ echo 'DIRTY=ufw-active-or-unknown'; exit 42; }}
 fi
 printf 'CLEAN=YES\\n'
 """.strip()
     output = run_capture(
-        "clean Debian lab preflight" if debian_lab else "clean Ubuntu target preflight",
+        "clean amd64 target preflight",
         ssh_command(args.bootstrap_identity, known_hosts, args.bootstrap_user, args.target, script),
         timeout=60,
     )
@@ -299,14 +307,7 @@ printf 'CLEAN=YES\\n'
         if "=" in line:
             key, value = line.split("=", 1)
             facts[key] = value
-    os_release = SUPPORTED_UBUNTU_RELEASES.get(facts.get("OS_VERSION", ""))
-    if debian_lab:
-        if tuple(facts.get(k) for k in ("OS_ID", "OS_VERSION", "OS_CODENAME", "ARCH")) != (
-            "debian", "13", "trixie", "x86_64"
-        ):
-            raise ProofError("expected the Debian 13 trixie amd64 lab guest")
-    elif facts.get("OS_ID") != "ubuntu" or os_release is None or facts.get("OS_CODENAME") != os_release[0]:
-        raise ProofError("disposable target must be a clean Ubuntu 24.04 LTS (noble) or 26.04 LTS (resolute) host")
+    system_label(facts)
     if facts.get("MARKER_VALUE") != args.target_id:
         raise ProofError("disposable target marker value does not match the requested target id")
     if facts.get("MARKER_MODE") != "root:root:600":
@@ -526,7 +527,7 @@ def run_proof(args: argparse.Namespace) -> Path:
                 "address_retained": False,
                 "marker_value_retained": False,
                 "host_key_fingerprint_retained": False,
-                "os": SUPPORTED_UBUNTU_RELEASES[facts["OS_VERSION"]][1],
+                "os": system_label(facts),
                 "codename": facts["OS_CODENAME"],
                 "architecture": facts.get("ARCH", "unknown"),
                 "clean_preflight": "PASS",

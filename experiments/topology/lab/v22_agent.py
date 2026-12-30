@@ -148,7 +148,7 @@ install -m 0600 tests/lab_guided.py tests/lab_guest.py /opt/solo-lab/tests/"""
 def fresh(guest):
     args = argparse.Namespace(target=lab.GUEST, target_id=guest.token, bootstrap_user="root", admin_user="ops",
                               bootstrap_identity=guest.initial)
-    facts = proof.remote_clean_preflight(args, guest.hosts, debian_lab=guest.version == "13")
+    facts = proof.remote_clean_preflight(args, guest.hosts)
     need(facts["OS_VERSION"] == guest.version and facts["ARCH"] == "x86_64", "Guest mismatch")
     guest.stamp(initial=True)
     need(not guest.admin.exists() and not (guest.work / "commit").exists(), "Fresh target required")
