@@ -9,7 +9,7 @@
 > **Released baseline** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. In v2.1.1 the [setup skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action** · Keep each 2.2 distribution covered on a clean host. Check the downloadable setup ZIP and client rollback against the published tag. Record any independent operator replay separately.
+> **Next action:** Keep each 2.2 distribution covered on a clean host. Check the downloadable setup ZIP and client rollback against the published tag. Record any independent operator replay separately.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
 

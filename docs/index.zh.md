@@ -27,7 +27,7 @@
 
 首次安装请准备全新的 amd64 VPS，系统使用 **Ubuntu 26.04 LTS**（推荐）、**Ubuntu 24.04 LTS** 或 **Debian 13**。在确认新管理员可以通过 SSH 登录之前，请保持服务商控制台开启。
 
-想按终端提示操作，可以使用[安装向导](setup.md)。想逐条执行命令，请按[手动安装指南](quick-start.md)操作。两种方式任选其一。
+首次安装 Solo VPS 时，想按终端提示操作，可以使用[安装向导](setup.md)。想逐条执行命令，请按[手动安装指南](quick-start.md)操作。两种方式任选其一。
 
 三种系统都可使用实验性的[智能体安装](agents.md)和 [Coolify Stable](operations/updates.md) 通道。
 

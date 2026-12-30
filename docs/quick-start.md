@@ -20,7 +20,7 @@ A new panel records CPU and RAM history by default. [Check the charts, pair a se
 | `ADMIN_USER` | The name for the new Linux administrator. It goes in `admin.user` |
 | `COOLIFY_DOMAIN` | The Coolify dashboard hostname, for example `coolify.example.com` |
 
-**Test results.** Installation, reboot and recovery on a fresh VM passed on all three amd64 systems. A separate public Debian 13 VPS run verified DNS, HTTPS, sign-in after reboot and a zero-change `make platform` replay. [Measurements and limits](fit.md).
+**Test results.** Installation, reboot and recovery on a fresh VM passed on all three amd64 systems. A separate public Debian 13 VPS run verified DNS, HTTPS, sign-in after reboot and a second pass of the Coolify installation stage with zero changes. [Measurements and limits](fit.md).
 
 Check `systemctl --failed` on the VPS before installing. If a unit failed, keep your SSH session open and diagnose it from the provider console. [Handling `FAILED_HOST_UNITS`](setup.md#systems-22).
 

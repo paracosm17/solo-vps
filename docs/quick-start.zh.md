@@ -20,7 +20,7 @@
 | `ADMIN_USER` | 新建的 Linux 管理员用户名，对应 `admin.user` 字段 |
 | `COOLIFY_DOMAIN` | Coolify 控制台域名，例如 `coolify.example.com` |
 
-**实测结果。** 三种 amd64 系统均通过安装、重启和新虚拟机恢复测试。另在全新 Debian 13 公网 VPS 上验证了 DNS、HTTPS、重启后登录及重复执行 `make platform` 零变更。[测量与限制](fit.md)。
+**实测结果。** 三种 amd64 系统均通过安装、重启和新虚拟机恢复测试。另在全新 Debian 13 公网 VPS 上验证了 DNS、HTTPS、重启后登录，并确认重复执行 Coolify 安装阶段没有产生变更。[测量与限制](fit.md)。
 
 安装前在 VPS 上检查 `systemctl --failed`。若有服务失败，保持 SSH 会话开启并在供应商控制台排查。[如何处理 `FAILED_HOST_UNITS`](setup.md#systems-22)。
 

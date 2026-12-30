@@ -27,7 +27,7 @@ A new panel records CPU and RAM history by default. [Check the charts, pair a se
 
 Use a fresh amd64 VPS running **Ubuntu 26.04 LTS** (recommended), **Ubuntu 24.04 LTS** or **Debian 13**. Keep the provider console open until you verify the new SSH login.
 
-Choose the [setup wizard](setup.md) for prompts in the terminal, or follow the [manual steps](quick-start.md) to run each command yourself. Use just one method.
+For your first Solo VPS installation, choose the [setup wizard](setup.md) for prompts in the terminal, or follow the [manual steps](quick-start.md) to run each command yourself. Use just one method.
 
 Experimental [agent setup](agents.md) and [Coolify Stable](operations/updates.md) are available on all three systems.
 
