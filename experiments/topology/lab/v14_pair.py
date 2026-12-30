@@ -11,6 +11,7 @@ import tarfile
 import time
 
 import pair as p
+from scripts import portable_model as portable, worker_model
 
 need = p.lab.require
 IMAGE = "solo-portable-demo:v14"
@@ -137,7 +138,7 @@ def config(left="prod", right="edge", start="notes", end="notes", state=STATE):
         sp.run(["age-keygen", "-o", identity], capture_output=True, check=True)
     recipient = sp.check_output(["age-keygen", "-y", identity], text=True).strip()
     app, database = guest(left, f"docker image inspect --format '{{{{.Id}}}}' {IMAGE} {PG}").stdout.decode().split()
-    spec = dict(schema="solo-vps.portable.v1", app="notes", image=app, postgres=database, recipient=recipient)
+    spec = dict(schema=portable.PROFILE, app="notes", image=app, postgres=database, recipient=recipient)
     for side, name, slot in [("source", left, start), ("target", right, end)]:
         work = p.lab.owned(p.work(name))
         row = json.loads((work / ("service-" + physical(slot))).read_bytes())
@@ -146,7 +147,15 @@ def config(left="prod", right="edge", start="notes", end="notes", state=STATE):
         need(len(pin) == 3 and pin[1] == "ssh-ed25519", "guest key")
         public = " ".join(pin[1:])
         (state / side).write_bytes((work / "admin").read_bytes())
-        spec[side] = dict(row, host="127.0.0.1", port=p.port(name), ssh_host_key=public)
+        os_name = guest(name, '. /etc/os-release; echo "$ID-$VERSION_ID-$(dpkg --print-architecture)"')
+        system = os_name.stdout.decode().strip()
+        need(system in worker_model.SYSTEMS, "guest system")
+        spec[side] = dict(row, host="127.0.0.1", port=p.port(name), ssh_host_key=public, system=system)
+    if all(spec[side]["system"] == "ubuntu-24.04-amd64" for side in ("source", "target")):
+        spec["schema"] = portable.FORMAT
+        for side in ("source", "target"):
+            del spec[side]["system"]
+    portable.profile(spec, True)
     (state / "profile.json").write_text(json.dumps(spec))
     print("PASS controller keys and pins for two disposable guests")
 

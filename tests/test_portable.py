@@ -94,6 +94,60 @@ class TransferTests(unittest.TestCase):
         with self.assertRaises(Stop):
             model.profile(example(), True)
 
+    def test_explicit_systems_change_the_approval_and_never_relax_v1(self):
+        stored = example()
+        self.assertEqual(model.system(stored, "source"), "ubuntu-24.04-amd64")
+        stored["source"]["system"] = "debian-13-amd64"
+        with self.assertRaisesRegex(Stop, "ENDPOINT"):
+            model.profile(stored, False)
+        stored["schema"] = model.PROFILE
+        with self.assertRaisesRegex(Stop, "ENDPOINT"):
+            model.profile(stored, False)
+        for value in (None, {}, "debian-12-amd64", "ubuntu-26.04-arm64"):
+            stored["target"]["system"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(Stop, "ENDPOINT"):
+                model.profile(stored, False)
+        records = Records(self.root)
+        ids = set()
+        for origin in target.worker_model.SYSTEMS:
+            for dest in target.worker_model.SYSTEMS:
+                stored["source"]["system"] = origin
+                stored["target"]["system"] = dest
+                spec = model.profile(stored, False)
+                self.assertEqual(model.system(spec, "target"), dest)
+                ids.add(model.operation(spec, records.code, *records.entries.values()))
+        self.assertEqual(len(ids), 9)
+
+    def test_matching_native_system_before_reading_any_receipt(self):
+        data = example()
+        data["schema"] = model.PROFILE
+        data["source"]["system"] = "debian-13-amd64"
+        data["target"]["system"] = "ubuntu-26.04-amd64"
+        info = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
+        with patch.object(target.os, "geteuid", return_value=0), \
+                patch.object(target.platform, "freedesktop_os_release", return_value=info), \
+                patch.object(target.platform, "machine", return_value="x86_64") as arch, \
+                patch.object(target.subprocess, "run") as dpkg, \
+                patch.object(target.Path, "read_bytes", return_value=b"1" * 32) as read, \
+                patch.object(target.Path, "read_text", return_value=data["source"]["ssh_host_key"]):
+            dpkg.return_value.stdout = b"amd64\n"
+            for doc in (example(), data):
+                with self.assertRaisesRegex(Stop, "UNSUPPORTED_HOST"):
+                    target.machine(doc, "target")
+            read.assert_not_called()
+            self.assertEqual(target.machine(data, "source")[0], digest(b"1" * 32))
+            dpkg.return_value.stdout = b"i386\n"
+            with self.assertRaisesRegex(Stop, "UNSUPPORTED_HOST"):
+                target.machine(data, "source")
+            dpkg.return_value.stdout = b"amd64\n"
+            arch.return_value = "aarch64"
+            with self.assertRaisesRegex(Stop, "UNSUPPORTED_HOST"):
+                target.machine(data, "source")
+            arch.return_value = "x86_64"
+            info["VERSION_CODENAME"] = "bookworm"
+            with self.assertRaisesRegex(Stop, "UNSUPPORTED_HOST"):
+                target.machine(data, "source")
+
     def test_all_forward_ack_losses(self):
         for point in ("reserve", "close", "freeze", "restore", "release", "accept", "start"):
             with self.subTest(point=point), tempfile.TemporaryDirectory() as root:

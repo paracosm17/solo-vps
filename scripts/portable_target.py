@@ -7,6 +7,7 @@ from pathlib import Path
 import platform
 import re
 import stat
+import subprocess
 import tempfile
 import time
 
@@ -32,7 +33,8 @@ def platform_state(stable, fd):
                 "HOST_BUSY")
         lease = stable.Lease(fd, RESERVE, 0, False)
         release = stable.active_release(lease.active, lease.session, "4.7.10", lease.active["artifacts"])
-        require(lease.session["identity"]["machine"] == digest(raw) and release["version"] == "4.7.13"
+        require(stable.setup.stable_system(lease.session, platform.freedesktop_os_release(), platform.machine())
+                and lease.session["identity"]["machine"] == digest(raw) and release["version"] == "4.7.13"
                 and not lease.job and not lease.operation, "HOST_BUSY")
 
 
@@ -94,10 +96,19 @@ def write_gate(path, old, new):
         Path(temp.name).unlink(missing_ok=True)
 
 
-def machine(profile, side):
+def host_system():
     release = platform.freedesktop_os_release()
-    require(os.geteuid() == 0 and release["ID"] == "ubuntu" and release["VERSION_ID"] == "24.04"
-            and platform.machine() == "x86_64", "UNSUPPORTED_HOST")
+    actual = tuple(release.get(k) for k in ("ID", "VERSION_ID", "VERSION_CODENAME"))
+    name = next((name for name, fields in worker_model.SYSTEMS.items() if fields == actual), None)
+    require(os.geteuid() == 0 and platform.machine() == "x86_64" and name is not None, "UNSUPPORTED_HOST")
+    result = subprocess.run(["/usr/bin/dpkg", "--print-architecture"], capture_output=True, check=True,
+                            timeout=10, stdin=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
+    require(result.stdout == b"amd64\n", "UNSUPPORTED_HOST")
+    return name
+
+
+def machine(profile, side):
+    require(model.system(profile, side) == host_system(), "UNSUPPORTED_HOST")
     raw = Path("/etc/machine-id").read_bytes().strip()
     saved = Path("/etc/ssh/ssh_host_ed25519_key.pub").read_text().split()[:2]
     require(re.fullmatch(rb"[0-9a-f]{32}", raw) and int(raw, 16)

@@ -2,10 +2,12 @@
 import ipaddress
 import re
 
+from scripts import worker_model
 from scripts.existing_common import HEX, digest, encode, require
 from scripts.node_inventory import ID, UUID, pin
 
 FORMAT = "solo-vps.portable.v1"
+PROFILE = "solo-vps.portable.v2"
 OPEN = ("PRIMARY", "ACTIVE", "RETURNED")
 SOURCE = (*OPEN, "CLOSING", "FROZEN", "RELEASED", "RETURNING")
 DEST = ("EMPTY", "RESERVED", "STAGED", "OPENING", "ACTIVE", "CANCELLED")
@@ -15,14 +17,28 @@ COUNT = 4096
 UID = 10001
 
 
+def system(doc, side):
+    endpoint = doc[side]
+    if doc["schema"] == FORMAT:
+        require("system" not in endpoint, "ENDPOINT")
+        return "ubuntu-24.04-amd64"
+    require(doc["schema"] == PROFILE and isinstance(endpoint.get("system"), str)
+            and endpoint["system"] in worker_model.SYSTEMS, "ENDPOINT")
+    return endpoint["system"]
+
+
 def profile(doc, lab):
-    require(isinstance(doc, dict) and doc.get("schema") == FORMAT
+    require(isinstance(doc, dict) and doc.get("schema") in (FORMAT, PROFILE)
             and set(doc) == {"schema", "app", "image", "postgres", "recipient", "source", "target"}
             and ID.fullmatch(doc["app"]), "MOVE_PROFILE")
     for name in ("source", "target"):
         endpoint = doc[name]
-        require(set(endpoint) == {"host", "port", "ssh_host_key", "service", "slot"}
+        fields = {"host", "port", "ssh_host_key", "service", "slot"}
+        if doc["schema"] == PROFILE:
+            fields.add("system")
+        require(isinstance(endpoint, dict) and set(endpoint) == fields
                 and UUID.fullmatch(endpoint["service"]) and ID.fullmatch(endpoint["slot"]), "ENDPOINT")
+        system(doc, name)
         address = ipaddress.IPv4Address(endpoint["host"])
         require(str(address) == endpoint["host"] and type(endpoint["port"]) is int
                 and 1 <= endpoint["port"] <= 65535 and
