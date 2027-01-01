@@ -126,6 +126,16 @@ class PublicFacts(unittest.TestCase):
             self.assertEqual(trials[key]["systems"], systems)
         self.assertEqual(trials["portable-service"]["systems"], ["debian-13"])
         self.assertEqual(trials["portable-service"]["topic"], "migrate")
+        recovery = trials["rebuild-source"]
+        self.assertEqual(recovery["topic"], "rebuild")
+        self.assertEqual(recovery["systems"], ["debian-13"])
+        self.assertEqual(recovery["application_databases"], 2)
+        for field in ("panel_database", "restic_full_read", "archive_retrieved_after_source_loss"):
+            self.assertIs(recovery[field], True)
+        for field in ("replacement_private_verified", "traffic_switched"):
+            self.assertIs(recovery[field], False)
+        for scope in recovery["scope"].values():
+            self.assertIn("PRIVATE_VERIFIED", scope)
         for lang, (_, suffix, _) in LANGUAGES.items():
             path = "reviews/v2.2-acceptance" + suffix + ".md"
             self.assertEqual(lab["reports"][lang], self.facts["repository"] + "/blob/v2.2.0/" + path)

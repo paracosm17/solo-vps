@@ -396,6 +396,27 @@
             "zh-CN": "独立入口、应用服务器和备用节点。在隔离环境中验证就绪状态，未切换公网流量。"
           }
         },
+        "rebuild-source": {
+          "topic": "rebuild",
+          "application_databases": 2,
+          "panel_database": true,
+          "restic_full_read": true,
+          "archive_retrieved_after_source_loss": true,
+          "replacement_private_verified": false,
+          "traffic_switched": false,
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "fcb5ae394e5534532767d44e325cce34d33f5cb9",
+            "cffee3320fdd6672513929b2b179df0f05811deb"
+          ],
+          "scope": {
+            "ru": "Общая копия панели и двух сервисов. Загрузили три базы в изоляции и проверили файлы. Повторно извлекли архив после потери исходной ВМ. Запуск на замене до PRIVATE_VERIFIED здесь не проверен.",
+            "en": "One recovery set for a panel and two services. Restored three databases in isolation, checked the files and recovered the archive again after loss of the VM. This trial did not verify PRIVATE_VERIFIED on a replacement.",
+            "zh-CN": "同一份备份覆盖面板和两个服务。在隔离环境中恢复了三个数据库，核对文件，并在源虚拟机丢失后再次取回归档。本次未验证替换机上的 PRIVATE_VERIFIED。"
+          }
+        },
         "security-permission": {
           "topic": "delegation",
           "systems": [
