@@ -53,4 +53,4 @@ bin/solo-vps agent --task migrate
 - 更改 SSH、安装软件包和切换流量的时间由你决定。[签名授权](delegation.md)限定单次操作。已保存的报告本身不授予任何权限。
 - 新面板默认记录 CPU 和内存历史。请配置[图表异地备份](charts.md)，并单独验证[数据恢复](backups-restic.md)。
 - 此安装不会原地转换操作系统，也不会自动切换公网流量。尚未验证 NAT 后的主机。
-- [许可证](https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSE)适用于个人非商业用途。客户项目和商业用途需要另行获得书面许可。
+- [Apache-2.0](license-choice.md) 允许收费部署和保留私有修改。请核对再分发条件和第三方声明。

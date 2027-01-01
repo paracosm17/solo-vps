@@ -10,7 +10,7 @@ import zipfile
 
 BASE = "946328835aa679201f3e7e78720eb9c066c86303"
 UPSTREAM = "https://github.com/smisla-net/solo-vps"
-NOTICES = ("LICENSE", "LICENSES/Apache-2.0.txt")
+NOTICES = ("LICENSE", "LICENSES/Apache-2.0.txt", "LICENSES/Solo-VPS-grant.md")
 UI_NOTICE = "docs-ui/COSS-LICENSE"
 SKILLS = ("solo-vps-setup", "solo-vps-operator")
 
@@ -48,7 +48,9 @@ def payload(revision, kind):
     result["RELEASE.txt"] = (
         f"Solo VPS by paracosm17 and contributors\nSource: {UPSTREAM}/tree/{revision}\n"
         f"Changes since the Apache baseline: {UPSTREAM}/compare/{BASE}...{revision}\n"
-        "See LICENSE and LICENSES/Apache-2.0.txt. Third-party notices still apply.\n"
+        "Apache-2.0: LICENSE, LICENSES/Apache-2.0.txt\n"
+        "Дополнительное разрешение / Additional grant / 补充授权: LICENSES/Solo-VPS-grant.md\n"
+        "Сохраняйте уведомления третьих лиц. Keep third-party notices. 保留第三方声明。\n"
     ).encode()
     return result
 

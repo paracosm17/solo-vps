@@ -67,6 +67,9 @@ class ReleaseAssets(unittest.TestCase):
             self.assertEqual(first.read_bytes(), other.read_bytes())
             with zipfile.ZipFile(first) as saved:
                 self.assertEqual(set(saved.namelist()), {f"{kind}/{name}" for name in (*self.common, "RELEASE.txt", "SKILL.md")})
+                self.assertIn(f"{kind}/LICENSES/Solo-VPS-grant.md", saved.namelist())
+                self.assertIn(b"Apache-2.0", saved.read(f"{kind}/RELEASE.txt"))
+                self.assertIn(b"LICENSES/Solo-VPS-grant.md", saved.read(f"{kind}/RELEASE.txt"))
                 for name, value in self.common.items():
                     self.assertEqual(saved.read(f"{kind}/{name}"), value)
                 self.assertIn(self.stamp, saved.read(f"{kind}/RELEASE.txt").decode())

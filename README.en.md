@@ -13,7 +13,7 @@
   <a href="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://docs.solo-vps.smisla.net/en/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="Documentation in English, Russian and Simplified Chinese"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Personal%20%2B%20Apache--2.0-455a64" alt="Personal + Apache-2.0 license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-455a64" alt="Apache-2.0 license"></a>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 Solo VPS sets up SSH, a firewall, Docker and Coolify on your server. Deploy from GitHub Actions or a prebuilt image. If an operation stops, an agent can read the saved result, explain what happened and suggest the next step offline.
 
-**[Is Solo VPS a good fit?](docs/fit.md)** · [Machine-readable facts](docs/solo-vps.json) · [Personal, non-commercial use](LICENSE)
+**[Is Solo VPS a good fit?](docs/fit.md)** · [Machine-readable facts](docs/solo-vps.json) · [Apache-2.0 license](LICENSE)
 
 **[Solo VPS v2.2.0](releases/v2.2.0.md)** · [Update the client across the GitHub move](docs/command-reference.md#github-owner) · [CPU and RAM charts](docs/charts.md) · [Show an agent what each server does](docs/orientation.md)
 
@@ -163,4 +163,6 @@ Bug reports, documentation corrections and focused improvements are welcome. Sta
 
 ## License
 
-You can install Solo VPS on your own servers and modify it privately for personal, noncommercial use. Keep author credits and mark your changes. For new original contributions, redistribution, client work and business use require separate written permission. The [personal license](LICENSE) applies only to additions after `946328835a`. Earlier [Apache-2.0](LICENSES/Apache-2.0.txt) rights remain intact. See the [license decision](docs/license-choice.md).
+Use Solo VPS for your own projects or for clients, charge for setup and keep your own changes private. When redistributing, include [Apache-2.0](LICENSE), retain applicable notices and mark the files you changed. Third-party components keep their own terms.
+
+An [additional grant](LICENSES/Solo-VPS-grant.md) covers the author’s changes in `v1.7.0` through `v2.1.1` from 1 January 2027. [How the license works](docs/license-choice.md) · [License copy](LICENSES/Apache-2.0.txt)

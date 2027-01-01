@@ -53,4 +53,4 @@ To check a specific operation in the [JSON guide](https://docs.solo-vps.smisla.n
 - You decide when to change SSH, install packages and switch traffic. A [signed permission](delegation.md) scopes one operation. A saved report grants no authority.
 - A new panel records CPU and RAM by default. Configure [off-site chart backups](charts.md) and check [data recovery](backups-restic.md) separately.
 - Installation does not convert an OS in place or automatically fail over public traffic. Setup behind NAT remains unverified.
-- The [license](https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSE) is for personal, non-commercial use. Client projects and business use require separate written permission.
+- [Apache-2.0](license-choice.md) allows paid deployments and private modifications. Review redistribution conditions and third-party notices.

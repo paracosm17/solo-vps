@@ -49,7 +49,7 @@ done
 printf '%s\n' "$OUT"
 ```
 
-Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
+Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt`, `LICENSES/Solo-VPS-grant.md` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
 
 ## v2.2.0 verification
 
@@ -236,7 +236,9 @@ The built-in history check is intentionally narrow and deterministic. The first 
 
 `release-dry-run` depends on `make validate`. It does **not** run network requests, query GitHub branch protection/status APIs, create a tag, push Git state, create a GitHub Release, or upload an asset. The required remote Solo VPS `fast-source` status therefore remains an explicit GitHub release prerequisite rather than something an offline dry run can fabricate. The upstream repository is `https://github.com/smisla-net/solo-vps`; `main` requires `fast-source`, and the eventual release commit must pass it. A green consumer-application workflow cannot substitute for it.
 
-Ship both the root `LICENSE` and `LICENSES/Apache-2.0.txt` with mixed releases. Preserve component notices and identify modified files. Before v0.1.0, a dated changelog entry, a clean release commit, and available pinned QA tooling are still required; hosted and runtime evidence remain separate prerequisites.
+- **RU** · Сверьте `LICENSE`, `LICENSES/Apache-2.0.txt` и `LICENSES/Solo-VPS-grant.md` с файлами коммита выпуска в каждом из двух навыков и в архиве документации. Сохраните уведомления о сторонних материалах.
+- **EN** · Verify `LICENSE`, `LICENSES/Apache-2.0.txt` and `LICENSES/Solo-VPS-grant.md` against the release commit in both skills and in the documentation archive. Retain third-party notices.
+- **简体中文** · 在两个技能包和文档存档中逐一比对发布提交内的 `LICENSE`、`LICENSES/Apache-2.0.txt` 和 `LICENSES/Solo-VPS-grant.md`。保留第三方声明。
 
 ## Actual release — explicit owner action only
 

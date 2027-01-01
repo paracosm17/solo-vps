@@ -20,7 +20,7 @@ exclude_docs: |
   contracts/operator-operation-v1.md
   dependency-hygiene*.md
   documentation-site*.md
-  license-choice*.md
+
 
 # These pages are intentionally reachable from contextual links but do not
 # belong in the main task navigation.
@@ -100,6 +100,7 @@ plugins:
             restic snapshots: Снимки restic
             PostgreSQL API: API PostgreSQL
             Reference: Справочник
+            License: Лицензия
             Commands: Команды
             AI agents: ИИ-агенты
             Existing infrastructure: Действующая инфраструктура
@@ -179,6 +180,7 @@ plugins:
             restic snapshots: restic 快照
             PostgreSQL API: PostgreSQL API
             Reference: 参考手册
+            License: 许可证
             Commands: 命令参考
             AI agents: AI 智能体
             Existing infrastructure: 现有基础设施
@@ -348,3 +350,4 @@ nav:
       - Mini and Autopilot: mini.md
       - Files and state: state-layout.md
       - Architecture: architecture.md
+      - License: license-choice.md

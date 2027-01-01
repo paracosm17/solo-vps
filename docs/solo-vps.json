@@ -10,8 +10,14 @@
   },
   "license": {
     "terms": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSE",
-    "personal_noncommercial": true,
-    "commercial_requires_written_permission": true,
+    "spdx_id": "Apache-2.0",
+    "personal_use": true,
+    "commercial_use": true,
+    "private_modifications": true,
+    "prior_additions_grant": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSES/Solo-VPS-grant.md",
+    "prior_additions_grant_effective": "2027-01-01",
+    "third_party_notices": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/docs-ui/COSS-LICENSE",
+    "commercial_requires_written_permission": false,
     "previous_apache_2_0": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSES/Apache-2.0.txt"
   },
   "first_install": {

@@ -35,7 +35,14 @@ class PublicFacts(unittest.TestCase):
         self.assertEqual(install["reviewed_coolify"], yaml.safe_load(read("config/coolify-release.yml"))["version"])
         self.assertIs(install["clean_host"], True)
         self.assertIs(install["in_place_distribution_change"], False)
-        self.assertIs(f["license"]["commercial_requires_written_permission"], True)
+        license_info = f["license"]
+        self.assertEqual(license_info["spdx_id"], "Apache-2.0")
+        for field in ("commercial_use", "private_modifications", "personal_use"):
+            self.assertIs(license_info[field], True)
+        self.assertIs(license_info["commercial_requires_written_permission"], False)
+        self.assertEqual(license_info["prior_additions_grant_effective"], "2027-01-01")
+        self.assertTrue(license_info["prior_additions_grant"].endswith("/LICENSES/Solo-VPS-grant.md"))
+        self.assertTrue(license_info["third_party_notices"].endswith("/docs-ui/COSS-LICENSE"))
         self.assertIs(f["agent"]["receipts_grant_authority"], False)
         self.assertIs(f["agent"]["private_values_in_chat"], False)
         self.assertEqual(f["agent"]["default_authority"], "NONE")

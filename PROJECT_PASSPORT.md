@@ -442,6 +442,8 @@ Implementation facts must not be invented to satisfy an aspirational Passport se
 
 ## 15. License
 
-The [personal license](LICENSE) covers new original additions by paracosm17 after `946328835aa679201f3e7e78720eb9c066c86303`. Existing [Apache-2.0](LICENSES/Apache-2.0.txt) rights remain intact. Keep third-party notices. Do not label a mixed distribution as entirely Apache-2.0.
+- **RU** · [Apache-2.0](LICENSE) допускает коммерческое использование и закрытые доработки. Сохраняйте уведомления третьих лиц. [Разрешение автора для прошлых выпусков](LICENSES/Solo-VPS-grant.md).
+- **EN** · [Apache-2.0](LICENSE) permits commercial use and private modifications. Preserve third-party notices. [Additional grant covering earlier releases](LICENSES/Solo-VPS-grant.md) · [Apache text](LICENSES/Apache-2.0.txt).
+- **简体中文** · [Apache-2.0](LICENSE) 允许商业使用和私有修改。请保留第三方声明。[早期版本的补充授权](LICENSES/Solo-VPS-grant.md)。
 
 See the [license decision](docs/license-choice.md) and [contribution policy](CONTRIBUTING.md).

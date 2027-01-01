@@ -13,7 +13,7 @@
   <a href="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://docs.solo-vps.smisla.net/ru/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="Документация на русском, английском и китайском"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Personal%20%2B%20Apache--2.0-455a64" alt="Лицензия Personal + Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-455a64" alt="Лицензия Apache-2.0"></a>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 Solo VPS настраивает SSH, сетевой экран, Docker и Coolify на вашем сервере. Запускайте приложения из GitHub Actions или готовых образов. Если операцию прервали, агент может прочитать сохранённый результат, объяснить причину и предложить следующий шаг без доступа к серверу.
 
-**[Подойдёт ли вам Solo VPS?](docs/fit.ru.md)** · [Данные для агента](docs/solo-vps.json) · [Личное некоммерческое использование](LICENSE)
+**[Подойдёт ли вам Solo VPS?](docs/fit.ru.md)** · [Данные для агента](docs/solo-vps.json) · [Свободная лицензия Apache-2.0](LICENSE)
 
 **[Solo VPS v2.2.0](releases/v2.2.0.md)** · [Как обновить клиент при переезде GitHub](docs/command-reference.ru.md#github-owner) · [Графики CPU и RAM](docs/charts.ru.md) · [Как показать агенту роли серверов](docs/orientation.ru.md)
 
@@ -179,4 +179,6 @@ make setup → make apply → make secure → make platform → make verify
 
 ## Лицензия
 
-Можно устанавливать Solo VPS на свои серверы и дорабатывать для личных некоммерческих задач. Сохраняйте авторство и отмечайте изменения. Для распространения новых доработок автора, работы с клиентами и использования в бизнесе нужно отдельное письменное разрешение. [Личная лицензия](LICENSE) касается только новых авторских материалов после `946328835a`. Прежние права по [Apache-2.0](LICENSES/Apache-2.0.txt) сохраняются. [Подробнее](docs/license-choice.ru.md).
+Можно устанавливать Solo VPS для себя и клиентов, брать плату за настройку и оставлять свои доработки закрытыми. При распространении приложите [Apache-2.0](LICENSE), сохраните применимые уведомления и отметьте изменения в изменённых файлах. У сторонних компонентов свои условия.
+
+На авторские доработки в `v1.7.0`–`v2.1.1` с 1 января 2027 года действует [дополнительное разрешение](LICENSES/Solo-VPS-grant.md). [Как применять лицензию](docs/license-choice.ru.md) · [Копия текста лицензии](LICENSES/Apache-2.0.txt)

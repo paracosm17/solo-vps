@@ -13,7 +13,7 @@
   <a href="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="仓库持续集成"></a>
   <a href="https://docs.solo-vps.smisla.net/zh/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="英文、俄文和简体中文文档"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Personal%20%2B%20Apache--2.0-455a64" alt="Personal + Apache-2.0 许可证"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-455a64" alt="Apache-2.0 许可证"></a>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 Solo VPS 在你的服务器上配置 SSH、防火墙、Docker 和 Coolify。你可以通过 GitHub Actions 或现成镜像部署应用。操作中断时，智能体可以离线读取已保存的结果，解释原因并建议下一步。
 
-**[Solo VPS 适合你吗？](docs/fit.zh.md)** · [智能体可读数据](docs/solo-vps.json) · [个人非商业用途](LICENSE)
+**[Solo VPS 适合你吗？](docs/fit.zh.md)** · [智能体可读数据](docs/solo-vps.json) · [Apache-2.0 许可证](LICENSE)
 
 **[Solo VPS v2.2.0](releases/v2.2.0.md)** · [迁移 GitHub 仓库时更新客户端](docs/command-reference.zh.md#github-owner) · [CPU 和内存图表](docs/charts.zh.md) · [让智能体了解各台服务器的职责](docs/orientation.zh.md)
 
@@ -163,4 +163,6 @@ make setup → make apply → make secure → make platform → make verify
 
 ## 许可证
 
-你可以在自己的服务器上安装 Solo VPS，并为个人非商业用途私下修改。请保留署名并标明修改内容。分发新增代码、为客户部署或用于商业活动须另获书面许可。[个人许可](LICENSE)仅适用于 `946328835a` 之后作者的新增内容。原有 [Apache-2.0](LICENSES/Apache-2.0.txt) 权利保持不变。详见[许可说明](docs/license-choice.md)。
+可将 Solo VPS 用于自己的项目或为客户部署，可以收取安装费用，也可以将自己的修改保密。再分发时请附上 [Apache-2.0](LICENSE)，保留适用的声明，并在修改过的文件中标明改动。第三方组件仍适用各自条款。
+
+自 2027 年 1 月 1 日起，[补充授权](LICENSES/Solo-VPS-grant.md)涵盖作者在 `v1.7.0` 至 `v2.1.1` 之间的原创修改（含首尾版本）。[许可说明](docs/license-choice.zh.md) · [许可证副本](LICENSES/Apache-2.0.txt)

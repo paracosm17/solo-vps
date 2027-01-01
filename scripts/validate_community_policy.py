@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the M28 community/security/mixed license contract."""
+"""Validate security, contribution policy, Apache-2.0 and the earlier release grant."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ CONTRIBUTING_REQUIRED = (
     "# Contributing to Solo VPS",
     "## License",
     "Existing Apache-2.0 rights remain intact",
-    "agree in writing",
+    "Apache-2.0](LICENSE), section 5",
     "## Before changing code",
     "## Scope discipline",
     "## Local validation",
@@ -42,15 +42,18 @@ CONTRIBUTING_REQUIRED = (
 )
 
 LICENSE_NOTE_REQUIRED = (
-    "Personal use and earlier Apache releases",
+    "Solo VPS license",
     "Apache License 2.0",
     "2026-08-11",
     "946328835aa679201f3e7e78720eb9c066c86303",
     "LICENSES/Apache-2.0.txt",
-    "separate written permission",
+    "LICENSES/Solo-VPS-grant.md",
+    "2027-01-01",
+    "docs-ui/COSS-LICENSE",
 )
 
-PERSONAL_SHA256 = "9a732a20fb47c10be78ae5d24a1a6e33f8f7160874ddb33b4cd92a863f488bcd"
+GRANT_SHA256 = "64d134fd20272598bc0ac2de8d4fae608f892e59b9f3e26b98a9baffbaf923ef"
+COSS_SHA256 = "c5fd4e7b2b9cc46c144299257369d50ad025fda76e7d731928c7301810c02227"
 
 APACHE_2_LICENSE_SHA256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 
@@ -130,17 +133,29 @@ def validate_community_policy(root: Path) -> None:
     if "PASS" not in contributing or "NOT RUN" not in contributing:
         raise ContractError("CONTRIBUTING.md must require honest validation evidence")
 
-    if "[personal license](LICENSE)" not in passport or "LICENSES/Apache-2.0.txt" not in passport:
-        raise ContractError("Project Passport must record both sets of terms")
-    if not license_path.is_file() or hashlib.sha256(license_path.read_bytes()).hexdigest() != PERSONAL_SHA256:
-        raise ContractError("root LICENSE must preserve the personal use terms and baseline")
+    if "[Apache-2.0](LICENSE)" not in passport or "LICENSES/Solo-VPS-grant.md" not in passport:
+        raise ContractError("The Project Passport must record Apache-2.0 and the additional grant")
+    if license_path.is_symlink() or not license_path.is_file():
+        raise ContractError("The root LICENSE must be a regular file")
     prior_path = root / "LICENSES" / "Apache-2.0.txt"
-    if not prior_path.is_file():
+    if prior_path.is_symlink() or not prior_path.is_file():
         raise ContractError("missing earlier Apache-2.0 license")
     license_bytes = prior_path.read_bytes()
+    if license_bytes != license_path.read_bytes():
+        raise ContractError("LICENSE and LICENSES/Apache-2.0.txt must match")
+    for path, digest in (("LICENSES/Solo-VPS-grant.md", GRANT_SHA256), ("docs-ui/COSS-LICENSE", COSS_SHA256)):
+        notice_path = root / path
+        if (notice_path.is_symlink() or not notice_path.is_file()
+                or hashlib.sha256(notice_path.read_bytes()).hexdigest() != digest):
+            raise ContractError(f"Missing or modified notice: {path}")
+    for suffix in ("", ".ru", ".zh"):
+        note = read(root / "docs" / f"license-choice{suffix}.md")
+        if not all(term in note for term in ("Apache-2.0", "2027-01-01", "v1.7.0", "v2.1.1",
+                                              "LICENSES/Solo-VPS-grant.md", "docs-ui/COSS-LICENSE")):
+            raise ContractError(f"Incomplete license guidance in license-choice{suffix}.md")
     # Apache's application appendix is intended to carry the owner's notice.
     # Normalize only that filled line; keep every license term byte-for-byte.
-    notice = re.compile(rb"(?m)^([ ]*)Copyright [0-9]{4} [^\[\]\r\n]+$")
+    notice = re.compile(rb"(?m)^([ ]*)Copyright 2026 Alex \(paracosm17\)$")
     normalized, count = notice.subn(
         rb"\1Copyright [yyyy] [name of copyright owner]", license_bytes
     )
@@ -150,8 +165,8 @@ def validate_community_policy(root: Path) -> None:
     if license_digest != APACHE_2_LICENSE_SHA256:
         raise ContractError("Apache-2.0.txt must preserve the canonical Apache License 2.0 terms")
 
-    if "LICENSES/Apache-2.0.txt" not in readme:
-        raise ContractError("README must link to the prior license")
+    if not all(p in readme for p in ("LICENSES/Apache-2.0.txt", "LICENSES/Solo-VPS-grant.md")):
+        raise ContractError("README must link to the license and earlier release grant")
     if "SECURITY.md" not in readme or "CONTRIBUTING.md" not in readme or "docs/license-choice.md" not in readme or "](LICENSE)" not in readme:
         raise ContractError("README must surface security, contribution, and Apache-2.0 license policy")
     # MkDocs validates links relative to docs_dir. Repository-root policy files
@@ -172,7 +187,7 @@ def validate_community_policy(root: Path) -> None:
 
     print(
         "PASS community policy contract: SECURITY/CONTRIBUTING are meaningful, "
-        "personal and Apache-2.0 terms and public documentation links are consistent"
+        "Apache-2.0 terms, additional grant and public documentation links are consistent"
     )
 
 

@@ -2,7 +2,11 @@
 
 A small application for exercising GitHub Actions → GHCR → Coolify.
 
-This personal tutorial comes from [Solo VPS](https://github.com/smisla-net/solo-vps) by paracosm17 and contributors. The starter sets the workflow's application directory to the repository root and includes both notices in the image. Keep [LICENSE](LICENSE) and [the earlier Apache terms](LICENSES/Apache-2.0.txt) with your copy. Identify your changes and their authors before publishing the example.
+- **RU** · Шаблон [Solo VPS](https://github.com/smisla-net/solo-vps) от paracosm17 и участников проекта распространяется под [Apache-2.0](LICENSE). Приложение находится в корне репозитория. Сохраняйте применимые уведомления и отмечайте изменения в файлах.
+- **EN** · This [Solo VPS](https://github.com/smisla-net/solo-vps) starter by paracosm17 and contributors uses [Apache-2.0](LICENSE). The workflow uses the repository root as the application directory. Retain applicable notices and mark files you change.
+- **简体中文** · paracosm17 和贡献者提供的 [Solo VPS](https://github.com/smisla-net/solo-vps) 模板采用 [Apache-2.0](LICENSE)。工作流使用仓库根目录作为应用目录。请保留适用声明并标注修改过的文件。
+
+[Apache License 2.0](LICENSES/Apache-2.0.txt) · [Ранние выпуски / Earlier releases / 早期版本](LICENSES/Solo-VPS-grant.md)
 
 Run locally with `python app.py`; open `http://localhost:8080`.
 Run tests with `python -m unittest discover -s . -p 'test_*.py'`.
