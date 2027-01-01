@@ -35,6 +35,14 @@ def port(node, tls=False):
     return (28440 if tls else 28220) + NODES.index(node)
 
 
+def recorded_accelerator(w):
+    profile = w / "accelerator"
+    if not os.path.lexists(profile):
+        return "kvm"  # Earlier pair labs launched exclusively on KVM.
+    lab.require(not profile.is_symlink() and profile.is_file(), "invalid lab accelerator record")
+    return profile.read_text()
+
+
 def machine(node, routing, expansion):
     """Emulation is for one disposable guest at a time, never a topology or benchmark."""
     accel, cpu, _ = lab.acceleration_options()
@@ -44,6 +52,11 @@ def machine(node, routing, expansion):
                     and os.environ.get("SOLO_LAB_SMALL_MINI") != "1"
                     and not any(os.path.lexists(HOME / role) for role in ("edge", "extra", "probe")),
                     "TCG requires one small, isolated prod guest")
+    elif node != "prod" and os.path.lexists(HOME / "prod"):
+        primary = lab.owned(HOME / "prod")
+        lab.require(recorded_accelerator(primary) == "kvm", "Topology requires a KVM primary")
+        if not lab.stopped(primary):
+            lab.require(lab.accelerator(primary) == "kvm", "Topology requires a live KVM primary")
     return accel, cpu
 
 
@@ -85,8 +98,7 @@ def launch(node, *, routing=False, before_start=None, expansion=False):
     lab.require(node != "extra" or expansion, "missing extra link")
     w = lab.owned(work(node))
     accel, cpu = machine(node, routing, expansion)
-    expected = (w / "accelerator").read_text() if (w / "accelerator").exists() else "kvm"
-    lab.require(accel == expected, "The original lab accelerator is required")
+    lab.require(accel == recorded_accelerator(w), "The original lab accelerator is required")
     name = token(node)
     edge = node == "edge"
     lab.require(lab.stopped(w), "guest already running")

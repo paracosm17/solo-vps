@@ -284,6 +284,12 @@ python -Bu v16_target.py finish
 
 ## 6. Уборка · Cleanup · 清理
 
+- **RU** · Для восстановления в TCG после успеха, сбоя или отмены остановите только свою ВМ из `$LAB/prod/current` командой `python -Bu pair.py destroy` в каталоге драйвера. Проверьте остановку QEMU и освобождение портов 28220 и 28440 на loopback [по инструкции](REBUILD.md#cleanup). Сохраните нужные результаты и удалите только свой временный каталог. Предел 30 минут относится к первой загрузке. Сроки последующих перезагрузок и остановки прежние.
+- **EN** · For TCG recovery, after success, failure or cancellation run `python -Bu pair.py destroy` in the driver directory to stop the owned guest under `$LAB/prod/current`. [Confirm](REBUILD.md#cleanup) QEMU stopped and loopback ports 28220 and 28440 are free. Save the required results and remove only your temporary directory. The 30-minute limit applies to first boot. Reboot and shutdown timeouts are unchanged.
+- **简体中文** · 对于 TCG 恢复测试，无论成功、失败还是取消，都在驱动程序目录下执行 `python -Bu pair.py destroy`，仅关闭自己在 `$LAB/prod/current` 下的虚拟机。[确认](REBUILD.md#cleanup) QEMU 已退出且回环端口 28220 和 28440 已释放。保留必要结果，仅清除自己的临时目录。30 分钟上限只适用于首次启动，重启和关机时限不变。
+
+### Основной стенд KVM · Main KVM lab · KVM 主测试环境
+
 - **RU.** Сверьте `results/*/lab.jsonl`, `resources.json` и контрольные суммы копий. Закройте свою ВМ через `platform_step destroy`. Для отдельного стенда worker используйте его [порядок удаления](README.md). После остановки всех гостей сверьте индекс и имя TAP по [инструкции](../../../docs/testing.md#solo-vps-test-lab), удалите только свой интерфейс. Сохраните обезличенные итоги, удалите собственные временные файлы и тестовые ключи. Проверьте место повторно.
 - **EN.** Verify `results/*/lab.jsonl`, `resources.json` and the backup checksums. Stop your VM with `platform_step destroy`. Use the [pair cleanup procedure](README.md) for the separate worker lab. With all guests stopped, verify the TAP index and alias in the [guide](../../../docs/testing.md#solo-vps-test-lab) and remove only your interface. Keep sanitized results and delete your own temporary files and test keys. Recheck disk usage.
 - **简体中文。** 核对 `results/*/lab.jsonl`、`resources.json` 和备份校验和。通过 `platform_step destroy` 停止自己的虚拟机。独立的 worker 环境使用[双机清理步骤](README.md)。所有虚拟机停止后按[指南](../../../docs/testing.md#solo-vps-test-lab)检查 TAP 的索引和别名，仅删除自己的接口。保留脱敏结果，清理自己的临时文件和测试密钥。再次检查磁盘空间。

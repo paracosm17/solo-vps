@@ -801,6 +801,11 @@ class LabTests(unittest.TestCase):
                 launch("prod", before_start=before)
             before.assert_not_called()
             run.assert_not_called()
+            with patch.object(lab.os, "access", return_value=True), patch.dict(os.environ, SOLO_LAB_TCG="0"):
+                with self.assertRaisesRegex(ValueError, "KVM primary"):
+                    start("edge", home / "disk")
+                self.assertFalse((home / "edge").exists())
+                run.assert_not_called()
             monitor.side_effect = None
             monitor.return_value = {"running": True, "enabled": True}
             with self.assertRaisesRegex(ValueError, "live accelerator"):
@@ -810,6 +815,12 @@ class LabTests(unittest.TestCase):
             (home / "prod" / "current" / "accelerator").unlink()
             with patch.object(lab.os, "access", return_value=True), patch.dict(os.environ, SOLO_LAB_TCG="0"):
                 launch("prod")
+                with patch.object(lab, "stopped", return_value=False):
+                    self.assertEqual(scope["machine"]("edge", False, False), ("kvm", "host"))
+                    monitor.return_value = {"enabled": False}
+                    with self.assertRaisesRegex(ValueError, "live accelerator"):
+                        start("edge", home / "disk")
+                    self.assertFalse((home / "edge").exists())
             self.assertIn("q35,accel=kvm", run.call_args.args)
             self.assertIn("host", run.call_args.args)
 
