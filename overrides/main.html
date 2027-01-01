@@ -28,6 +28,10 @@
   <title>{{ page.title if page else '404' }} · Solo VPS</title>
   <meta name="description" content="{{ (page.meta.description if page and page.meta.description else config.site_description) | e }}">
   {% if page and page.canonical_url %}<link rel="canonical" href="{{ page.canonical_url }}">{% endif %}
+  {% if page %}
+  <link rel="describedby" type="application/json" href="{{ 'solo-vps.json' | url }}" title="{{ t('Solo VPS requirements and measurements', 'Требования и замеры Solo VPS', 'Solo VPS 要求与测量数据') }}">
+  <link rel="help" type="text/plain" href="{{ 'llms.txt' | url }}" title="{{ t('Agent brief', 'Краткая сводка для агента', '智能体摘要') }}">
+  {% endif %}
   {% for alt in config.extra.alternate if page %}
   <link rel="alternate" hreflang="{{ alt.lang }}" href="{{ destination(alt) }}">
   {% endfor %}

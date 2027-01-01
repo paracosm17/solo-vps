@@ -4,7 +4,7 @@
 
 <div class="intro-actions" markdown="span">[Quick Start](quick-start.md) [Commands](command-reference.md)</div>
 
-**[Is Solo VPS a good fit?](fit.md)** Compare memory, disk use and latency on three systems and see how a fresh VPS reached the dashboard in 20 min 58 s. [Machine-readable facts](https://docs.solo-vps.smisla.net/solo-vps.json).
+**[Is Solo VPS a good fit?](fit.md)** Compare memory, disk use and latency on three systems and see how a fresh VPS reached the dashboard in 20 min 58 s. [Agent brief](https://docs.solo-vps.smisla.net/llms.txt) · [machine-readable facts](https://docs.solo-vps.smisla.net/solo-vps.json).
 
 A new panel records CPU and RAM history by default. [Check the charts, pair a sensor and set up S3 backups](charts.md).
 

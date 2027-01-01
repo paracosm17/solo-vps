@@ -73,8 +73,7 @@ class PublicFacts(unittest.TestCase):
             for key, route in (("agent", "agents"), ("operator", "orientation"), ("selection", "fit"),
                                ("installation", "quick-start")):
                 self.assertEqual(guide[key], SITE + prefix + route + "/")
-                if key != "installation":
-                    self.assertIn(guide[key], links)
+                self.assertIn(guide[key], links)
                 self.assertTrue((ROOT / "docs" / (route + suffix + ".md")).is_file())
             for command in f["agent"]["offline_examples"]:
                 self.assertIn(command, read(name).splitlines())
@@ -88,6 +87,31 @@ class PublicFacts(unittest.TestCase):
             compact = provider.replace(",", "").replace("\u202f", "")
             for count in (chart["pairs"], chart["older"]["pairs"], chart["recent"]["pairs"]):
                 self.assertIn(str(count), compact)
+
+    def test_agent_brief_has_requirements_and_links_to_the_evidence_in_each_language(self):
+        first = self.facts["first_install"]
+        evidence = self.facts["evidence"]
+        source = self.facts["repository"] + "/blob/" + self.facts["release"] + "/reviews/"
+        brief = read("docs/llms.txt")
+        for lang, (_, suffix, prefix) in LANGUAGES.items():
+            with self.subTest(lang=lang):
+                header = {"ru": "Русский", "en": "English", "zh-CN": "简体中文"}[lang]
+                local = brief.split("## " + header + "\n", 1)[1].split("\n## ", 1)[0]
+                for system in first["systems"]:
+                    self.assertIn(system.replace("-", " ").title(), local)
+                units = {"ru": ("vCPU", "ГиБ RAM", "ГиБ"), "en": ("vCPUs", "GiB RAM", "GiB"),
+                         "zh-CN": ("个 vCPU", "GiB 内存", "GiB")}
+                for key, unit in zip(("min_vcpu", "min_ram_gib", "min_free_disk_gib"), units[lang]):
+                    self.assertIn(f"{first[key]} {unit}", local)
+                self.assertIn("IPv4", local)
+                self.assertIn("DNS", local)
+                self.assertIn(SITE + prefix + "quick-start/", local)
+                for name in ("provider", "acceptance"):
+                    self.assertIn(source + "v2.2-" + name + suffix + ".md", local)
+                count = evidence["comparison"]["verified_https_responses"]
+                self.assertIn(str(count), local.replace(",", "").replace(" ", ""))
+                for asset in ("llms.txt", "solo-vps.json"):
+                    self.assertIn(SITE + asset, read("docs/index" + suffix + ".md"))
 
     def test_published_task_index_is_the_offline_operator_contract(self):
         guide = self.facts["agent"]["task_guide"]

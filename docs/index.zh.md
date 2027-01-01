@@ -4,7 +4,7 @@
 
 <div class="intro-actions" markdown="span">[快速入门](quick-start.md) [命令参考](command-reference.md)</div>
 
-**[Solo VPS 适合你吗？](fit.md)** 对比三种系统的内存、磁盘占用和响应延迟，了解全新 VPS 如何在 20 分 58 秒内完成面板安装。[机器可读数据](https://docs.solo-vps.smisla.net/solo-vps.json)。
+**[Solo VPS 适合你吗？](fit.md)** 对比三种系统的内存、磁盘占用和响应延迟，了解全新 VPS 如何在 20 分 58 秒内完成面板安装。[智能体摘要](https://docs.solo-vps.smisla.net/llms.txt) · [机器可读 JSON 数据](https://docs.solo-vps.smisla.net/solo-vps.json)。
 
 新面板默认记录 CPU 和内存历史。[检查图表、接入传感器并设置 S3 备份](charts.md)。
 

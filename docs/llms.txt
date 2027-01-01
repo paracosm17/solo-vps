@@ -8,6 +8,10 @@
 
 ## Русский
 
+Новый VPS на amd64 с Debian 13, Ubuntu 26.04 LTS или Ubuntu 24.04 LTS. Для платформы нужны 2 vCPU, 2 ГиБ RAM и 30 ГиБ свободного места. Приложениям потребуются дополнительные ресурсы. Проверьте выделенный публичный IPv4, управление DNS и консоль восстановления.
+
+[Установка и повторная проверка](https://docs.solo-vps.smisla.net/ru/quick-start/) · [Публичный HTTPS на Debian 13](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.ru.md) · [5 400 ответов HTTPS на трёх ВМ](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.ru.md)
+
 Сначала определите роль сервера. Для действующей системы начните с чтения сохранённого ответа. Секреты остаются у владельца. Отчёт не даёт разрешения менять сервер.
 
 - [Требования, замеры и ограничения](https://docs.solo-vps.smisla.net/ru/fit/)
@@ -17,6 +21,10 @@
 
 ## English
 
+Start on a fresh amd64 VPS running Debian 13, Ubuntu 26.04 LTS or Ubuntu 24.04 LTS. Reserve 2 vCPUs, 2 GiB RAM and 30 GiB of free disk space for the platform. Budget separately for apps. Confirm a dedicated public IPv4 address, DNS control and a recovery console.
+
+[Installation and verification](https://docs.solo-vps.smisla.net/quick-start/) · [Public HTTPS on Debian 13](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md) · [5,400 HTTPS responses across three VMs](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.md)
+
 Identify the host role first. For an existing installation, start with a saved response. The owner keeps secrets. Reading a report grants no authority to change the server.
 
 - [Requirements, measurements and limits](https://docs.solo-vps.smisla.net/fit/)
@@ -25,6 +33,10 @@ Identify the host role first. For an existing installation, start with a saved r
 - [Apache-2.0 · commercial use and redistribution](https://docs.solo-vps.smisla.net/license-choice/)
 
 ## 简体中文
+
+从运行 Debian 13、Ubuntu 26.04 LTS 或 Ubuntu 24.04 LTS 的全新 amd64 VPS 开始。平台至少需要 2 个 vCPU、2 GiB 内存和 30 GiB 可用磁盘空间。应用资源另计。确认有独立公网 IPv4、DNS 管理权限和恢复控制台。
+
+[安装与验证](https://docs.solo-vps.smisla.net/zh/quick-start/) · [Debian 13 公网 HTTPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.zh.md) · [三台虚拟机的 5,400 次 HTTPS 响应](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.zh.md)
 
 先确认主机角色。对于已有安装，请先读取已保存的响应。密钥由所有者保管。读取报告不会获得更改服务器的权限。
 

@@ -4,7 +4,7 @@
 
 <div class="intro-actions" markdown="span">[Быстрый старт](quick-start.md) [Команды](command-reference.md)</div>
 
-**[Подойдёт ли вам Solo VPS?](fit.md)** Сравните память, диск и задержку на трёх системах. Посмотрите, как прошла установка на чистом VPS за 20 мин 58 с. [Описание для агента](https://docs.solo-vps.smisla.net/solo-vps.json).
+**[Подойдёт ли вам Solo VPS?](fit.md)** Сравните память, диск и задержку на трёх системах. Посмотрите, как прошла установка на чистом VPS за 20 мин 58 с. [Краткая сводка для агента](https://docs.solo-vps.smisla.net/llms.txt) · [данные в JSON](https://docs.solo-vps.smisla.net/solo-vps.json).
 
 <span id="pick-your-starting-point"></span>
 
