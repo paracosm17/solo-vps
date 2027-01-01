@@ -43,8 +43,8 @@ class ReadmeContractTests(unittest.TestCase):
                     anchor = f'<a id="{section}"></a>'
                     self.assertEqual(doc.count(anchor), 1)
                     following = doc.split(anchor)[1]
-                    if "v200" in section:
-                        next_anchor = anchor.replace("v200", "v210")
+                    for version in (("v210", "v211") if "v200" in section else ()):
+                        next_anchor = anchor.replace("v200", version)
                         self.assertEqual(doc.count(next_anchor), 1)
                         self.assertTrue(following.lstrip().startswith(next_anchor))
                         following = following.split(next_anchor)[1]
