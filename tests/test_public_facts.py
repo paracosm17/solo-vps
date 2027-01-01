@@ -25,7 +25,7 @@ class PublicFacts(unittest.TestCase):
     def test_release_and_scope(self):
         f = self.facts
         self.assertEqual(f["schema"], "solo-vps.fit.v1")
-        self.assertEqual(f["release"], "v2.2.0")
+        self.assertEqual(f["release"], "v2.3.0")
         self.assertIn('TAG = "' + f["release"] + '"', read("skills/solo-vps-setup/scripts/transport.py"))
         self.assertIn("version: " + f["release"], read("mkdocs.yml"))
         self.assertEqual(f["repository"], "https://github.com/smisla-net/solo-vps")
@@ -117,7 +117,7 @@ class PublicFacts(unittest.TestCase):
         guide = self.facts["agent"]["task_guide"]
         self.assertEqual(guide["command_prefix"], ["bin/solo-vps", "agent", "--task"])
         self.assertEqual(set(guide["topics"]), set(operator_next.TOPICS))
-        self.assertEqual(len(guide["topics"]), 13)
+        self.assertEqual(len(guide["topics"]), 16)
         for task, row in guide["topics"].items():
             observed = operator_next.orientation("TASK_GUIDE", **operator_next.topic(task, True))
             for key in ("owner", "check", "manual", "full_source_required"):
@@ -182,7 +182,7 @@ class PublicFacts(unittest.TestCase):
                 self.assertIn("PRIVATE_VERIFIED", scope)
         for lang, (_, suffix, _) in LANGUAGES.items():
             path = "reviews/v2.2-acceptance" + suffix + ".md"
-            self.assertEqual(lab["reports"][lang], self.facts["repository"] + "/blob/v2.2.0/" + path)
+            self.assertEqual(lab["reports"][lang], self.facts["repository"] + "/blob/v2.3.0/" + path)
             self.assertIn("evidence.lab.trials", read("docs/fit" + suffix + ".md"))
             report = read(path)
             for name, trial in trials.items():

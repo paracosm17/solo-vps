@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 
 LOCALES = {"ru": "ru/", "en": "", "zh": "zh/"}
 CREDITS = {"ru": "Проект студии смысла.нет", "en": "A project by smisla.net studio", "zh": "smisla.net 工作室出品"}
-ROUTES = ("quick-start/", "setup/", "agents/", "mini/", "existing/", "nodes/", "workers/", "portable/", "maintenance/", "rebuild/", "delegation/", "advisor/", "receipts/", "orientation/", "charts/", "command-reference/", "operations/status-and-logs/", "operations/updates/", "move/", "disaster-recovery/")
+ROUTES = ("quick-start/", "setup/", "agents/", "mcp/", "nat-link/", "mini/", "existing/", "nodes/", "workers/", "portable/", "maintenance/", "rebuild/", "delegation/", "advisor/", "receipts/", "orientation/", "charts/", "command-reference/", "operations/status-and-logs/", "operations/updates/", "move/", "disaster-recovery/")
 
 
 @contextmanager

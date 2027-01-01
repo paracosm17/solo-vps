@@ -1,10 +1,10 @@
 # Clean VPS test runbook
 
-**RU** · В 2.2.0 проверяйте Ubuntu 26.04 LTS, Ubuntu 24.04 LTS и Debian 13 на отдельных чистых машинах amd64. Проверьте доступ к консоли провайдера. Мастер `make setup` изменяет машину. Для ручной установки сверьте версию в `make doctor` до подготовки сервера. Для первой установки воспользуйтесь [руководством](setup.ru.md).
+**RU** · В 2.3.0 проверяйте Ubuntu 26.04 LTS, Ubuntu 24.04 LTS и Debian 13 на отдельных чистых машинах amd64. Проверьте доступ к консоли провайдера. Мастер `make setup` изменяет машину. Для ручной установки сверьте версию в `make doctor` до подготовки сервера. Для первой установки воспользуйтесь [руководством](setup.ru.md).
 
-**EN** · Test Ubuntu 26.04 LTS, Ubuntu 24.04 LTS and Debian 13 on separate clean amd64 machines for 2.2.0. Confirm access to the provider console. The `make setup` wizard changes the host. For manual installation check the OS with `make doctor` before bootstrap. For a first installation see the [setup guide](setup.md).
+**EN** · Test Ubuntu 26.04 LTS, Ubuntu 24.04 LTS and Debian 13 on separate clean amd64 machines for 2.3.0. Confirm access to the provider console. The `make setup` wizard changes the host. For manual installation check the OS with `make doctor` before bootstrap. For a first installation see the [setup guide](setup.md).
 
-**简体中文** · 测试 2.2.0 时，请分别在全新 amd64 主机上验证 Ubuntu 26.04 LTS、Ubuntu 24.04 LTS 和 Debian 13。请确认可以使用服务商控制台。`make setup` 向导会修改主机。手动安装时，请先运行 `make doctor` 核对系统版本，再开始基础配置。首次安装请参阅[安装指南](setup.zh.md)。
+**简体中文** · 测试 2.3.0 时，请分别在全新 amd64 主机上验证 Ubuntu 26.04 LTS、Ubuntu 24.04 LTS 和 Debian 13。请确认可以使用服务商控制台。`make setup` 向导会修改主机。手动安装时，请先运行 `make doctor` 核对系统版本，再开始基础配置。首次安装请参阅[安装指南](setup.zh.md)。
 
 Use this integration pass to collect evidence on a disposable VPS. Keep production hosts outside the test.
 

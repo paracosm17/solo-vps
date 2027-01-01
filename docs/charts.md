@@ -1,8 +1,8 @@
 # CPU and RAM in Coolify
 
-On a new Solo VPS v2.2.0 host, open **Servers → your server → Metrics**. After setting up HTTPS, give Sentinel a few minutes to collect the first samples. It stores a sample every 10 seconds and keeps 7 days of history by default. For a server without Docker, add a separate [chart card](#sensor) to the Coolify dashboard.
+On a new Solo VPS v2.3.0 host, open **Servers → your server → Metrics**. After setting up HTTPS, give Sentinel a few minutes to collect the first samples. It stores a sample every 10 seconds and keeps 7 days of history by default. For a server without Docker, add a separate [chart card](#sensor) to the Coolify dashboard.
 
-After 39 hours on the [public test VPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md), the 923 older pairs were about a minute apart and the 8,729 recent pairs about 10 seconds apart. Exports preserve the actual points. To investigate short CPU or memory peaks, save recent data before the interval increases.
+After 39 hours on the [public test VPS](https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.2-provider.md), the 923 older pairs were about a minute apart and the 8,729 recent pairs about 10 seconds apart. Exports preserve the actual points. To investigate short CPU or memory peaks, save recent data before the interval increases.
 
 | What to check | Where to look |
 | --- | --- |
@@ -34,7 +34,7 @@ Experimental profile. The panel host must have completed [guided setup](setup.md
 
 ### 1. Prepare a pair on the owner's workstation
 
-From the reviewed v2.2.0 checkout on Linux, replace `edge` with the node alias and `charts.example.org` with your domain. Use a new directory outside Git for each pair.
+From the reviewed v2.3.0 checkout on Linux, replace `edge` with the node alias and `charts.example.org` with your domain. Use a new directory outside Git for each pair.
 
 ```bash
 umask 077

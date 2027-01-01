@@ -23,8 +23,9 @@
 
 <a id="v210"></a>
 <a id="v211"></a>
+<a id="v220"></a>
 
-## v2.2.0 首次安装
+## v2.3.0 首次安装
 
 [工作站上的智能体技能](agents.md)在本机读取私有配置文件。服务器端仅接收公开的安装字段，并检查同一份安装历史。在尚未部署应用的主机上，程序按摘要锁定正在运行的代理镜像，并在任务完成前独占共享的操作位置。中断后必须先检查原因。此安装方式无法用于升级已有部署。
 
@@ -106,6 +107,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | ADR | 状态 | 提案 |
 | --- | --- | --- |
 | [`ADR-0022`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0022-host-systems.md) | 已采纳 | 执行操作前核对系统，并兼容原有的 Ubuntu 记录。 |
+| [`ADR-0023`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0023-owner-mcp.md) | 已采纳 | 分离智能体访问、所有者授权和传输。 |
 
 ## 信任边界和网络暴露范围
 

@@ -229,6 +229,32 @@ V22_CONTRACT = {
     "experiments/topology/lab/v22_client.py": ("v2.1.1", "v2.2.0", "SIMULATED_IDENTITY", "PUBLISHED_FETCH"),
     "experiments/topology/lab/v22_agent.py": ("def revision(", "def packaged_skill(", "def pack("),
 }
+V23_CONTRACT = {
+    **V22_CONTRACT,
+    **{key: tuple(value.replace("v2.2.0", "v2.3.0") for value in V22_CONTRACT[key])
+       for key in ("scripts/operator_next.py", "skills/solo-vps-setup/scripts/transport.py",
+                   "skills/solo-vps-setup/SKILL.md", "skills/solo-vps-operator/SKILL.md",
+                   "docs/command-reference.md", "docs/command-reference.ru.md", "docs/command-reference.zh.md",
+                   "docs/solo-vps.json", "docs/llms.txt")},
+    "releases/v2.3.0.md": ("solo_start", "FULL_SOURCE", "nat-link", "solo-vps-setup", "solo-vps-operator"),
+    **{"docs/mcp" + suffix + ".md": ("solo_start", "solo_plan", "solo_operation", "RECONCILE_ONLY",
+                                      "Coolify", "GitHub", "Cloudflare") for suffix in ("", ".ru", ".zh")},
+    **{"docs/nat-link" + suffix + ".md": ("PermitListen", "TLS_VERIFIED", "RestartSec")
+       for suffix in ("", ".ru", ".zh")},
+    **{"reviews/v2.3-acceptance" + suffix + ".md": ("V3", "V2", "4.7.10", "4.7.13", "NAT")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/operator_mcp.py": ("2.3.0", "def serve(", "def bind("),
+    "scripts/mcp_store.py": ("solo-vps-mcp-application-v1", "def authorize("),
+    "scripts/mcp_tools.py": ("solo_apply", "RECONCILE_ONLY", "def reconcile("),
+    "scripts/mcp_panel.py": ("class Panel",),
+    "scripts/mcp_host.py": ("SET TRANSACTION READ ONLY", "def observe("),
+    "scripts/mcp_providers.py": ("CHECK_DNS", "CHECK_CI"),
+    "scripts/nat_link.py": ("TLS_VERIFIED", "PermitListen"),
+    "tests/test_mcp.py": ("RECONCILE_ONLY",),
+    "tests/test_nat_link.py": ("nat_link",),
+    "experiments/topology/lab/v23_client.py": ("v2.2.0", "v2.3.0", "SIMULATED_IDENTITY", "PUBLISHED_FETCH"),
+    "experiments/topology/lab/v23_link.py": ("TLS_VERIFIED",),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
@@ -244,6 +270,7 @@ CONTRACTS = {
     "v2.1.0": V21_CONTRACT,
     "v2.1.1": V211_CONTRACT,
     "v2.2.0": V22_CONTRACT,
+    "v2.3.0": V23_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"

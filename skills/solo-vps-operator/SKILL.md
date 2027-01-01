@@ -9,9 +9,11 @@ description: Определи роль узла Solo VPS, разбери сох�
 
 ## Русский
 
-Для [графиков](https://github.com/smisla-net/solo-vps/blob/v2.2.0/docs/charts.ru.md) начните с `solo-vps agent --task charts`. Получите от владельца только результат `charts check` без файлов пары. Копию и восстановление проверяйте отдельно.
+На доверенном контроллере с полным исходным кодом начните с `bin/solo-vps mcp start --goal setup`. Выберите только нужные подключения в [руководстве Solo MCP](https://docs.solo-vps.smisla.net/ru/mcp/). После установки для бота с опросом вызовите `solo_start` с `goal=poll`, затем `solo_status`. Для сети за NAT выберите `goal=nat-link`. Не запрашивайте ключи в чате. Перед изменением покажите план владельцу. При потере ответа запросите `solo_operation`.
 
-Используйте доверенный клиент Solo VPS v2.2.0 под своим обычным пользователем без привилегий. В проверенной полной копии исходников вместо `solo-vps` запускайте `bin/solo-vps`. У вашей учётной записи не должно быть доступа к сеансу владельца, его ключам и сокету Docker.
+Для [графиков](https://github.com/smisla-net/solo-vps/blob/v2.3.0/docs/charts.ru.md) начните с `solo-vps agent --task charts`. Получите от владельца только результат `charts check` без файлов пары. Копию и восстановление проверяйте отдельно.
+
+Используйте доверенный клиент Solo VPS v2.3.0 под своим обычным пользователем без привилегий. В проверенной полной копии исходников вместо `solo-vps` запускайте `bin/solo-vps`. У вашей учётной записи не должно быть доступа к сеансу владельца, его ключам и сокету Docker.
 
 ### Первые шаги без сети
 
@@ -34,9 +36,11 @@ description: Определи роль узла Solo VPS, разбери сох�
 
 ## English
 
-For [charts](https://github.com/smisla-net/solo-vps/blob/v2.2.0/docs/charts.md) start with `solo-vps agent --task charts`. Request only the `charts check` result from the owner. Leave pairing files private. Verify backups and recovery separately.
+On a trusted controller with full source, run `bin/solo-vps mcp start --goal setup`. Choose the connections needed for this task in the [Solo MCP guide](https://docs.solo-vps.smisla.net/mcp/). After setup, call `solo_start` with `goal=poll` for a polling bot, then `solo_status`. For links behind NAT choose `goal=nat-link`. Keep credentials out of chat. Show the plan to the owner before a change. On a lost response use `solo_operation`.
 
-Start with a trusted Solo VPS v2.2.0 client as your own unprivileged user. In a verified full tree, replace `solo-vps` with `bin/solo-vps`. Keep this account separate from the owner's shell, credentials and Docker socket.
+For [charts](https://github.com/smisla-net/solo-vps/blob/v2.3.0/docs/charts.md) start with `solo-vps agent --task charts`. Request only the `charts check` result from the owner. Leave pairing files private. Verify backups and recovery separately.
+
+Start with a trusted Solo VPS v2.3.0 client as your own unprivileged user. In a verified full tree, replace `solo-vps` with `bin/solo-vps`. Keep this account separate from the owner's shell, credentials and Docker socket.
 
 ### Orient yourself offline
 
@@ -58,9 +62,11 @@ See the [operator guide](https://docs.solo-vps.smisla.net/orientation/) for supp
 
 ## 简体中文
 
-查看[图表](https://github.com/smisla-net/solo-vps/blob/v2.2.0/docs/charts.zh.md)时先运行 `solo-vps agent --task charts`。只向所有者请求 `charts check` 结果，配对文件保持私密。另行核验备份和恢复。
+在有完整源码的可信控制端运行 `bin/solo-vps mcp start --goal setup`。请参阅 [Solo MCP 指南](https://docs.solo-vps.smisla.net/zh/mcp/)，仅选择所需的连接。安装后若要部署轮询机器人，先以 `goal=poll` 调用 `solo_start`，再调用 `solo_status`。如需跨 NAT 连接，请选择 `goal=nat-link`。不要在聊天中索取凭据。更改之前将计划交给所有者审核。响应丢失时请使用 `solo_operation`。
 
-使用自己的非特权账户和受信任的 Solo VPS v2.2.0 客户端。在已验证的完整源码目录中，将 `solo-vps` 替换为 `bin/solo-vps`。此账户必须与所有者的终端会话、凭据及 Docker 套接字隔离。
+查看[图表](https://github.com/smisla-net/solo-vps/blob/v2.3.0/docs/charts.zh.md)时先运行 `solo-vps agent --task charts`。只向所有者请求 `charts check` 结果，配对文件保持私密。另行核验备份和恢复。
+
+使用自己的非特权账户和受信任的 Solo VPS v2.3.0 客户端。在已验证的完整源码目录中，将 `solo-vps` 替换为 `bin/solo-vps`。此账户必须与所有者的终端会话、凭据及 Docker 套接字隔离。
 
 ### 离线了解环境
 

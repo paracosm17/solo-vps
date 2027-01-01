@@ -101,6 +101,9 @@ class ReleaseProcessContractTests(unittest.TestCase):
         self.assertEqual(validate_version("v1.9.0"), "1.9.0")
         self.assertEqual(validate_version("v2.0.0"), "2.0.0")
         self.assertEqual(validate_version("v2.1.0"), "2.1.0")
+        self.assertEqual(validate_version("v2.3.0"), "2.3.0")
+        with self.assertRaisesRegex(ReleaseCheckError, "incomplete v2 release contract"):
+            run_checks(self._fixture_repo(), "v2.3.0")
         self.assertEqual(validate_version("v2.2.0"), "2.2.0")
         with self.assertRaisesRegex(ReleaseCheckError, "incomplete v2 release contract"):
             run_checks(self._fixture_repo(), "v2.2.0")
@@ -133,7 +136,7 @@ class ReleaseProcessContractTests(unittest.TestCase):
             run_checks(self._fixture_repo(), "v1.0.0")
 
     def test_version_requires_v_prefix_and_three_components(self) -> None:
-        for candidate in ("0.1.0", "v0.1", "v0.1.0-rc.1", "v0.0.0", "v0.0.1", "v1.0.0-rc.1", "v1.0.1", "v1.2.1", "v1.3.1", "v1.4.1", "v1.99.0", "v2.0.1", "v2.1.2", "v2.2.1", "v2.3.0"):
+        for candidate in ("0.1.0", "v0.1", "v0.1.0-rc.1", "v0.0.0", "v0.0.1", "v1.0.0-rc.1", "v1.0.1", "v1.2.1", "v1.3.1", "v1.4.1", "v1.99.0", "v2.0.1", "v2.1.2", "v2.2.1", "v2.3.1", "v2.4.0"):
             with self.subTest(candidate=candidate):
                 with self.assertRaises(ReleaseCheckError):
                     validate_version(candidate)

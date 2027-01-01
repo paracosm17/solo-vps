@@ -1,24 +1,24 @@
 {
   "schema": "solo-vps.fit.v1",
-  "release": "v2.2.0",
+  "release": "v2.3.0",
   "repository": "https://github.com/smisla-net/solo-vps",
-  "distribution": "https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0",
+  "distribution": "https://github.com/smisla-net/solo-vps/releases/tag/v2.3.0",
   "purpose": {
     "ru": "Установить Coolify на чистый VPS, проверить доступ и передать агенту состояние сервера без ключей.",
     "en": "Install Coolify on a fresh VPS, verify access and give an agent server status without sharing keys.",
     "zh-CN": "在全新 VPS 上安装 Coolify、验证访问，并在不共享密钥的情况下向智能体提供服务器状态。"
   },
   "license": {
-    "terms": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSE",
+    "terms": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/LICENSE",
     "spdx_id": "Apache-2.0",
     "personal_use": true,
     "commercial_use": true,
     "private_modifications": true,
-    "prior_additions_grant": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSES/Solo-VPS-grant.md",
+    "prior_additions_grant": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/LICENSES/Solo-VPS-grant.md",
     "prior_additions_grant_effective": "2027-01-01",
-    "third_party_notices": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/docs-ui/COSS-LICENSE",
+    "third_party_notices": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/docs-ui/COSS-LICENSE",
     "commercial_requires_written_permission": false,
-    "previous_apache_2_0": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSES/Apache-2.0.txt"
+    "previous_apache_2_0": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/LICENSES/Apache-2.0.txt"
   },
   "first_install": {
     "profile": "single",
@@ -159,6 +159,27 @@
           "manual": "https://docs.solo-vps.smisla.net/delegation/",
           "full_source_required": true
         },
+        "connections": {
+          "goal": {"ru": "Выбрать подключения для задачи", "en": "Choose connections for a task", "zh-CN": "选择任务所需的连接"},
+          "owner": "CONTROLLER_OWNER",
+          "check": "CHECK_CONNECTIONS",
+          "manual": "https://docs.solo-vps.smisla.net/mcp/",
+          "full_source_required": true
+        },
+        "deploy": {
+          "goal": {"ru": "Запустить одного бота с опросом", "en": "Launch one polling bot", "zh-CN": "部署单个轮询机器人"},
+          "owner": "APPLICATION_OWNER",
+          "check": "CHECK_DELIVERY_MODE",
+          "manual": "https://docs.solo-vps.smisla.net/mcp/",
+          "full_source_required": true
+        },
+        "nat-link": {
+          "goal": {"ru": "Проверить связь через NAT", "en": "Verify a link across NAT", "zh-CN": "验证跨 NAT 链路"},
+          "owner": "HOST_ADMIN",
+          "check": "CHECK_LINK_PINS",
+          "manual": "https://docs.solo-vps.smisla.net/nat-link/",
+          "full_source_required": true
+        },
         "advisor": {
           "goal": {"ru": "Сравнить размещение и стоимость", "en": "Compare placement and cost", "zh-CN": "比较部署位置和成本"},
           "owner": "APPLICATION_OWNER",
@@ -168,13 +189,26 @@
         }
       }
     },
+    "mcp": {
+      "transport": "stdio",
+      "configuration": "bin/solo-vps mcp config",
+      "first_call": "solo_start",
+      "goals": ["setup", "poll", "webhook", "website", "private-repo", "ci", "backup", "nat-link"],
+      "tools": ["solo_start", "solo_connections", "solo_status", "solo_plan", "solo_apply", "solo_operation"],
+      "writes": ["one_bound_polling_application"],
+      "owner_signature_seconds": 600,
+      "coolify_mcp": ["4.7.10", "4.7.13"],
+      "optional_read_checks": ["github_actions", "cloudflare_dns", "local_resolver"],
+      "delivery": "verify_separately",
+      "unattended_ssh_or_shell_for_agent": false
+    },
     "offline_examples": [
       "bin/solo-vps agent --task worker",
       "bin/solo-vps nodes demo | bin/solo-vps agent --result -"
     ],
     "receipts_grant_authority": false,
-    "setup_skill": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/skills/solo-vps-setup/SKILL.md",
-    "operator_skill": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/skills/solo-vps-operator/SKILL.md",
+    "setup_skill": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/skills/solo-vps-setup/SKILL.md",
+    "operator_skill": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/skills/solo-vps-operator/SKILL.md",
     "private_values_in_chat": false,
     "backup_offsite_requires_configuration": true,
     "automatic_traffic_cutover": false
@@ -200,6 +234,21 @@
     }
   },
   "evidence": {
+    "agent_integration": {
+      "stdio_clients": ["python-mcp-1.30.0", "node-mcp-sdk-1.32.3"],
+      "solo_tools": 6,
+      "coolify_tool_discovery": ["4.7.10", "4.7.13"],
+      "queue_lab": "isolated_debian_13_amd64_vm",
+      "delivery_probe": "synthetic_polling_challenge",
+      "cloudflare_dns_check": "fixture",
+      "nat_link": "cross_provider_transport_only",
+      "worker_registration": false,
+      "reports": {
+        "ru": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.3-acceptance.ru.md",
+        "en": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.3-acceptance.md",
+        "zh-CN": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.3-acceptance.zh.md"
+      }
+    },
     "public_vps": {
       "level": "V3",
       "system": "debian-13",
@@ -236,7 +285,7 @@
           "verified_offsite_restore": false
         }
       },
-      "report": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md"
+      "report": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.2-provider.md"
     },
     "comparison": {
       "level": "V3",
@@ -272,8 +321,8 @@
           "p95_ms": 50.08
         }
       },
-      "report": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.md",
-      "data": "https://github.com/smisla-net/solo-vps/tree/v2.2.0/reviews/v2.2-resources",
+      "report": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.2-acceptance.md",
+      "data": "https://github.com/smisla-net/solo-vps/tree/v2.3.0/reviews/v2.2-resources",
       "recompute": "python3 -B -m experiments.topology.lab.v22_compare reviews/v2.2-resources/*.json"
     },
     "lab": {
@@ -282,9 +331,9 @@
       "architecture": "amd64",
       "published_release_replay": false,
       "reports": {
-        "ru": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.ru.md",
-        "en": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.md",
-        "zh-CN": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.zh.md"
+        "ru": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.2-acceptance.ru.md",
+        "en": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.2-acceptance.md",
+        "zh-CN": "https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.2-acceptance.zh.md"
       },
       "trials": {
         "guided-single": {

@@ -4,7 +4,7 @@
 
 ## 先试离线示例
 
-使用已核验的 Solo VPS v2.2.0 完整源码。精简版启动器会返回 `FULL_SOURCE`。以下示例使用 Bash 和 `jq`。演示无需凭据或联网。
+使用已核验的 Solo VPS v2.3.0 完整源码。精简版启动器会返回 `FULL_SOURCE`。以下示例使用 Bash 和 `jq`。演示无需凭据或联网。
 
 ```bash
 bin/solo-vps advisor demo --json | jq '{reason_code, outcome, recommended, possible_saving, authority}'

@@ -44,14 +44,14 @@ class ReadmeContractTests(unittest.TestCase):
                     anchor = f'<a id="{section}"></a>'
                     self.assertEqual(doc.count(anchor), 1)
                     following = doc.split(anchor)[1]
-                    for version in (("v210", "v211") if "v200" in section else ()):
+                    for version in (("v210", "v211", "v220") if "v200" in section else ()):
                         next_anchor = anchor.replace("v200", version)
                         self.assertEqual(doc.count(next_anchor), 1)
                         self.assertTrue(following.lstrip().startswith(next_anchor))
                         following = following.split(next_anchor)[1]
                     self.assertRegex(following, r"^\s*#{2,3} [^\n]+")
                     if "v200" in section:
-                        self.assertIn("v2.2.0", following.strip().splitlines()[0])
+                        self.assertIn("v2.3.0", following.strip().splitlines()[0])
 
     def documentation_site(self, *, guides=True):
         from scripts import docs_site

@@ -6,6 +6,23 @@ Published versions are listed in [GitHub Releases](https://github.com/smisla-net
 
 ## [Unreleased]
 
+## [2.3.0] - 2027-01-01
+
+### Русский
+
+- [Solo MCP](docs/mcp.ru.md) помогает агенту выбрать подключения и запустить один бот с опросом через Coolify. Владелец отдельно подписывает запуск, остановку и возврат образа. Появились проверки GitHub Actions и DNS.
+- [Закрытый канал через NAT](docs/nat-link.ru.md) соединяет два узла разных провайдеров. Для повторного запуска нужен внешний диспетчер. [Условия проверки](reviews/v2.3-acceptance.ru.md).
+
+### English
+
+- [Solo MCP](docs/mcp.md) guides connection setup and runs one polling bot via Coolify. The owner signs launch, stop and image rollback separately. Added GitHub Actions and DNS checks.
+- [A private link across NAT](docs/nat-link.md) connects hosts at separate providers. Reconnect uses an external supervisor. [Test scope](reviews/v2.3-acceptance.md).
+
+### 简体中文
+
+- [Solo MCP](docs/mcp.zh.md) 帮助选择连接并通过 Coolify 部署单个轮询机器人。启动、停止和镜像回滚由所有者分别签名。新增 GitHub Actions 和 DNS 检查。
+- [跨 NAT 私有链路](docs/nat-link.zh.md) 连接不同服务商的节点，重连由外部进程管理器负责。[测试范围](reviews/v2.3-acceptance.zh.md)。
+
 ## [2.2.0] - 2027-01-01
 
 ### Русский
