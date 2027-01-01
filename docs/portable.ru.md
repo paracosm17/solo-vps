@@ -41,13 +41,13 @@ mkdir -p "$(dirname "$m")" && mkdir "$m" &&
 
 Если один Docker использует классическое хранилище, а второй — containerd, в полях `image` и `postgres` верхнего уровня оставьте оба ID классического хранилища. В том же объекте добавьте поле из примера ниже. `side` указывает на сторону с containerd (`source` или `target`). Подставьте её полные ID. Solo VPS проверяет цепочку от локального манифеста до конфигурации образа через `ctr`. Совпадения тегов недостаточно. Сохраните проверенный профиль вместе с защищённой копией. Без него по архиву нельзя восстановить все ID обоих хранилищ.
 
-<pre><code>{
+<div class="language-json highlight"><pre><code>{
   "containerd": {
     "side": "source",
     "image": "sha256:REPLACE_WITH_RUNNING_WEB_IMAGE_ID",
     "postgres": "sha256:REPLACE_WITH_RUNNING_DATABASE_IMAGE_ID"
   }
-}</code></pre>
+}</code></pre></div>
 
 ## Подготовьте копию во время простоя
 
