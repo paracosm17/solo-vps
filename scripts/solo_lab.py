@@ -192,6 +192,15 @@ def owned(root):
     return work
 
 
+def accelerator(work):
+    """Distinguish the requested software emulator from a real KVM run."""
+    expected = (work / "accelerator").read_text() if (work / "accelerator").exists() else "kvm"
+    require(expected in ("kvm", "tcg"), "Unknown lab accelerator.")
+    require(monitor(work, "query-kvm").get("enabled") is (expected == "kvm"),
+            "The live accelerator differs from the lab profile.")
+    return expected
+
+
 def evidence(root, step, *, archive_sha256=None):
     """Retain only completed steps and their provenance outside disposable overlays."""
     if step == "test-postcheck":
@@ -205,7 +214,7 @@ def evidence(root, step, *, archive_sha256=None):
     folder = private(results) / (work / "owner").read_text()
     folder.mkdir(mode=0o700, exist_ok=True)
     path = private(folder) / "lab.jsonl"
-    row = dict(guest="QEMU/KVM", address_scope="private TAP", ssh_pin="serial console",
+    row = dict(guest="QEMU/" + accelerator(work).upper(), address_scope="private TAP", ssh_pin="serial console",
                **system_field((work / "version").read_text()), cloud_image_sha256=(work / "image-sha256").read_text(),
                step=step, completed_utc=proof.now_utc(), source=proof.tree_fingerprint(ROOT))
     if (work / "commit").exists():
@@ -229,13 +238,22 @@ def reporting_device():
     return ()
 
 
+def acceleration_options():
+    mode = os.environ.get("SOLO_LAB_TCG", "0")
+    require(mode in ("0", "1"), "Use SOLO_LAB_TCG=1 for software emulation or unset it for KVM.")
+    if mode == "1":
+        return "tcg", "max", 900
+    require(os.access("/dev/kvm", os.R_OK | os.W_OK), "KVM access required for the lab process.")
+    return "kvm", "host", 120
+
+
 def create(root, version, *, memory_mib=6144):
     require(memory_mib in (3072, 3584, 4096, 6144), "Unsupported guest memory.")
     work = root / "current"
     require(not os.path.lexists(work) and not os.path.lexists(root / ".guest"),
             "A lab already exists. Inspect it before destroying it.")
     network()
-    require(os.access("/dev/kvm", os.R_OK | os.W_OK), "KVM access required for the lab process.")
+    accel, cpu, attempts = acceleration_options()
     base, digest = image(root, version)
     work.mkdir(mode=0o700)
     token = "svlab-" + secrets.token_hex(8)
@@ -244,12 +262,13 @@ def create(root, version, *, memory_mib=6144):
     with (root / ".guest").open("x") as record:
         record.write(f"{info.st_dev}:{info.st_ino}:{token}")
     (work / "version").write_text(version)
+    (work / "accelerator").write_text(accel)
     (work / "image-sha256").write_text(digest)
     device = reporting_device()
     (work / "page-reporting").write_text("1" if device else "0")
     seed(work, token)
     run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", base, work / "os.qcow2", "50G")
-    run("qemu-system-x86_64", "-name", token, "-machine", "q35,accel=kvm", "-cpu", "host",
+    run("qemu-system-x86_64", "-name", token, "-machine", "q35,accel=" + accel, "-cpu", cpu,
         "-smp", "4", "-m", str(memory_mib), "-display", "none", "-monitor", "none",
         "-drive", "file=os.qcow2,if=virtio,format=qcow2",
         "-drive", "file=seed.iso,if=virtio,format=raw,readonly=on",
@@ -261,9 +280,10 @@ def create(root, version, *, memory_mib=6144):
         "-serial", "chardev:console", "-qmp", "unix:qmp,server=on,wait=off",
         "-pidfile", "qemu.pid", "-daemonize", cwd=work)
     require(monitor(work, "query-status")["running"], "Guest did not start.")
+    require(accelerator(work) == accel, "Guest accelerator changed.")
     distro = next(iter(system_field(version)))
     print(f"Booting {distro.title()} {version} with a verified base and private serial console.", flush=True)
-    for _ in range(120):
+    for _ in range(attempts):
         match = FINGERPRINT.search((work / "serial.log").read_text(errors="replace"))
         if match and match[1] == token:
             (work / "fingerprint").write_text(match[2])

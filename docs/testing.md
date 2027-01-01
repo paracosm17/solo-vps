@@ -93,6 +93,10 @@ This proof is V3 host-core evidence only. Coolify, application delivery, backup/
 
 ## Solo VPS Test Lab
 
+- **RU** · По умолчанию стенд требует KVM. На контроллере без KVM для функциональной проверки одной машины запустите `SOLO_LAB_TCG=1 make lab-create LAB_SYSTEM=26.04 LAB_MEMORY_MIB=3072` после подготовки сети и инструментов ниже. Нужен изолированный TAP. Первый запуск может занять до 30 минут. Стенд сверяет режим через QMP и записывает `QEMU/TCG`. Сравнение ресурсов в этом режиме запрещено.
+- **EN** · The default lab requires KVM. On a controller without KVM, complete the tool and network setup below and use `SOLO_LAB_TCG=1 make lab-create LAB_SYSTEM=26.04 LAB_MEMORY_MIB=3072` for single-guest functional checks. The isolated TAP is still required. Allow up to 30 minutes for first boot. The lab checks the accelerator through QMP and records `QEMU/TCG`. Resource comparisons reject this mode.
+- **简体中文** · 实验室默认要求 KVM。若控制端没有 KVM，请先按下文准备工具和网络，再运行 `SOLO_LAB_TCG=1 make lab-create LAB_SYSTEM=26.04 LAB_MEMORY_MIB=3072`，对单台虚拟机做功能验证。仍需独立的 TAP 接口。首次启动最长等待 30 分钟。实验室通过 QMP 核实加速模式，记录 `QEMU/TCG`。此模式无法用于资源对比。
+
 Use this maintainer harness on an isolated x86-64 Linux workstation. It runs **one disposable QEMU/KVM guest at a time**. The maintained application topology remains one VPS. Use a trusted source checkout with Git history including `v0.2.8`. Run as a regular user with access to `/dev/kvm`. Allow four virtual CPUs, 6 GiB of guest RAM, 50 GiB of sparse guest disk plus room for two base images and backups. Keep the Linux session alive throughout the run.
 
 The controller needs Python 3.12 or newer, PyYAML, OpenSSH, OpenSSL 3, Git, GNU Make, curl, iproute2, QEMU system x86, qemu-utils, cloud-image-utils, gpgv and the Ubuntu cloud image keyring. The update profiles also need age and age-keygen. Use an isolated controller directory and install [the pinned QA toolchain](#bootstrap-the-qa-environment). The example uses a private directory outside the checkout. Retain its path in the same shell.

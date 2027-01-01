@@ -146,6 +146,8 @@ def window(guest, ctx, digest, rate):
 
 
 def benchmark(guest):
+    require(monitor(guest.work, "query-kvm").get("enabled") is True,
+            "Resource comparisons require KVM.")
     guest.stamp()
     guest.check_app()
     before = inventory(guest)

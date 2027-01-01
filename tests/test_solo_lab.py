@@ -733,10 +733,39 @@ class LabTests(unittest.TestCase):
                 platform.Guest.check_app(guest)
         guest.get.assert_not_called()
 
+    def test_emulation_is_explicit_and_never_qualifies_for_resource_comparisons(self):
+        with patch.object(lab.os, "access", return_value=False), patch.dict(os.environ, SOLO_LAB_TCG="0"):
+            with self.assertRaisesRegex(ValueError, "KVM access"):
+                lab.acceleration_options()
+            os.environ["SOLO_LAB_TCG"] = "yes"
+            with self.assertRaisesRegex(ValueError, "SOLO_LAB_TCG"):
+                lab.acceleration_options()
+            os.environ["SOLO_LAB_TCG"] = "1"
+            self.assertEqual(lab.acceleration_options(), ("tcg", "max", 900))
+        (self.work / "version").write_text("26.04")
+        (self.work / "image-sha256").write_text("0" * 64)
+        (self.work / "accelerator").write_text("tcg")
+        for enabled in (True, None, 0):
+            with patch.object(lab, "monitor", return_value={"enabled": enabled}):
+                with self.assertRaisesRegex(ValueError, "accelerator"):
+                    lab.evidence(self.root, "boot")
+        target = self.root / "results" / self.token / "lab.jsonl"
+        self.assertFalse(target.exists())
+        with patch.object(lab, "monitor", return_value={"enabled": False}), \
+                patch.object(proof, "tree_fingerprint", return_value="test"):
+            lab.evidence(self.root, "boot")
+        self.assertEqual(json.loads(target.read_text())["guest"], "QEMU/TCG")
+        guest = Mock(work=self.work)
+        with patch.object(v22_measure, "monitor", return_value={"enabled": False}):
+            with self.assertRaisesRegex(ValueError, "KVM"):
+                v22_measure.benchmark(guest)
+        guest.stamp.assert_not_called()
+
     def test_core_provenance_retains_scope_and_hash_without_identifiers(self):
         (self.work / "version").write_text("26.04")
         (self.work / "image-sha256").write_text("0" * 64)
-        with patch.object(proof, "tree_fingerprint", return_value="git:" + "a" * 40):
+        with patch.object(lab, "monitor", return_value={"enabled": True}), \
+                patch.object(proof, "tree_fingerprint", return_value="git:" + "a" * 40):
             lab.evidence(self.root, "boot")
             result = self.root / "results" / self.token
             (result / "clean-target-evidence.json").write_text("{}")
@@ -761,6 +790,7 @@ class LabTests(unittest.TestCase):
         raw = b"verified-data"
         path = self.root / "results" / self.token / "lab.jsonl"
         with patch.object(platform, "Guest", return_value=guest), \
+                patch.object(lab, "monitor", return_value={"enabled": True}), \
                 patch.object(platform, "run", return_value=Mock(stdout=raw)), \
                 patch.object(platform, "check_export"), patch.object(proof, "tree_fingerprint", return_value="test"):
             guest.fixture.side_effect = RuntimeError("database check failed")
