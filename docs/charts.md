@@ -2,6 +2,8 @@
 
 On a new Solo VPS v2.2.0 host, open **Servers → your server → Metrics**. After setting up HTTPS, give Sentinel a few minutes to collect the first samples. It stores a sample every 10 seconds and keeps 7 days of history by default. For a server without Docker, add a separate [chart card](#sensor) to the Coolify dashboard.
 
+After 39 hours on the [public test VPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md), the 923 older pairs were about a minute apart and the 8,729 recent pairs about 10 seconds apart. Exports preserve the actual points. To investigate short CPU or memory peaks, save recent data before the interval increases.
+
 | What to check | Where to look |
 | --- | --- |
 | Panel host | Built-in Sentinel charts and `charts local` |

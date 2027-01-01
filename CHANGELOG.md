@@ -6,23 +6,26 @@ Published versions are listed in [GitHub Releases](https://github.com/smisla-net
 
 ## [Unreleased]
 
-## [2.2.0] - 2026-12-30
+## [2.2.0] - 2027-01-01
 
 ### Русский
 
 - Один [мастер установки](docs/setup.ru.md) и один навык для Debian 13, Ubuntu 26.04 LTS и Ubuntu 24.04 LTS на amd64. Перед изменениями агент сверяет систему и требует подтверждения доступа к консоли.
+- Агент останавливается до создания записи DNS при сбоях служб systemd или ошибках установленного `logrotate`. Обе проблемы проявились на [образе провайдера](reviews/v2.2-provider.ru.md).
 - Рабочие узлы, графики, обновления, перенос и восстановление проверяют профиль ОС. Старый профиль рабочего узла v1 по-прежнему означает Ubuntu 24.04.
 - В [отчёте об испытаниях](reviews/v2.2-acceptance.ru.md) можно сравнить память, диск, CPU и задержку HTTPS на одних и тех же приложениях и проверить расчёты по исходным замерам.
 
 ### English
 
 - One [setup wizard](docs/setup.md) and one setup skill cover Debian 13, Ubuntu 26.04 LTS and Ubuntu 24.04 LTS on amd64. The agent checks the system and requires confirmed console access before making changes.
+- Failed systemd units or errors in an installed `logrotate` policy stop the agent before DNS creation. We observed both problems on a [provider image](reviews/v2.2-provider.md).
 - Workers, charts, updates, transfers and recovery check the OS profile. Existing worker v1 profiles still mean Ubuntu 24.04.
 - Compare memory, disk, CPU and HTTPS latency with the same applications in the [test report](reviews/v2.2-acceptance.md). The measurements are included for independent replay.
 
 ### 简体中文
 
 - 同一套[安装向导](docs/setup.zh.md)与安装技能支持 amd64 上的 Debian 13、Ubuntu 26.04 LTS 和 Ubuntu 24.04 LTS。变更前，智能体会核对系统并要求确认恢复控制台可用。
+- 若 systemd 服务失败或已安装的 `logrotate` 策略有误，智能体将在创建 DNS 记录前停止。我们在[供应商镜像](reviews/v2.2-provider.zh.md)中遇到了这两种问题。
 - 工作节点、图表、更新、迁移与恢复都会验证系统配置。原有工作节点 v1 配置仍表示 Ubuntu 24.04。
 - [测试报告](reviews/v2.2-acceptance.zh.md)对比了相同应用下的内存、磁盘、CPU 和 HTTPS 延迟，并提供原始测量数据以供复核。
 

@@ -1,6 +1,6 @@
 # Solo VPS — ROADMAP
 
-> **Last updated:** 2026-12-30
+> **Last updated:** 2027-01-01
 > **v2.2.0** · [Совместимость](docs/fit.ru.md) · [Compatibility](docs/fit.md) · [兼容性](docs/fit.zh.md) · [JSON](docs/solo-vps.json) · [Release notes](releases/v2.2.0.md)
 > **v2.1.1 scope** · [Launcher transition](docs/command-reference.md#github-owner) · [Release notes](releases/v2.1.1.md). The V2 controller exercise covers selection and rollback with a simulated GitHub move and host observation. Server profiles remain as in v2.1.0.
 > **v2.1.0 scope** · [Графики](docs/charts.ru.md) · [Chart history](docs/charts.md) · [图表历史](docs/charts.zh.md) · [Release notes](releases/v2.1.0.md). A fresh panel records host metrics. Independent sensor pairing and the owner’s storage connection each require a separate decision.

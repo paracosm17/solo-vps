@@ -210,6 +210,26 @@
       "source_selection": "pinned_commit",
       "github_release_download_timed": false,
       "platform_replay_changes": 0,
+      "follow_up": {
+        "date": "2027-01-01",
+        "kernel_before": "6.12.95+deb13-amd64",
+        "kernel_after": "6.12.123+deb13-amd64",
+        "first_verified_https_after_scheduling_seconds": 130,
+        "exact_downtime_measured": false,
+        "container_ids_retained": 6,
+        "configured_health_checks_passed": 5,
+        "zero_change_checks": ["verify-ssh", "verify-coolify", "verify", "audit"],
+        "provider_logrotate_duplicate_repaired_by_operator": true,
+        "chart_export": {
+          "from_utc": "2026-12-30T16:03:00.000Z",
+          "through_utc": "2027-01-01T07:43:38.457Z",
+          "pairs": 9652,
+          "older": {"pairs": 923, "median_step_seconds": 60},
+          "recent": {"pairs": 8729, "median_step_seconds": 10},
+          "verified_seven_day_retention": false,
+          "verified_offsite_restore": false
+        }
+      },
       "report": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md"
     },
     "comparison": {

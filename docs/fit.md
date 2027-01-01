@@ -32,6 +32,8 @@ The `TASK_GUIDE` response names `APPLICATION_OWNER` and the first check, `CHECK_
 
 On a [fresh Debian VPS with public HTTPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md), 2 vCPU and 4 GiB RAM, a candidate reached `DASHBOARD_READY` in **20 min 58 s**. Timing excludes DNS preparation and repair of a host key generator in the provider image. We verified sign-in and the certificate after reboot. Repeating `make platform` left all six containers running without a restart. We transferred commit `2966ce9` over SSH. The timing excludes downloading a release from GitHub.
 
+The second reboot used an updated kernel. All six containers retained their IDs. SSH, Coolify, platform verification and the audit reported zero changes. The history contained 9,652 CPU/RAM pairs over nearly 40 hours, with minute intervals in the older segment.
+
 We compared matching Coolify and test application images on three separate VMs with 4 vCPUs and 3 GiB RAM each. We report the median across three two-minute windows per OS at five HTTPS requests per second.
 
 | OS | RAM, MiB | CPU, % | Disk, MiB | p95, ms |

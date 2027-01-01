@@ -49,6 +49,15 @@ class PublicFacts(unittest.TestCase):
         self.assertIs(vps["provider_image_repair_before_timing"], True)
         self.assertIs(vps["github_release_download_timed"], False)
         self.assertEqual(vps["source_selection"], "pinned_commit")
+        follow = vps["follow_up"]
+        self.assertNotEqual(follow["kernel_before"], follow["kernel_after"])
+        self.assertIs(follow["exact_downtime_measured"], False)
+        self.assertEqual(follow["zero_change_checks"], ["verify-ssh", "verify-coolify", "verify", "audit"])
+        chart = follow["chart_export"]
+        self.assertEqual(chart["pairs"], chart["older"]["pairs"] + chart["recent"]["pairs"])
+        self.assertLess(chart["from_utc"], chart["through_utc"])
+        self.assertIs(chart["verified_seven_day_retention"], False)
+        self.assertIs(chart["verified_offsite_restore"], False)
         for lang, (name, suffix, prefix) in LANGUAGES.items():
             for path in (name, "docs/fit" + suffix + ".md"):
                 self.assertIn(vps["commit"][:7], read(path))
@@ -66,6 +75,12 @@ class PublicFacts(unittest.TestCase):
             self.assertIn(vps["commit"], provider)
             self.assertIn(str(vps["elapsed_seconds"]), provider.replace(",", "."))
             self.assertIn("FAILED_HOST_UNITS", provider)
+            self.assertIn("CHECK_LOGROTATE", provider)
+            self.assertIn(follow["kernel_before"], provider)
+            self.assertIn(follow["kernel_after"], provider)
+            compact = provider.replace(",", "").replace("\u202f", "")
+            for count in (chart["pairs"], chart["older"]["pairs"], chart["recent"]["pairs"]):
+                self.assertIn(str(count), compact)
 
     def test_published_task_index_is_the_offline_operator_contract(self):
         guide = self.facts["agent"]["task_guide"]

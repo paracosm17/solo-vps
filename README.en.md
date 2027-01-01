@@ -28,7 +28,7 @@ Solo VPS sets up SSH, a firewall, Docker and Coolify on your server. Deploy from
 
 **[Solo VPS v2.2.0](releases/v2.2.0.md)** · [Update the client across the GitHub move](docs/command-reference.md#github-owner) · [CPU and RAM charts](docs/charts.md) · [Show an agent what each server does](docs/orientation.md)
 
-New panels keep 7 days of history at 10-second intervals. For a node without Docker, pin a service in Coolify with a protected page and charts in Logs. For backups, connect your own S3 storage and test a [restore](docs/charts.md#restore).
+New panels sample every 10 seconds and retain 7 days of history. Older samples were a minute apart in our [Debian test](reviews/v2.2-provider.md). For a node without Docker, pin a service in Coolify with a protected page and charts in Logs. For backups, connect your own S3 storage and test a [restore](docs/charts.md#restore).
 
 ### 🧪 Try it without a server
 

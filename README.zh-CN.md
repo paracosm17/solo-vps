@@ -28,7 +28,7 @@ Solo VPS 在你的服务器上配置 SSH、防火墙、Docker 和 Coolify。你�
 
 **[Solo VPS v2.2.0](releases/v2.2.0.md)** · [迁移 GitHub 仓库时更新客户端](docs/command-reference.zh.md#github-owner) · [CPU 和内存图表](docs/charts.zh.md) · [让智能体了解各台服务器的职责](docs/orientation.zh.md)
 
-新面板每 10 秒采样一次，保留 7 天历史。对于不运行 Docker 的节点，可在 Coolify 中置顶带有受保护页面和 Logs 图表的服务。请接入自己的 S3 存储并测试[恢复](docs/charts.zh.md#restore)。
+新面板每 10 秒采样一次，保留 7 天历史。[Debian 实测](reviews/v2.2-provider.zh.md)中较早的数据已按分钟记录。对于不运行 Docker 的节点，可在 Coolify 中置顶带有受保护页面和 Logs 图表的服务。请接入自己的 S3 存储并测试[恢复](docs/charts.zh.md#restore)。
 
 ### 🧪 无需服务器即可试用
 

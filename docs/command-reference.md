@@ -36,6 +36,7 @@ From the full checkout, `sudo bin/solo-vps charts local` tests the panel’s bui
 <a id="workflows-in-v200"></a>
 
 <a id="workflows-in-v210"></a>
+<a id="workflows-in-v211"></a>
 
 ## Workflows in v2.2.0
 

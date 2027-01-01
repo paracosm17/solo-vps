@@ -32,6 +32,8 @@ bin/solo-vps agent --task migrate
 
 在配有 2 个虚拟 CPU 和 4 GiB 内存的[全新 Debian 公网 VPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.zh.md) 上，候选版本用 **20 分 58 秒**达到 `DASHBOARD_READY`。计时不包括准备 DNS 和修复供应商镜像中的 SSH 主机密钥生成服务。重启后再次验证了 HTTPS 证书和登录。重复执行 `make platform`，六个容器均未重启。测试通过 SSH 传输了提交 `2966ce9`，计时不包括从 GitHub 下载发布包。
 
+第二次重启使用了更新的内核。所有 6 个容器均保留原 ID。SSH、Coolify、平台验证与审计均报告零变更。近 40 小时的历史保留了 9,652 对 CPU 和内存数据，较早记录的间隔为一分钟。
+
 另在三台各配有 4 个虚拟 CPU 和 3 GiB 内存的虚拟机上使用相同的 Coolify 与测试应用镜像。每个系统取三个两分钟负载窗口的中位数，每秒发出五个 HTTPS 请求。
 
 | 系统 | 内存（MiB） | CPU（%） | 磁盘（MiB） | p95（毫秒） |
