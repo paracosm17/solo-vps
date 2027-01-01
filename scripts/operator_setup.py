@@ -40,6 +40,10 @@ HINTS = {
     "FAILED_HOST_UNITS": ("Выполните systemctl --failed и устраните причину сбоя до установки. "
                           "Run systemctl --failed and resolve the failure before installation. "
                           "请运行 systemctl --failed，排除故障后再安装。"),
+    "CHECK_LOGROTATE": ("Проверьте правила ротации журналов до установки. "
+                        "Check log rotation rules before installation. "
+                        "安装前请检查日志轮转规则。"
+                        " /usr/sbin/logrotate --debug --state /dev/null /etc/logrotate.conf"),
     "CAPACITY": "Use at least 2 vCPU and 2 GiB RAM.",
     "DISK": "Provide at least 30 GiB free on /.",
     "ADDRESS": "Use a VPS with a public IPv4 address directly assigned to a local interface.",

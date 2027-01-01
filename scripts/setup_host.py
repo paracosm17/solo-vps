@@ -137,6 +137,20 @@ def check_units():
     require(not result.stdout.strip(), "FAILED_HOST_UNITS")
 
 
+def check_logrotate():
+    """Detect broken provider rules without rotating logs or touching the state file."""
+    try:
+        if not present(Path("/usr/sbin/logrotate")):
+            return
+        result = subprocess.run(
+            ["/usr/sbin/logrotate", "--debug", "--state", "/dev/null", "/etc/logrotate.conf"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Stop("CHECK_LOGROTATE") from exc
+    require(result.returncode == 0, "CHECK_LOGROTATE")
+
+
 def check_capacity():
     memory = int(Path("/proc/meminfo").read_text().split("MemTotal:", 1)[1].split()[0]) // 1024
     require((os.cpu_count() or 0) >= 2 and memory >= 1900, "CAPACITY")
@@ -205,6 +219,7 @@ class SetupHost:
                     and {p.name for p in (state / "operation-guard").iterdir()} <= {".reservation.json.lock"},
                     "EXISTING_STATE")
         check_units()
+        check_logrotate()
         check_capacity()
 
     def inspect(self):

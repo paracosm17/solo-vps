@@ -173,6 +173,11 @@ for f in /root/solo-vps /root/.local/share/solo-vps /data/coolify /var/lib/solo-
 done
 /usr/bin/systemctl --failed --no-pager --no-legend list-units""", "CHECK_FRESH_HOST")
         need(not failed.strip(), "FAILED_HOST_UNITS")
+        # A newly booted image may not have run its first daily timer yet.
+        self.command("""set -eu
+if test -e /usr/sbin/logrotate || test -L /usr/sbin/logrotate; then
+    /usr/sbin/logrotate --debug --state /dev/null /etc/logrotate.conf >/dev/null 2>&1
+fi""", "CHECK_LOGROTATE", timeout=30)
 
     def prepare(self, upstream, commit):
         need(upstream in UPSTREAMS and re.fullmatch("[a-f0-9]{40}", commit), "RELEASE_UNAVAILABLE")

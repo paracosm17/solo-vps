@@ -99,6 +99,14 @@ sudo -n docker restart coolify
 
 若智能体报告 `FAILED_HOST_UNITS`，保持现有会话开启。检查 `systemctl --failed`，再用 `systemctl status` 和 `journalctl -u` 查看每个失败的服务。[一款 Debian 13 镜像](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.zh.md)中的供应商脚本仍请求 OpenSSH 10 已移除的 DSA 密钥。请勿为了继续安装而清除失败状态。请供应商修复镜像或与管理员排查故障。重试前在控制台验证主机指纹，确认新登录正常且 systemd 不再报告故障。
 
+`CHECK_LOGROTATE` 可以在首次每日定时任务运行前发现配置问题。实测中，一个全新镜像有两个文件为 `/var/log/btmp` 设定了不同的规则。若系统已安装 `logrotate`，智能体会在创建 DNS 记录前及下载源码前各检查一次。向导和 `make bootstrap` 会在配置新平台前检查。请以 root 身份执行以下诊断命令。
+
+```bash
+/usr/sbin/logrotate --debug --state /dev/null /etc/logrotate.conf
+```
+
+诊断不会更改日志或轮转状态。先确认哪些规则来自系统软件包，再与管理员商定修复方法。每份日志只保留一条经核验的规则。退出码为 0 后方可重试。Solo VPS 会保留供应商的原有配置。
+
 Debian 需要启用有效的 `trixie-security` 仓库。每日 APT 自动更新仅使用这一来源。自动重启已禁用。请单独迁移应用数据和数据库。恢复时使用相同的系统版本及 Coolify 版本。
 
 如果 Debian 上首次安装 Docker 时中断，请保留控制台访问权限。重试前先执行 `sudo dpkg --audit` 并查看 `/var/log/apt/history.log` 与 `/var/log/dpkg.log`。如果 Docker CE、CLI、containerd、Buildx 和 Compose 只装了一部分，角色会停止执行。空白测试机可直接换用新主机。如果已有数据，请先保护数据，再由管理员检查软件包状态。保留 Solo VPS 的日志和注册文件。

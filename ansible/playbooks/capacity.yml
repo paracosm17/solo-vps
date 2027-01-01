@@ -11,6 +11,41 @@
         path: "{{ solo_vps_coolify_data_root }}"
       register: solo_vps_capacity_data
 
+    - name: Check existing rotation rules before the first bootstrap
+      when: not solo_vps_capacity_data.stat.exists
+      block:
+        - name: Detect logrotate on the base image
+          ansible.builtin.stat:
+            path: /usr/sbin/logrotate
+            get_checksum: false
+            get_mime: false
+          register: solo_vps_rotation_tool
+
+        - name: Parse the current policy without running scripts or updating rotation state
+          ansible.builtin.command:
+            argv:
+              - /usr/sbin/logrotate
+              - --debug
+              - --state
+              - /dev/null
+              - /etc/logrotate.conf
+          when: solo_vps_rotation_tool.stat.exists
+          register: solo_vps_rotation_check
+          changed_when: false
+          check_mode: false
+          failed_when: false
+          no_log: true
+
+        - name: Require a valid logrotate configuration if installed
+          ansible.builtin.assert:
+            that:
+              - solo_vps_rotation_check.rc | default(1) == 0
+            fail_msg: >-
+              CHECK_LOGROTATE. Проверьте правила ротации журналов до установки.
+              Check log rotation rules before installation. 安装前请检查日志轮转规则。
+              /usr/sbin/logrotate --debug --state /dev/null /etc/logrotate.conf
+          when: solo_vps_rotation_tool.stat.exists
+
     - name: Check resources for a new platform
       ansible.builtin.include_role:
         name: coolify

@@ -88,6 +88,7 @@ class SetupTests(unittest.TestCase):
         self.run_patch(patch.object(wizard, "usable_addresses", return_value=[IP]))
         self.run_patch(patch.object(host, "check_capacity"))
         self.run_patch(patch.object(host, "check_units"))
+        self.run_patch(patch.object(host, "check_logrotate"))
         self.dash = self.run_patch(patch.object(wizard, "check_dashboard"))
         self.run_patch(patch.object(host.pwd, "getpwnam", side_effect=self.account))
         self.run_patch(patch.object(host.SetupHost, "identity", self.identity))
@@ -191,6 +192,13 @@ class SetupTests(unittest.TestCase):
             rc, text = self.command([], "--json", tty=False)
             self.assertEqual(rc, 2)
             self.assertEqual(json.loads(text)["reason_code"], "FAILED_HOST_UNITS")
+            self.assertFalse(self.calls)
+
+    def test_bad_logrotate_precedes_the_installation_claim(self):
+        with patch.object(host, "check_logrotate", side_effect=host.Stop("CHECK_LOGROTATE")):
+            rc, text = self.command([], "--json", tty=False)
+            self.assertEqual(rc, 2)
+            self.assertEqual(json.loads(text)["reason_code"], "CHECK_LOGROTATE")
             self.assertFalse(self.calls)
 
     def root_done(self):
@@ -416,6 +424,22 @@ class SetupTests(unittest.TestCase):
 
 
 class InputTests(unittest.TestCase):
+    def test_rotation_probe_uses_debug_only_and_suppresses_private_paths(self):
+        with patch.object(host, "present", return_value=False) as exists, patch.object(host.subprocess, "run") as run:
+            host.check_logrotate()
+            run.assert_not_called()
+            exists.return_value = True
+            run.return_value.returncode = 0
+            host.check_logrotate()
+            run.assert_called_once_with(
+                ["/usr/sbin/logrotate", "--debug", "--state", "/dev/null", "/etc/logrotate.conf"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+            run.return_value.returncode = 1
+            for failure in (None, OSError("private"), subprocess.TimeoutExpired("probe", 30)):
+                run.side_effect = failure
+                with self.assertRaisesRegex(host.Stop, "^CHECK_LOGROTATE$"):
+                    host.check_logrotate()
+
     def test_failed_unit_list_must_be_readable_and_empty(self):
         with patch.object(host.subprocess, "run") as run:
             run.return_value.returncode = 0

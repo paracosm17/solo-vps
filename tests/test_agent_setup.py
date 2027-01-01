@@ -257,6 +257,36 @@ class ConfigTests(unittest.TestCase):
 
 
 class FlowTests(unittest.TestCase):
+    def test_bad_rotation_policy_stops_before_dns_and_any_install(self):
+        conn = transport.Connection([], "root", "/unused")
+        with (patch.object(install, "release_source", return_value=(transport.UPSTREAMS[0], "a"*40)),
+              patch.object(install, "host_pin"), patch.object(install, "announce"),
+              patch.object(install, "connect", return_value=nullcontext(conn)),
+              patch.object(conn, "command", side_effect=[b"", config.Stop("CHECK_LOGROTATE")]) as probe,
+              patch.object(install, "ensure_dns") as dns, patch.object(conn, "prepare") as prepare):
+            with self.assertRaisesRegex(config.Stop, "^CHECK_LOGROTATE$"):
+                install.provision(example(), key(b"a"), None, None, False)
+            dns.assert_not_called()
+            prepare.assert_not_called()
+        script, reason = probe.call_args.args
+        self.assertEqual(reason, "CHECK_LOGROTATE")
+        self.assertIn("/usr/sbin/logrotate --debug --state /dev/null /etc/logrotate.conf", script)
+        with tempfile.TemporaryDirectory() as work:
+            program = Path(work) / "probe"
+            command = script.replace("/usr/sbin/logrotate", str(program))
+            for mode in ("absent", "valid", "broken", "dangling"):
+                with self.subTest(mode=mode):
+                    if mode == "dangling":
+                        program.unlink()
+                        program.symlink_to("missing")
+                    elif mode != "absent":
+                        program.write_text("#!/bin/sh\necho private-log >&2\nexit " +
+                                           ("0" if mode == "valid" else "1") + "\n")
+                        program.chmod(0o700)
+                    result = subprocess.run(["/bin/sh", "-c", command], capture_output=True)
+                    self.assertEqual(result.returncode == 0, mode in ("absent", "valid"))
+                    self.assertEqual(result.stdout + result.stderr, b"")
+
     def test_failed_service_stops_before_dns_and_any_install(self):
         conn = transport.Connection([], "root", "/unused")
         with (patch.object(install, "release_source", return_value=(transport.UPSTREAMS[0], "a"*40)),
@@ -294,7 +324,7 @@ class FlowTests(unittest.TestCase):
             with self.subTest(release=release, version=version, machine=machine, codename=codename):
                 with patch.object(transport, "TAG", release), patch.object(conn, "command", return_value=b"") as probe:
                     conn.fresh()
-                script = probe.call_args.args[0].split("for f in ", 1)[0]
+                script = probe.call_args_list[0].args[0].split("for f in ", 1)[0]
                 script = script.replace(". /etc/os-release", ":").replace("$(id -u)", "0")
                 script = script.replace("$(uname -m)", machine)
                 foreign = script.replace("$(dpkg --print-architecture)", "i386")

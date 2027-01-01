@@ -68,6 +68,7 @@ config="$HOME/.config/solo-vps/owner.env"
 
 ### Безопасная остановка
 
+- При `CHECK_LOGROTATE` оставьте SSH открытым. Проверьте правила от имени root командой `/usr/sbin/logrotate --debug --state /dev/null /etc/logrotate.conf`. Согласуйте исправление с администратором. Повторите проверку до установки.
 - При ошибке ключа узла, DNS, занятой системы, неизвестного экрана или доступа остановитесь. Не обходите закрепление ключа, не ослабляйте SSH, не снимайте бронь, не повторяйте запись, не пересоздавайте аккаунт и не меняйте конфликтующую запись DNS. Созданная запись может сохраниться после отказа.
 - При потере SSH после настройки защиты нужен новый независимый вход администратора или консоль провайдера. Вместе с владельцем сверьте `sudo -n /root/solo-vps/bin/solo-vps setup --check --json`. Сохраните исходники и незавершённое состояние.
 - Только после `OWNER_SESSION` и подтверждённой завершённой платформы на исходно пустой машине при разрешённом продолжении замените `--apply` на `--finish`. Команда войдёт в существующую учётную запись владельца, перепроверит исходную идентичность и завершит настройку панели без повторной регистрации и записи DNS. Не передавайте ненужные данные начального входа и DNS. При неопределённости следуйте [порядку восстановления](https://docs.solo-vps.smisla.net/ru/setup/).
@@ -140,6 +141,7 @@ Keep the process running. The helper checks the official published tag, pins the
 
 ### Stop safely
 
+- On `CHECK_LOGROTATE`, keep SSH open. As root, check the rules with `/usr/sbin/logrotate --debug --state /dev/null /etc/logrotate.conf`. Agree on a fix with the administrator and repeat the check before installing.
 - On host key, DNS, existing state, unknown screen or access errors, stop. Never override a pin, weaken SSH, clear a reservation, retry a writer, recreate an account or change a conflicting DNS record. A newly created DNS record can remain after failure.
 - After hardening, an SSH failure requires a fresh independent administrator login or the provider console. Review `sudo -n /root/solo-vps/bin/solo-vps setup --check --json` with the owner. Preserve the original sources and pending state.
 - Only after `OWNER_SESSION` and a confirmed completed platform on an empty server, use `--finish` in place of `--apply` for an authorized continuation. It authenticates the existing owner, rechecks the original identity and completes outstanding dashboard work. It never signs up another user or writes DNS. Omit bootstrap and DNS credentials when no longer needed. For any uncertain result follow the [guided recovery steps](https://docs.solo-vps.smisla.net/setup/).
@@ -205,6 +207,7 @@ config="$HOME/.config/solo-vps/owner.env"
 
 ### 安全停止
 
+- 若出现 `CHECK_LOGROTATE`，请保持 SSH 会话开启。以 root 身份执行 `/usr/sbin/logrotate --debug --state /dev/null /etc/logrotate.conf`，检查日志轮转规则。与管理员确认修复方法，安装前重新检查。
 - 遇到主机密钥、DNS、已有状态、未知界面或访问错误时停止。不得绕过密钥固定、弱化 SSH、清除保留记录、重复写入、重新创建账户或修改冲突的 DNS 记录。新建的 DNS 记录可能在失败后保留。
 - 加固后若 SSH 失败，需要独立的新管理员登录或提供商控制台。与所有者核对 `sudo -n /root/solo-vps/bin/solo-vps setup --check --json`。保留原始源码及待处理状态。
 - 仅在获得 `OWNER_SESSION`、确认原空服务器的平台已完成且获准继续时，才可将 `--apply` 换为 `--finish`。它会验证已有所有者、重新检查原身份并完成剩余面板配置，不会注册其他用户或写入 DNS。不再需要时省略初始凭据及 DNS 凭据。结果不明时遵循[向导恢复步骤](https://docs.solo-vps.smisla.net/zh/setup/)。

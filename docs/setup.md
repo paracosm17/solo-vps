@@ -99,6 +99,14 @@ On a fresh machine the wizard verifies the release and codename. The skill also 
 
 If the agent reports `FAILED_HOST_UNITS`, keep your current session open. Check `systemctl --failed`, then `systemctl status` and `journalctl -u` for each affected unit. On [one Debian 13 image](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md) the provider script still requested a DSA key after OpenSSH 10 removed support. Do not clear the failed state just to continue. Ask the provider for a corrected image or diagnose the fault with an administrator. Verify the host fingerprint in the console, a new login and a clean systemd state before retrying.
 
+`CHECK_LOGROTATE` can flag an error before the first daily timer runs. On one fresh image, two files defined different rules for `/var/log/btmp`. When `logrotate` is installed, the agent checks its policy before creating a DNS record and again before downloading the source. The wizard and `make bootstrap` check it before configuring a new platform. Run the following diagnostic as root.
+
+```bash
+/usr/sbin/logrotate --debug --state /dev/null /etc/logrotate.conf
+```
+
+This leaves logs and rotation state unchanged. Determine which rules came from the package and agree on a fix with the administrator. Keep one verified rule per log. Require exit code 0 before retrying. Solo VPS leaves provider rules intact.
+
 Debian requires an active `trixie-security` repository. Daily unattended APT updates are limited to that source. Automatic reboot is disabled. Move application data and databases separately. For recovery use the same OS release and the same Coolify version.
 
 If the initial Docker installation on Debian stops midway, keep console access. Before retrying run `sudo dpkg --audit` and inspect `/var/log/apt/history.log` and `/var/log/dpkg.log`. The role stops on a partial set of Docker CE, CLI, containerd, Buildx and Compose. For an empty lab, starting with a fresh machine is simplest. On a host with data, preserve the data and have the administrator review the package state. Keep the Solo VPS logs and registration files in place.
