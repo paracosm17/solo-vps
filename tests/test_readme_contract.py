@@ -65,7 +65,9 @@ class ReadmeContractTests(unittest.TestCase):
                 page = site / route / "index.html"
                 page.parent.mkdir(parents=True, exist_ok=True)
                 page.write_text(
-                    f'<html lang="{lang}"><link rel="canonical" href="{url}">'
+                    f'<html lang="{lang}"><head><link rel="canonical" href="{url}">'
+                    '<link rel="describedby" type="application/json" href="/solo-vps.json">'
+                    '<link rel="help" type="text/plain" href="../llms.txt"></head>'
                     '<a href="https://smisla.net/">Studio</a></html>', encoding="utf-8",
                 )
             (site / "sitemap.xml").write_text("<urlset>" + "".join(urls) + "</urlset>", encoding="utf-8")
@@ -77,6 +79,30 @@ class ReadmeContractTests(unittest.TestCase):
                 file = site / path
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(b"test")
+            with self.assertRaisesRegex(ValueError, "AGENT_FILE_MISSING"):
+                docs_site.build(site)
+            for name in ("llms.txt", "solo-vps.json"):
+                shutil.copyfile(ROOT / "docs" / name, site / name)
+            article = site / "quick-start/index.html"
+            original = article.read_text()
+            for change in ("llms.txt", "https://example.org/llms.txt", "/llms.txt?token=x"):
+                with self.subTest(href=change):
+                    article.write_text(original.replace("../llms.txt", change))
+                    with self.assertRaisesRegex(ValueError, "AGENT_LINK_INVALID"):
+                        docs_site.build(site)
+            article.write_text(original.replace("describedby", "alternate"))
+            with self.assertRaisesRegex(ValueError, "AGENT_LINK_MISSING"):
+                docs_site.build(site)
+            for injected, error in (('<base href="https://example.org/">', "AGENT_BASE_URL"),
+                                    ('<link rel="help" type="text/plain" href="/llms.txt">', "AGENT_LINK_INVALID")):
+                article.write_text(original.replace("<head>", "<head>" + injected))
+                with self.assertRaisesRegex(ValueError, error):
+                    docs_site.build(site)
+            article.write_text(original)
+            (site / "solo-vps.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "AGENT_FILE_CHANGED"):
+                docs_site.build(site)
+            shutil.copyfile(ROOT / "docs/solo-vps.json", site / "solo-vps.json")
             before = {f: f.read_bytes() for f in site.rglob("*") if f.is_file()}
             docs_site.build(site, revision="b"*40)
             self.assertEqual(list(Path(folder).iterdir()), [site])
@@ -86,6 +112,8 @@ class ReadmeContractTests(unittest.TestCase):
             with unittest.mock.patch.object(docs_site, "verify") as verify:
                 docs_site.build(site, revision="b"*40, live=True)
                 verify.assert_called_once()
+                for name in ("llms.txt", "solo-vps.json"):
+                    self.assertIn(name, verify.call_args.args[1])
                 (site / "404.html").write_bytes(b"other")
                 with self.assertRaisesRegex(ValueError, "changed"):
                     docs_site.build(site, revision="b"*40, live=True)
