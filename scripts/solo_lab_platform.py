@@ -422,7 +422,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
                      stdin=(ROOT / "tests" / name).read_text())
 
     def wizard(self):
-        require(self.version == "26.04", "The interactive lab scenario requires Ubuntu 26.04.")
+        require(self.version in PLATFORMS, "The interactive lab scenario requires a reviewed OS image.")
         self.guided_source()
         public = (self.work / "automation.pub").read_text().strip()
 

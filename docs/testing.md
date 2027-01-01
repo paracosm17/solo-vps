@@ -156,23 +156,27 @@ For step-by-step diagnosis, start each row with `make lab-create LAB_SYSTEM=26.0
 
 | Fresh guest | Make targets in order |
 | --- | --- |
-| Host proof on either LTS | `lab-test-install` discards its temporary admin keys. |
+| ОС / OS / 系统 · 24.04, 26.04, 13 | `lab-test-install` · Временные ключи удаляются / Temporary admin keys are discarded / 测试管理员密钥会被移除 |
 | Current Reviewed installation on 26.04 | `lab-prepare-platform`, `lab-onboard`, `lab-test-verify`, `lab-test-reboot`, `lab-test-replay` |
-| Interactive wizard on 26.04 | `lab-test-wizard`, `lab-test-reboot`, `lab-test-replay` |
-| Browser onboarding on 24.04 | `lab-test-browser` with the isolated Python and Chromium installation below |
+| Мастер / Wizard / 向导 · 24.04, 26.04, 13 | `lab-test-wizard`, `lab-test-reboot`, `lab-test-replay` |
+| Браузер / Browser / 浏览器 · 24.04, 26.04, 13 | `lab-test-browser` · Python + Chromium |
 | Optional replacement on 26.04 | Run `lab-test-backup` on the current Reviewed installation first. On a clean replacement run `lab-prepare-platform`, `lab-test-recovery`, `lab-test-reboot`, `lab-test-replay`. |
 | Reviewed transition on 26.04 | `lab-prepare-platform LAB_PROFILE=reviewed`, `lab-onboard`, `lab-test-upgrade`, `lab-test-reboot`, `lab-test-replay` |
 | Original guided installation on 24.04 | `lab-test-guided`, `lab-test-stable`, `lab-test-reboot`, `lab-test-postcheck` |
 | Pre-update replacement on 24.04 | `lab-prepare-platform`, `lab-test-recovery`, `lab-test-reboot`, `lab-test-replay` |
 | Migrated replacement on 24.04 | `lab-test-stable-recovery`, `lab-test-reboot`, `lab-test-replay` |
 
-The optional `lab-test-wizard` needs a commit available from the official repository. It allocates a real SSH terminal, answers known prompts, and pauses before hardening SSH and before verifying the dashboard. A separate connection proves administrator access. Read-only JSON checks verify the next step after each pause. A fixture handles the first owner, TLS and Sentinel on the private network. The test exercises the interactive wizard independently of the Ubuntu 24.04 workstation skill. It does not test browser interaction. The guest checks both test names with strict OpenSSL certificate verification. If the wizard reports `HTTPS_PENDING`, check the certificate chain and trust store used by the guest's Python before retrying. Keep certificate verification enabled.
+- **RU** · Для `lab-test-wizard` и `lab-test-browser` нужен коммит, доступный в официальном репозитории. Запускайте каждый сценарий на отдельной чистой ВМ. Мастер в SSH останавливается перед защитой входа и перед проверкой панели. Отдельное соединение подтверждает вход администратора, а ответ JSON показывает следующий шаг. Тестовые данные владельца, TLS и Sentinel задаёт стенд. При `HTTPS_PENDING` проверьте цепочку сертификата и хранилище доверенных сертификатов Python внутри гостя. Оставьте проверку сертификатов включённой.
+- **EN** · Both `lab-test-wizard` and `lab-test-browser` need a commit available from the official repository. Start each scenario on its own clean guest. The SSH wizard pauses before hardening access and before verifying the panel. A separate connection proves administrator access. Read-only JSON checks confirm the next step. A fixture sets up the first owner, TLS and Sentinel. For `HTTPS_PENDING`, check the certificate chain and the guest Python trust store. Keep certificate verification enabled.
+- **简体中文** · `lab-test-wizard` 和 `lab-test-browser` 都需要官方仓库中可获取的提交。每个场景均使用独立的全新虚拟机。SSH 向导在加固登录和验证面板之前分别暂停。独立连接确认管理员登录，只读 JSON 检查确认下一步。测试环境配置首位所有者、TLS 和 Sentinel。如遇 `HTTPS_PENDING`，请检查证书链和虚拟机内 Python 使用的信任库。保持证书验证开启。
 
 `lab-test-postcheck` exports the migrated panel, restores its database in network-isolated PostgreSQL and checks a platform replay. Each manual recovery target needs exactly one export for the same Ubuntu and Coolify versions from another guest. On 24.04, the first replacement must reject a paired 4.7.11 export when present before restoring 4.7.10. The second installs 4.7.10 on a clean guest without a user or application, backs it up and applies the same Stable patch. It calls the recovery helper with the matching 4.7.11 version, keeps the new installation's own receipt and requests a fresh Sentinel report. This is a lab exercise. The public Make recovery targets still use the Reviewed version.
 
 The older v0.2.8 controller rejects 26.04. The 26.04 fixture takes only its reviewed 4.7.8 manifest into a temporary archive of the current controller. The 24.04 fixture first requires the stock setup check to return `ADDRESS`. A guest-only test adapter then supplies the private address. Only the interruption test terminates the real Stable worker after the container switch. The adapter never rewrites the checkout, creates synthetic installation history or changes the production address rules. A live Stable plan other than 4.7.10 → 4.7.11 stops before approval. The automatic workload is a sample HTTP file route and a separate PostgreSQL database. The [browser deployment drill](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-12-17-solo-vps-test-lab.md) used a separate application. Public DNS and ACME, independent alert delivery and provider recovery require separate evidence.
 
-**Optional browser run.** On a fresh Ubuntu 24.04 guest, use the workstation skill's actual SSH tunnel and Chromium onboarding code. The controller needs `certutil` from `libnss3-tools`, Python venv support and the Chromium runtime libraries. Leave loopback ports 18000, 6001 and 6002 free. Prepare the browser before starting the guest. Use a commit available from the official repository.
+- **RU** · Браузерный сценарий использует SSH-туннель и Chromium из навыка установки. До запуска гостя подготовьте на контроллере `certutil` из `libnss3-tools`, поддержку Python venv и библиотеки Chromium. Нужны свободные локальные порты 18000, 6001 и 6002. В примере выбран Debian 13.
+- **EN** · The browser exercise uses the setup skill’s SSH tunnel and Chromium onboarding. Before starting the guest, prepare `certutil` from `libnss3-tools`, Python venv support and Chromium runtime libraries on the controller. Leave loopback ports 18000, 6001 and 6002 free. This example selects Debian 13.
+- **简体中文** · 浏览器场景使用安装技能的 SSH 隧道和 Chromium 初始化流程。启动虚拟机前，在控制端准备 `libnss3-tools` 提供的 `certutil`、Python venv 支持和 Chromium 运行库。确保本地回环端口 18000、6001、6002 空闲。示例使用 Debian 13。
 
 ```bash
 export PLAYWRIGHT_BROWSERS_PATH="$SOLO_VPS_LAB_ROOT/chromium"
@@ -180,7 +184,7 @@ python3 -m venv "$SOLO_VPS_LAB_ROOT/skill-browser"
 py="$SOLO_VPS_LAB_ROOT/skill-browser/bin/python"
 "$py" -m pip install PyYAML playwright==1.66.0
 "$py" -m playwright install chromium --only-shell
-make lab-create LAB_UBUNTU=24.04
+make lab-create LAB_SYSTEM=13
 make lab-test-browser PYTHON="$py"
 ```
 

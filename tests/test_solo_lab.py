@@ -551,10 +551,14 @@ class LabTests(unittest.TestCase):
         self.assertTrue(first.startswith("tree-sha256:"))
 
     def test_browser_requires_matching_guest_and_isolated_browser_path(self):
-        guest = Mock(version="25.10")
-        with self.assertRaisesRegex(ValueError, "approved Ubuntu"):
-            browser.browser_setup(guest)
-        for guest.version in ("24.04", "26.04"):
+        guest = Mock()
+        for guest.version in ("25.10", "12", "13.0"):
+            with self.assertRaisesRegex(ValueError, "reviewed OS"):
+                browser.browser_setup(guest)
+            with self.assertRaisesRegex(ValueError, "reviewed OS"):
+                platform.Guest.wizard(guest)
+        guest.guided_source.assert_not_called()
+        for guest.version in ("24.04", "26.04", "13"):
             with patch.dict(os.environ, PLAYWRIGHT_BROWSERS_PATH="relative"), self.assertRaisesRegex(ValueError, "certutil"):
                 browser.browser_setup(guest)
         guest.guided_platform.assert_not_called()
@@ -686,6 +690,24 @@ class LabTests(unittest.TestCase):
         guest.fixture.assert_called_once_with("empty", "proxy", "route", "sentinel")
         guest.guided_stage.assert_called_once_with("verify", "DASHBOARD_READY")
         guest.witness.assert_not_called()
+
+    def test_wizard_preserves_login_proofs_and_pause_checks_on_all_systems(self):
+        (self.work / "automation.pub").write_text("public test line")
+        for version in ("24.04", "26.04", "13"):
+            guest = Mock(version=version, work=self.work, token="svlab-" + "0" * 16)
+            guest.ssh.side_effect = [json.dumps({"read_only": True, "next_action": x})
+                                     for x in ("PROVE_WORKSTATION_LOGIN", "VERIFY_DASHBOARD", "OPEN_DASHBOARD")]
+            with (self.subTest(version=version), patch.object(platform, "wizard_dialogue") as dialogue,
+                  patch.object(proof, "ssh_command"), patch.object(proof, "exact_admin_login") as login,
+                  patch.object(proof, "require_root_login_denied") as denied):
+                platform.Guest.wizard(guest)
+                self.assertEqual([x.args[3] for x in dialogue.call_args_list], [2, 0, 2, 0])
+                self.assertEqual(login.call_count, 2)
+                denied.assert_called_once_with(guest.initial, guest.hosts, lab.GUEST)
+                self.assertEqual(guest.ssh.call_count, 3)
+                guest.guided_source.assert_called_once_with()
+                guest.onboard.assert_called_once_with()
+                guest.check_app.assert_called_once_with()
 
     def test_wizard_waits_for_split_prompts_and_never_confirms_an_unexpected_step(self):
         with (patch.object(platform.subprocess, "Popen") as popen,
