@@ -20,11 +20,12 @@ ORG = "smisla-net"
 DRIVER = r"""
 import argparse, sys
 from pathlib import Path
-root, owner, base, revision, action, *args = sys.argv[1:]
+root, owner, base, revision, action, old_tag, new_tag, identity, *args = sys.argv[1:]
 sys.path.insert(0, root)
 from scripts import operator_release as r
 
-pins = {"v2.1.0": base, "v2.1.1": revision}
+assert identity in ("simulated", "published")
+pins = {old_tag: base, new_tag: revision}
 uid, kind = {"paracosm17": (85677238, "User"), "smisla-net": (375163361, "Organization")}[owner]
 name = owner + "/solo-vps"
 api = "https://api.github.com/repos/" + name
@@ -43,7 +44,8 @@ def lookup(url, opener):
         return dict(ref="refs/tags/" + tag, object=dict(type="commit", sha=pins[tag]))
     raise AssertionError("unexpected API route")
 
-r._request_json = lookup
+if identity == "simulated":
+    r._request_json = lookup
 if action == "cli":
     from scripts.solo_vps_cli import main
     sys.exit(main(args))
@@ -74,17 +76,17 @@ def offline(home, binary, tag):
     need(result["reason_code"] == "LOCAL_ONLY" and result["start"]["tag"] == tag, "registration unreadable")
 
 
-def setup_lookup(home, tree, owner, revision):
+def setup_lookup(home, tree, owner, revision, tag=NEW):
     # Exercise the downloadable setup skill only as far as public release
     # resolution. No controller config, target address or SSH key is supplied.
     code = """
 import sys
 sys.path.insert(0, sys.argv[1])
 import transport
-assert transport.TAG == "v2.1.1"
+assert transport.TAG == sys.argv[4]
 assert transport.release_source() == ("https://github.com/" + sys.argv[2] + "/solo-vps.git", sys.argv[3])
 """
-    run(home, "/usr/bin/python3", "-IB", "-c", code, tree / "skills/solo-vps-setup/scripts", owner, revision)
+    run(home, "/usr/bin/python3", "-IB", "-c", code, tree / "skills/solo-vps-setup/scripts", owner, revision, tag)
 
 
 def exercise(home, revision, transferred):
@@ -93,7 +95,7 @@ def exercise(home, revision, transferred):
     after = checkout(home, NEW, revision, moved=True)
 
     def driver(root, owner, action):
-        return "/usr/bin/python3", "-IB", "-c", DRIVER, root, owner, BASE, revision, action
+        return "/usr/bin/python3", "-IB", "-c", DRIVER, root, owner, BASE, revision, action, OLD, NEW, "simulated"
 
     initial = register(home, old, BASE, OLD, launcher=driver(old, PERSON, "cli"))
     run(home, *driver(old, PERSON, "install"), old, OLD)

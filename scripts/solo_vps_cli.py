@@ -397,7 +397,8 @@ def main(argv=None):
     commands.add_parser("advisor", help="compare capacity, price and response times without making changes")
     if argv[:1] == ["rebuild"]:
         if not all((ROOT / p).is_file() for p in ("scripts/operator_rebuild.py", "scripts/rebuild_host.py",
-                                                 "scripts/rebuild_restore.py", "templates/portable/runner.py")):
+                                                 "scripts/rebuild_restore.py", "scripts/rebuild_sensor.py",
+                                                 "templates/portable/runner.py")):
             print('{"schema":"solo-vps.rebuild.v1","request_ok":false,"reason_code":"FULL_SOURCE","exit_code":2}')
             return 2
         from scripts import operator_rebuild
@@ -461,7 +462,7 @@ def main(argv=None):
         operator_custody.parser(commands)
         return operator_custody.command(parser.parse_args(argv))
     commands.add_parser("custody", help="check, seal or restore a recovered control archive")
-    auto = commands.add_parser("autopilot", allow_abbrev=False, description="For Ubuntu security packages see solo-vps autopilot maintenance --help",
+    auto = commands.add_parser("autopilot", allow_abbrev=False, description="For Ubuntu or Debian security packages see solo-vps autopilot maintenance --help",
                                help="owner-signed Mini or maintenance actions")
     auto.add_argument("action", choices=("preview", "plan", "status", "run", "replacement-plan",
                                          "replacement-status", "recover"), default="preview", nargs="?")
@@ -721,12 +722,12 @@ def main(argv=None):
 
 # English argparse labels map to Russian and Simplified Chinese strings.
 _REPAIR_CLIENT = (
-    "Incomplete launcher. From a trusted full v2.1.1 checkout at the same verified commit, run "
-    "bin/solo-vps install --fetch --tag v2.1.1 --commit SHA. Replace SHA with the verified full commit ID."
+    "Incomplete launcher. From a trusted full v2.2.0 checkout at the same verified commit, run "
+    "bin/solo-vps install --fetch --tag v2.2.0 --commit SHA. Replace SHA with the verified full commit ID."
 )
 _STABLE_TOOLS = (
     "Stable tools unavailable. Use the original trusted checkout on the guided VPS with python3-yaml. "
-    "For an incomplete client, reinstall from the full verified v2.1.1 checkout at the same commit."
+    "For an incomplete client, reinstall from the full verified v2.2.0 checkout at the same commit."
 )
 _LABELS = {
     "CPU and RAM charts for the local server and independent sensors (full source)": (
@@ -761,15 +762,15 @@ _LABELS = {
     "owner reserves this host and dedicated DNS name for this change": (
         "владелец выделил узел и DNS-имя для этой операции", "所有者为此次变更独占预留主机及专用 DNS 名称"),
     _REPAIR_CLIENT: (
-        "Клиент установлен не полностью. В проверенной полной копии v2.1.1 на том же коммите выполните "
-        "bin/solo-vps install --fetch --tag v2.1.1 --commit SHA. Вместо SHA подставьте полный проверенный идентификатор коммита.",
-        "客户端不完整。请在同一已验证提交的完整 v2.1.1 源码目录中运行 "
-        "bin/solo-vps install --fetch --tag v2.1.1 --commit SHA。将 SHA 替换为已核验的完整提交标识。"),
+        "Клиент установлен не полностью. В проверенной полной копии v2.2.0 на том же коммите выполните "
+        "bin/solo-vps install --fetch --tag v2.2.0 --commit SHA. Вместо SHA подставьте полный проверенный идентификатор коммита.",
+        "客户端不完整。请在同一已验证提交的完整 v2.2.0 源码目录中运行 "
+        "bin/solo-vps install --fetch --tag v2.2.0 --commit SHA。将 SHA 替换为已核验的完整提交标识。"),
     _STABLE_TOOLS: (
         "Средства Stable недоступны. На VPS мастера используйте исходную доверенную версию и python3-yaml. "
-        "Неполный клиент переустановите из полной проверенной копии v2.1.1 на том же коммите.",
+        "Неполный клиент переустановите из полной проверенной копии v2.2.0 на том же коммите.",
         "Stable 工具不可用。请在向导配置的 VPS 上使用原始受信任的源码和 python3-yaml。"
-        "若客户端不完整，请从同一提交的完整已核验 v2.1.1 源码重新安装。"),
+        "若客户端不完整，请从同一提交的完整已核验 v2.2.0 源码重新安装。"),
     "Install python3-yaml for /usr/bin/python3 before retrying.": (
         "Установите python3-yaml для /usr/bin/python3 и повторите команду.", "请为 /usr/bin/python3 安装 python3-yaml 后重试。"),
     "Install python3-yaml on the VPS before starting setup.": (
@@ -808,8 +809,8 @@ _LABELS = {
         "проверить сведения о существующей инфраструктуре офлайн", "离线查看现有基础设施的信息"),
     "check, seal or restore a recovered control archive": (
         "проверить, зашифровать или восстановить архив управления", "检查、加密或还原管理记录归档"),
-    "For Ubuntu security packages see solo-vps autopilot maintenance --help": (
-        "Обновления безопасности Ubuntu описаны в solo-vps autopilot maintenance --help", "Ubuntu 安全更新请参阅 solo-vps autopilot maintenance --help"),
+    "For Ubuntu or Debian security packages see solo-vps autopilot maintenance --help": (
+        "Обновления безопасности Ubuntu и Debian описаны в solo-vps autopilot maintenance --help", "Ubuntu 和 Debian 安全更新请参阅 solo-vps autopilot maintenance --help"),
     "owner-signed Mini or maintenance actions": (
         "выполнить подписанное владельцем действие Mini или обслуживания", "执行所有者签名的 Mini 或维护操作"),
     "plan or operate a protected two-node installation": (
@@ -968,8 +969,8 @@ _LABELS = {
         "отдельная копия для восстановления развёрнута и проверена", "已用独立备份完成恢复检查"),
     "always returns one JSON document": (
         "всегда выводить один документ JSON", "始终输出单个 JSON 文档"),
-    "one signed Ubuntu security plan": (
-        "один подписанный план обновлений безопасности Ubuntu", "一份已签名的 Ubuntu 安全更新计划"),
+    "one signed Ubuntu or Debian security plan": (
+        "один подписанный план обновлений безопасности Ubuntu или Debian", "一份已签名的 Ubuntu 或 Debian 安全更新计划"),
     "dedicated unprivileged local user": (
         "отдельный локальный пользователь без привилегий", "独立的本机非特权用户"),
     "seconds, maximum 900": (

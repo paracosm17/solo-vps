@@ -6,6 +6,8 @@ import time
 from scripts.existing_common import HEX, decode, digest, encode, read, require
 
 SCOPE = "solo-vps.fleet-input.v1"
+RECOVERED = ("ubuntu24-amd64-recovered-stable", "ubuntu26-amd64-recovered-stable",
+             "debian13-amd64-recovered-stable")
 OWNERS = {"edge": "network", "origin": "network", "tunnel": "network",
           "panel": "platform", "workloads": "coolify", "datasets": "backup", "releases": "application"}
 GROUPS = ("inventory", "routes", "backups", "operations")
@@ -108,7 +110,7 @@ def header(entry, group, public):
         exact(entry["versions"], VERSIONS)
         require(all(isinstance(v, str) and re.fullmatch(r"(?:[0-9]{1,5}\.){2}[0-9]{1,5}|UNKNOWN", v)
                     for v in entry["versions"].values()), "VERSION_UNKNOWN")
-        require(entry["platform"] == "ubuntu24-amd64-recovered-stable" and entry["owners"] == OWNERS,
+        require(entry["platform"] in RECOVERED and entry["owners"] == OWNERS,
                 "PROFILE_UNSUPPORTED")
         token(entry["policy"])
         exact(entry["expected_routes"], ROUTES)

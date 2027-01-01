@@ -35,15 +35,42 @@ def port(node, tls=False):
     return (28440 if tls else 28220) + NODES.index(node)
 
 
+def recorded_accelerator(w):
+    profile = w / "accelerator"
+    if not os.path.lexists(profile):
+        return "kvm"  # Earlier pair labs launched exclusively on KVM.
+    lab.require(not profile.is_symlink() and profile.is_file(), "invalid lab accelerator record")
+    return profile.read_text()
+
+
+def machine(node, routing, expansion):
+    """Emulation is for one disposable guest at a time, never a topology or benchmark."""
+    accel, cpu, _ = lab.acceleration_options()
+    if accel == "tcg":
+        lab.require(node == "prod" and not routing and not expansion
+                    and os.environ.get("SOLO_LAB_SMALL_PAIR") == "1"
+                    and os.environ.get("SOLO_LAB_SMALL_MINI") != "1"
+                    and not any(os.path.lexists(HOME / role) for role in ("edge", "extra", "probe")),
+                    "TCG requires one small, isolated prod guest")
+    elif node != "prod" and os.path.lexists(HOME / "prod"):
+        primary = lab.owned(HOME / "prod")
+        lab.require(recorded_accelerator(primary) == "kvm", "Topology requires a KVM primary")
+        if not lab.stopped(primary):
+            lab.require(lab.accelerator(primary) == "kvm", "Topology requires a live KVM primary")
+    return accel, cpu
+
+
 def start(node, base, *, routing=False, expansion=False):
     lab.require(not expansion or (node in ("prod", "extra") and not routing), "worker lab network")
     lab.require(node != "extra" or expansion, "extra worker needs a dedicated link")
+    accel, _ = machine(node, routing, expansion)
     root = work(node)
     root.mkdir(mode=0o700)
     w = root / "current"
     w.mkdir()
     name = "svlab-" + secrets.token_hex(8)
     (w / "owner").write_text(name)
+    (w / "accelerator").write_text(accel)
     (root / ".guest").write_text(f"{w.stat().st_dev}:{w.stat().st_ino}:{name}")
     lab.seed(w, name)
     lab.proof.generate_key(w / "admin", "disposable-admin")
@@ -70,6 +97,8 @@ def launch(node, *, routing=False, before_start=None, expansion=False):
     lab.require(not expansion or (node in ("prod", "extra") and not routing), "unexpected links")
     lab.require(node != "extra" or expansion, "missing extra link")
     w = lab.owned(work(node))
+    accel, cpu = machine(node, routing, expansion)
+    lab.require(accel == recorded_accelerator(w), "The original lab accelerator is required")
     name = token(node)
     edge = node == "edge"
     lab.require(lab.stopped(w), "guest already running")
@@ -94,29 +123,36 @@ def launch(node, *, routing=False, before_start=None, expansion=False):
                 links.extend(["-netdev", f"stream,id={peer},addr.type=unix,addr.path={HOME}/{peer}.sock,{endpoint}",
                               "-device", f"virtio-net-pci,netdev={peer},mac=52:54:00:57:2{i}:{suffix}"])
     memory = {"prod": "4096" if expansion else "6144", "edge": "2304", "extra": "2304", "probe": "1536"}
+    if os.environ.get("SOLO_LAB_SMALL_PAIR") == "1":
+        lab.require(node in ("prod", "edge") and not routing and not expansion, "two guests only")
+        memory = {"prod": "3072", "edge": "1536"}
+    if os.environ.get("SOLO_LAB_SMALL_MINI") == "1":
+        lab.require(node in ("prod", "edge", "probe") and routing and not expansion, "dedicated Mini lab")
+        memory = {"prod": "2816", "edge": "896", "probe": "896"}
     if before_start is not None:
         before_start()
-    lab.run("qemu-system-x86_64", "-name", name, "-machine", "q35,accel=kvm", "-cpu", "host",
+    lab.run("qemu-system-x86_64", "-name", name, "-machine", "q35,accel=" + accel, "-cpu", cpu,
             "-smp", "4" if node == "prod" else "2", "-m", memory[node],
-            "-display", "none", "-monitor", "none", "-nodefaults",
+            # Debian's generic image can loop in GRUB without a video device.
+            # Keep the emulated adapter, with no display server or GUI.
+            "-display", "none", "-monitor", "none", "-nodefaults", "-vga", "std",
             "-drive", "file=os.qcow2,if=virtio,format=qcow2",
             "-drive", "file=seed.iso,if=virtio,format=raw,readonly=on",
             "-netdev", f"user,id=wan,ipv6=off,hostfwd=tcp:127.0.0.1:{port(node)}-:22,"
             f"hostfwd=tcp:127.0.0.1:{port(node, True)}-:443",
             "-device", "virtio-net-pci,netdev=wan,mac=" + mac + "01",
             *links,
-            *(["-device", "virtio-balloon-pci,free-page-reporting=on"]
-              if os.environ.get("SOLO_LAB_PAGE_REPORTING") == "1" else []),
+            *lab.reporting_device(),
             "-chardev", "socket,id=console,path=console,server=on,wait=off,logfile=serial.log",
             "-serial", "chardev:console", "-qmp", "unix:qmp,server=on,wait=off",
             "-pidfile", "qemu.pid", "-daemonize", cwd=w)
     lab.require(lab.monitor(w, "query-status")["running"], "not running")
-    print("BOOT", node)
+    print("BOOT", node, "QEMU/" + lab.accelerator(w).upper())
 
 
 def pin(node):
     w = lab.owned(work(node))
-    for _ in range(180):
+    for _ in range(1800 if lab.accelerator(w) == "tcg" else 180):
         match = lab.FINGERPRINT.search((w / "serial.log").read_text(errors="replace"))
         if match:
             lab.require(match[1] == token(node), "serial owner")
@@ -180,11 +216,18 @@ def fixture(*actions):
     print("PASS fixture", *actions)
 
 
-def source(bundle=None):
+def source(bundle=None, *, local_pack=False):
     lab.require(lab.output("git", "rev-parse", "--verify", BASE + "^{commit}", cwd=ROOT) == BASE,
                 "fetch the qualified baseline first")
     fetch = f"git -c http.followRedirects=false fetch -q --depth 1 --no-tags origin {BASE}"
-    if bundle is not None:
+    if local_pack:
+        from v22_agent import pack, revision
+        lab.require(bundle is None and BASE == revision(), "clean lab checkout required")
+        invoke("prod", "umask 077; set -C; cat > /root/lab-source.tar", pack(BASE), root=True)
+        fetch = f"""tar --no-same-owner -xf /root/lab-source.tar -C .git
+git fsck --strict --no-progress {BASE}
+rm /root/lab-source.tar"""
+    elif bundle is not None:
         lab.require(bundle.parent == HOME and not bundle.is_symlink() and bundle.is_file(), "lab bundle")
         invoke("prod", "umask 077; set -C; cat > /root/lab.bundle", bundle.read_bytes(), root=True)
         fetch = "git fetch -q --no-tags /root/lab.bundle HEAD && rm /root/lab.bundle"
@@ -213,8 +256,8 @@ git archive HEAD scripts ansible config tests/lab_guest.py tests/lab_guided.py |
     lab.require(json.loads(check.stdout)["reason_code"] == "ADDRESS", "address guard")
 
 
-def provision(*, replacement=False, bundle=None):
-    source(bundle)
+def provision(*, replacement=False, bundle=None, local_pack=False):
+    source(bundle, local_pack=local_pack)
     setup("prepare", "APPLIED")
     invoke("prod", "sudo -n true")
     setup("secure", "SECURED")

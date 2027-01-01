@@ -1,6 +1,6 @@
 # 安装并访问 Coolify
 
-按照[快速入门](quick-start.md)可以从一台干净的 Ubuntu VPS 开始，完成安装并首次通过 HTTPS 登录。本页说明 Coolify 安装阶段、验证方法，以及安装中途停止时的处理方式。
+按照[快速入门](quick-start.md)可以从一台全新的 Ubuntu 24.04、Ubuntu 26.04 或 Debian 13 VPS 开始，完成安装并首次通过 HTTPS 登录。本页说明 Coolify 安装阶段、验证方法，以及安装中途停止时的处理方式。
 
 ## 准备主机
 

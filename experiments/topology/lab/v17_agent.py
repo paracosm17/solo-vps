@@ -11,7 +11,7 @@ import time
 
 import pair as p
 import copy_data
-from v15_control import invoke, need, containers, package_inventory
+from v15_control import invoke, need, containers, package_inventory, security_component
 
 BASE = "946328835aa679201f3e7e78720eb9c066c86303"
 HERE = "/opt/solo-vps-agent"
@@ -123,17 +123,21 @@ def command(*args, actor=False, expect=None, data=b""):
 
 
 def request(plan, ttl=900):
+    system = security_component()
     doc = command("request", "--agent", ACCOUNT, "--lifetime", str(ttl), "--approve-plan", plan["plan_id"],
                   "--exclusive", "--restore-tested", expect="SIGNATURE_REQUIRED")["request"]
     need(doc["plan_id"] == plan["plan_id"] and doc["packages"] == plan["packages"] and doc["duration"] == ttl
-         and doc["agent"] == ACCOUNT and doc["action"] == "ubuntu.install-security-plan"
-         and doc["schema"] == "solo-vps-ubuntu-v1" and doc["exclusive"] and doc["restore_tested"], "incorrect request")
+         and doc["agent"] == ACCOUNT and doc["action"] == system + ".install-security-plan"
+         and doc["schema"] == "solo-vps-" + system + "-v1" and doc["exclusive"] and doc["restore_tested"], "incorrect request")
     return doc
 
 
-def sign(request):
+def sign(request, *, wrong_system=False):
+    system = security_component()
+    if wrong_system:
+        system = "debian" if system == "ubuntu" else "ubuntu"
     framed = json.dumps(request, sort_keys=True, separators=(",", ":")) + "\n"
-    return sp.run(["ssh-keygen", "-Y", "sign", "-n", "solo-vps-ubuntu-v1", "-f", SIGNER],
+    return sp.run(["ssh-keygen", "-Y", "sign", "-n", "solo-vps-" + system + "-v1", "-f", SIGNER],
                   check=True, input=framed.encode(), capture_output=True).stdout
 
 
@@ -158,7 +162,7 @@ def privileges():
         "sudo -n -- " + PROGRAM + " run --help",
         "sudo -n -- " + PROGRAM + " request",
         "sudo -n -- " + CLI + "plan",
-        "sudo -n -- " + HERE + "/bin/solo-vps maintenance resume ubuntu",
+        "sudo -n -- " + HERE + "/bin/solo-vps maintenance resume " + security_component(),
     ]
     for check in checks:
         need(invoke(f"sudo -n -u {ACCOUNT} -- {check}", check=False).returncode == 1, "agent privileges")
@@ -177,6 +181,7 @@ def refusals():
     privileges()
     command("run", actor=True, expect="NOT_AUTHORIZED")
     authorize(rejected, sign(dict(rejected, agent="different")), "SIGNATURE_INVALID")
+    authorize(rejected, sign(rejected, wrong_system=True), "SIGNATURE_INVALID")
     authorize(rejected)
     authorize(rejected, expect="NO_OP")
     command("status", actor=True, expect="READY")
@@ -198,7 +203,8 @@ def refusals():
 
 def owner_check(req):
     """Reconcile an admitted job as the owner and stop just before releasing the ticket."""
-    cli = HERE + "/bin/solo-vps maintenance resume ubuntu --exclusive --restore-tested --json --approve-plan "
+    cli = HERE + "/bin/solo-vps maintenance resume " + security_component()
+    cli += " --exclusive --restore-tested --json --approve-plan "
     journal = root("sha256sum /var/log/dpkg.log")
     first = invoke("sudo -n -- " + cli + req["plan_id"], check=False)
     need(first.returncode == 77, "missing release interruption")

@@ -13,8 +13,8 @@ def maintenance_parser(commands):
         if name == "status":
             step.add_argument("component", choices=("host", "solo"), nargs="?", default="host")
         else:
-            choices = ("solo", "coolify", "docker", "ubuntu") if name in ("plan", "apply") else (
-                "coolify", "docker", "ubuntu")
+            choices = ("solo", "coolify", "docker", "ubuntu", "debian") if name in ("plan", "apply") else (
+                "coolify", "docker", "ubuntu", "debian")
             step.add_argument("component", choices=choices)
         if name in ("plan", "apply"):
             step.add_argument("--checkout", type=Path, help="verified sibling checkout for solo")
@@ -30,7 +30,7 @@ def maintenance_parser(commands):
 def delegation_parser(commands):
     auto = commands.add_parser("autopilot", allow_abbrev=False)
     modes = auto.add_subparsers(dest="mode", required=True)
-    maintenance = modes.add_parser("maintenance", allow_abbrev=False, help="one signed Ubuntu security plan")
+    maintenance = modes.add_parser("maintenance", allow_abbrev=False, help="one signed Ubuntu or Debian security plan")
     actions = maintenance.add_subparsers(dest="action", required=True)
     for name in ("plan", "request", "authorize", "revoke", "finish-receipt", "status", "run"):
         cmd = actions.add_parser(name, allow_abbrev=False)

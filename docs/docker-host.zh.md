@@ -1,10 +1,10 @@
 # 受管 VPS 上的 Docker
 
-Solo VPS 管理主机上的 Docker 软件包、服务和守护进程配置。Coolify 使用 Docker 启动应用并管理容器网络。支持 amd64 和 arm64 架构的 Ubuntu 26.04 LTS 或 Ubuntu 24.04 LTS。当前集成要求 Docker Engine 29.x 和 2.24.4 或更高版本的 Docker Compose 插件。
+Solo VPS 管理主机上的 Docker 软件包、服务和守护进程配置。Coolify 使用 Docker 启动应用并管理容器网络。支持 amd64 和 arm64 架构的 Ubuntu 26.04 LTS 或 Ubuntu 24.04 LTS，以及 amd64 架构的 Debian 13。当前集成要求 Docker Engine 29.x 和 2.24.4 或更高版本的 Docker Compose 插件。
 
 ## 基础环境安装了什么
 
-`make apply` 从 Docker 的 Ubuntu 仓库安装 `docker-ce`、`docker-ce-cli`、`containerd.io`、`docker-buildx-plugin` 和 `docker-compose-plugin`。初次安装检查会拒绝冲突的软件包，如 `docker.io`、`podman-docker`，以及单独管理的 `containerd` 或 `runc`。如果现有主机已经运行了容器，请保留原有运行环境和容器，再规划迁移到干净的主机。
+`make apply` 从 适用于 Ubuntu 或 Debian 的 Docker 仓库安装 `docker-ce`、`docker-ce-cli`、`containerd.io`、`docker-buildx-plugin` 和 `docker-compose-plugin`。初次安装检查会拒绝冲突的软件包，如 `docker.io`、`podman-docker`，以及单独管理的 `containerd` 或 `runc`。如果现有主机已经运行了容器，请保留原有运行环境和容器，再规划迁移到干净的主机。
 
 受管的守护进程配置位于 `/etc/docker/daemon.json`：
 

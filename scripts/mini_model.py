@@ -9,6 +9,8 @@ POLICY = "DEDICATED_ORIGIN_SSH_PANEL_EXTERNAL_RENEWAL"
 ISOLATED = "PRIVATE_REPLACEMENT_ONLY"
 PROTECTED = {80, 443, 6001, 6002, 8000}
 ROLES = ("prod", "ingress")
+NOBLE = "ubuntu-24.04-amd64"
+HAPROXY_SERIES = {NOBLE: "2.8", "ubuntu-26.04-amd64": "3.2", "debian-13-amd64": "3.0"}
 STEPS = ("reserve_prod", "reserve_ingress", "prepare_ingress", "activate_ingress",
          "protect_prod", "check_route", "commit_ingress", "commit_prod")
 HEX = re.compile("[0-9a-f]{64}")
@@ -52,17 +54,31 @@ def ipv4(value, private=False):
         need(any(address in ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
+def system(data, role):
+    node = data[role]
+    if data["schema"] == 1:
+        need("system" not in node)
+        return NOBLE
+    expected = node.get("system")
+    need(data["schema"] == 2 and isinstance(expected, str) and expected in HAPROXY_SERIES)
+    return expected
+
+
 def validate(data, *, isolated=False):
     need(type(data) is dict and set(data) - {"standby"} == {"schema", "domain", "panel", "path", "marker",
          "interface", "prod", "ingress", "ca", "origin_ca", "policy"})
     need(data["policy"] == (ISOLATED if isolated else POLICY), "SCOPE_REQUIRED")
-    need(type(data["schema"]) is int and data["schema"] == 1)
+    need(type(data["schema"]) is int and data["schema"] in (1, 2))
     need(fqdn(data["domain"]) and fqdn(data["panel"]) and data["domain"] != data["panel"])
     need(re.fullmatch("/[a-zA-Z0-9_/-]{0,180}", data["path"]) and not data["path"].startswith("//"))
     need(HEX.fullmatch(data["marker"]) and re.fullmatch("[a-zA-Z][a-zA-Z0-9_-]{0,14}", data["interface"]))
     for role in ROLES:
         node = data[role]
-        need(type(node) is dict and set(node) == {"host", "port", "admin", "key", "host_key", "address", "probe_port"})
+        fields = {"host", "port", "admin", "key", "host_key", "address", "probe_port"}
+        if data["schema"] == 2:
+            fields.add("system")
+        need(type(node) is dict and set(node) == fields)
+        system(data, role)
         ipv4(node["host"])
         ipv4(node["address"], private=True)
         need(re.fullmatch("[a-z_][a-z0-9_-]{0,30}", node["admin"]) and node["admin"] != "root")

@@ -42,6 +42,7 @@ class DockerVersionTemplateTests(unittest.TestCase):
     def test_installed_versions_and_guard(self):
         for version, major, accepted in (
             ("5:29.7.2-1~ubuntu.24.04~noble", 29, True),
+            ("5:29.10.2-1~debian.13~trixie", 29, True),
             ("5:29.9.3-1~ubuntu.26.04~resolute", 29, True),
             ("29.7.2", 29, True),
             ("5:30.0.0-1~ubuntu.24.04~noble", 30, False),
@@ -63,6 +64,7 @@ class DockerVersionTemplateTests(unittest.TestCase):
     def test_candidate_versions_and_guard(self):
         for candidate, major, accepted in (
             ("5:29.7.2-1~ubuntu.24.04~noble", 29, True),
+            ("5:29.10.2-1~debian.13~trixie", 29, True),
             ("5:29.9.3-1~ubuntu.26.04~resolute", 29, True),
             ("29.7.2", 29, True),
             ("5:30.0.0-1~ubuntu.24.04~noble", 30, False),

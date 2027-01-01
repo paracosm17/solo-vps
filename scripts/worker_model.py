@@ -11,10 +11,27 @@ KEYS = ("ssh_host_key", "admin_key", "human_key", "panel_key")
 FIELDS = {"schema", "name", "cluster", "role", "connect_host", "connect_port", "interface",
           "ip", "peer", "port", *KEYS}
 FORMAT = "solo-vps.worker.v1"
+PROFILE = "solo-vps.worker.v2"
+SYSTEMS = {
+    "ubuntu-24.04-amd64": ("ubuntu", "24.04", "noble"),
+    "ubuntu-26.04-amd64": ("ubuntu", "26.04", "resolute"),
+    "debian-13-amd64": ("debian", "13", "trixie"),
+}
+
+
+def system(profile):
+    # The original schema and its membership digest must stay byte compatible.
+    if profile["schema"] == FORMAT:
+        return "ubuntu-24.04-amd64"
+    require(profile["schema"] == PROFILE and isinstance(profile.get("system"), str)
+            and profile["system"] in SYSTEMS, "WORKER_PROFILE")
+    return profile["system"]
 
 
 def validate(data, lab=False):
-    require(isinstance(data, dict) and set(data) == FIELDS and data["schema"] == FORMAT, "WORKER_PROFILE")
+    require(isinstance(data, dict)
+            and set(data) == (FIELDS if data.get("schema") == FORMAT else FIELDS | {"system"}), "WORKER_PROFILE")
+    system(data)
     require(data["role"] == "worker", "WORKER_ONLY")
     require(all(ID.fullmatch(data[k]) for k in ("name", "cluster")), "ALIAS")
     unique((pin(dict(role="worker", ssh_host_key=data[k])) for k in KEYS), "KEY_REUSED")
@@ -81,12 +98,14 @@ def approval(profile, stage, machine, boot, ticket, code, bootstrap=None):
 def filter_rules(data):
     # Run after conntrack and before Docker DNAT. A second hook rejects port
     # translations even for a publication attempting to reuse an allowed port.
+    # LLMNR also receives multicast queries, which do not match fib type local.
+    llmnr = "        udp dport 5355 drop\n" if system(data) == "debian-13-amd64" else ""
     return f"""table inet solo_worker {{
     chain incoming {{
         type filter hook prerouting priority -110; policy accept;
         iifname "lo" accept
         ct state established,related accept
-        fib daddr type local tcp dport 22 accept
+{llmnr}        fib daddr type local tcp dport 22 accept
         iifname "{data['interface']}" ip saddr {data['peer']} ip daddr {data['ip']} tcp dport {data['port']} accept
         ip protocol icmp accept
         meta l4proto ipv6-icmp accept

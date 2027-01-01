@@ -9,9 +9,9 @@ description: Определи роль узла Solo VPS, разбери сох�
 
 ## Русский
 
-Для [графиков](https://github.com/smisla-net/solo-vps/blob/v2.1.1/docs/charts.ru.md) начните с `solo-vps agent --task charts`. Получите от владельца только результат `charts check` без файлов пары. Копию и восстановление проверяйте отдельно.
+Для [графиков](https://github.com/smisla-net/solo-vps/blob/v2.2.0/docs/charts.ru.md) начните с `solo-vps agent --task charts`. Получите от владельца только результат `charts check` без файлов пары. Копию и восстановление проверяйте отдельно.
 
-Используйте доверенный клиент Solo VPS v2.1.1 под своим обычным пользователем без привилегий. В проверенной полной копии исходников вместо `solo-vps` запускайте `bin/solo-vps`. У вашей учётной записи не должно быть доступа к сеансу владельца, его ключам и сокету Docker.
+Используйте доверенный клиент Solo VPS v2.2.0 под своим обычным пользователем без привилегий. В проверенной полной копии исходников вместо `solo-vps` запускайте `bin/solo-vps`. У вашей учётной записи не должно быть доступа к сеансу владельца, его ключам и сокету Docker.
 
 ### Первые шаги без сети
 
@@ -34,9 +34,9 @@ description: Определи роль узла Solo VPS, разбери сох�
 
 ## English
 
-For [charts](https://github.com/smisla-net/solo-vps/blob/v2.1.1/docs/charts.md) start with `solo-vps agent --task charts`. Request only the `charts check` result from the owner. Leave pairing files private. Verify backups and recovery separately.
+For [charts](https://github.com/smisla-net/solo-vps/blob/v2.2.0/docs/charts.md) start with `solo-vps agent --task charts`. Request only the `charts check` result from the owner. Leave pairing files private. Verify backups and recovery separately.
 
-Start with a trusted Solo VPS v2.1.1 client as your own unprivileged user. In a verified full tree, replace `solo-vps` with `bin/solo-vps`. Keep this account separate from the owner's shell, credentials and Docker socket.
+Start with a trusted Solo VPS v2.2.0 client as your own unprivileged user. In a verified full tree, replace `solo-vps` with `bin/solo-vps`. Keep this account separate from the owner's shell, credentials and Docker socket.
 
 ### Orient yourself offline
 
@@ -58,9 +58,9 @@ See the [operator guide](https://docs.solo-vps.smisla.net/orientation/) for supp
 
 ## 简体中文
 
-查看[图表](https://github.com/smisla-net/solo-vps/blob/v2.1.1/docs/charts.zh.md)时先运行 `solo-vps agent --task charts`。只向所有者请求 `charts check` 结果，配对文件保持私密。另行核验备份和恢复。
+查看[图表](https://github.com/smisla-net/solo-vps/blob/v2.2.0/docs/charts.zh.md)时先运行 `solo-vps agent --task charts`。只向所有者请求 `charts check` 结果，配对文件保持私密。另行核验备份和恢复。
 
-使用自己的非特权账户和受信任的 Solo VPS v2.1.1 客户端。在已验证的完整源码目录中，将 `solo-vps` 替换为 `bin/solo-vps`。此账户必须与所有者的终端会话、凭据及 Docker 套接字隔离。
+使用自己的非特权账户和受信任的 Solo VPS v2.2.0 客户端。在已验证的完整源码目录中，将 `solo-vps` 替换为 `bin/solo-vps`。此账户必须与所有者的终端会话、凭据及 Docker 套接字隔离。
 
 ### 离线了解环境
 

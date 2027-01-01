@@ -1,17 +1,17 @@
 # 使用安装向导
 
-在第一个会话中配置 Ubuntu、管理员访问权限和 Docker。在第二个会话中安装 Coolify、注册所有者，并验证是否能通过 HTTPS 访问控制台。v2.1.1 安装向导将配置和主机清单存放在源码目录之外。
+在第一个会话中配置 操作系统、管理员访问权限和 Docker。在第二个会话中安装 Coolify、注册所有者，并验证是否能通过 HTTPS 访问控制台。v2.2.0 安装向导将配置和主机清单存放在源码目录之外。
 
-**验证情况。** Ubuntu 24.04 的协助安装在 Coolify 4.7.10 上达到 **Dashboard ready**，由所有者手动注册。在隔离的 Ubuntu 26.04 虚拟机上，使用测试账号也完成了这一阶段。
+**实测结果。** 三种 amd64 系统均通过安装、重启和新虚拟机恢复测试。另在全新 Debian 13 公网 VPS 上验证了 DNS、HTTPS、重启后登录及重复执行 `make platform` 零变更。[测量与限制](fit.md)。
 
 新面板默认记录 CPU 和内存历史。[检查图表、接入传感器并设置 S3 备份](charts.md)。
 
 ## 准备工作
 
-- 使用全新安装 Ubuntu 26.04 LTS 或 24.04 LTS 的服务器，要求 systemd、cgroup v2、2 vCPU、2 GiB 内存及**根文件系统 `/` 上 30 GiB 可用空间**。为软件包和工具预留额外空间。确保可访问服务商的恢复控制台，并允许入站 TCP 22、80 和 443。
+- 使用全新安装 Ubuntu 26.04 LTS、Ubuntu 24.04 LTS 或 Debian 13 (amd64) 的服务器，要求 systemd、cgroup v2、2 vCPU、2 GiB 内存及**根文件系统 `/` 上 30 GiB 可用空间**。为软件包和工具预留额外空间。确保可访问服务商的恢复控制台，并允许入站 TCP 22、80 和 443。
 - 使用直接分配给这台服务器的公网 IPv4、由你控制的控制台域名，以及一条未启用代理的 A 记录。向导会核对 VPS 上解析的结果。这套流程适用于没有 NAT、域名只有一个地址、没有 AAAA 记录且未启用 DNS 代理的场景。
 - 使用本地电脑上已有的 Ed25519 密钥，或按[管理员密钥说明](quick-start.md#human-admin-key)创建密钥。将两个密钥文件保留在电脑上，等待向导要求输入公钥行。安装期间只安排一名运维人员操作。
-- 在 VPS 上以 root 身份，将**经审核的 v2.1.1 完整源码**放到空的 `/root/solo-vps` 目录。可从官方仓库检出经审核的提交，或使用经审核的源码归档。解压前，对照可信副本校验归档摘要。仅有启动器压缩包缺少 Ansible 角色和 Makefile。向导会检查本地源码是否发生变化，由你验证归档来源。
+- 在 VPS 上以 root 身份，将**经审核的 v2.2.0 完整源码**放到空的 `/root/solo-vps` 目录。可从官方仓库检出经审核的提交，或使用经审核的源码归档。解压前，对照可信副本校验归档摘要。仅有启动器压缩包缺少 Ansible 角色和 Makefile。向导会检查本地源码是否发生变化，由你验证归档来源。
 
 在 root 的 SSH 会话中安装依赖。如果完整源码已位于 `/root/solo-vps`，安装软件包后直接进入第 1 步。否则，请从官方仓库获取源码。
 
@@ -22,11 +22,11 @@ apt-get update && apt-get install -y --no-install-recommends make git python3 py
 在 VPS 上的同一会话中运行：
 
 ```bash
-git clone --branch v2.1.1 --single-branch https://github.com/smisla-net/solo-vps.git /root/solo-vps &&
+git clone --branch v2.2.0 --single-branch https://github.com/smisla-net/solo-vps.git /root/solo-vps &&
 git -C /root/solo-vps rev-parse HEAD
 ```
 
-将完整的提交 SHA 与 [v2.1.1 发布说明](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1)中的值对照。源码应由 root 所有，其他用户只读。验证完成前，请保持两份项目副本原样。
+将完整的提交 SHA 与 [v2.2.0 发布说明](https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0)中的值对照。源码应由 root 所有，其他用户只读。验证完成前，请保持两份项目副本原样。
 
 ## 1. 准备服务器
 
@@ -88,3 +88,25 @@ sudo -n docker restart coolify
 ```
 
 刷新 [http://127.0.0.1:18000](http://127.0.0.1:18000)，立即注册所有者。如果所有者账号已经存在，请使用正常登录页面。注册时限详见 [Coolify 首次注册说明](https://coolify.io/docs/start-with-self-hosted)。
+
+<a id="systems-22"></a>
+
+## 2.2 系统和检查
+
+**已有服务器请按所安装版本的指南操作。** v2.1.1 安装技能只支持 Ubuntu 24.04 amd64。三种系统均可使用 [v2.2.0 技能](agents.md)。
+
+向导检查全新主机的发行版和代号。技能在更改 DNS 前还会检查原生软件包架构。Stable 要求安装记录与实际系统一致。请勿原地更换发行版。
+
+若智能体报告 `FAILED_HOST_UNITS`，保持现有会话开启。检查 `systemctl --failed`，再用 `systemctl status` 和 `journalctl -u` 查看每个失败的服务。[一款 Debian 13 镜像](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.zh.md)中的供应商脚本仍请求 OpenSSH 10 已移除的 DSA 密钥。请勿为了继续安装而清除失败状态。请供应商修复镜像或与管理员排查故障。重试前在控制台验证主机指纹，确认新登录正常且 systemd 不再报告故障。
+
+`CHECK_LOGROTATE` 可以在首次每日定时任务运行前发现配置问题。实测中，一个全新镜像有两个文件为 `/var/log/btmp` 设定了不同的规则。若系统已安装 `logrotate`，智能体会在创建 DNS 记录前及下载源码前各检查一次。向导和 `make bootstrap` 会在配置新平台前检查。请以 root 身份执行以下诊断命令。
+
+```bash
+/usr/sbin/logrotate --debug --state /dev/null /etc/logrotate.conf
+```
+
+诊断不会更改日志或轮转状态。先确认哪些规则来自系统软件包，再与管理员商定修复方法。每份日志只保留一条经核验的规则。退出码为 0 后方可重试。Solo VPS 会保留供应商的原有配置。
+
+Debian 需要启用有效的 `trixie-security` 仓库。每日 APT 自动更新仅使用这一来源。自动重启已禁用。请单独迁移应用数据和数据库。恢复时使用相同的系统版本及 Coolify 版本。
+
+如果 Debian 上首次安装 Docker 时中断，请保留控制台访问权限。重试前先执行 `sudo dpkg --audit` 并查看 `/var/log/apt/history.log` 与 `/var/log/dpkg.log`。如果 Docker CE、CLI、containerd、Buildx 和 Compose 只装了一部分，角色会停止执行。空白测试机可直接换用新主机。如果已有数据，请先保护数据，再由管理员检查软件包状态。保留 Solo VPS 的日志和注册文件。

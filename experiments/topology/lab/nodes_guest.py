@@ -70,6 +70,17 @@ def worker_alias(state):
     return alias
 
 
+def archived(state):
+    # Reuse the short-lived lab grant from the explicit refresh before absence.
+    # A failed check must never enable the API or mint another token.
+    registry = decode(read(state / "registry.json"))
+    need(registry["nodes"][2]["name"] == "apps" and not decode(read(state / "registrations.json"))
+         and len(list(state.glob("absent-*.json"))) == 1, "old receipt still active")
+    local, = Panel(state).request("servers")
+    need(local["ip"] == "host.docker.internal" and local["uuid"] == registry["controller_uuid"],
+         "unexpected membership")
+
+
 def test(state):
     def cli(action, *args, status=0):
         proc = subprocess.run([HERE / "bin/solo-vps", "nodes", action, "--state", state, *args],
@@ -179,10 +190,7 @@ if __name__ == "__main__":
         from v13_drain import absent
         absent(state, HERE)
     elif action == "archived":
-        need(worker_alias(state) == "apps" and not decode(read(state / "registrations.json"))
-             and len(list(state.glob("absent-*.json"))) == 1, "old receipt still active")
-        local, = bootstrap(state).request("servers")
-        need(local["ip"] == "host.docker.internal", "unexpected membership")
+        archived(state)
     elif action == "refresh":
         bootstrap(state)
     elif action == "test":

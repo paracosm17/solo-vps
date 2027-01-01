@@ -87,6 +87,8 @@ class SetupTests(unittest.TestCase):
         self.run_patch(patch.object(host, "usable_addresses", return_value=[IP]))
         self.run_patch(patch.object(wizard, "usable_addresses", return_value=[IP]))
         self.run_patch(patch.object(host, "check_capacity"))
+        self.run_patch(patch.object(host, "check_units"))
+        self.run_patch(patch.object(host, "check_logrotate"))
         self.dash = self.run_patch(patch.object(wizard, "check_dashboard"))
         self.run_patch(patch.object(host.pwd, "getpwnam", side_effect=self.account))
         self.run_patch(patch.object(host.SetupHost, "identity", self.identity))
@@ -184,6 +186,20 @@ class SetupTests(unittest.TestCase):
         self.assertNotIn(DOMAIN, text)
         self.assertEqual(calls, self.calls)
         return info
+
+    def test_failed_base_image_precedes_claim_and_does_not_disclose_units(self):
+        with patch.object(host, "check_units", side_effect=host.Stop("FAILED_HOST_UNITS")):
+            rc, text = self.command([], "--json", tty=False)
+            self.assertEqual(rc, 2)
+            self.assertEqual(json.loads(text)["reason_code"], "FAILED_HOST_UNITS")
+            self.assertFalse(self.calls)
+
+    def test_bad_logrotate_precedes_the_installation_claim(self):
+        with patch.object(host, "check_logrotate", side_effect=host.Stop("CHECK_LOGROTATE")):
+            rc, text = self.command([], "--json", tty=False)
+            self.assertEqual(rc, 2)
+            self.assertEqual(json.loads(text)["reason_code"], "CHECK_LOGROTATE")
+            self.assertFalse(self.calls)
 
     def root_done(self):
         rc, text = self.command(INPUTS + PROOFS)
@@ -408,6 +424,39 @@ class SetupTests(unittest.TestCase):
 
 
 class InputTests(unittest.TestCase):
+    def test_rotation_probe_uses_debug_only_and_suppresses_private_paths(self):
+        with patch.object(host, "present", return_value=False) as exists, patch.object(host.subprocess, "run") as run:
+            host.check_logrotate()
+            run.assert_not_called()
+            exists.return_value = True
+            run.return_value.returncode = 0
+            host.check_logrotate()
+            run.assert_called_once_with(
+                ["/usr/sbin/logrotate", "--debug", "--state", "/dev/null", "/etc/logrotate.conf"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+            run.return_value.returncode = 1
+            for failure in (None, OSError("private"), subprocess.TimeoutExpired("probe", 30)):
+                run.side_effect = failure
+                with self.assertRaisesRegex(host.Stop, "^CHECK_LOGROTATE$"):
+                    host.check_logrotate()
+
+    def test_failed_unit_list_must_be_readable_and_empty(self):
+        with patch.object(host.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = b""
+            host.check_units()
+            self.assertIn("--failed", run.call_args.args[0])
+            run.return_value.stdout = b"private-name.service failed"
+            with self.assertRaisesRegex(host.Stop, "^FAILED_HOST_UNITS$"):
+                host.check_units()
+            run.return_value.stdout = b""
+            run.return_value.returncode = 1
+            with self.assertRaisesRegex(host.Stop, "PREREQUISITES"):
+                host.check_units()
+            run.side_effect = OSError()
+            with self.assertRaisesRegex(host.Stop, "PREREQUISITES"):
+                host.check_units()
+
     def test_issue_before_pyyaml_is_installed(self):
         run = subprocess.run(["/usr/bin/python3", "-I", "-S", str(ROOT / "bin/solo-vps"), "setup", "--issue"],
                              capture_output=True, text=True, timeout=10)
@@ -420,6 +469,15 @@ class InputTests(unittest.TestCase):
                 patch.object(host.platform, "freedesktop_os_release", return_value={
                     "ID": "ubuntu", "VERSION_ID": "22.04", "VERSION_CODENAME": "jammy",
                 }):
+            with self.assertRaisesRegex(host.Stop, "UNSUPPORTED_HOST"):
+                host.SetupHost(ROOT, None).inspect()
+
+    def test_reject_mixed_debian_architecture_before_first_claim(self):
+        release = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
+        with patch.object(host, "SOURCE", ROOT), patch.object(os, "geteuid", return_value=0), \
+                patch.object(host.platform, "freedesktop_os_release", return_value=release), \
+                patch.object(host.platform, "machine", return_value="x86_64"), \
+                patch.object(host.setup_guard, "debian_amd64", return_value=False):
             with self.assertRaisesRegex(host.Stop, "UNSUPPORTED_HOST"):
                 host.SetupHost(ROOT, None).inspect()
 

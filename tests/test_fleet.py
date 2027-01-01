@@ -42,6 +42,20 @@ class External(unittest.TestCase):
         self.assertNotIn(b"b"*64, encode(data))
         self.assertFalse(evaluate(data)["gaps"])
 
+    def test_recovered_system_is_part_of_the_accepted_baseline(self):
+        data = self.feed(example())
+        fingerprints = set()
+        for system in ("ubuntu24", "ubuntu26", "debian13"):
+            data["inventory"]["platform"] = system + "-amd64-recovered-stable"
+            facts = evaluate(data)
+            self.assertFalse(facts["gaps"])
+            fingerprints.add(facts["baseline"])
+        self.assertEqual(len(fingerprints), 3)
+        for unknown in ("debian12-amd64-recovered-stable", "ubuntu26-arm64-recovered-stable", "debian13"):
+            data["inventory"]["platform"] = unknown
+            with self.assertRaisesRegex(Stop, "PROFILE_UNSUPPORTED"):
+                evaluate(data)
+
     def test_scope(self):
         rows = example()["routes"]["routes"]
         for index, overrides in ((0, dict(host="192.0.2.1")), (0, dict(proxy_v2=True)),

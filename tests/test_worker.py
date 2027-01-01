@@ -25,6 +25,111 @@ def sample():
 
 
 class ModelTests(unittest.TestCase):
+    def test_worker_approval_covers_the_distribution_filter_and_release_map(self):
+        profile = sample()
+        baseline = operator_worker.sources()[1]
+        original = Path.read_bytes
+        for name in ("ansible/filter_plugins/solo_vps_target.py", "ansible/playbooks/group_vars/all/ubuntu.yml"):
+            def changed(path):
+                return original(path) + (b"\n# test\n" if path == operator_worker.ROOT / name else b"")
+
+            with self.subTest(name=name), patch.object(Path, "read_bytes", changed):
+                revision = operator_worker.sources()[1]
+                self.assertNotEqual(baseline, revision)
+                self.assertNotEqual(model.approval(profile, "prepare", "m", "b", None, baseline),
+                                    model.approval(profile, "prepare", "m", "b", None, revision))
+        self.assertEqual(operator_worker.sources()[1], baseline)
+
+    def test_ansible_does_not_leave_plugin_bytecode_in_the_source(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(operator_worker.subprocess, "run") as run:
+            run.return_value = SimpleNamespace(returncode=0)
+            root = Path(folder)
+            operator_worker.play("ansible-playbook", "prepare", sample(), root, root, "cap", "revision")
+            run.assert_called_once()
+            env = run.call_args.kwargs["env"]
+            self.assertEqual(env["PYTHONDONTWRITEBYTECODE"], "1")
+            self.assertEqual(env["ANSIBLE_HOST_KEY_CHECKING"], "True")
+            self.assertNotIn("PYTHONPATH", env)
+
+    def test_worker_profile_retains_legacy_membership_and_binds_new_hosts_to_the_os(self):
+        old = sample()
+        raw = encode(old)
+        self.assertEqual(model.system(model.validate(old)), "ubuntu-24.04-amd64")
+        self.assertEqual(encode(old), raw)
+        new = dict(old, schema=model.PROFILE, system="ubuntu-26.04-amd64")
+        noble = dict(new, system="ubuntu-24.04-amd64")
+        trixie = dict(new, system="debian-13-amd64")
+        self.assertEqual(len({model.approval(model.validate(p), "secure", "a", "b", None, "c")
+                              for p in (old, new, noble, trixie)}), 4)
+        self.assertEqual(len({digest(encode(p)) for p in (old, new, noble, trixie)}), 4)
+        for bad in (dict(new, schema=model.FORMAT), dict(old, schema=model.PROFILE), dict(new, system=None),
+                    dict(new, system="debian-13-arm64"), dict(new, system="debian-12-amd64"),
+                    dict(new, system="ubuntu-26.04-arm64"), dict(new, schema="v3"), dict(new, system=[])):
+            with self.subTest(bad=bad.get("system")), self.assertRaises(Stop):
+                model.validate(bad)
+        with patch.object(target, "run", return_value="amd64") as native, \
+                patch.object(target.os, "geteuid", return_value=0), \
+                patch.object(target.platform, "machine", return_value="x86_64") as machine, \
+                patch.object(target.platform, "freedesktop_os_release") as release:
+            release.return_value = dict(ID="ubuntu", VERSION_ID="24.04", VERSION_CODENAME="noble")
+            for p in old, noble:
+                target.check_system(p)
+            with self.assertRaises(Stop):
+                target.check_system(new)
+            with self.assertRaises(Stop):
+                target.check_system(trixie)
+            release.return_value = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
+            target.check_system(trixie)
+            for p in old, noble, new:
+                with self.assertRaises(Stop):
+                    target.check_system(p)
+            for k, v in (("ID", "ubuntu"), ("VERSION_ID", "12"), ("VERSION_CODENAME", "bookworm")):
+                with patch.dict(release.return_value, {k: v}), self.assertRaises(Stop):
+                    target.check_system(trixie)
+            native.return_value = "i386"
+            with self.assertRaises(Stop):
+                target.check_system(trixie)
+            native.return_value = "amd64"
+            release.return_value = dict(ID="ubuntu", VERSION_ID="26.04", VERSION_CODENAME="resolute")
+            target.check_system(new)
+            for p in old, noble:
+                with self.assertRaises(Stop):
+                    target.check_system(p)
+            release.return_value["VERSION_CODENAME"] = "noble"
+            with self.assertRaises(Stop):
+                target.check_system(new)
+            release.return_value["VERSION_CODENAME"] = "resolute"
+            native.return_value = "i386"
+            with self.assertRaises(Stop):
+                target.check_system(new)
+            native.return_value = "amd64"
+            machine.return_value = "aarch64"
+            with self.assertRaises(Stop):
+                target.check_system(new)
+
+    def test_debian_llmnr_requires_the_active_vendor_resolver(self):
+        deb = dict(sample(), schema=model.PROFILE, system="debian-13-amd64")
+        wildcard = 'UNCONN 0 0 0.0.0.0:5355 0.0.0.0:* users:(("systemd-resolve",pid=52,fd=5))'
+        self.assertIn("udp dport 5355 drop", model.filter_rules(deb))
+        self.assertNotIn("5355", model.filter_rules(sample()))
+        with patch.object(target, "run") as probe, patch.object(target.os, "readlink") as exe:
+            exe.return_value = "/usr/lib/systemd/systemd-resolved"
+            for addr in ("0.0.0.0:5355", "[::]:5355"):
+                line = wildcard.replace("0.0.0.0:5355", addr)
+                probe.side_effect = [line, "52", line, "52"]
+                target.check_listeners(deb)
+            for bad, pid, profile in ((wildcard, "52", sample()), (wildcard, "53", deb),
+                                      (wildcard + ",extra", "52", deb), (wildcard.split(" users")[0], "52", deb),
+                                      (wildcard.replace(":5355", ":5356"), "52", deb),
+                                      (wildcard.replace("systemd-resolve", "other"), "52", deb)):
+                probe.side_effect = [bad, pid]
+                with self.assertRaisesRegex(Stop, "EXTRA_LISTENER"):
+                    target.check_listeners(profile)
+            probe.side_effect = [wildcard, "52"]
+            exe.return_value += " (deleted)"
+            with self.assertRaisesRegex(Stop, "EXTRA_LISTENER"):
+                target.check_listeners(deb)
+
     def test_admission(self):
         model.validate(sample())
         for key, value in (("role", "ingress"), ("role", "controller"), ("role", "planned"),

@@ -6,6 +6,11 @@ docker:
   supported_distribution_versions:
     - "26.04"
     - "24.04"
+  additional_targets:
+    - distribution: Debian
+      version: "13"
+      codename: trixie
+      architecture: amd64
   supported_major_versions:
     - 29
   version_floor_inclusive: "29.0.0"

@@ -14,8 +14,8 @@ operator → SSH ─────────────────────
 
 ## 准备节点
 
-1. 每台节点使用 **Ubuntu 24.04 amd64**、仅 IPv4、SSH 22 和 UFW。新应用服务器先完成[向导](setup.md)。已通过向导验证的服务器可直接使用。v1 要求 Reviewed Coolify 4.7.10 和按摘要固定的 Traefik 3.7.16。版本不符时请停止，切勿降级 Stable。只允许一个完整应用域名，HTTPS 健康检查正文应固定、无敏感内容且不超过 64 KiB。对包含结尾换行的原文计算哈希。
-2. 可信 Linux 控制端需具备 v2.1.1 源码、Python 3.12+、OpenSSH、项目 Ansible 环境及核实过的主机密钥。每台专用入口都执行下面两个阶段。ROOT 和 OPS 指向同一主机的两份单机清单的绝对路径，分别使用 root 和管理员身份及验证过的密钥。ADMIN 指向如下私有 YAML 文件。替换所有示例值，为人工登录使用独立密钥。
+1. 每台节点使用 **Ubuntu 26.04、Ubuntu 24.04 或 Debian 13（amd64）**、仅 IPv4、SSH 22 和 UFW。新应用服务器先完成[向导](setup.md)。已通过向导验证的服务器可直接使用。两种格式均要求 Reviewed Coolify 4.7.10 和按摘要固定的 Traefik 3.7.16。版本不符时请停止，切勿降级 Stable。只允许一个完整应用域名，HTTPS 健康检查正文应固定、无敏感内容且不超过 64 KiB。对包含结尾换行的原文计算哈希。
+2. 可信 Linux 控制端需具备 v2.2.0 源码、Python 3.12+、OpenSSH、项目 Ansible 环境及核实过的主机密钥。每台专用入口都执行下面两个阶段。ROOT 和 OPS 指向同一主机的两份单机清单的绝对路径，分别使用 root 和管理员身份及验证过的密钥。ADMIN 指向如下私有 YAML 文件。替换所有示例值，为人工登录使用独立密钥。
 
 ```yaml
 admin:
@@ -44,7 +44,7 @@ ansible-playbook -i "$OPS" playbooks/ingress.yml -e "@$ADMIN" \
 cd ..
 ```
 
-入口使用系统 HAProxy 2.8，无需 Docker。下列条件需单独准备。
+入口使用系统提供的 HAProxy，不安装 Docker。版本系列须匹配主机。Ubuntu 24.04 使用 2.8，Ubuntu 26.04 使用 3.2，Debian 13 使用 3.0。下列条件需单独准备。
 
 - 两端启用专用 wg-quick 接口，每端只有一个私有地址和一个对端。AllowedIPs 仅含对端 /32。使用独立密钥和非 443 的 UDP 端口，仅对对端开放。
 - 在入口以 root 和 0600 权限安装 `/etc/solo-vps/ingress.pem`，包含证书链和独立私钥。仅允许一个与应用域名完全相同的 DNS SAN，有效期剩余一小时以上。将源站信任链放入 `/etc/solo-vps/origin-ca.pem`，控制端使用相同 CA 文件。预先通过私有链路验证应用 HTTPS。
@@ -53,6 +53,8 @@ cd ..
 ## 验证配置
 
 在私有目录中使用绝对路径。所有本地输入文件包括 CA 文件都应归执行器所有，权限 0600，不使用链接。替换全部占位符。通过每台服务器的可信控制台读取 `/etc/ssh/ssh_host_ed25519_key.pub` 的第二列，即 base64 公钥。私钥保留在执行器上。
+
+`"schema": 1` 示例将所有角色绑定到 Ubuntu 24.04 amd64。其他系统的新配置使用 `"schema": 2`。为每台主机（`prod`、`ingress` 和可选的 `standby.ingress`）添加 `"system": "debian-13-amd64"` 或匹配的 `ubuntu-26.04-amd64`、`ubuntu-24.04-amd64`。不要改动已注册的格式。注册前完成维护操作并核对最终回执。
 
 ```json
 {

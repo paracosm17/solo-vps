@@ -1,8 +1,10 @@
 # Solo VPS
 
-<p data-solo-home>Set up Coolify on an Ubuntu VPS, add a deployment worker when you need one and give an AI agent a safe way to learn who manages each machine.</p>
+<p data-solo-home>Set up Coolify on Debian or Ubuntu, deploy an application and rehearse recovery. An agent can start by reading a saved result without server access.</p>
 
 <div class="intro-actions" markdown="span">[Quick Start](quick-start.md) [Commands](command-reference.md)</div>
+
+**[Is Solo VPS a good fit?](fit.md)** Compare memory, disk use and latency on three systems and see how a fresh VPS reached the dashboard in 20 min 58 s. [Agent brief](https://docs.solo-vps.smisla.net/llms.txt) · [machine-readable facts](https://docs.solo-vps.smisla.net/solo-vps.json).
 
 A new panel records CPU and RAM history by default. [Check the charts, pair a sensor and set up S3 backups](charts.md).
 
@@ -23,11 +25,11 @@ A new panel records CPU and RAM history by default. [Check the charts, pair a se
 
 ## Start here
 
-For your first Solo VPS installation, use a fresh VPS running **Ubuntu 26.04 LTS** (recommended) or **24.04 LTS**. Keep the provider console open until you have verified the new SSH login.
+Use a fresh amd64 VPS running **Ubuntu 26.04 LTS** (recommended), **Ubuntu 24.04 LTS** or **Debian 13**. Keep the provider console open until you verify the new SSH login.
 
-Choose the [setup wizard](setup.md) for prompts in the terminal, or follow the [manual steps](quick-start.md) to run each command yourself. Use just one method.
+For your first Solo VPS installation, choose the [setup wizard](setup.md) for prompts in the terminal, or follow the [manual steps](quick-start.md) to run each command yourself. Use just one method.
 
-The experimental [setup agent](agents.md) and Coolify Stable require Ubuntu 24.04 amd64.
+Experimental [agent setup](agents.md) and [Coolify Stable](operations/updates.md) are available on all three systems.
 
 ## Installation path
 

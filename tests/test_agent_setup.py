@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -35,6 +36,19 @@ def example():
 
 
 class ConfigTests(unittest.TestCase):
+    def test_apply_help_uses_the_release_platforms(self):
+        for tag, newer in (("v2.1.1", False), ("v2.2.0", True)):
+            output = io.StringIO()
+            with patch.object(transport, "TAG", tag), patch.object(install.os, "umask"), \
+                    redirect_stdout(output), self.assertRaises(SystemExit) as complete:
+                install.main(["--help"])
+            self.assertEqual(complete.exception.code, 0)
+            help_text = " ".join(output.getvalue().split())
+            for text in ("Установка", "fresh server", "全新服务器", "Ubuntu 24.04", "amd64"):
+                self.assertIn(text, help_text)
+            for text in ("26.04", "Debian 13"):
+                self.assertIs(text in help_text, newer)
+
     def setUp(self):
         # Honour a private TMPDIR outside any checkout, just like the operator.
         folder = tempfile.TemporaryDirectory()
@@ -220,7 +234,7 @@ class ConfigTests(unittest.TestCase):
         source = f"https://github.com/{ORG}.git"
         commit = "a"*40
         conn = transport.Connection([], "root", "/unused")
-        with patch.object(conn, "command") as run:
+        with patch.object(conn, "command", return_value=b"") as run:
             for wrong in (source + "/extra", source + ";echo", "https://other.example/x"):
                 with self.assertRaises(config.Stop):
                     conn.prepare(wrong, commit)
@@ -243,6 +257,105 @@ class ConfigTests(unittest.TestCase):
 
 
 class FlowTests(unittest.TestCase):
+    def test_bad_rotation_policy_stops_before_dns_and_any_install(self):
+        conn = transport.Connection([], "root", "/unused")
+        with (patch.object(install, "release_source", return_value=(transport.UPSTREAMS[0], "a"*40)),
+              patch.object(install, "host_pin"), patch.object(install, "announce"),
+              patch.object(install, "connect", return_value=nullcontext(conn)),
+              patch.object(conn, "command", side_effect=[b"", config.Stop("CHECK_LOGROTATE")]) as probe,
+              patch.object(install, "ensure_dns") as dns, patch.object(conn, "prepare") as prepare):
+            with self.assertRaisesRegex(config.Stop, "^CHECK_LOGROTATE$"):
+                install.provision(example(), key(b"a"), None, None, False)
+            dns.assert_not_called()
+            prepare.assert_not_called()
+        script, reason = probe.call_args.args
+        self.assertEqual(reason, "CHECK_LOGROTATE")
+        self.assertIn("/usr/sbin/logrotate --debug --state /dev/null /etc/logrotate.conf", script)
+        with tempfile.TemporaryDirectory() as work:
+            program = Path(work) / "probe"
+            command = script.replace("/usr/sbin/logrotate", str(program))
+            for mode in ("absent", "valid", "broken", "dangling"):
+                with self.subTest(mode=mode):
+                    if mode == "dangling":
+                        program.unlink()
+                        program.symlink_to("missing")
+                    elif mode != "absent":
+                        program.write_text("#!/bin/sh\necho private-log >&2\nexit " +
+                                           ("0" if mode == "valid" else "1") + "\n")
+                        program.chmod(0o700)
+                    result = subprocess.run(["/bin/sh", "-c", command], capture_output=True)
+                    self.assertEqual(result.returncode == 0, mode in ("absent", "valid"))
+                    self.assertEqual(result.stdout + result.stderr, b"")
+
+    def test_failed_service_stops_before_dns_and_any_install(self):
+        conn = transport.Connection([], "root", "/unused")
+        with (patch.object(install, "release_source", return_value=(transport.UPSTREAMS[0], "a"*40)),
+              patch.object(install, "host_pin"), patch.object(install, "announce"),
+              patch.object(install, "connect", return_value=nullcontext(conn)),
+              patch.object(conn, "command", return_value=b"private-name.service failed") as probe,
+              patch.object(install, "ensure_dns") as dns, patch.object(conn, "prepare") as prepare):
+            with self.assertRaisesRegex(config.Stop, "^FAILED_HOST_UNITS$"):
+                install.provision(dict(VPS_IP="192.0.2.1", DASHBOARD_DOMAIN="panel.example.org"),
+                                  "key", None, None, False)
+            self.assertIn("systemctl --failed", probe.call_args.args[0])
+            dns.assert_not_called()
+            prepare.assert_not_called()
+
+    def test_profile_is_checked_before_dns_and_before_preparing_source(self):
+        # Execute the actual shell, replacing only the host facts, not the allowlist.
+        conn = transport.Connection([], "root", "/unused")
+        for release, target, version, codename, machine, valid in (
+            ("v2.1.1", "ubuntu", "24.04", "noble", "x86_64", True),
+            ("v2.1.1", "ubuntu", "26.04", "resolute", "x86_64", False),
+            ("v2.1.1", "debian", "13", "trixie", "x86_64", False),
+            ("v2.2.0", "debian", "13", "trixie", "x86_64", True),
+            ("v2.2.0", "debian", "13", "trixie", "aarch64", False),
+            ("v2.2.0", "debian", "13", "bookworm", "x86_64", False),
+            ("v2.2.0", "debian", "12", "trixie", "x86_64", False),
+            ("v2.2.0", "ubuntu", "13", "trixie", "x86_64", False),
+            ("v2.2.0", "ubuntu", "26.04", "resolute", "x86_64", True),
+            ("v2.2.0", "ubuntu", "24.04", "noble", "x86_64", True),
+            ("v2.2.0", "ubuntu", "24.04", "resolute", "x86_64", False),
+            ("v2.2.0", "ubuntu", "26.04", "noble", "x86_64", False),
+            ("v2.2.0", "ubuntu", "26.04", "resolute", "aarch64", False),
+            ("v2.2.0", "debian", "26.04", "resolute", "x86_64", False),
+            ("v2.2.0", "ubuntu", "25.10", "questing", "x86_64", False),
+        ):
+            with self.subTest(release=release, version=version, machine=machine, codename=codename):
+                with patch.object(transport, "TAG", release), patch.object(conn, "command", return_value=b"") as probe:
+                    conn.fresh()
+                script = probe.call_args_list[0].args[0].split("for f in ", 1)[0]
+                script = script.replace(". /etc/os-release", ":").replace("$(id -u)", "0")
+                script = script.replace("$(uname -m)", machine)
+                foreign = script.replace("$(dpkg --print-architecture)", "i386")
+                script = script.replace("$(dpkg --print-architecture)", "amd64")
+                result = subprocess.run(["/bin/sh", "-c", script], capture_output=True,
+                                        env={"ID": target, "VERSION_ID": version, "VERSION_CODENAME": codename})
+                self.assertEqual(result.returncode == 0, valid)
+                self.assertNotEqual(subprocess.run(
+                    ["/bin/sh", "-c", foreign], capture_output=True,
+                    env={"ID": target, "VERSION_ID": version, "VERSION_CODENAME": codename}).returncode, 0)
+
+        with (patch.object(install, "release_source", return_value=(transport.UPSTREAMS[0], "a"*40)),
+              patch.object(install, "host_pin"), patch.object(install, "announce"),
+              patch.object(install, "connect", return_value=nullcontext(conn)),
+              patch.object(conn, "command", side_effect=config.Stop("CHECK_FRESH_HOST")) as probe,
+              patch.object(install, "ensure_dns") as dns, patch.object(conn, "prepare") as prepare):
+            with self.assertRaisesRegex(config.Stop, "CHECK_FRESH_HOST"):
+                install.provision(example(), key(b"a"), None, None, False)
+            probe.assert_called_once()
+            dns.assert_not_called()
+            prepare.assert_not_called()
+
+    @patch.object(bridge.platform, "machine", return_value="aarch64")
+    def test_agent_rejects_arm_even_though_wizard_accepts_it(self, _arch):
+        host = Mock()
+        with self.assertRaises(bridge.wizard.Stop):
+            bridge.step(host, dict.fromkeys(("stage", "commit", "host", "admin", "domain", "public_key",
+                                            "recovery", "login_proved")))
+        host.inspect.assert_not_called()
+        host.run.assert_not_called()
+
     def run_flow(self, finish=False, fail=None):
         seen = self.seen = []
         def open_connection(cfg, pin, name, tunnel=False):
@@ -287,22 +400,40 @@ class FlowTests(unittest.TestCase):
         self.run_flow(finish=True)
         self.assertEqual(self.seen, [("admin", True), "admin_login", "inspect", "login", "verify"])
 
-    def test_refuse_unrelated_target_or_existing_platform(self):
+    @patch.object(bridge.platform, "machine", return_value="x86_64")
+    def test_refuse_unrelated_target_or_existing_platform(self, _arch):
         host = Mock(caller="root")
         cfg = example()
         req = dict(admin="ops", host=cfg["VPS_IP"], domain=cfg["DASHBOARD_DOMAIN"], commit="a"*40,
                    recovery=True, public_key=key(b"a"), stage="prepare", login_proved=False)
         instance = dict(ubuntu="24.04", machine="machine", commit=req["commit"], coolify="4.7.10")
+        system = dict(schema="solo-vps.system.v1", distribution="debian", version="13",
+                      codename="trixie", architecture="amd64")
+        debian = dict(instance, system=system)
+        del debian["ubuntu"]
         with patch.object(bridge, "usable_addresses", return_value=[req["host"]]):
             for identity, state in ((instance, {"existing": True}), ({**instance, "commit": "b"*40}, None),
-                                    ({**instance, "ubuntu": "26.04"}, None)):
+                                    (dict(instance, system=system), None),
+                                    (dict(debian, system=dict(system, version=13)), None),
+                                    (dict(debian, system=dict(system, future="1")), None),
+                                    ({**instance, "ubuntu": "25.10"}, None)):
                 host.inspect.return_value = identity, state
                 with self.assertRaises(bridge.wizard.Stop):
                     bridge.step(host, req)
             host.run.assert_not_called()
-            host.inspect.return_value = instance, None
             with patch.object(bridge, "new_admin", return_value=True):
+                host.inspect.return_value = debian, None
                 self.assertEqual(bridge.step(host, req), "APPLIED")
+                debian_session = host.run.call_args.args[0]
+                self.assertEqual(debian_session["identity"], debian)
+                self.assertEqual(bridge.wizard.system_name(debian), "Debian 13")
+                host.inspect.return_value = instance, dict(session=debian_session, completed="apply")
+                with self.assertRaisesRegex(bridge.wizard.Stop, "STATE_CHANGED"):
+                    bridge.step(host, {**req, "stage": "secure", "login_proved": True})
+                for release in ("26.04", "24.04"):
+                    host.inspect.return_value = dict(instance, ubuntu=release), None
+                    self.assertEqual(bridge.step(host, req), "APPLIED")
+                    self.assertEqual(host.run.call_args.args[0]["identity"]["ubuntu"], release)
             session = host.run.call_args.args[0]
             host.inspect.return_value = instance, dict(session=session, completed="apply")
             with self.assertRaises(bridge.wizard.Stop):

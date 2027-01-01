@@ -43,6 +43,28 @@ class Delegation(unittest.TestCase):
     def approve(self):
         return permit.authorize(self.op, self.sign())
 
+    def test_debian_has_a_separate_signature_namespace_and_one_exact_plan(self):
+        plan = dict(self.plan, component="debian")
+        # A different installation has its own protected permission directory.
+        with patch.object(permit, "HOME", self.root / "debian"):
+            permit.HOME.mkdir(mode=0o700)
+            req = permit.prepare(plan, "agent", 60)["request"]
+            op = req["operation"]
+            self.assertEqual((req["schema"], req["action"]), ("solo-vps-debian-v1", "debian.install-security-plan"))
+            with self.assertRaisesRegex(Stop, "SIGNATURE_INVALID"):
+                permit.authorize(op, self.sign(req))
+            self.assertEqual(permit.current()["phase"], "REQUESTED")
+            permit.authorize(op, self.sign(req, scope="solo-vps-debian-v1"))
+            row = permit.current()
+            permit.check(row, op, plan)
+            with self.assertRaisesRegex(Stop, "PERMIT_MISMATCH"):
+                permit.check(row, op, self.plan)
+            with self.assertRaisesRegex(Stop, "PERMIT_RECORD"):
+                permit.check_record(dict(row, request=dict(req, schema=permit.NAMESPACE)))
+            permit.revoke(op)
+            with self.assertRaisesRegex(Stop, "OWNER_OR_TARGET_CHANGED"):
+                permit.prepare(self.plan, "agent", 60)
+
     def admit(self):
         self.approve()
         with permit.admission(self.op, self.job) as consent:
@@ -175,7 +197,7 @@ class Delegation(unittest.TestCase):
                 cli.client("authorize")
             launch.assert_called_once()
 
-    def test_only_ubuntu_security_payloads(self):
+    def test_only_os_security_payloads(self):
         self.assertNotEqual(host.ticket(self.job), host.ticket({k: v for k, v in self.job.items() if k != "permission"}))
         for entry in (dict(name="docker-ce"), dict(name="mail"), dict(bytes=True), dict(target="custom name")):
             row = permit.current()
@@ -223,6 +245,32 @@ class Delegation(unittest.TestCase):
                 cli.execute(args)
             apt.assert_not_called()
 
+    def test_profile_handoff_checks_the_actual_post_release_receipt(self):
+        self.admit()
+        self.job.update(state="VERIFIED", installer="SUCCESS")
+        guard = host.guard.delegation_settled
+
+        def read(path):
+            return (self.root / path.name).read_bytes()
+
+        self.assertTrue(guard(None, read))
+        permit.outcome(self.job, released=False)
+        self.assertFalse(guard(self.job, read))
+        permit.outcome(self.job, released=True)
+        self.assertTrue(guard(self.job, read))
+        for field in ("plan_id", "operation", "target", "boot", "schema", "action", "packages"):
+            with self.subTest(field=field):
+                row = permit.current()
+                row["request"][field] = "d"*64
+                self.assertFalse(guard(self.job, lambda _: encode(row)))
+        self.assertFalse(guard(dict(self.job, installer="UNKNOWN"), read))
+        self.assertFalse(guard(self.job, lambda _: b'{"a":1,"a":2}'))
+        self.assertFalse(guard(self.job, Mock(side_effect=FileNotFoundError)))
+        new = permit.prepare(self.plan, "agent", 100)["request"]
+        self.assertFalse(guard(self.job, read))
+        permit.revoke(new["operation"])
+        self.assertTrue(guard(self.job, read))
+
     def test_receipt_must_be_unique_and_private(self):
         self.approve()
         file = self.root / "permission.json"
@@ -258,10 +306,10 @@ class Delegation(unittest.TestCase):
                 patch.object(host.packages, "database") as apt, patch.object(host.packages, "versions"):
             apt.return_value.__enter__.return_value = ({}, None)
             for paired in (True, False):
-                locked.return_value.__enter__.return_value = (0, None, None, self.job, paired)
+                locked.return_value.__enter__.return_value = (0, {"identity": {"ubuntu": "24.04"}}, None, self.job, paired)
                 self.assertEqual(host.describe()["next_action"], "REVIEW_CANCEL")
             manual = {k: v for k, v in self.job.items() if k != "permission"}
-            locked.return_value.__enter__.return_value = (0, None, None, manual, True)
+            locked.return_value.__enter__.return_value = (0, {"identity": {"ubuntu": "24.04"}}, None, manual, True)
             self.assertEqual(host.describe()["next_action"], "REVIEW_RESUME")
 
     def test_package_scope_contains_the_operation_and_component(self):

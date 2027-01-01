@@ -2,7 +2,7 @@
 
 Start with `maintenance status`. Pick one change, check its effect on applications and decide again after verification. Plan for an interruption, including when Docker live restore is enabled.
 
-Use verified full checkouts. The installed launcher returns `FULL_SOURCE`. Run the host commands below as root in a separate root-owned tree on the guided Ubuntu 24.04 amd64 host. Keep the original checkout until every pending job has finished. The package profile excludes Mini, workers, recovered hosts and externally managed installations.
+Use verified full checkouts. The installed launcher returns `FULL_SOURCE`. Run the host commands below as root in a separate root-owned tree on the guided Ubuntu 24.04, Ubuntu 26.04 or Debian 13 (amd64) host. Keep the original checkout until every pending job has finished. The package profile excludes Mini, workers, recovered hosts and externally managed installations.
 
 After maintenance check [chart history](charts.md), HTTPS access and the next backup. For an independent sensor, verify both `charts status` responses and `charts check`. The intermediate 4.7.11 release does not support card installation or verification with `charts plan`. Finish the active operation first.
 
@@ -15,15 +15,19 @@ bin/solo-vps maintenance plan docker --json
 
 `HOST_INSPECTED` checks the panel, running engine, SSH configuration, a listener on port 22 and up to 256 running containers. Containers with a health check must be healthy. Test each application separately, including a real read and write. `NO_OP` applies only to the component and local index you selected.
 
-The package workflow reads the system's authenticated APT indexes. It does not refresh them. `index_freshness` stays `UNKNOWN`. Manage index refresh separately, before making a plan. Use the system Python with `python3-apt` and the guided Deb822 Ubuntu and Docker sources. Check `blocked`, `ubuntu_security_outside_profile`, the proposed versions and `reboot_pending`.
+The package workflow reads the system's authenticated APT indexes. It does not refresh them. `index_freshness` stays `UNKNOWN`. Manage index refresh separately, before making a plan. Use the system Python with `python3-apt` and the validated Deb822 sources for the distribution and Docker. Check `blocked`, `ubuntu_security_outside_profile` or `debian_security_outside_profile`, the proposed versions and `reboot_pending`.
+
+A successful Debian 13 installation alone does not qualify the host for package updates through `maintenance`. The Deb822 profile uses only `debian.sources` and `docker.sources`. The two paragraphs in `debian.sources` list `trixie trixie-updates trixie-backports` first, then `trixie-security`. Each paragraph must have `Types`, `URIs`, `Suites`, `Components`, `Signed-By` in that order, the `main` component, an official mirror and the Debian archive keyring. The mirror can be specified directly or through a checked `mirror+file` list. On `APT_SOURCES`, compare the files with the [source checks](https://github.com/smisla-net/solo-vps/blob/v2.2.0/scripts/maintenance_packages.py). If the profile differs, keep the sources intact and maintain packages separately.
+
+Debian 13 also accepts the exact `default.list`, `updates.list`, `security.list` and `docker.sources` layout on some cloud images. For the `stable`, `stable-updates` and `stable-security` aliases Solo VPS checks `InRelease` signatures, `trixie` suite codenames, `main/amd64` index hashes and sizes and their match to the APT cache. If `stable` changes release, planning stops. Keep the source checks intact. This `.list` layout requires `/usr/bin/gpgv` and Debian’s archive keyring. Minimal images with `debian.sources` may have only `sqv`. They use a separate Deb822 check.
 
 - `docker` covers already installed Docker CE 29, its CLI and rootless extras, containerd 2, Compose 2 or 5 and Buildx 0. Changes stay in the same major series. A daemon restart can affect all workloads.
-- `ubuntu` covers [listed utilities and libraries](https://github.com/smisla-net/solo-vps/blob/v2.1.1/scripts/maintenance_packages.py) with a `noble-security` candidate. New dependencies, removals, holds and version conflicts need a separate review. Arrange kernel updates and any reboot yourself.
+- `ubuntu` or `debian` covers [listed utilities and libraries](https://github.com/smisla-net/solo-vps/blob/v2.2.0/scripts/maintenance_packages.py) with a `noble-security` (24.04), `resolute-security` (26.04) or `trixie-security` (13) candidate. New dependencies, removals, holds and version conflicts need a separate review. Arrange kernel updates and any reboot yourself.
 - `coolify` uses [Stable](upgrades.md). Review migrations and release compatibility. A pending Stable job must finish with its original checkout.
 
 **Check `reconnect_if_stale` before approving Docker.** A daemon update can leave the running proxy and Sentinel attached to a retired socket. Approval includes at most one conditional restart of each of these two containers, by exact ID, proxy first. This may interrupt HTTPS. The terminal check compares active sockets, tests the dashboard over TLS and waits for a new Sentinel report. Test your own application routes separately. Another direct socket client, an unsupported mount or an altered workload requires operator review.
 
-The check covers direct Docker bind mounts in running containers. Audit remote clients, volume drivers and other indirect access separately. Ubuntu updates also verify the two socket bindings. A stale mount keeps the reservation and requires operator review. An Ubuntu approval never authorizes a container restart by Solo VPS.
+The check covers direct Docker bind mounts in running containers. Audit remote clients, volume drivers and other indirect access separately. OS updates also verify the two socket bindings. A stale mount keeps the reservation and requires operator review. An OS approval never authorizes a container restart by Solo VPS.
 
 With existing portable slots, the only supported Stable target is 4.7.13. Solo VPS checks the local transfer state. Pause writers on both machines and make sure the entire transfer has finished.
 
@@ -39,7 +43,7 @@ bin/solo-vps maintenance apply docker --approve-plan "${DOCKER_PLAN:?}" \
 bin/solo-vps maintenance status --json
 ```
 
-Reopen SSH independently, confirm `sudo`, check services, data and external routes, then remove the pause. For a different component, start over with `maintenance plan ubuntu` or `maintenance plan coolify` and use that component's own ID. Never reuse a previous approval after drift.
+Reopen SSH independently, confirm `sudo`, check services, data and external routes, then remove the pause. For a different component, start over with `maintenance plan ubuntu`, `maintenance plan debian` or `maintenance plan coolify` and use that component's own ID. Never reuse a previous approval after drift.
 
 ## After losing a reply
 
@@ -70,16 +74,16 @@ Even a crash between recording `INSTALLING` and invoking dpkg can leave `BEFORE`
 
 Use the administrator's original account and ordinary `state/cli` registration with a verified SSH pin. Keep the configuration, inventory and Ansible dependencies outside both source directories. Prepare a clean sibling checkout of the desired official tag. The selector checks GitHub, the registered host and both manifests. The current maintenance tool performs both observations. A full audit is separate.
 
-Run the selector below from a verified full checkout of v2.1.1. It must recognize both the current and requested tags. Older selectors may reject the new tag with `SELECT_RELEASE`. Use the same selector to plan a return to the prior checkout.
+Run the selector below from a verified full checkout of v2.2.0. It must recognize both the current and requested tags. Older selectors may reject the new tag with `SELECT_RELEASE`. Use the same selector to plan a return to the prior checkout.
 
 ```bash
 bin/solo-vps maintenance status solo
-bin/solo-vps maintenance plan solo --checkout "${STAGED:?}" --tag v2.1.1
-bin/solo-vps maintenance apply solo --checkout "$STAGED" --tag v2.1.1 \
+bin/solo-vps maintenance plan solo --checkout "${STAGED:?}" --tag v2.2.0
+bin/solo-vps maintenance apply solo --checkout "$STAGED" --tag v2.2.0 \
   --approve-plan "${SOLO_PLAN:?}" --exclusive --restore-tested
 "$STAGED/bin/solo-vps" status --json
 ```
 
-`SOURCE_SELECTED` changes only the source and release in the registration. The installed launcher, root checkout, SSH identity and host services are unchanged. Use `maintenance status solo` after a lost reply or `SELECTED_RECHECK`. To return, plan and approve the prior sibling tag. This release accepts matching v1.2.0–v1.9.0 (.0), v2.0.0, v2.1.0, v2.1.1 registrations and manifests. Finish active work before switching. [Existing observers](existing.md) keep their own reader procedure.
+`SOURCE_SELECTED` changes only the source and release in the registration. The installed launcher, root checkout, SSH identity and host services are unchanged. Use `maintenance status solo` after a lost reply or `SELECTED_RECHECK`. To return, plan and approve the prior sibling tag. This release accepts matching v1.2.0–v1.9.0 (.0), v2.0.0, v2.1.0, v2.1.1, v2.2.0 registrations and manifests. Finish active work before switching. [Existing observers](existing.md) keep their own reader procedure.
 
-After each selection, including a return to the original checkout, check `status --json`, `next --json` and `diagnose --brief` from the full v2.1.1 checkout. The last two combine a current host observation with private history. A successful initial registration may still refer to the earlier commit. The v2.1.1 reader recognizes it by the original operation, time and exact registration fields. These fields show local consistency. The report alone cannot establish the historical commit or who selected a version. The reader checks the current source independently. Older readers may report `REPORT_UNCLEAR` here. If the v2.1.1 reader also stops, preserve the report, check `logs --json` privately and resolve the discrepancy before any further change.
+After each selection, including a return to the original checkout, check `status --json`, `next --json` and `diagnose --brief` from the full v2.2.0 checkout. The last two combine a current host observation with private history. A successful initial registration may still refer to the earlier commit. The v2.2.0 reader recognizes it by the original operation, time and exact registration fields. These fields show local consistency. The report alone cannot establish the historical commit or who selected a version. The reader checks the current source independently. Older readers may report `REPORT_UNCLEAR` here. If the v2.2.0 reader also stops, preserve the report, check `logs --json` privately and resolve the discrepancy before any further change.

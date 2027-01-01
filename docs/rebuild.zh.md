@@ -6,9 +6,13 @@
 
 ## 先核对适用范围
 
-已安装的启动器会返回 `FULL_SOURCE`。在可信的 Linux 控制机上使用完整的 **v2.1.1** 仓库。在每台主机上另备一份属于 root 的完整代码，目录为 `/root/solo-rebuild`。克隆前运行 `umask 077`。控制机需要 Python、OpenSSH、age 以及 `/usr/bin/python3 -I` 可以导入的 PyYAML（Ubuntu 软件包 `python3-yaml`）。两台主机都需要相同的已审核镜像、Docker Compose、PyYAML，以及在 Ubuntu 24.04 amd64 上通过向导安装的系统。管理员为 `ops`，客户机 SSH 端口为 22。源主机还需要安装 `age`。
+已安装的启动器会返回 `FULL_SOURCE`。在可信的 Linux 控制机上使用完整的 **v2.2.0** 仓库。在每台主机上另备一份属于 root 的完整代码，目录为 `/root/solo-rebuild`。克隆前运行 `umask 077`。控制机需要 Python、OpenSSH、age 以及 `/usr/bin/python3 -I` 可以导入的 PyYAML（软件包 `python3-yaml`）。两台主机都需要相同的已审核镜像、Docker Compose、PyYAML，以及在 Ubuntu 26.04、Ubuntu 24.04 或 Debian 13（amd64） 上通过向导安装的系统。管理员为 `ops`，客户机 SSH 端口为 22。源主机还需要安装 `age`。
 
-实验配置适用于一台 Reviewed 4.7.10 主机、Sentinel 1.1.5、面板内仅一台本地服务器以及一至四个[可迁移服务](portable.md)。每个服务在主机和面板中的配置都必须与模板相符。卷须位于本机的系统文件系统上。面板数据库转储上限为 24 MiB，所有应用数据库转储和上传文件合计不超过 64 MiB，序列化后的整份备份另有 128 MiB 限制。
+源端与替代主机的发行版、版本和架构必须一致。旧版 `solo-vps.rebuild.generation.v1` 表示 Ubuntu 24.04 amd64。`solo-vps.rebuild.generation.v2` 包含 `source.system`。不要手动修改备份格式或 `solo-vps.rebuild.v1` 输入格式。系统不匹配时，控制器会在隔离前停止。开始前完成维护并核对最终回执。
+
+实验配置适用于一台 Reviewed 4.7.10 主机、Sentinel 1.1.5 或 1.1.10、面板内仅一台本地服务器以及一至四个[可迁移服务](portable.md)。每个服务在主机和面板中的配置都必须与模板相符。卷须位于本机的系统文件系统上。面板数据库转储上限为 24 MiB，所有应用数据库转储和上传文件合计不超过 64 MiB，序列化后的整份备份另有 128 MiB 限制。
+
+**暂停写入前核对 Sentinel。** Coolify 可能会自动将 1.1.5 替换为 1.1.10。执行 `rebuild` 时，归档与空白目标机上的版本及完整 Docker 镜像 ID 必须一致。不同的 Docker 镜像存储可能为同一个版本返回不同 ID。若不一致，请在导入前停止，保留本地镜像标签。导入后 Solo VPS 会核验运行中的实例、API、面板地址和数据库中的新报告。请按[单独的流程](charts.md)恢复图表历史。
 
 Stable 4.7.13、Mini、其他部署节点、已恢复的观察模式、第三方服务栈、网络卷、旧面板密钥历史、API 令牌、定时任务和外部集成需另行处理。请勿为满足此流程而降级、断开资源或移除锁。继续为范围外的数据维护备份和[恢复工具包](disaster-recovery.md)。
 
@@ -64,7 +68,7 @@ bin/solo-vps rebuild inspect "${copy_args[@]}" --json
 
 ## 3. 隔离空白替代主机
 
-**需事先单独准备空白目标主机。** 常规[向导教程](setup.md)会要求注册所有者。注册后面板已被占用。请在注册前停下。不要删除账户、编辑向导记录，或把未注册的面板暴露到公网。本版本不会自动准备无所有者的替换主机。已验证的步骤见[隔离 KVM 演练](https://github.com/smisla-net/solo-vps/blob/v2.1.1/experiments/topology/lab/REBUILD.md)。
+**需事先单独准备空白目标主机。** 常规[向导教程](setup.md)会要求注册所有者。注册后面板已被占用。请在注册前停下。不要删除账户、编辑向导记录，或把未注册的面板暴露到公网。本版本不会自动准备无所有者的替换主机。已验证的步骤见[隔离 KVM 演练](https://github.com/smisla-net/solo-vps/blob/v2.2.0/experiments/topology/lab/REBUILD.md)。
 
 安装平台前，通过服务商防火墙或实验网络隔离目标。确保独立控制台和第二个带 sudo 的 SSH 会话可用。目标需要新的机器 ID 和 Solo VPS 安装 ID，独立的主机、管理员和面板 SSH 密钥，以及向导中已完成平台安装且验证成功的记录。正常主机检查要求本地接口具备登记的公网 IPv4 地址。面板中不得有用户、项目、部署或服务。使用原面板域名，在隔离网络内将其解析至新主机，使用独立的 TLS 私钥、固定版本的代理和主机及每个新 Sentinel 都信任的证书链。不要切换公网流量。准备相同的平台镜像，预载指定的应用及 PostgreSQL 镜像。将第 1 步的独立工作目录赋给 `TARGET`。
 
@@ -115,7 +119,7 @@ Coolify 启动时可能会自行重建长时间没有上报的 Sentinel。Solo V
 
 - **源主机未重启。** 遇到 `CAPTURE_PENDING` 时重复已批准的 `capture`。在 `STORED` 前也可选择使用原 ID 和 `--exclusive` 执行 `cancel-capture`。已开始的取消必须完成。从 `STORED` 起应完成备份。如果最后的响应丢失，在日志仍指向该操作时，重复同一 `capture` 可以取回已有密文。
 
-- **源主机已重启或密文文件丢失。** 核实原主机状态、唯一写入权及外部任务暂停情况。请求新的 `return-source-plan` 并查看 `next_action`。`ABANDON_GENERATION` 表示该备份不可用。只有在原主机仍是唯一权威写入方、替代主机未启用且您同意对备份的处理时，才批准 `return-source`。放弃该备份后请检查服务并重新备份。
+- **源主机已重启或密文文件丢失。** 核实原主机状态、唯一写入权及外部任务暂停情况。请求新的 `return-source-plan` 并查看 `next_action`。`ABANDON_GENERATION` 表示该备份不可用。只有在原主机仍是唯一权威写入方、替代主机未启用且您同意对备份的处理时，才批准 `return-source`。放弃该备份后请检查服务并重新备份。如果未收到响应，请重新获取 `return-source-plan` 并核对操作 ID。新写入的保留记录或进入 `ABORTING` 阶段都会改变计划。收到 `PLAN_CHANGED` 后请重新核实状态并单独批准新计划。重启后不能继续原冻结操作。
 
 ```bash
 bin/solo-vps rebuild return-source-plan --state "$SOURCE" --json

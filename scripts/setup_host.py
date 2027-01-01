@@ -14,6 +14,7 @@ import socket
 import ssl
 import stat
 import subprocess
+import sys
 
 import yaml
 
@@ -23,6 +24,14 @@ from scripts.operator_installation import _ed25519_fingerprint
 from scripts.operator_release import _git, verify_checkout
 from scripts.prepare_access import local_addresses
 from scripts.validate_config import ADMIN_USER_RE, HOSTNAME_LABEL_RE, validate_config
+
+# Use exactly the classifier shipped to the Ansible guard, even when the
+# controller has an unrelated ansible-core module_utils on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ansible/module_utils"))
+try:
+    import solo_vps_setup as setup_guard
+finally:
+    sys.path.pop(0)
 
 
 SOURCE = Path("/root/solo-vps")
@@ -117,6 +126,31 @@ def usable_addresses():
                   and ip.is_global and not ip.is_multicast)
 
 
+def check_units():
+    """Do not wait for final platform verification to detect an unhealthy base image."""
+    try:
+        result = subprocess.run(["/usr/bin/systemctl", "--failed", "--no-pager", "--no-legend", "list-units"],
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Stop("PREREQUISITES") from exc
+    require(result.returncode == 0, "PREREQUISITES")
+    require(not result.stdout.strip(), "FAILED_HOST_UNITS")
+
+
+def check_logrotate():
+    """Detect broken provider rules without rotating logs or touching the state file."""
+    try:
+        if not present(Path("/usr/sbin/logrotate")):
+            return
+        result = subprocess.run(
+            ["/usr/sbin/logrotate", "--debug", "--state", "/dev/null", "/etc/logrotate.conf"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Stop("CHECK_LOGROTATE") from exc
+    require(result.returncode == 0, "CHECK_LOGROTATE")
+
+
 def check_capacity():
     memory = int(Path("/proc/meminfo").read_text().split("MemTotal:", 1)[1].split()[0]) // 1024
     require((os.cpu_count() or 0) >= 2 and memory >= 1900, "CAPACITY")
@@ -152,11 +186,8 @@ class SetupHost:
     def identity(self):
         require((self.root / "Makefile").is_file() and self.root == SOURCE, "FULL_SOURCE")
         require(os.geteuid() == 0, "ROOT_REQUIRED")
-        os_info = platform.freedesktop_os_release()
-        release = os_info.get("VERSION_ID")
-        require(os_info.get("ID") == "ubuntu" and release in ("24.04", "26.04")
-                and os_info.get("VERSION_CODENAME") == {"24.04": "noble", "26.04": "resolute"}[release]
-                and platform.machine() in ("x86_64", "aarch64"), "UNSUPPORTED_HOST")
+        system = setup_guard.target_system(platform.freedesktop_os_release(), platform.machine())
+        require(system is not None, "UNSUPPORTED_HOST")
         require(Path("/run/systemd/system").is_dir() and Path("/sys/fs/cgroup/cgroup.controllers").is_file()
                 and all(Path("/usr/bin", name).is_file() for name in ("systemd-run", "make", "sudo")),
                 "PREREQUISITES")
@@ -169,7 +200,7 @@ class SetupHost:
             verify_checkout(self.root, commit)
         manifest = self.root / "config/coolify-release.yml"
         return {
-            "ubuntu": release, "machine": digest(Path("/etc/machine-id").read_bytes()),
+            **system, "machine": digest(Path("/etc/machine-id").read_bytes()),
             "source": source_digest(self.root, 0), "commit": commit,
             "coolify": load_release(manifest)["version"], "manifest": digest(manifest.read_bytes()),
         }
@@ -187,6 +218,8 @@ class SetupHost:
             require({p.name for p in state.iterdir()} == {"operation-guard"}
                     and {p.name for p in (state / "operation-guard").iterdir()} <= {".reservation.json.lock"},
                     "EXISTING_STATE")
+        check_units()
+        check_logrotate()
         check_capacity()
 
     def inspect(self):

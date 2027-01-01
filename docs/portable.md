@@ -4,9 +4,9 @@ Move a portable Coolify application with its PostgreSQL database and uploads bet
 
 ## Check compatibility
 
-This experimental workflow requires an application designed for the [portable service template](https://github.com/smisla-net/solo-vps/blob/v2.1.1/templates/portable/compose.yaml). For an existing service with its own layout, use the [move inventory](move.md) first. Importing an arbitrary deployment, including its environment, routes and jobs, needs a separate procedure.
+This experimental workflow requires an application designed for the [portable service template](https://github.com/smisla-net/solo-vps/blob/v2.2.0/templates/portable/compose.yaml). For an existing service with its own layout, use the [move inventory](move.md) first. Importing an arbitrary deployment, including its environment, routes and jobs, needs a separate procedure.
 
-- The tested pair is a guided Ubuntu 24.04 amd64 host on Stable Coolify 4.7.13 and a [worker](workers.md) already [enrolled](nodes.md) with that panel. Keep Mini, ingress hosts and other host profiles out of this procedure. Check the worker and panel separately. No host operation may be pending.
+- Use a guided Ubuntu 24.04, Ubuntu 26.04 or Debian 13 host (amd64) on Stable Coolify 4.7.13 and a [worker](workers.md) already [enrolled](nodes.md) with that panel. Keep Mini, ingress hosts and other host profiles out of this procedure. Check the worker and panel separately. No host operation may be pending.
 - Use one trusted web process in the foreground as UID and GID `10001`, Python 3, `/usr/bin/psql`, a read-only root filesystem and only the two web mounts in the template. `GET http://127.0.0.1:8080/health` must return HTTP 200 with exactly `ready`. No other writers, public ports, independent jobs, automatic migrations or schema changes during the move.
 - Use PostgreSQL 16 from the template, one nonempty database `portable`, one application role `solo_app` and plain persistent tables, sequences and indexes in `public`. Keep the database at or below 96 MiB. The custom dump plus files, and the plain dump, each have a 64 MiB limit. Rehearse with the actual schema. Additional schemas, routines, explicit table grants, extensions beyond `plpgsql`, replication and large objects can block a transfer.
 - Keep uploads under `/solo/files/data` with `umask 077`. Limit them to 4,096 entries and 16 levels. Use regular files and directories owned by `10001:10001`, without links, special files or group or world write permissions. Solo VPS scans up to 256 containers per host including stopped ones and rejects overlapping storage.
@@ -15,7 +15,7 @@ This experimental workflow requires an application designed for the [portable se
 
 ## Prepare two services
 
-Use the verified full v2.1.1 checkout on each machine. The installed launcher returns `FULL_SOURCE`. For the **first** deployment, run the following from a root-owned checkout on the source. On the other machine use `target` in both commands. Each plan returns a `plan_id`. Review it, then set `PLAN` to that value for the matching action. Never initialize an existing directory.
+Use the verified full v2.2.0 checkout on each machine. The installed launcher returns `FULL_SOURCE`. For the **first** deployment, run the following from a root-owned checkout on the source. On the other machine use `target` in both commands. Each plan returns a `plan_id`. Review it, then set `PLAN` to that value for the matching action. Never initialize an existing directory.
 
 ```bash
 sudo bin/solo-vps migrate init-plan --slot blog --mode source
@@ -33,7 +33,21 @@ mkdir -p "$(dirname "$m")" && mkdir "$m" &&
   install -m 600 templates/portable/profile.json.example "$m/profile.json"
 ```
 
-Fill `profile.json` with verified IPv4 addresses, SSH ports, both Ed25519 host public keys from the consoles (two fields), Coolify **service** UUIDs, slots and the public `age` recipient. Store the matching decryption identity separately. Use Docker's running `.Image` IDs for both images, identical on both machines. Store the two private Ed25519 login keys as `$m/source` and `$m/target`, mode `0600`. Both must work without prompts for `ops` with `sudo -n`. Give the keys only to the trusted controller.
+Fill `profile.json` with verified IPv4 addresses, SSH ports, both Ed25519 host public keys from the consoles (two fields), Coolify **service** UUIDs, slots and the public `age` recipient. Store the matching decryption identity separately. For matching image stores use the same running Docker `.Image` IDs on both hosts. Store the two private Ed25519 login keys as `$m/source` and `$m/target`, mode `0600`. Both must work without prompts for `ops` with `sudo -n`. Give the keys only to the trusted controller.
+
+The `solo-vps.portable.v1` example assumes Ubuntu 24.04 on both sides. For a new profile set `schema` to `solo-vps.portable.v2` and add `system` under both `source` and `target`. Choose `ubuntu-24.04-amd64`, `ubuntu-26.04-amd64` or `debian-13-amd64` for each host. Check both systems before freezing writes.
+
+The Debian 13 trial used the same OS on both hosts. For a pair of different distributions, rehearse on test data first and check the return path before transferring write access.
+
+If one Docker engine uses the classic store and the other uses containerd, keep both classic IDs in the top-level `image` and `postgres` fields. Add the field below at the same level. Set `side` to the containerd host (`source` or `target`) and insert its full IDs. Solo VPS follows the local manifest to its image configuration with `ctr`. A matching tag alone is insufficient. Keep the verified profile with the protected copy. The archive alone cannot recover every ID from both stores.
+
+<div class="language-json highlight"><pre><code>{
+  "containerd": {
+    "side": "source",
+    "image": "sha256:REPLACE_WITH_RUNNING_WEB_IMAGE_ID",
+    "postgres": "sha256:REPLACE_WITH_RUNNING_DATABASE_IMAGE_ID"
+  }
+}</code></pre></div>
 
 ## Stage during the outage
 

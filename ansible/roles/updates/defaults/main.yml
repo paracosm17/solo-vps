@@ -17,6 +17,10 @@ solo_vps_updates_allowed_origins:
   - '${distro_id}ESMApps:${distro_codename}-apps-security'
   - '${distro_id}ESM:${distro_codename}-infra-security'
 
+# Use signed Release fields. The archive name changes on stable transitions.
+solo_vps_updates_debian_patterns:
+  - "origin=Debian,codename=trixie-security,label=Debian-Security"
+
 solo_vps_updates_timers:
   - apt-daily.timer
   - apt-daily-upgrade.timer

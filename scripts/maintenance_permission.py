@@ -1,4 +1,4 @@
-"""Local approval for one Ubuntu security transaction. Only a root executor reads this file."""
+"""Local approval for one OS security transaction. Only a root executor reads this file."""
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -18,6 +18,7 @@ HOME = Path("/var/lib/solo-vps-agent")
 BOOT = Path("/proc/sys/kernel/random/boot_id")
 NAMESPACE = "solo-vps-ubuntu-v1"
 ACTION = "ubuntu.install-security-plan"
+ACTIONS = {"ubuntu": (NAMESPACE, ACTION), "debian": ("solo-vps-debian-v1", "debian.install-security-plan")}
 LIMIT = 900
 PHASES = {"REQUESTED", "READY", "ADMITTED", "CHECKED", "DONE", "REVOKED", "CANCELLED"}
 FINAL = {"DONE", "REVOKED", "CANCELLED"}
@@ -59,7 +60,7 @@ def verifier():
     return b" ".join(parts[:2])
 
 
-def verify(key, raw, signature):
+def verify(key, raw, signature, namespace):
     require(0 < len(signature) <= 4096 and signature.startswith(b"-----BEGIN SSH SIGNATURE-----\n"),
             "SIGNATURE_INVALID")
     # Use anonymous descriptors for the public signer and the detached signature.
@@ -70,7 +71,7 @@ def verify(key, raw, signature):
             f.seek(0)
         a, b = allowed.fileno(), signed.fileno()
         result = subprocess.run(["/usr/bin/ssh-keygen", "-Y", "verify", "-f", f"/proc/self/fd/{a}",
-                                 "-I", "owner", "-n", NAMESPACE, "-s", f"/proc/self/fd/{b}"],
+                                 "-I", "owner", "-n", namespace, "-s", f"/proc/self/fd/{b}"],
                                 input=raw, pass_fds=(a, b), cwd="/", env=ENV, timeout=8,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     require(result.returncode == 0, "SIGNATURE_INVALID")
@@ -98,11 +99,18 @@ def live(request):
             and request["uptime"] <= boot < request["uptime"] + request["duration"], "PERMIT_EXPIRED")
 
 
+def component(request):
+    for distro, pair in ACTIONS.items():
+        if (request["schema"], request["action"]) == pair:
+            return distro
+    raise Stop("PERMIT_RECORD")
+
+
 def check_record(row):
     require(isinstance(row, dict) and set(row) == {"request", "phase", "signature", "installer"}
             and row["phase"] in PHASES, "PERMIT_RECORD")
     req = row["request"]
-    require(isinstance(req, dict) and set(req) == REQUEST and req["schema"] == NAMESPACE and req["action"] == ACTION
+    require(isinstance(req, dict) and set(req) == REQUEST and component(req) in ACTIONS
             and req["exclusive"] is True and req["restore_tested"] is True
             and all(HEX.fullmatch(req[k]) for k in ("operation", "plan_id", "owner", "target", "executor"))
             and all(type(req[k]) is int for k in ("generation", "uid", "issued", "expires", "uptime", "duration"))
@@ -172,11 +180,13 @@ def store(fd, previous, row):
 
 
 def target(plan):
-    require(plan["component"] == "ubuntu", "ACTION_NOT_ALLOWED")
+    require(plan["component"] in ACTIONS, "ACTION_NOT_ALLOWED")
     return digest(encode([plan[k] for k in ("machine", "installation", "session")]))
 
 
 def prepare(plan, actor, lifetime):
+    target_id = target(plan)
+    namespace, action = ACTIONS[plan["component"]]
     need_id = agent_uid(actor)
     code = implementation()
     owner = digest(verifier())
@@ -185,10 +195,11 @@ def prepare(plan, actor, lifetime):
     with locked() as (fd, old):
         if old:
             require(old["phase"] in FINAL, "REVIEW_PREVIOUS_PERMISSION")
-            require(old["request"]["owner"] == owner and old["request"]["target"] == target(plan),
+            require(old["request"]["owner"] == owner and old["request"]["target"] == target_id
+                    and component(old["request"]) == plan["component"],
                     "OWNER_OR_TARGET_CHANGED")
         wall, boot = now()
-        req = dict(schema=NAMESPACE, action=ACTION, owner=owner, target=target(plan),
+        req = dict(schema=namespace, action=action, owner=owner, target=target_id,
                    boot=plan["boot"], executor=code, operation=os.urandom(32).hex(),
                    plan_id=digest(encode(plan)), generation=old["request"]["generation"] + 1 if old else 1,
                    agent=actor, uid=need_id, issued=wall, expires=wall + lifetime,
@@ -209,7 +220,7 @@ def historical_signature(row):
     req = row["request"]
     key = verifier()
     require(req["owner"] == digest(key), "PERMIT_DRIFT")
-    verify(key, encode(req), row["signature"].encode("ascii"))
+    verify(key, encode(req), row["signature"].encode("ascii"), ACTIONS[component(req)][0])
 
 
 def signed(row, *, active=True):
@@ -247,7 +258,7 @@ def revoke(operation):
 
 def expected(row, op, plan):
     req = identify(row, op)
-    require(req["plan_id"] == digest(encode(plan)) and req["boot"] == plan["boot"]
+    require(component(req) == plan["component"] and req["plan_id"] == digest(encode(plan)) and req["boot"] == plan["boot"]
             and req["target"] == target(plan) and req["packages"] == plan["changes"], "PERMIT_MISMATCH")
     return req
 

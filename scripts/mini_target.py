@@ -4,6 +4,7 @@ import http.client
 import ipaddress
 import json
 import os
+import platform
 from pathlib import Path
 import pwd
 import re
@@ -19,6 +20,7 @@ from scripts import mini_model as m
 from scripts.mini_model import Blocked, digest, need
 
 STATE = Path("/var/lib/solo-vps/operation-guard/reservation.json")
+PACKAGES = Path("/var/lib/solo-vps-maintenance/package.json")
 ETC = Path("/etc/solo-vps")
 UNITS = Path("/etc/systemd/system")
 UNITS_BY_ROLE = {"ingress": "solo-ingress.service", "prod": "solo-origin.service"}
@@ -86,8 +88,10 @@ def check_bindings(listeners, publications):
     need(proxy_seen, "PLATFORM_HEALTH")
 
 
-def check_origin_ports():
+def check_origin_ports(data):
     listeners = run("ss", "-Hlnpt").splitlines()
+    if m.system(data, "prod") == "debian-13-amd64":
+        listeners = [line for line in listeners if not resolver_listener(line)]
     ids = run("docker", "ps", "--quiet", "--no-trunc").splitlines()
     need(ids and len(ids) <= 256 and all(m.HEX.fullmatch(x) for x in ids), "HOST_POLICY")
     published = run("docker", "inspect", "--format",
@@ -97,11 +101,36 @@ def check_origin_ports():
     check_bindings(listeners, published)
 
 
+def resolver_listener(line):
+    """Only the distro's own resolved may hold the default wildcard LLMNR socket."""
+    fields = line.split()
+    if len(fields) != 6 or fields[3] not in ("0.0.0.0:5355", "[::]:5355"):
+        return False
+    owner = re.fullmatch(r'users:\(\("systemd-resolve",pid=([1-9][0-9]*),fd=[0-9]+\)\)', fields[5])
+    return bool(owner and owner[1] == run("systemctl", "show", "-p", "MainPID", "--value",
+                                          "systemd-resolved.service")
+                and os.readlink(f"/proc/{owner[1]}/exe") == "/usr/lib/systemd/systemd-resolved")
+
+
+def check_system(data, role):
+    setup = sys.modules["solo_setup"]
+    expected = m.system(data, role)
+    arch = platform.machine()
+    actual = setup.target_system(platform.freedesktop_os_release(), arch)
+    need(arch == "x86_64" and actual and setup.amd64_profile(actual) == expected
+         and ("ubuntu" not in actual or setup.debian_amd64()), "UNSUPPORTED_OS")
+    return expected
+
+
+def check_ingress_series(system):
+    version = run("haproxy", "-v")
+    need(re.match(r"HAProxy version " + re.escape(m.HAPROXY_SERIES[system]) + r"\.[0-9]+(?:[+~ -]|$)", version),
+         "INGRESS_BASE")
+
+
 def identity(data, role, fd, guard):
     node = data[role]
-    info = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
-    need(info["ID"] == "ubuntu" and info["VERSION_ID"].strip('"') == "24.04"
-         and run("uname", "-m") == "x86_64", "UNSUPPORTED_OS")
+    system = check_system(data, role)
     need(not run("ip", "-6", "-o", "addr", "show", "scope", "global"), "UNQUALIFIED_IPV6")
     machine = Path("/etc/machine-id").read_text().strip()
     need(re.fullmatch("[0-9a-f]{32}", machine) and int(machine, 16)
@@ -129,12 +158,12 @@ def identity(data, role, fd, guard):
         evidence.append(alternate)
     leaf = None
     if role == "prod":
-        check_origin_ports()
+        check_origin_ports(data)
         need(fd is not None, "GUIDED_REQUIRED")
         setup = sys.modules["solo_setup"]._history(fd, 0)
         need(setup and setup["completed"] == "platform" and setup["pending"] is None
              and setup["session"]["identity"]["machine"] == digest(Path("/etc/machine-id").read_bytes())
-             and setup["session"]["identity"]["ubuntu"] == "24.04"
+             and sys.modules["solo_setup"].amd64_profile(setup["session"]["identity"]) == system
              and setup["session"]["identity"]["coolify"] == "4.7.10"
              and setup["verification"]["reason_code"] == "OK"
              and setup["session"]["admin"] == node["admin"] and setup["session"]["domain"] == data["panel"]
@@ -158,8 +187,9 @@ def identity(data, role, fd, guard):
         run("curl", "-qfsS", "--noproxy", "*", "--max-time", "6", "--resolve",
             data["panel"] + ":443:127.0.0.1", "https://" + data["panel"] + "/api/health")
     else:
-        need(not any(os.path.lexists(p) for p in ("/usr/bin/docker", "/run/docker.sock", "/data/coolify"))
-             and run("haproxy", "-v").startswith("HAProxy version 2.8."), "INGRESS_BASE")
+        need(not any(os.path.lexists(p) for p in ("/usr/bin/docker", "/run/docker.sock", "/data/coolify")),
+             "INGRESS_BASE")
+        check_ingress_series(system)
         pem = protected(ETC / "ingress.pem", private=True)
         ca = protected(ETC / "origin-ca.pem")
         need(digest(ca) == data["origin_ca"], "ORIGIN_TRUST")
@@ -241,13 +271,13 @@ def verify(data, role):
     unit_status(role)
     if role == "prod":
         rules(data)
-        check_origin_ports()
+        check_origin_ports(data)
 
 
 def configure(data, role, activate):
     unit = UNITS_BY_ROLE[role]
     if role == "prod":
-        check_origin_ports()
+        check_origin_ports(data)
     guide.publish("standby" if data["policy"] == m.ISOLATED else role, data[role]["admin"])
     reconcile_files(data, role, write=True)
     if role == "ingress":
@@ -263,6 +293,30 @@ def configure(data, role, activate):
     verify(data, role)
 
 
+def check_writers(fd, role, guard):
+    """Do not turn an interrupted standalone transaction into a Mini membership."""
+    names = set(os.listdir(fd)) if fd is not None else set()
+    initial = {"setup.json", "setup.log", "." + STATE.name + ".lock"} if role == "prod" else set()
+    need(initial <= names <= initial | {STATE.name, "." + STATE.name + ".lock"}, "GUARD_CONFLICT")
+    if not os.path.lexists(PACKAGES.parent):
+        return
+    need(role == "prod", "GUARD_CONFLICT")
+    with guide.directory(PACKAGES.parent) as directory:
+        need(not os.fstat(directory).st_mode & 0o077 and set(os.listdir(directory)) == {PACKAGES.name},
+             "GUARD_CONFLICT")
+    raw = protected(PACKAGES, private=True)
+    try:
+        job = json.loads(raw, object_pairs_hook=m.unique)
+        need(type(job) is dict and type(job.get("schema")) is int and job["schema"] == 1
+             and type(job.get("plan")) is dict and job.get("key") == digest(m.encode(job["plan"]) + b"\n")
+             and (job.get("state"), job.get("installer")) in
+             (("CANCELLED", "NOT_STARTED"), ("VERIFIED", "SUCCESS"))
+             and raw == m.encode(job) + b"\n", "GUARD_CONFLICT")
+        need(guard.delegation_settled(job, lambda path: protected(path, private=True)), "GUARD_CONFLICT")
+    except (ValueError, TypeError) as exc:
+        raise Blocked("GUARD_CONFLICT") from exc
+
+
 @contextmanager
 def lease(guard, role, write):
     with ExitStack() as stack:
@@ -270,6 +324,7 @@ def lease(guard, role, write):
             _, fd = stack.enter_context(guard._reservation_directory(STATE, 0, create=write and role == "ingress"))
         except FileNotFoundError:
             need(not write and role == "ingress", "GUIDED_REQUIRED")
+            check_writers(None, role, guard)
             yield None, None
             return
         try:
@@ -277,7 +332,7 @@ def lease(guard, role, write):
                                                       create=write and role == "ingress"))
         except FileNotFoundError:
             need(not write and role == "ingress" and not guard._exists(fd, STATE.name), "GUARD_CONFLICT")
-        need(not guard._exists(fd, guard.PLAY_WRITER), "GUARD_CONFLICT")
+        check_writers(fd, role, guard)
         record = guard.read_private_json(fd, STATE.name, 0)
         need((record is None and not guard._exists(fd, STATE.name)) or
              (isinstance(record, dict) and record.get("kind") == "mini"), "GUARD_CONFLICT")

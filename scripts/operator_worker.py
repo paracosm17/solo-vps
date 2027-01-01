@@ -59,7 +59,9 @@ def sources():
     modules = [(name, (ROOT / "scripts" / (name + ".py")).read_text()) for name in LIBRARIES]
     modules.append(("guard", (ROOT / "ansible/module_utils/solo_vps_guard.py").read_text()))
     inputs = [PLAY, ROOT / "ansible/ansible.cfg", ROOT / "ansible/library/solo_vps_worker_claim.py",
-              Path(__file__)]
+              ROOT / "ansible/library/solo_vps_debian_sources.py",
+              ROOT / "ansible/filter_plugins/solo_vps_target.py",
+              ROOT / "ansible/playbooks/group_vars/all/ubuntu.yml", Path(__file__)]
     for role in ("users", "updates", "ssh"):
         inputs.extend(p for p in (ROOT / "ansible/roles" / role).rglob("*") if p.is_file())
     versions = [(str(p.relative_to(ROOT)), digest(p.read_bytes())) for p in sorted(inputs)]
@@ -140,12 +142,13 @@ def play(binary, stage, profile, state, temp, capability, revision):
     }}}}))
     values = dict(worker_stage=stage, worker_capability=capability, worker_revision=revision,
                   worker_membership=digest(encode(profile)), worker_port=profile["port"],
-                  worker_files=model.files(profile),
+                  worker_system=model.system(profile), worker_files=model.files(profile),
                   admin=dict(user="ops", ssh_public_key_file=str(temp / "ops.pub"), human_ssh_public_key=profile["human_key"]),
                   solo_vps_ssh_hardening_confirm="I_HAVE_VERIFIED_PROVIDER_RECOVERY",
                   solo_vps_ssh_human_login_confirm="I_HAVE_VERIFIED_WORKSTATION_ADMIN_LOGIN")
     save(temp / "vars.json", encode(values))
-    env = dict(ENV, ANSIBLE_CONFIG=str(ROOT / "ansible/ansible.cfg"), HOME=str(temp),
+    # Loading project filters must leave a verified source checkout untouched.
+    env = dict(ENV, ANSIBLE_CONFIG=str(ROOT / "ansible/ansible.cfg"), HOME=str(temp), PYTHONDONTWRITEBYTECODE="1",
                ANSIBLE_SSH_ARGS=" ".join([*OPTIONS, "-oUserKnownHostsFile=" + str(temp / "known_hosts")]),
                ANSIBLE_LOCAL_TEMP=str(temp / "ansible"), ANSIBLE_HOST_KEY_CHECKING="True")
     result = subprocess.run([binary, "-i", temp / "inventory.yml", PLAY, "-e", "@" + str(temp / "vars.json")],

@@ -81,19 +81,29 @@ make ci-fast
 
 The target for this hosted gate is a fast public regression signal, not host integration. A green `fast-source` run proves the checked revision passes the selected Python/YAML/contracts plus pinned yamllint, Ansible syntax and ansible-lint layers. It does not prove firewall, SSH reconnect, Docker/Coolify runtime, backup or restore behavior.
 
-CRIT-004 is not closed by adding this YAML alone. The `fast-source` job is a **self-repository** check for Solo VPS and cannot receive V3 hosted evidence until Solo VPS itself has an upstream GitHub repository. A standalone consumer application repository proves M10/M11 delivery, not Solo VPS repository CI. Do not add `fast-source` to a consumer repository's required checks: if that repository never emits the job, GitHub will keep it `Expected`/waiting rather than proving anything. The actionable CRIT-004 half now is controlled disposable/clean Ubuntu target automation with sanitized retained evidence; self-repository PR/main/manual + required-check proof returns when the upstream Solo VPS repository exists.
+- **RU** · В репозитории Solo VPS защита `main` требует успешной проверки `fast-source`. Сверяйте результат для точного коммита выпуска в [Repository CI](https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml). Проверка отдельного приложения не заменяет проверку Solo VPS.
+- **EN** · The Solo VPS repository requires `fast-source` on `main`. Check the exact release commit in [Repository CI](https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml). Do not add `fast-source` to a consumer repository's required checks. A repository that never runs the job would wait for it indefinitely.
+- **简体中文** · Solo VPS 的 `main` 分支要求 `fast-source` 通过。请在 [Repository CI](https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml) 中核对发布提交。不要把此任务设为应用仓库的必需检查，否则未配置此任务的仓库会一直等待。
 
 ## Disposable clean-target core proof (CRIT-004)
 
-`scripts/prove_disposable_clean_target.py` and the hidden `make prove-disposable-clean-target` target automate the provider-neutral **disposable clean-target core proof** against one explicitly marked fresh Ubuntu 26.04 VPS for the primary integration checks. Ubuntu 24.04 remains available for compatibility evidence. The harness does not provision or delete provider resources. It refuses the current controller/configured production target, verifies the provider-console Ed25519 host-key fingerprint with strict host-key checking, requires a clean-state marker, uses temporary automation/human test identities, runs bootstrap/verify/SSH-hardening/audit, and requires the second bootstrap recap to converge with `changed=0` and `failed=0`.
+`scripts/prove_disposable_clean_target.py` and the hidden `make prove-disposable-clean-target` target automate the provider-neutral **disposable clean-target core proof** on one explicitly marked fresh amd64 VPS at a time. The primary check uses Ubuntu 26.04. Run Ubuntu 24.04 and Debian 13 separately. The harness does not provision or delete provider resources. It refuses the current controller/configured production target, verifies the provider-console Ed25519 host-key fingerprint with strict host-key checking, requires a clean-state marker, uses temporary automation/human test identities, runs bootstrap/verify/SSH-hardening/audit, and requires the second bootstrap recap to converge with `changed=0` and `failed=0`.
 
 The retained artifact is sanitized evidence JSON outside the source checkout. Target address, target marker value, host-key fingerprint, generated private keys and raw command logs are not retained. The VPS is deliberately left intact on failure for diagnosis and must be destroyed manually in the provider control plane after the evidence is reviewed.
 
-This proof is V3 host-core evidence only. Coolify, application delivery, backup/restore and observability credential flows remain separate evidence layers, and it **does not satisfy the deferred self-repository `fast-source` proof**. The full maintainer procedure is in `docs/disposable-clean-target.md`.
+- **RU** · Чистая установка подтверждает настройку ОС и SSH на уровне V3. Для Coolify, доставки приложений, восстановления и оповещений нужны отдельные испытания. [Порядок проверки](disposable-clean-target.md).
+- **EN** · Core V3 evidence does not replace the required self-repository `fast-source` check. Test Coolify, application delivery, recovery and alerts separately. [Test procedure](disposable-clean-target.md).
+- **简体中文** · V3 级的干净主机检查覆盖系统和 SSH 配置。仍需通过仓库自身的 `fast-source` 检查，并分别验证 Coolify、应用交付、恢复和告警。[检查步骤](disposable-clean-target.md)。
 
 ## Solo VPS Test Lab
 
-Use this maintainer harness on an isolated x86-64 Linux workstation. It runs **one disposable QEMU/KVM guest at a time**. The maintained application topology remains one VPS. Use a trusted source checkout with Git history including `v0.2.8`. Run as a regular user with access to `/dev/kvm`. Allow four virtual CPUs, 6 GiB of guest RAM, 50 GiB of sparse guest disk plus room for two base images and backups. Keep the Linux session alive throughout the run.
+- **RU** · По умолчанию стенд требует KVM. На контроллере без KVM для функциональной проверки одной машины запустите `SOLO_LAB_TCG=1 make lab-create LAB_SYSTEM=26.04 LAB_MEMORY_MIB=3072` после подготовки сети и инструментов ниже. Нужен изолированный TAP. Первый запуск может занять до 30 минут. Стенд сверяет режим через QMP и записывает `QEMU/TCG`. Сравнение ресурсов в этом режиме запрещено. При проверке базовой установки и в командах `Guest.make` для TCG стенд включает Ansible pipelining и увеличивает время ожидания плейбуков в пять раз. Только для этих вызовов Ansible стенд задаёт `ANSIBLE_TIMEOUT=60` и `ANSIBLE_SSH_TIMEOUT=60`. От этой величины зависят сроки подключения и ожидания ответа `sudo`. Для мастера, браузера, перезагрузки и прямых проверок входа действуют прежние сроки. Условия приёмки те же.
+- **EN** · The default lab requires KVM. On a controller without KVM, complete the tool and network setup below and use `SOLO_LAB_TCG=1 make lab-create LAB_SYSTEM=26.04 LAB_MEMORY_MIB=3072` for single-guest functional checks. The isolated TAP is still required. Allow up to 30 minutes for first boot. The lab checks the accelerator through QMP and records `QEMU/TCG`. Resource comparisons reject this mode. The TCG core proof and `Guest.make` enable Ansible pipelining and allow five times as long for playbooks. Only these Ansible invocations use both `ANSIBLE_TIMEOUT=60` and `ANSIBLE_SSH_TIMEOUT=60` for connection handling and the wait for `sudo`. The wizard, browser, reboot and direct login checks retain their original timeouts. Acceptance criteria are unchanged.
+- **简体中文** · 实验室默认要求 KVM。若控制端没有 KVM，请先按下文准备工具和网络，再运行 `SOLO_LAB_TCG=1 make lab-create LAB_SYSTEM=26.04 LAB_MEMORY_MIB=3072`，对单台虚拟机做功能验证。仍需独立的 TAP 接口。首次启动最长等待 30 分钟。实验室通过 QMP 核实加速模式，记录 `QEMU/TCG`。此模式无法用于资源对比。在 TCG 模式下，基础安装验证和 `Guest.make` 启用 Ansible 的 SSH 流水线，将剧本执行时限延长至原来的五倍。仅这些 Ansible 调用将 `ANSIBLE_TIMEOUT` 和 `ANSIBLE_SSH_TIMEOUT` 同时设为 60 秒，用于建立连接和等待 `sudo` 应答。安装向导、浏览器、重启及直接登录检查的时限和验收条件保持不变。
+
+- **RU** · Используйте отдельную рабочую станцию с Linux x86-64 и запускайте по одной ВМ от обычного пользователя. Для KVM нужен доступ к `/dev/kvm`. У гостя четыре виртуальных процессора и по умолчанию 6 ГиБ памяти. Для `LAB_MEMORY_MIB` доступны 3072, 3584, 4096 и 6144. Подготовьте разреженный диск 50 ГиБ, место для выбранных образов и копий, доверенный репозиторий с тегом `v0.2.8`. Оставьте сеанс открытым до завершения испытания.
+- **EN** · Run one guest at a time as a regular user on an isolated x86-64 Linux workstation. Only KVM mode requires access to `/dev/kvm`. The guest has four virtual CPUs and defaults to 6 GiB of RAM. Supported `LAB_MEMORY_MIB` values are 3072, 3584, 4096 and 6144. Allow a 50 GiB sparse disk plus space for the selected images and backups. Use a trusted checkout including tag `v0.2.8` and keep the Linux session alive throughout the run.
+- **简体中文** · 在独立的 x86-64 Linux 工作站上以普通用户身份一次运行一台虚拟机。只有 KVM 模式需要访问 `/dev/kvm`。虚拟机使用四个虚拟 CPU，默认内存为 6 GiB。`LAB_MEMORY_MIB` 可设为 3072、3584、4096 或 6144。请准备 50 GiB 稀疏磁盘，并为所选镜像和备份留出空间。使用包含 `v0.2.8` 标签的可信代码库，测试期间保持 Linux 会话在线。
 
 The controller needs Python 3.12 or newer, PyYAML, OpenSSH, OpenSSL 3, Git, GNU Make, curl, iproute2, QEMU system x86, qemu-utils, cloud-image-utils, gpgv and the Ubuntu cloud image keyring. The update profiles also need age and age-keygen. Use an isolated controller directory and install [the pinned QA toolchain](#bootstrap-the-qa-environment). The example uses a private directory outside the checkout. Retain its path in the same shell.
 
@@ -121,35 +131,52 @@ The test network uses a dedicated, unbridged Linux TAP on a fixed private /30 an
 )
 ```
 
-Choose one profile per run. Do not use a production inventory, login, DNS name or age identity. The lab generates its own keys. Each fresh image must pass Ubuntu's signed checksum verification. The controller matches the SSH host key to the guest's serial console and checks its disposable identity before provisioning.
+**RU** · Для базового прогона `make lab-test-all` последовательно создаёт по одной ВМ на Ubuntu 26.04, Ubuntu 24.04 и Debian 13. Образы Ubuntu проверяются по подписанным суммам. Для Debian проверяется SHA-512 одного датированного файла в описи Debian и в коде. Чтобы запустить отдельный опыт на Debian с 3 ГиБ ОЗУ, выполните команды ниже. Параметры системы и ОЗУ относятся только к `lab-create`. Для новой ВМ нужны новые тестовые ключи. При ошибке сначала разберите состояние гостя.
+
+**EN** · The default core suite boots Ubuntu 26.04, Ubuntu 24.04 and Debian 13 in sequence. Ubuntu uses signed checksums. For Debian, the SHA-512 of a single dated image must match both the Debian manifest and the pin in source. The example creates an independent Debian VM with 3 GiB of RAM. System and memory overrides belong to `lab-create` only. If a check fails, inspect the guest before continuing.
+
+**简体中文** · 默认的 `make lab-test-all` 依次创建 Ubuntu 26.04、Ubuntu 24.04 和 Debian 13 虚拟机。Ubuntu 使用已签名的校验和。Debian 的指定日期镜像必须同时符合官方清单与源码中固定的 SHA-512。下例单独创建 3 GiB 内存的 Debian 虚拟机。系统与内存参数仅用于 `lab-create`。每次使用新的测试密钥。若测试失败，请先检查虚拟机状态。
+
+```bash
+make lab-create LAB_SYSTEM=13 LAB_MEMORY_MIB=3072
+make lab-test-install
+# After success / После проверки / 验证通过后
+make lab-destroy
+```
+
+Choose one profile per run. Do not use a production inventory, login, DNS name or age identity. The lab generates its own keys. The controller matches the SSH host key to the guest's serial console and checks its disposable identity before provisioning.
 
 | Command | Coverage |
 | --- | --- |
-| `make lab-test-all` | Boot Ubuntu 26.04 and 24.04 in turn. Run CRIT-004 in each, including SSH hardening, independent login, an audit and a second bootstrap with zero changes. |
+| `make lab-test-all` | Boot Ubuntu 26.04, Ubuntu 24.04 and Debian 13 in turn. Run CRIT-004 in each, including SSH hardening, independent login, an audit and a second bootstrap with zero changes. |
 | `make lab-test-all LAB_PROFILE=reviewed` | Run the Ubuntu 26.04 Reviewed transition with an encrypted checkpoint and test workload. Interrupt before promotion, resume, check HTTPS and Sentinel, reboot and replay the platform. |
 | `make lab-test-all LAB_PROFILE=full` | Run both previous profiles. On Ubuntu 24.04, exercise guided setup, interrupt and resume Stable, then restore the pre-update and migrated exports on two separate replacements. The current checkout commit must be fetchable from the official repository. |
 
-For step-by-step diagnosis, start each row with `make lab-create LAB_UBUNTU=26.04` or `make lab-create LAB_UBUNTU=24.04`. Run the targets in order on that guest. On success, use `make lab-destroy` before the next row. Keep the original guest's verified exports outside its disk for both replacement tests.
+For step-by-step diagnosis, start each row with `make lab-create LAB_SYSTEM=26.04`, `make lab-create LAB_SYSTEM=24.04` or `make lab-create LAB_SYSTEM=13`. The old `LAB_UBUNTU` selector still accepts the two Ubuntu releases. Run the targets in order on that guest. On success, use `make lab-destroy` before the next row. Keep the original guest's verified exports outside its disk for both replacement tests.
 
 | Fresh guest | Make targets in order |
 | --- | --- |
-| Host proof on either LTS | `lab-test-install` discards its temporary admin keys. |
+| ОС / OS / 系统 · 24.04, 26.04, 13 | `lab-test-install` · Временные ключи удаляются / Temporary admin keys are discarded / 测试管理员密钥会被移除 |
 | Current Reviewed installation on 26.04 | `lab-prepare-platform`, `lab-onboard`, `lab-test-verify`, `lab-test-reboot`, `lab-test-replay` |
-| Interactive wizard on 26.04 | `lab-test-wizard`, `lab-test-reboot`, `lab-test-replay` |
-| Browser onboarding on 24.04 | `lab-test-browser` with the isolated Python and Chromium installation below |
+| Мастер / Wizard / 向导 · 24.04, 26.04, 13 | `lab-test-wizard`, `lab-test-reboot`, `lab-test-replay` |
+| Браузер / Browser / 浏览器 · 24.04, 26.04, 13 | `lab-test-browser` · Python + Chromium |
 | Optional replacement on 26.04 | Run `lab-test-backup` on the current Reviewed installation first. On a clean replacement run `lab-prepare-platform`, `lab-test-recovery`, `lab-test-reboot`, `lab-test-replay`. |
 | Reviewed transition on 26.04 | `lab-prepare-platform LAB_PROFILE=reviewed`, `lab-onboard`, `lab-test-upgrade`, `lab-test-reboot`, `lab-test-replay` |
 | Original guided installation on 24.04 | `lab-test-guided`, `lab-test-stable`, `lab-test-reboot`, `lab-test-postcheck` |
 | Pre-update replacement on 24.04 | `lab-prepare-platform`, `lab-test-recovery`, `lab-test-reboot`, `lab-test-replay` |
 | Migrated replacement on 24.04 | `lab-test-stable-recovery`, `lab-test-reboot`, `lab-test-replay` |
 
-The optional `lab-test-wizard` needs a commit available from the official repository. It allocates a real SSH terminal, answers known prompts, and pauses before hardening SSH and before verifying the dashboard. A separate connection proves administrator access. Read-only JSON checks verify the next step after each pause. A fixture handles the first owner, TLS and Sentinel on the private network. The test exercises the interactive wizard independently of the Ubuntu 24.04 workstation skill. It does not test browser interaction. The guest checks both test names with strict OpenSSL certificate verification. If the wizard reports `HTTPS_PENDING`, check the certificate chain and trust store used by the guest's Python before retrying. Keep certificate verification enabled.
+- **RU** · Для `lab-test-wizard` и `lab-test-browser` нужен коммит, доступный в официальном репозитории. Запускайте каждый сценарий на отдельной чистой ВМ. Мастер в SSH останавливается перед защитой входа и перед проверкой панели. Отдельное соединение подтверждает вход администратора, а ответ JSON показывает следующий шаг. Тестовые данные владельца, TLS и Sentinel задаёт стенд. При `HTTPS_PENDING` проверьте цепочку сертификата и хранилище доверенных сертификатов Python внутри гостя. Оставьте проверку сертификатов включённой.
+- **EN** · Both `lab-test-wizard` and `lab-test-browser` need a commit available from the official repository. Start each scenario on its own clean guest. The SSH wizard pauses before hardening access and before verifying the panel. A separate connection proves administrator access. Read-only JSON checks confirm the next step. A fixture sets up the first owner, TLS and Sentinel. For `HTTPS_PENDING`, check the certificate chain and the guest Python trust store. Keep certificate verification enabled.
+- **简体中文** · `lab-test-wizard` 和 `lab-test-browser` 都需要官方仓库中可获取的提交。每个场景均使用独立的全新虚拟机。SSH 向导在加固登录和验证面板之前分别暂停。独立连接确认管理员登录，只读 JSON 检查确认下一步。测试环境配置首位所有者、TLS 和 Sentinel。如遇 `HTTPS_PENDING`，请检查证书链和虚拟机内 Python 使用的信任库。保持证书验证开启。
 
 `lab-test-postcheck` exports the migrated panel, restores its database in network-isolated PostgreSQL and checks a platform replay. Each manual recovery target needs exactly one export for the same Ubuntu and Coolify versions from another guest. On 24.04, the first replacement must reject a paired 4.7.11 export when present before restoring 4.7.10. The second installs 4.7.10 on a clean guest without a user or application, backs it up and applies the same Stable patch. It calls the recovery helper with the matching 4.7.11 version, keeps the new installation's own receipt and requests a fresh Sentinel report. This is a lab exercise. The public Make recovery targets still use the Reviewed version.
 
 The older v0.2.8 controller rejects 26.04. The 26.04 fixture takes only its reviewed 4.7.8 manifest into a temporary archive of the current controller. The 24.04 fixture first requires the stock setup check to return `ADDRESS`. A guest-only test adapter then supplies the private address. Only the interruption test terminates the real Stable worker after the container switch. The adapter never rewrites the checkout, creates synthetic installation history or changes the production address rules. A live Stable plan other than 4.7.10 → 4.7.11 stops before approval. The automatic workload is a sample HTTP file route and a separate PostgreSQL database. The [browser deployment drill](https://github.com/smisla-net/solo-vps/blob/main/reviews/2026-12-17-solo-vps-test-lab.md) used a separate application. Public DNS and ACME, independent alert delivery and provider recovery require separate evidence.
 
-**Optional browser run.** On a fresh Ubuntu 24.04 guest, use the workstation skill's actual SSH tunnel and Chromium onboarding code. The controller needs `certutil` from `libnss3-tools`, Python venv support and the Chromium runtime libraries. Leave loopback ports 18000, 6001 and 6002 free. Prepare the browser before starting the guest. Use a commit available from the official repository.
+- **RU** · Браузерный сценарий использует SSH-туннель и Chromium из навыка установки. До запуска гостя подготовьте на контроллере `certutil` из `libnss3-tools`, поддержку Python venv и библиотеки Chromium. Нужны свободные локальные порты 18000, 6001 и 6002. В примере выбран Debian 13.
+- **EN** · The browser exercise uses the setup skill’s SSH tunnel and Chromium onboarding. Before starting the guest, prepare `certutil` from `libnss3-tools`, Python venv support and Chromium runtime libraries on the controller. Leave loopback ports 18000, 6001 and 6002 free. This example selects Debian 13.
+- **简体中文** · 浏览器场景使用安装技能的 SSH 隧道和 Chromium 初始化流程。启动虚拟机前，在控制端准备 `libnss3-tools` 提供的 `certutil`、Python venv 支持和 Chromium 运行库。确保本地回环端口 18000、6001、6002 空闲。示例使用 Debian 13。
 
 ```bash
 export PLAYWRIGHT_BROWSERS_PATH="$SOLO_VPS_LAB_ROOT/chromium"
@@ -157,7 +184,7 @@ python3 -m venv "$SOLO_VPS_LAB_ROOT/skill-browser"
 py="$SOLO_VPS_LAB_ROOT/skill-browser/bin/python"
 "$py" -m pip install PyYAML playwright==1.66.0
 "$py" -m playwright install chromium --only-shell
-make lab-create LAB_UBUNTU=24.04
+make lab-create LAB_SYSTEM=13
 make lab-test-browser PYTHON="$py"
 ```
 
@@ -211,7 +238,7 @@ The existing `make validate` always checks the source QA contract. If the persis
 
 ## Why not Molecule for the first clean-target harness?
 
-The first controlled backend is intentionally smaller than Molecule: a provider-neutral SSH harness against an explicitly marked disposable Ubuntu 26.04 or 24.04 VPS. It exercises the real systemd/UFW/Docker/SSH host behavior without committing Solo VPS to a cloud provider API or local VM runtime. Molecule remains an option later if a stable VM backend materially simplifies repeated release-candidate scenarios.
+The first controlled backend is intentionally smaller than Molecule: a provider-neutral SSH harness against an explicitly marked disposable amd64 VPS running Ubuntu 26.04, Ubuntu 24.04 or Debian 13. It exercises the real systemd/UFW/Docker/SSH host behavior without committing Solo VPS to a cloud provider API or local VM runtime. Molecule remains an option later if a stable VM backend materially simplifies repeated release-candidate scenarios.
 
 ## Evidence boundary
 
@@ -257,7 +284,9 @@ Build pull request image
 
 A negative application proof should intentionally fail `Application tests`, keep publish/verify/deploy skipped, and verify that merge is blocked by the real required application check. If the build job depends on tests, remember that a dependency-skipped GitHub Actions job can be reported as a successful/skipped conclusion; `Application tests` therefore needs to be required independently rather than relying on the downstream build job to carry test failure.
 
-Keep this evidence separate from CRIT-004. Solo VPS still needs its own `fast-source` required-check proof once its upstream repository exists.
+- **RU** · Храните результаты проверки приложения отдельно от проверки Solo VPS по CRIT-004.
+- **EN** · Keep application results separate from the Solo VPS CRIT-004 checks.
+- **简体中文** · 请将应用检查结果与 Solo VPS 的 CRIT-004 检查分开保存。
 
 ## Real M3–M9 clean-target progression
 
@@ -515,7 +544,9 @@ make audit-observability-confidentiality
 
 The audit first re-runs the normal read-only runtime verifier, then compares Unix-socket reachability for the intended `solo-vps-alloy` identity and an unrelated host-local `nobody` identity. It retains **HTTP status codes only**. It must not read or print container inspect JSON, environment values, or container log response bodies. The required post-migration result is: Alloy ping `200`; unrelated directory traversal denied; unrelated ping/inspect/log probes `-1` (no HTTP response); Alloy direct access to `/var/run/docker.sock` denied; and explicitly disabled `/info`, `/images`, `/volumes`, `/secrets`, and `/exec` sections still `403` when probed through the allowed Alloy identity.
 
-CRIT-005, M22, CRIT-002, and CRIT-003 are now V3 PASS on their maintained integration paths. The standalone consumer app also has positive PR/main delivery evidence plus an intentional failing-PR CI proof, but that does not satisfy Solo VPS self-repository CI. The actionable CRIT-004 evidence gap is controlled disposable/clean Ubuntu target automation; `fast-source` hosted/required-check proof remains pending until Solo VPS has its own upstream repository. Raw owner-specific logs stay outside upstream source.
+- **RU** · Для CRIT-005, M22, CRIT-002 и CRIT-003 есть результаты V3. У приложения проверены успешная доставка и отказ на намеренно сломанном PR. Частные журналы остаются у оператора.
+- **EN** · CRIT-005, M22, CRIT-002 and CRIT-003 have V3 evidence. The sample application also passed PR and main delivery checks and rejected a deliberately failing PR. Keep raw operator logs private.
+- **简体中文** · CRIT-005、M22、CRIT-002 和 CRIT-003 具备 V3 级验证记录。示例应用还通过了 PR 与主分支的交付检查，并拒绝了故意设置失败的 PR。原始操作日志由操作员私下保管。
 ## M15 database backup/restore source checks
 
 The M15 source gate is fully offline. It does not contact Coolify, S3, or PostgreSQL:

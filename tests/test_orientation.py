@@ -104,7 +104,7 @@ class Orientation(unittest.TestCase):
     def test_no_account_or_yaml(self):
         doc = self.check(run("agent"), "OFFLINE")
         self.assertEqual(doc["layout"], "SOURCE")
-        self.assertEqual(doc["release"], "v2.1.1")
+        self.assertEqual(doc["release"], "v2.2.0")
         self.assertEqual(doc["tasks"], list(guide.TOPICS))
         self.assertEqual(doc["infrastructure"], "/etc/solo-vps/INFRA.md")
         self.assertEqual(doc, run("agent", "--json"))
@@ -201,7 +201,7 @@ class Orientation(unittest.TestCase):
                     )
                     self.assertEqual((result.returncode, result.stdout), (2, b""))
                     self.assertIn(text, result.stderr.decode())
-                    self.assertIn(b"bin/solo-vps install --fetch --tag v2.1.1 --commit SHA", result.stderr)
+                    self.assertIn(b"bin/solo-vps install --fetch --tag v2.2.0 --commit SHA", result.stderr)
                     self.assertNotIn(b"v1 checkout", result.stderr)
 
 
@@ -428,10 +428,14 @@ class Orientation(unittest.TestCase):
                         backup="UNKNOWN", containers=0, reboot_required=False, pointer_warning=True)
 
         self.assertEqual(self.offer(status())["worker"]["phase"], "FRESH")
+        release = {"ID": "ubuntu", "VERSION_ID": "24.04"}
         with patch.object(worker_target, "identity", identity), patch.object(worker_target.os, "geteuid", return_value=0), \
-                patch.object(worker_target.platform, "freedesktop_os_release", return_value={"ID": "ubuntu", "VERSION_ID": "24.04"}), \
+                patch.object(worker_target.platform, "freedesktop_os_release", return_value=release), \
                 patch.object(worker_target.platform, "machine", return_value="x86_64"), \
-                patch.object(Path, "read_text", side_effect=["a"*32, "b"*36, fixture.args["profile"]["ssh_host_key"]]):
+                patch.object(Path, "read_text", side_effect=["a"*32, "b"*36, fixture.args["profile"]["ssh_host_key"]]) as read:
+            self.assertEqual(self.offer(status())["source_reason"], "UNSUPPORTED_HOST")
+            read.assert_not_called()
+            release["VERSION_CODENAME"] = "noble"
             failed = status()
         rejected = self.offer(failed)
         self.assertEqual(rejected["source_reason"], "ACCESS_PORT")

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from scripts import rebuild_compose as compose
 from scripts import portable_init as slots, rebuild_fence as fence, rebuild_journal as ledger
-from scripts import rebuild_model as m, rebuild_panel as panel, stable_host as host
+from scripts import rebuild_model as m, rebuild_panel as panel, rebuild_sensor as sensor, stable_host as host
 from scripts.existing_common import decode, digest, require
 
 
@@ -15,7 +15,7 @@ def sensor_image(info):
     # Coolify starts the sensor by tag. Require this exact local resolution
     # before the import and again just before asking it to start the service.
     expected = info["platform"]["images"]["coolify-sentinel"]
-    tag = "docker.io/coollabsio/sentinel:1.1.5"
+    tag = "docker.io/coollabsio/sentinel:" + sensor.version(info["platform"])
     require(host.docker("image", "inspect", "-f", "{{.Id}}", tag) == expected, "SENTINEL_DRIFT")
 
 
@@ -49,8 +49,8 @@ def start_sensor(book, info):
     before = running_sensor(info)
     book.advance("BINDING_SENSOR", sensor_before=before)
     require(running_sensor(info) == before, "CHECK_SENSOR")
-    panel.php(SENSOR_PROFILE + r"""
-App\Actions\Server\StartSentinel::run($server, true, '1.1.5');""")
+    sensor_image(info)
+    panel.php(SENSOR_PROFILE + "\n" + sensor.START[sensor.version(info["platform"])])
 
 
 def empty(book, info):
@@ -64,8 +64,7 @@ def empty(book, info):
     require(base["version"] == m.VERSION and panel.images() == info["platform"], "IMAGE_DRIFT")
     require(host.private(host.MARKER, 0) == host.marker(book.session["admin"], m.VERSION), "MARKER_DRIFT")
     components = host.components(book.session, base)
-    require(components["sentinel"] == "1.1.5"
-            and components["agent_id"] == info["platform"]["images"]["coolify-sentinel"], "SENTINEL_PROFILE")
+    sensor.match(components, info["platform"])
     sensor_preflight(info)
     panel.container()
     panel.panel_tls(book.session["domain"])
@@ -94,6 +93,7 @@ def isolated(book):
 
 def isolation(book, request):
     info = m.validate_report(request["info"])
+    m.distinct(info["source"], book.identity)
     archive = request["sha256"]
     require(m.HEX.fullmatch(archive), "ARCHIVE_MISMATCH")
     key = request.get("key")
@@ -157,6 +157,7 @@ def restore_plan(book, request):
     plan = book.log["plan"]
     require(request["sha256"] == plan["archive"] and m.fingerprint(info) == plan["generation"]
             and ledger.code() == plan["code"], "DIFFERENT_RECOVERY")
+    m.distinct(info["source"], book.identity)
     isolated(book)
     if book.phase == "ISOLATED":
         require(empty(book, info) == plan["target"], "TARGET_CHANGED")
@@ -423,6 +424,7 @@ def sensor_witness(book, info):
 
 def verify_sensor(book, info):
     before = sensor_witness(book, info)
+    sensor.verify(before[0], info["platform"], book.session["domain"])
     host.check_queue(before[1])
     # A dump from a machine with a fast clock must not count as a fresh report.
     detail = book.log["detail"]

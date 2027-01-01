@@ -24,6 +24,10 @@ class CommunityPolicyTests(unittest.TestCase):
             "LICENSE",
             "LICENSES/Apache-2.0.txt",
             "docs/license-choice.md",
+            "docs/license-choice.zh.md",
+            "docs/license-choice.ru.md",
+            "docs-ui/COSS-LICENSE",
+            "LICENSES/Solo-VPS-grant.md",
             "docs/index.md",
             "docs/architecture.md",
             "docs/dependency-hygiene.md",
@@ -84,9 +88,31 @@ class CommunityPolicyTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             validate_community_policy(root)
 
-    def test_personal_use_limit_is_required(self) -> None:
+    def test_both_copies_must_preserve_standard_apache_terms(self) -> None:
         root = self.make_fixture()
-        self.mutate(root, "LICENSE", "personal, noncommercial use", "any use")
+        for path in ("LICENSE", "LICENSES/Apache-2.0.txt"):
+            self.mutate(root, path, "January 2004", "January 2005")
+        with self.assertRaisesRegex(ContractError, "canonical"):
+            validate_community_policy(root)
+
+    def test_grant_and_third_party_notices_are_preserved(self) -> None:
+        for path in ("LICENSES/Solo-VPS-grant.md", "docs-ui/COSS-LICENSE"):
+            with self.subTest(path=path):
+                root = self.make_fixture()
+                (root / path).write_text("replaced", encoding="utf-8")
+                with self.assertRaisesRegex(ContractError, "notice"):
+                    validate_community_policy(root)
+
+    def test_localized_license_guidance_preserves_effective_date(self) -> None:
+        for suffix in ("", ".ru", ".zh"):
+            root = self.make_fixture()
+            self.mutate(root, f"docs/license-choice{suffix}.md", "2027-01-01", "2026-01-01")
+            with self.assertRaises(ContractError):
+                validate_community_policy(root)
+
+    def test_redistribution_must_not_gain_a_private_only_restriction(self) -> None:
+        root = self.make_fixture()
+        self.mutate(root, "LICENSE", "Grant of Copyright License", "Only noncommercial use")
         with self.assertRaises(ContractError):
             validate_community_policy(root)
 

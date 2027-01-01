@@ -23,6 +23,60 @@ STAGES = ("setup", "apply", "secure", "platform")
 HEX = re.compile("[0-9a-f]{32}")
 CHECKS = ("OK", "DNS_PENDING", "HTTPS_PENDING", "CHECK_VERIFY_SSH",
           "CHECK_VERIFY_COOLIFY", "CHECK_VERIFY", "CHECK_AUDIT")
+UBUNTU = {"24.04": "noble", "26.04": "resolute"}
+DEBIAN = {"schema": "solo-vps.system.v1", "distribution": "debian", "version": "13",
+          "codename": "trixie", "architecture": "amd64"}
+
+
+def debian_amd64():
+    # A 64-bit kernel can still be running an i386 userspace.
+    try:
+        result = subprocess.run(["/usr/bin/dpkg", "--print-architecture"], check=True,
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=10,
+                                env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.stdout == b"amd64\n"
+
+
+def target_system(info, machine):
+    """Bind the actual guest. Keep the original Ubuntu identity bytes."""
+    distro, version, codename = (info.get(k) for k in ("ID", "VERSION_ID", "VERSION_CODENAME"))
+    if (distro == "ubuntu" and version in UBUNTU and UBUNTU[version] == codename
+            and machine in ("x86_64", "aarch64")):
+        return {"ubuntu": version}
+    if (distro, version, codename, machine) == ("debian", "13", "trixie", "x86_64") and debian_amd64():
+        return {"system": dict(DEBIAN)}
+    return None
+
+
+def recorded_system(identity):
+    """Never silently choose between two conflicting OS records."""
+    fields = {key: identity[key] for key in ("ubuntu", "system") if key in identity}
+    if fields == {"system": DEBIAN} or any(fields == {"ubuntu": v} for v in UBUNTU):
+        return fields
+    return None
+
+
+def amd64_profile(identity):
+    """Canonical profile for a recorded identity, after a native amd64 check."""
+    record = recorded_system(identity)
+    if record is None:
+        return None
+    if "ubuntu" in record:
+        return "ubuntu-" + record["ubuntu"] + "-amd64"
+    return "debian-13-amd64"
+
+
+def stable_system(session, info, machine):
+    target = target_system(info, machine)
+    if "recovery" in session:
+        # A transient origin check uses True. An installed recovery carries the plan id.
+        marker = session["recovery"]
+        if marker is not True and not (isinstance(marker, str) and re.fullmatch("[a-f0-9]{64}", marker)):
+            return False
+    return (machine == "x86_64" and target is not None and ("ubuntu" not in target or debian_amd64())
+            and target == recorded_system(session["identity"]))
 
 
 class PendingInstall(guard.GuardBusy):

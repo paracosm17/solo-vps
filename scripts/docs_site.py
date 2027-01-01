@@ -4,13 +4,44 @@ import argparse
 import hashlib
 import re
 from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import urljoin
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree
 
 
 ROOT = "https://docs.solo-vps.smisla.net/"
+GUIDES = {"describedby": ("application/json", "solo-vps.json"), "help": ("text/plain", "llms.txt")}
+
+
+class GuideLinks(HTMLParser):
+    """Resolve both discovery links as a client opening a nested article would."""
+
+    def __init__(self, url):
+        super().__init__()
+        self.url = url
+        self.found = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "base":
+            raise ValueError(f"AGENT_BASE_URL {self.url}")
+        if tag != "link":
+            return
+        # Browsers keep the first occurrence, dict(attrs) would keep the last.
+        fields = [key for key, _ in attrs if key in {"href", "type", "rel"}]
+        if len(set(fields)) != len(fields):
+            raise ValueError(f"AGENT_LINK_AMBIGUOUS {self.url}")
+        values = dict(attrs)
+        for rel in (values.get("rel") or "").lower().split():
+            if rel not in GUIDES:
+                continue
+            mime, path = GUIDES[rel]
+            if (rel in self.found or values.get("type") != mime or
+                    urljoin(self.url, values.get("href") or "") != ROOT + path):
+                raise ValueError(f"AGENT_LINK_INVALID {self.url} {rel}")
+            self.found.add(rel)
 
 
 class DirectOnly(HTTPRedirectHandler):
@@ -48,6 +79,17 @@ def build(site: Path, revision=None, live=False) -> None:
     expected = {"index.html", "en/index.html", "ru/index.html", "zh/index.html", "quick-start/index.html"}
     if not expected <= paths or not (site / "search/search_index.json").is_file():
         raise ValueError("Incomplete documentation build")
+    # Older immutable releases may have neither guide. Their entire file set is
+    # still checked against revision.txt and the live bytes below.
+    guides = [site / name for _, name in GUIDES.values()]
+    discovery = not live or any(file.exists() for file in guides)
+    if discovery:
+        source = Path(__file__).resolve().parents[1] / "docs"
+        for file in guides:
+            if not file.is_file() or file.is_symlink() or not file.stat().st_size:
+                raise ValueError(f"AGENT_FILE_MISSING {file.name}")
+            if not live and file.read_bytes() != (source / file.name).read_bytes():
+                raise ValueError(f"AGENT_FILE_CHANGED {file.name}")
     sitemap = ElementTree.parse(site / "sitemap.xml")
     urls = {node.text for node in sitemap.findall(".//{*}loc")}
     languages = {"ru": "Документация Solo VPS", "en": "Solo VPS documentation", "zh": "Solo VPS 文档"}
@@ -58,6 +100,12 @@ def build(site: Path, revision=None, live=False) -> None:
         url = ROOT + path.removesuffix("index.html")
         if url not in urls or f'<link rel="canonical" href="{url}">' not in page:
             raise ValueError(f"Wrong public origin or missing sitemap entry for {path}")
+        if discovery:
+            links = GuideLinks(url)
+            links.feed(page.partition("</head>")[0])
+            links.close()
+            if links.found != GUIDES.keys():
+                raise ValueError(f"AGENT_LINK_MISSING {url}")
         lang = "ru" if path == "index.html" else path.partition("/")[0]
         lang = lang if lang in languages else "en"
         if f'<html lang="{lang}">' not in page or 'href="https://smisla.net/"' not in page:

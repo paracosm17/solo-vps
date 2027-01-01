@@ -19,7 +19,7 @@ def bind():
     data = json.loads(PROFILE.read_bytes())
     for node in p.NODES:
         role = "prod" if node == "prod" else "ingress"
-        need(data[role] == credentials(node), "unexpected profile")
+        need(data[role] == credentials(node, data["schema"]), "unexpected profile")
         p.login(node)
 
 

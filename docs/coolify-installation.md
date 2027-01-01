@@ -1,6 +1,6 @@
 # Install and access Coolify
 
-Follow [Quick Start](quick-start.md) for the complete installation, from a clean Ubuntu VPS through the first HTTPS login. This page explains the Coolify stage, how to check it, and what to do if it stops partway.
+Follow [Quick Start](quick-start.md) for the complete installation, from a clean Ubuntu 24.04, Ubuntu 26.04 or Debian 13 VPS through the first HTTPS login. This page explains the Coolify stage, how to check it, and what to do if it stops partway.
 
 ## Prepare the host
 

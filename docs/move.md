@@ -1,12 +1,12 @@
 # Prepare for a move
 
-Before releasing the original VPS, check that every application database, uploaded file and mounted directory can be recovered elsewhere. Leave the original host running while you inventory copies and try an isolated move using the same Ubuntu LTS, Coolify version and Solo VPS revision.
+Before releasing the original VPS, check that every application database, uploaded file and mounted directory can be recovered elsewhere. Leave the original host running while you inventory copies and try an isolated move using the same OS release, Coolify version and Solo VPS revision.
 
-The v2.1.1 move planner checks a local inventory and the recovery kit. Declare every resource you need before using the report to plan a rehearsal. If the original VPS is already lost, follow the [lost-VPS recovery guide](disaster-recovery.md).
+The v2.2.0 move planner checks a local inventory and the recovery kit. Declare every resource you need before using the report to plan a rehearsal. If the original VPS is already lost, follow the [lost-VPS recovery guide](disaster-recovery.md).
 
 ## 1. Describe the applications
 
-On the **Linux workstation or WSL**, open the reviewed v2.1.1 checkout with system Python 3.11+ and PyYAML. Use your regular account. No registration or connection to a VPS is required.
+On the **Linux workstation or WSL**, open the reviewed v2.2.0 checkout with system Python 3.11+ and PyYAML. Use your regular account. No registration or connection to a VPS is required.
 
 ```bash
 bin/solo-vps move --init
@@ -14,6 +14,8 @@ bin/solo-vps move
 ```
 
 Enter the source versions, the exact tag or full lowercase Git commit used for the kit, and the maximum acceptable backup age in hours (1–8760, default 24). For each app name its PostgreSQL databases and persistent volumes or bind mounts. Use a comma-separated list or explicitly enter `-` for none. Use the same alias for a shared resource. For example, enter `blog`, `db`, `uploads` and finish with Enter. Up to 100 applications, unique databases and volumes combined are supported.
+
+For Debian enter `13`. The wizard writes `version = 2` and `system = "debian-13-amd64"` to the TOML inventory. Version 2 also supports `ubuntu-24.04-amd64` and `ubuntu-26.04-amd64`. Version 1 uses only the `ubuntu` field. Never set both fields.
 
 Use aliases safe to display in the report. Start with a lowercase Latin letter and use up to 32 lowercase letters, digits, underscores or hyphens. Keep all credentials, private names, bucket paths and URLs out of this file and the transcript.
 
@@ -83,11 +85,11 @@ Omit `--brief` to see each file check alongside the restore evidence. A resource
 
 Run `bin/solo-vps move --plan` on the workstation. The same `--inventory`, `--kit` and repeated `--check-copy` options apply. Use `--json` for ordered `steps`. Keep this report private because it contains resource aliases.
 
-Exit 2 lists repairs only for a readable inventory. At exit 0 isolate a replacement from production, including SSH, mail, callbacks and jobs. Use the indicated source revision, Ubuntu and Coolify. Stage files separately, recover the panel, then restore each shared database and volume once. Check every listed application against its dependencies and a known row, file and HTTPS endpoint. The plan never transfers data or approves DNS changes. Keep the source intact.
+Exit 2 lists repairs only for a readable inventory. At exit 0 isolate a replacement from production, including SSH, mail, callbacks and jobs. Use the indicated source revision, OS version and Coolify. Stage files separately, recover the panel, then restore each shared database and volume once. Check every listed application against its dependencies and a known row, file and HTTPS endpoint. The plan never transfers data or approves DNS changes. Keep the source intact.
 
 ## Recover management after a cold move
 
-**Experimental in v2.1.1 on Ubuntu 24.04 amd64.** Use this only if Coolify Stable 4.7.11 works on the new VPS, `/var/lib/solo-vps` is missing and the old VPS is offline. The wizard installed 4.7.10 before the original Stable update. Keep the same panel domain and administrator. For an empty replacement see [disaster recovery](disaster-recovery.md).
+**Experimental in v2.2.0 on Ubuntu 26.04, Ubuntu 24.04 or Debian 13 on amd64.** Use this only if Coolify Stable 4.7.11 works on the new VPS, `/var/lib/solo-vps` is missing and the old VPS is offline. The wizard installed 4.7.10 before the original Stable update. Keep the same panel domain and administrator. For an empty replacement see [disaster recovery](disaster-recovery.md).
 
 `recover-management` restores management metadata only. It leaves Docker, workloads, networks, secrets, DNS and Tunnel unchanged. Do not rerun setup. Pause deployments and all other writers. Verify independent console access, a recent snapshot and off-host workload backups. Record application and data checks to repeat afterwards.
 
@@ -96,7 +98,7 @@ Exit 2 lists repairs only for a readable inventory. At exit 0 isolate a replacem
 - Authenticate the original backup first. Inspect **every entry**, including hidden files, under the archived `/var/lib/solo-vps/operation-guard`. Expect `setup.json` and `stable.json`. Only `setup.log` and `.reservation.json.lock` may also be present. Stop if anything else appears. Never filter out a conflicting record to make a check pass. The two records alone cannot authenticate the backup.
 - Once the inventory matches, transfer **only the original `setup.json` and `stable.json`** over a trusted private connection. Keep them outside the active guard in a separate, root-owned `/root/solo-vps-evidence` directory (`0700`) as root-owned files (`0600`). Leave the log and old lock in the backup. The records contain private host details. Keep them out of chats and repositories.
 - Preserve the administrator's original registration under `~/.local/share/solo-vps/state/cli`. Check the current `config/config.yml`, `config/hosts.yml` and Ansible tools under the same data root. Both files must identify the new host and administrator. Check key login at `127.0.0.1:22` and `sudo -n true`. Never restore the old machine identity, installation ID, private host keys or SSH pin as the new host's identity.
-- Run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in the provider console. Set Bash variable `FINGERPRINT` to the confirmed fingerprint including `SHA256:`. Set `COMMIT` to the full [release commit](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1) and `NEW_IP` to the new VPS's locally assigned public IPv4.
+- Run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in the provider console. Set Bash variable `FINGERPRINT` to the confirmed fingerprint including `SHA256:`. Set `COMMIT` to the full [release commit](https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0) and `NEW_IP` to the new VPS's locally assigned public IPv4.
 
 ### 2. Register the new controller
 
@@ -109,14 +111,14 @@ Set `umask 077` before cloning. Recovery rejects group-writable files and direct
 ```bash
 umask 077
 export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/state-recovered"
-src="$HOME/solo-vps-controller-2.1.1"
-root_src=/root/solo-vps-management-2.1.1
+src="$HOME/solo-vps-controller-2.2.0"
+root_src=/root/solo-vps-management-2.2.0
 repo=https://github.com/smisla-net/solo-vps.git
-git clone --depth 1 --branch v2.1.1 "$repo" "$src"
-sudo git clone --depth 1 --branch v2.1.1 "$repo" "$root_src"
+git clone --depth 1 --branch v2.2.0 "$repo" "$src"
+sudo git clone --depth 1 --branch v2.2.0 "$repo" "$root_src"
 test "$(git -C "$src" rev-parse HEAD)" = "$COMMIT" &&
   test "$(sudo git -C "$root_src" rev-parse HEAD)" = "$COMMIT" &&
-  "$src/bin/solo-vps" register --source "$src" --tag v2.1.1 --commit "$COMMIT" \
+  "$src/bin/solo-vps" register --source "$src" --tag v2.2.0 --commit "$COMMIT" \
     --host-public-key /etc/ssh/ssh_host_ed25519_key.pub \
     --confirm-host-key "$FINGERPRINT" --connect-host 127.0.0.1 --connect-port 22
 ```

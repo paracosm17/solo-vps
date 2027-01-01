@@ -16,8 +16,11 @@ def state(node="edge"):
     return p.lab.owned(p.work(node)) / "solo-worker"
 
 
-def init(alias="apps", *, node="edge"):
+def init(alias="apps", *, node="edge", system=None):
     need((node, alias) in (("edge", "apps"), ("edge", "replacement"), ("extra", "future")), "alias")
+    if system is not None:
+        from scripts import worker_model
+        need(system in worker_model.SYSTEMS, "unreviewed guest")
     p.pin(node)
     local, peer, cluster = (("192.168.246.1", "192.168.246.2", "green") if node == "extra"
                             else ("192.168.247.1", "192.168.247.2", "blue"))
@@ -40,12 +43,18 @@ def init(alias="apps", *, node="edge"):
                 ip=local, peer=peer, interface=route["dev"], port=2222,
                 admin_key=pub("admin"), human_key=pub("human"), panel_key=pub("deployment"),
                 ssh_host_key=" ".join(pin.split()[1:3]))
+    if system is not None:
+        spec.update(schema=worker_model.PROFILE, system=system)
     (state(node) / "worker.json").write_text(json.dumps(spec))
     print("PASS dedicated profile")
 
 
+def playbook():
+    return os.environ.get("ANSIBLE_PLAYBOOK", str(p.HOME.parent / "tools/bin/ansible-playbook"))
+
+
 def call(action, *args, code=0, node="edge"):
-    env = dict(os.environ, ANSIBLE_PLAYBOOK=str(p.HOME.parent / "tools/bin/ansible-playbook"))
+    env = dict(os.environ, ANSIBLE_PLAYBOOK=playbook())
     proc = subprocess.run([p.ROOT / "bin/solo-vps", "worker", action, "--state", state(node), "--lab", *args],
                           capture_output=True, env=env, timeout=2700)
     if not proc.stdout:

@@ -6,7 +6,7 @@ Coolify 或 Grafana 无法访问时，可以在当前 Linux 控制端的代码�
 
 ## 查找下一步操作
 
-必要时先[注册安装](../command-reference.md#register)，然后在控制端的 v2.1.1 代码目录中运行：
+必要时先[注册安装](../command-reference.md#register)，然后在控制端的 v2.2.0 代码目录中运行：
 
 ```bash
 bin/solo-vps next
@@ -28,7 +28,7 @@ Stable 补丁验证通过时，`reason_code` 为 `OK`，`channel` 为 `stable`�
 export SOLO_VPS_STATE_DIR="$HOME/.local/share/solo-vps/state-recovered"
 ```
 
-在 Ubuntu 24.04 amd64 的引导安装中，命令会核对受保护的 Stable 记录、安装历史、清单文件、标记和正在使用的 Coolify 镜像，包括摘要和 ID，同时也验证 Traefik 和 Sentinel 的镜像及健康状态。出现 `VERSION_DRIFT` 时，请对比镜像和标记。出现 `CHECKS_INCOMPLETE` 时，请检查容器健康状态。还有操作未完成时，请先查看[已记录的阶段](updates.md)。安全审计使用 `make audit`。
+在 Ubuntu 24.04、Ubuntu 26.04 或 Debian 13（amd64） 的引导安装中，命令会核对受保护的 Stable 记录、安装历史、清单文件、标记和正在使用的 Coolify 镜像，包括摘要和 ID，同时也验证 Traefik 和 Sentinel 的镜像及健康状态。出现 `VERSION_DRIFT` 时，请对比镜像和标记。出现 `CHECKS_INCOMPLETE` 时，请检查容器健康状态。还有操作未完成时，请先查看[已记录的阶段](updates.md)。安全审计使用 `make audit`。
 
 ## 查找容器并查看近期日志
 

@@ -8,11 +8,18 @@
       ansible.builtin.assert:
         that:
           - ansible_play_hosts_all | length == 1
-          - ansible_facts.distribution == 'Ubuntu'
-          - ansible_facts.distribution_version == '24.04'
+          - ansible_facts | solo_vps_distribution(solo_vps_ubuntu_releases) in ['ubuntu', 'debian']
           - ansible_facts.architecture == 'x86_64'
+          - ansible_facts.userspace_architecture == 'x86_64'
           - solo_vps_ingress_stage | default('') in ['prepare', 'secure']
           - solo_vps_ingress_confirm | default('') == 'I_VERIFIED_DEDICATED_INGRESS_AND_CONSOLE'
+    - name: Confirm the native package architecture before claiming an ingress
+      ansible.builtin.command:
+        argv: [/usr/bin/dpkg, --print-architecture]
+      register: solo_vps_ingress_arch
+      failed_when: solo_vps_ingress_arch.rc != 0 or solo_vps_ingress_arch.stdout != 'amd64'
+      changed_when: false
+      check_mode: false
     - name: Claim the standalone host until all changes finish
       ansible.builtin.import_role:
         name: operation_guard

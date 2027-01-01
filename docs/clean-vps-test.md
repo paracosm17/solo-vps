@@ -1,10 +1,14 @@
-# Clean Ubuntu VPS test runbook
+# Clean VPS test runbook
 
-> **Maintainer evidence runbook:** this document intentionally exposes lower-level onboarding/bootstrap/handoff targets so release testing can prove each boundary independently. First-time users should follow the five-command README lifecycle (`setup -> apply -> secure -> platform -> verify`) instead.
+**RU** · В 2.2.0 проверяйте Ubuntu 26.04 LTS, Ubuntu 24.04 LTS и Debian 13 на отдельных чистых машинах amd64. Проверьте доступ к консоли провайдера. Мастер `make setup` изменяет машину. Для ручной установки сверьте версию в `make doctor` до подготовки сервера. Для первой установки воспользуйтесь [руководством](setup.ru.md).
 
-This is the operator runbook for a disposable Solo VPS integration pass. Use a **fresh Ubuntu 26.04 LTS VPS** for the primary test or Ubuntu 24.04 LTS for the compatibility run, with provider console/rescue access. The goal is evidence and bug discovery, not production rollout.
+**EN** · Test Ubuntu 26.04 LTS, Ubuntu 24.04 LTS and Debian 13 on separate clean amd64 machines for 2.2.0. Confirm access to the provider console. The `make setup` wizard changes the host. For manual installation check the OS with `make doctor` before bootstrap. For a first installation see the [setup guide](setup.md).
 
-Use a source checkout that includes Ubuntu 26.04 support. Published Solo VPS v0.2.8 rejects Ubuntu 26.04 during preflight and is suitable only for the Ubuntu 24.04 compatibility run.
+**简体中文** · 测试 2.2.0 时，请分别在全新 amd64 主机上验证 Ubuntu 26.04 LTS、Ubuntu 24.04 LTS 和 Debian 13。请确认可以使用服务商控制台。`make setup` 向导会修改主机。手动安装时，请先运行 `make doctor` 核对系统版本，再开始基础配置。首次安装请参阅[安装指南](setup.zh.md)。
+
+Use this integration pass to collect evidence on a disposable VPS. Keep production hosts outside the test.
+
+Check each release against its own support matrix. Earlier packages may reject newer systems.
 
 Do not reuse a VPS that already contains Docker/Coolify/application data for this first pass.
 
@@ -24,7 +28,7 @@ Useful non-secret evidence includes Ansible task names/errors, `make doctor` out
 
 ## Phase 0 — First-run setup from a fresh root shell
 
-The default guided flow starts with a fresh Ubuntu 26.04 LTS server and an initial `root` shell. Running the Solo VPS checkout on that same VPS is supported for this test. A separate controller remains supported, but it is not required for the standard path below. Use Ubuntu 24.04 when checking compatibility with published v0.2.8.
+Start from an initial `root` shell on the test server. You can also use a separate controller.
 
 ### 0.1. Put the source on the machine and install GNU Make
 
@@ -48,7 +52,7 @@ Run:
 make setup
 ```
 
-`make setup` is local and mutating. On Ubuntu 26.04 and Ubuntu 24.04 it performs these standard first-run actions:
+`make setup` is local and mutating. On each supported distribution it performs these first-run actions:
 
 1. `apt-get update`;
 2. installs `python3`, `python3-yaml`, `python3-venv`, `openssh-client`, and `ca-certificates`;
@@ -167,7 +171,7 @@ root privilege                      direct-root
 
 Do not run `make bootstrap` until `make doctor` passes.
 
-For a separate Ubuntu 24.04 compatibility run, this line should report `24.04 LTS`.
+On the other profiles, check for Ubuntu 24.04 or Debian 13 and the matching codename before continuing.
 
 ### Updating the source checkout during the bug-fix loop
 
@@ -492,7 +496,7 @@ Command:
 Exact failed Ansible task / error:
 Expected behavior:
 Actual behavior:
-Target Ubuntu release/version:
+Target OS / version / architecture:
 Architecture (amd64/arm64):
 Initial bootstrap SSH user:
 Managed admin user:
@@ -512,7 +516,7 @@ Never include private keys or generated `.env` values in the report.
 The first integration cycle is successful when:
 
 ```text
-fresh Ubuntu 26.04 (or Ubuntu 24.04 compatibility run)
+fresh amd64 VPS running Ubuntu 26.04, Ubuntu 24.04 or Debian 13
 → doctor
 → bootstrap
 → verify/audit

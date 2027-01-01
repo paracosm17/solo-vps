@@ -26,6 +26,7 @@ def create_app(destination: Path, *, root: Path = ROOT) -> Path:
         )},
         "LICENSE": "LICENSE",
         "LICENSES/Apache-2.0.txt": "LICENSES/Apache-2.0.txt",
+        "LICENSES/Solo-VPS-grant.md": "LICENSES/Solo-VPS-grant.md",
         "templates/github-actions/app-README.md": "README.md",
         "templates/github-actions/app-gitignore": ".gitignore",
         "templates/github-actions/hello-app-ci.yml": ".github/workflows/app.yml",
@@ -50,6 +51,7 @@ def create_app(destination: Path, *, root: Path = ROOT) -> Path:
         dockerfile.write_text(base.replace(anchor, anchor +
             "COPY --chmod=0444 LICENSE /app/LICENSE\n"
             "COPY --chmod=0444 LICENSES/Apache-2.0.txt /app/LICENSES/Apache-2.0.txt\n"
+            "COPY --chmod=0444 LICENSES/Solo-VPS-grant.md /app/LICENSES/Solo-VPS-grant.md\n"
             # BuildKit can also apply 0444 to a newly created destination directory.
             "RUN chmod 0755 /app/LICENSES\n"), encoding="utf-8")
         workflow = staging / ".github/workflows/app.yml"

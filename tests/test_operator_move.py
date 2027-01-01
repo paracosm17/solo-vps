@@ -67,7 +67,7 @@ class MoveTests(unittest.TestCase):
         self.inventory.write_text(text)
         self.inventory.chmod(0o600)
 
-    def invoke(self, *args, code=2, as_json=True):
+    def invoke(self, *args, code=2, as_json=True, version=1):
         cmd = [str(ROOT / "bin/solo-vps"), "move", *args]
         if as_json:
             cmd.append("--json")
@@ -81,7 +81,7 @@ class MoveTests(unittest.TestCase):
             return run.stdout
         self.assertEqual(len(run.stdout.splitlines()), 1)
         doc = json.loads(run.stdout)
-        self.assertEqual(doc["schema"], "solo-vps.move.v1")
+        self.assertEqual(doc["schema"], f"solo-vps.move.v{version}")
         self.assertEqual(doc["exit_code"], code)
         self.assertEqual(doc["request_ok"], code == 0)
         self.assertIs(doc["cutover_ready"], False)
@@ -253,6 +253,46 @@ class MoveTests(unittest.TestCase):
         self.assertLess(len(json.dumps(doc, separators=(",", ":"))), 2048)
         self.assertIn("Keep the original VPS", self.invoke(code=0, as_json=False))
         self.assertEqual(before, snapshot())
+
+    def test_explicit_native_system_and_private_issue(self):
+        self.generate(["13", "4.7.10", "a" * 40, "", "blog", "-", "-", "n"])
+        spec = tomllib.loads(self.inventory.read_text())
+        self.assertEqual((spec["version"], spec["system"]), (2, "debian-13-amd64"))
+        self.assertNotIn("ubuntu", spec)
+        data = dict(self.doc, version=2)
+        del data["ubuntu"]
+        for system, label in move.SYSTEMS.items():
+            spec = dict(data, system=system)
+            doc = move.report(spec, self.kit, now=self.now)
+            self.assertTrue(doc["request_ok"])
+            self.assertIn(label, move.rehearsal(spec, doc)[0]["instruction"])
+            self.assertIn(label, move.render(doc))
+            self.assertNotIn("system", move.brief_report(doc))
+        for change in (dict(system="debian-12-amd64"), dict(ubuntu="24.04", system="debian-13-amd64"),
+                       dict(version=True, ubuntu="24.04"), dict(version=1, system="ubuntu-26.04-amd64"), {}):
+            with self.assertRaises(move.InventoryError):
+                move.report(dict(data, **change), self.kit)
+        self.save(self.text.replace("version = 1", "version = 2").replace('ubuntu = "24.04"',
+                                                                          'system = "debian-13-amd64"'))
+        self.assertEqual(self.invoke("--plan", code=0, version=2)["system"], "debian-13-amd64")
+        issue = self.invoke("--issue", code=0, as_json=False)
+        self.assertIn("REHEARSAL_CANDIDATE", issue)
+        self.assertNotIn("debian", issue)
+
+    def test_v2_inventory_keeps_a_v1_brief_on_success_and_refusal(self):
+        source = self.text.replace("version = 1", "version = 2").replace(
+            'ubuntu = "24.04"', 'system = "debian-13-amd64"')
+        for data, code in ((source, 0), (source.split("[volume.uploads]")[0], 2)):
+            with self.subTest(code=code):
+                self.save(data)
+                full = self.invoke(code=code, version=2)
+                brief = self.invoke("--brief", code=code)
+                self.assertEqual(full["system"], "debian-13-amd64")
+                for field in ("resources", "system", "ubuntu", "coolify", "max_age_hours"):
+                    self.assertNotIn(field, brief)
+                for field in ("reason_code", "first_blocker", "blocked_count", "resource_count", "next_action"):
+                    self.assertEqual(brief[field], full[field])
+                self.assertEqual(brief["reason_code"], "MISSING_COPY" if code else "REHEARSAL_CANDIDATE")
 
     def test_init_private_shared_dependencies_and_empty_defaults(self):
         self.generate(["26.04", "4.7.10", "a" * 40, "", "bad.path", "blog", "db", "uploads", "y",

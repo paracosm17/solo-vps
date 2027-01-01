@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Run the provider-neutral CRIT-004 clean Ubuntu target proof.
+"""Run the provider-neutral CRIT-004 clean amd64 target proof.
 
 This maintainer-only harness never creates or destroys provider resources. It
-requires an explicitly marked fresh Ubuntu 24.04 or 26.04 target, keeps all generated
+requires an explicitly marked fresh Ubuntu 24.04, Ubuntu 26.04 or Debian 13 target, keeps all generated
 keys/config in a temporary controller directory, runs the critical host flow,
 and writes only a sanitized machine-readable evidence summary outside the
 source checkout.
@@ -31,9 +31,13 @@ import yaml
 CONFIRMATION = "I_HAVE_REVIEWED_THE_DISPOSABLE_CLEAN_TARGET"
 PROVIDER_RECOVERY_CONFIRMATION = "I_HAVE_VERIFIED_DISPOSABLE_PROVIDER_RECOVERY"
 MARKER_PATH = "/root/.solo-vps-disposable-clean-target"
-SUPPORTED_UBUNTU_RELEASES = {
-    "24.04": ("noble", "Ubuntu 24.04 LTS"),
-    "26.04": ("resolute", "Ubuntu 26.04 LTS"),
+LAB_GUEST = "192.168.247.2"
+TCG_TIMEOUT_SCALE = 5
+TCG_ANSIBLE_TIMEOUT = 60
+SUPPORTED_SYSTEMS = {
+    ("ubuntu", "24.04", "noble"): "Ubuntu 24.04 LTS",
+    ("ubuntu", "26.04", "resolute"): "Ubuntu 26.04 LTS",
+    ("debian", "13", "trixie"): "Debian 13",
 }
 ID_RE = re.compile(r"^[A-Za-z0-9._-]{12,128}$")
 FINGERPRINT_RE = re.compile(r"^SHA256:[A-Za-z0-9+/]{20,}={0,2}$")
@@ -70,6 +74,10 @@ def now_utc() -> str:
 
 
 def validate_inputs(args: argparse.Namespace) -> None:
+    if getattr(args, "tcg_lab", False) and (
+        args.target != LAB_GUEST or not re.fullmatch("svlab-[a-f0-9]{16}", args.target_id)
+    ):
+        raise ProofError("The emulation profile is restricted to the private single-guest lab")
     if args.confirm != CONFIRMATION:
         raise ProofError("explicit disposable-target confirmation is required")
     if args.provider_recovery_confirm != PROVIDER_RECOVERY_CONFIRMATION:
@@ -81,10 +89,9 @@ def validate_inputs(args: argparse.Namespace) -> None:
     identity = args.bootstrap_identity.expanduser().resolve()
     if not identity.is_file() or identity.is_symlink():
         raise ProofError("bootstrap identity must be an existing regular private-key file")
-    if args.bootstrap_user.strip() != args.bootstrap_user or not args.bootstrap_user:
-        raise ProofError("bootstrap user must be a non-empty SSH account name")
-    if args.admin_user.strip() != args.admin_user or not args.admin_user:
-        raise ProofError("admin user must be a non-empty SSH account name")
+    for account in (args.bootstrap_user, args.admin_user):
+        if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9._-]{0,31}", account):
+            raise ProofError("expected an SSH account name")
 
 
 def resolve_ips(host: str) -> set[ipaddress._BaseAddress]:
@@ -260,6 +267,13 @@ def ssh_command(identity: Path, known_hosts: Path, user: str, target: str, remot
     ]
 
 
+def system_label(facts: dict[str, str]) -> str:
+    profile = (facts.get("OS_ID"), facts.get("OS_VERSION"), facts.get("OS_CODENAME"))
+    if profile not in SUPPORTED_SYSTEMS or (facts.get("ARCH"), facts.get("DPKG_ARCH")) != ("x86_64", "amd64"):
+        raise ProofError("expected native amd64 Ubuntu 24.04 (noble), Ubuntu 26.04 (resolute) or Debian 13 (trixie)")
+    return SUPPORTED_SYSTEMS[profile]
+
+
 def remote_clean_preflight(args: argparse.Namespace, known_hosts: Path) -> dict[str, str]:
     marker = MARKER_PATH
     admin = args.admin_user
@@ -273,24 +287,39 @@ else
 fi
 . /etc/os-release
 printf 'OS_ID=%s\\nOS_VERSION=%s\\nOS_CODENAME=%s\\n' "$ID" "$VERSION_ID" "${{VERSION_CODENAME:-}}"
-printf 'ARCH=%s\\n' "$(uname -m)"
+printf 'ARCH=%s\\nDPKG_ARCH=%s\\n' "$(uname -m)" "$(dpkg --print-architecture)"
+$ROOT test ! -L {marker}
+$ROOT test -f {marker}
 marker_value=$($ROOT cat {marker})
 marker_mode=$($ROOT stat -c '%U:%G:%a' {marker})
 printf 'MARKER_VALUE=%s\\nMARKER_MODE=%s\\n' "$marker_value" "$marker_mode"
 command -v docker >/dev/null 2>&1 && {{ echo 'DIRTY=docker-command'; exit 42; }} || true
-$ROOT test ! -e /etc/docker/daemon.json || {{ echo 'DIRTY=docker-config'; exit 42; }}
-$ROOT test ! -e /data/coolify/.solo-vps-managed || {{ echo 'DIRTY=coolify-marker'; exit 42; }}
-$ROOT test ! -e /etc/solo-vps || {{ echo 'DIRTY=solo-vps-etc'; exit 42; }}
-$ROOT test ! -e /etc/ssh/sshd_config.d/99-solo-vps.conf || {{ echo 'DIRTY=solo-vps-ssh'; exit 42; }}
-getent passwd {admin} >/dev/null 2>&1 && {{ echo 'DIRTY=managed-admin-exists'; exit 42; }} || true
+require_absent() {{
+  if ! $ROOT test ! -e "$1" || ! $ROOT test ! -L "$1"; then echo "$2"; exit 42; fi
+}}
+require_absent /etc/docker/daemon.json DIRTY=docker-config
+require_absent /var/lib/docker DIRTY=docker-data
+require_absent /data/coolify DIRTY=coolify-marker
+require_absent /etc/solo-vps DIRTY=solo-vps-etc
+require_absent /var/lib/solo-vps DIRTY=solo-vps-state
+require_absent /var/lib/solo-vps-maintenance DIRTY=solo-vps-maintenance
+require_absent /var/lib/solo-vps-agent DIRTY=solo-vps-agent
+require_absent /etc/ssh/sshd_config.d/00-solo-vps-hardening.conf DIRTY=solo-vps-ssh
+require_absent /etc/ssh/sshd_config.d/99-solo-vps.conf DIRTY=solo-vps-ssh
+if getent passwd {admin} >/dev/null 2>&1; then
+  echo 'DIRTY=managed-admin-exists'
+  exit 42
+else
+  [ "$?" -eq 2 ] || exit 42
+fi
 if command -v ufw >/dev/null 2>&1; then
-  status=$($ROOT ufw status | head -n 1 || true)
-  [ "$status" != 'Status: active' ] || {{ echo 'DIRTY=ufw-active'; exit 42; }}
+  status=$($ROOT env LC_ALL=C ufw status)
+  [ "$status" = 'Status: inactive' ] || {{ echo 'DIRTY=ufw-active-or-unknown'; exit 42; }}
 fi
 printf 'CLEAN=YES\\n'
 """.strip()
     output = run_capture(
-        "clean Ubuntu target preflight",
+        "clean amd64 target preflight",
         ssh_command(args.bootstrap_identity, known_hosts, args.bootstrap_user, args.target, script),
         timeout=60,
     )
@@ -299,9 +328,7 @@ printf 'CLEAN=YES\\n'
         if "=" in line:
             key, value = line.split("=", 1)
             facts[key] = value
-    os_release = SUPPORTED_UBUNTU_RELEASES.get(facts.get("OS_VERSION", ""))
-    if facts.get("OS_ID") != "ubuntu" or os_release is None or facts.get("OS_CODENAME") != os_release[0]:
-        raise ProofError("disposable target must be a clean Ubuntu 24.04 LTS (noble) or 26.04 LTS (resolute) host")
+    system_label(facts)
     if facts.get("MARKER_VALUE") != args.target_id:
         raise ProofError("disposable target marker value does not match the requested target id")
     if facts.get("MARKER_MODE") != "root:root:600":
@@ -339,7 +366,8 @@ def write_test_config(root: Path, config: Path, inventory: Path, args: argparse.
     inventory.chmod(0o600)
 
 
-def make_env(config: Path, inventory: Path, identity: Path, known_hosts: Path) -> dict[str, str]:
+def make_env(config: Path, inventory: Path, identity: Path, known_hosts: Path, *,
+             tcg_lab: bool = False) -> dict[str, str]:
     # A parent Make invocation can pass its own inventory and private keys via
     # MAKEFLAGS, taking precedence over this proof's environment assignments.
     env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "LANG", "LC_ALL", "XDG_DATA_HOME",
@@ -353,10 +381,15 @@ def make_env(config: Path, inventory: Path, identity: Path, known_hosts: Path) -
             "ANSIBLE_PRIVATE_KEY_FILE": str(identity),
             "ANSIBLE_SSH_COMMON_ARGS": (
                 f"-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "
-                f"-o UserKnownHostsFile={known_hosts} -o ConnectTimeout=15"
+                f"-o UserKnownHostsFile={known_hosts} -o ConnectTimeout={TCG_ANSIBLE_TIMEOUT if tcg_lab else 15}"
             ),
         }
     )
+    if tcg_lab:
+        # The CLI's connection timeout can override the SSH plugin's value.
+        # Keep both in sync for sudo as well. Never retry an uncertain task.
+        wait = str(TCG_ANSIBLE_TIMEOUT)
+        env.update(ANSIBLE_PIPELINING="true", ANSIBLE_TIMEOUT=wait, ANSIBLE_SSH_TIMEOUT=wait)
     return env
 
 
@@ -383,18 +416,34 @@ def exact_admin_login(identity: Path, known_hosts: Path, user: str, target: str,
         raise ProofError(f"{label} did not prove the expected admin identity plus passwordless sudo")
 
 
-def require_root_login_denied(identity: Path, known_hosts: Path, target: str) -> None:
+def identity_witness(identity: Path) -> tuple[bytes | None, ...]:
+    """Bind the denial check to the initial identity. Never persist these values."""
+    values = []
+    for path in (identity, Path(str(identity) + ".pub"), Path(str(identity) + "-cert.pub")):
+        if path != identity and not os.path.lexists(path):
+            values.append(None)
+        elif path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+            raise ProofError("unusable bootstrap identity")
+        else:
+            values.append(hashlib.sha256(path.read_bytes()).digest())
+    return tuple(values)
+
+
+def require_root_login_denied(identity: Path, known_hosts: Path, target: str, *, witness=None) -> None:
     print("RUN prove direct root SSH is denied after hardening ...", flush=True)
+    before = identity_witness(identity)
+    if witness is not None and before != witness:
+        raise ProofError("bootstrap identity changed before denial check")
     proc = subprocess.run(
         ssh_command(identity, known_hosts, "root", target, "true"),
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        timeout=45,
-        check=False,
+        env=dict(os.environ, LC_ALL="C"), capture_output=True, timeout=45, check=False,
     )
     if proc.returncode == 0:
         raise ProofError("direct root SSH unexpectedly succeeded after hardening")
+    expected = f"root@{target}: Permission denied (publickey).".encode()
+    if (proc.returncode != 255 or proc.stdout or proc.stderr.strip() != expected
+            or identity_witness(identity) != before):
+        raise ProofError("root SSH denial not confirmed by public key authentication")
     print("PASS prove direct root SSH is denied after hardening", flush=True)
 
 
@@ -460,11 +509,13 @@ def run_proof(args: argparse.Namespace) -> Path:
         private_paths = (args.bootstrap_identity, automation_private, human_private)
         try:
             ssh_keyscan(args.target, args.host_key_sha256, known_hosts)
+            original_identity = identity_witness(args.bootstrap_identity)
             facts = remote_clean_preflight(args, known_hosts)
             write_test_config(root, config, inventory, args, automation_public, human_public_line)
 
-            bootstrap_env = make_env(config, inventory, args.bootstrap_identity, known_hosts)
-            admin_env = make_env(config, inventory, automation_private, known_hosts)
+            bootstrap_env = make_env(config, inventory, args.bootstrap_identity, known_hosts, tcg_lab=args.tcg_lab)
+            admin_env = make_env(config, inventory, automation_private, known_hosts, tcg_lab=args.tcg_lab)
+            scale = TCG_TIMEOUT_SCALE if args.tcg_lab else 1
 
             run_capture("pinned controller QA check", ["make", "--no-print-directory", "qa-check"], cwd=root, env=bootstrap_env, timeout=180)
             run_capture(
@@ -475,33 +526,33 @@ def run_proof(args: argparse.Namespace) -> Path:
                 timeout=60,
             )
             run_capture("separate-controller access preflight", ["make", "--no-print-directory", "prepare-access"], cwd=root, env=bootstrap_env, timeout=60)
-            run_capture("disposable target doctor", ["make", "--no-print-directory", "doctor"], cwd=root, env=bootstrap_env, timeout=180)
-            first_bootstrap_output = run_capture("first clean-target bootstrap", ["make", "--no-print-directory", "bootstrap"], cwd=root, env=bootstrap_env, timeout=1800)
+            run_capture("disposable target doctor", ["make", "--no-print-directory", "doctor"], cwd=root, env=bootstrap_env, timeout=180 * scale)
+            first_bootstrap_output = run_capture("first clean-target bootstrap", ["make", "--no-print-directory", "bootstrap"], cwd=root, env=bootstrap_env, timeout=1800 * scale)
             first_recap = parse_recap(first_bootstrap_output, "first bootstrap")
             require_recap_clean(first_recap, "first bootstrap")
             if first_recap["changed"] <= 0:
                 raise ProofError("clean target bootstrap unexpectedly reported changed=0")
 
             run_capture("switch disposable inventory to managed admin", ["make", "--no-print-directory", "use-admin"], cwd=root, env=admin_env, timeout=60)
-            run_capture("read-only verify after first bootstrap", ["make", "--no-print-directory", "verify"], cwd=root, env=admin_env, timeout=600)
+            run_capture("read-only verify after first bootstrap", ["make", "--no-print-directory", "verify"], cwd=root, env=admin_env, timeout=600 * scale)
             exact_admin_login(human_private, known_hosts, args.admin_user, args.target, "fresh exact human-key admin login before hardening")
 
             hardened_env = admin_env.copy()
             hardened_env["SSH_HARDENING_CONFIRM"] = "I_HAVE_VERIFIED_PROVIDER_RECOVERY"
             hardened_env["SSH_HARDENING_ADMIN_LOGIN_CONFIRM"] = "I_HAVE_VERIFIED_WORKSTATION_ADMIN_LOGIN"
-            run_capture("proof-gated SSH hardening", ["make", "--no-print-directory", "ssh-harden"], cwd=root, env=hardened_env, timeout=600)
-            run_capture("verify hardened SSH", ["make", "--no-print-directory", "verify-ssh"], cwd=root, env=admin_env, timeout=300)
+            run_capture("proof-gated SSH hardening", ["make", "--no-print-directory", "ssh-harden"], cwd=root, env=hardened_env, timeout=600 * scale)
+            run_capture("verify hardened SSH", ["make", "--no-print-directory", "verify-ssh"], cwd=root, env=admin_env, timeout=300 * scale)
             exact_admin_login(human_private, known_hosts, args.admin_user, args.target, "fresh exact human-key admin login after hardening")
-            require_root_login_denied(args.bootstrap_identity, known_hosts, args.target)
-            run_capture("security audit after hardening", ["make", "--no-print-directory", "audit"], cwd=root, env=admin_env, timeout=600)
+            require_root_login_denied(args.bootstrap_identity, known_hosts, args.target, witness=original_identity)
+            run_capture("security audit after hardening", ["make", "--no-print-directory", "audit"], cwd=root, env=admin_env, timeout=600 * scale)
 
-            second_bootstrap_output = run_capture("idempotency bootstrap rerun", ["make", "--no-print-directory", "bootstrap"], cwd=root, env=admin_env, timeout=1800)
+            second_bootstrap_output = run_capture("idempotency bootstrap rerun", ["make", "--no-print-directory", "bootstrap"], cwd=root, env=admin_env, timeout=1800 * scale)
             second_recap = parse_recap(second_bootstrap_output, "second bootstrap")
             require_recap_clean(second_recap, "second bootstrap")
             if second_recap["changed"] != 0:
                 raise ProofError(f"idempotency bootstrap rerun must report changed=0; got {second_recap['changed']}")
-            run_capture("final read-only verify", ["make", "--no-print-directory", "verify"], cwd=root, env=admin_env, timeout=600)
-            run_capture("final security audit", ["make", "--no-print-directory", "audit"], cwd=root, env=admin_env, timeout=600)
+            run_capture("final read-only verify", ["make", "--no-print-directory", "verify"], cwd=root, env=admin_env, timeout=600 * scale)
+            run_capture("final security audit", ["make", "--no-print-directory", "audit"], cwd=root, env=admin_env, timeout=600 * scale)
         except CommandError as exc:
             print(
                 "ERROR disposable clean-target command failed; sanitized tail follows. "
@@ -521,12 +572,14 @@ def run_proof(args: argparse.Namespace) -> Path:
                 "address_retained": False,
                 "marker_value_retained": False,
                 "host_key_fingerprint_retained": False,
-                "os": SUPPORTED_UBUNTU_RELEASES[facts["OS_VERSION"]][1],
+                "os": system_label(facts),
                 "codename": facts["OS_CODENAME"],
                 "architecture": facts.get("ARCH", "unknown"),
                 "clean_preflight": "PASS",
             },
             "controller": {
+                "playbook_timeout_scale": scale,
+                "ansible_ssh_timeout_override": TCG_ANSIBLE_TIMEOUT if args.tcg_lab else None,
                 "generated_private_keys_retained": False,
                 "raw_command_logs_retained": False,
                 "production_config_reused": False,
@@ -579,6 +632,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--confirm", required=True)
     parser.add_argument("--provider-recovery-confirm", required=True)
     parser.add_argument("--evidence-dir", type=Path)
+    parser.add_argument("--tcg-lab", action="store_true", help=argparse.SUPPRESS)
     return parser
 
 

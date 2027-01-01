@@ -13,10 +13,18 @@ from scripts import coolify_instance_restore as instance
 from scripts import operator_rebuild as cli, portable_files
 from scripts import rebuild_capture as capture, rebuild_compose as compose, rebuild_fence as fence
 from scripts import rebuild_host as host, rebuild_journal as ledger, rebuild_model as model
-from scripts import rebuild_control as control, rebuild_restore as restore
+from scripts import rebuild_control as control, rebuild_restore as restore, rebuild_sensor as sensor_check
+from scripts.coolify_release import load_release
 from scripts.existing_common import Stop, digest, encode
+from tests.test_coolify_sentinel_inspect import fixture as sensor_fixture
 
 A, B, C, D = [c * 64 for c in "abcd"]
+
+
+def reviewed_sensor():
+    info = generation()["info"]
+    info["platform"]["images"]["coolify-sentinel"] = load_release()["sentinel"]["image_id_x86_64"]
+    return info
 
 
 def generation():
@@ -74,6 +82,39 @@ class GenerationTests(unittest.TestCase):
             with self.assertRaises(Stop):
                 model.distinct(orig, dict(other, **{key: orig[key] if key != "domain" else A}))
 
+    def test_matching_system_required_before_isolation_and_on_resume(self):
+        target = dict(machine=B, installation=C, pin=D, domain=D)
+        for source in (None, "ubuntu-26.04-amd64", "debian-13-amd64"):
+            doc = generation()
+            info = doc["info"]
+            if source:
+                info["schema"] = model.TYPED_GENERATION
+                info["source"]["system"] = source
+            self.assertEqual(model.validate(encode(doc)), doc)
+            captured = Box(identity=info["source"], log={"plan": {"kind": "capture"}})
+            with self.assertRaisesRegex(Stop, "NEW_MACHINE_REQUIRED"):
+                restore.isolation(captured, {"info": info, "sha256": A})
+            for dest in model.worker_model.SYSTEMS:
+                new = dict(target, system=dest)
+                if dest == (source or model.LEGACY_SYSTEM):
+                    model.distinct(info["source"], new)
+                    continue
+                book = Box(current=True, identity=new, phase="OPENING", log={
+                    "plan": dict(kind="restore", archive=A, generation=model.fingerprint(info), code=ledger.code())})
+                for step in (restore.isolation, restore.restore_plan):
+                    with self.subTest(source=source, dest=dest, step=step.__name__), \
+                            self.assertRaisesRegex(Stop, "HOST_MISMATCH"):
+                        step(book, {"info": info, "sha256": A})
+            info["schema"] = model.GENERATION if source else model.TYPED_GENERATION
+            with self.assertRaises(Stop):
+                model.validate_report(info)
+        for system in ("debian-12-amd64", "ubuntu-24.04-arm64", None, []):
+            info = generation()["info"]
+            info["schema"] = model.TYPED_GENERATION
+            info["source"]["system"] = system
+            with self.assertRaisesRegex(Stop, "HOST_MISMATCH"):
+                model.validate_report(info)
+
     def test_declaration_cannot_repeat_a_service(self):
         spec = generation()["info"]["inventory"]
         spec["services"][1]["service"] = spec["services"][0]["service"]
@@ -116,6 +157,27 @@ class GenerationTests(unittest.TestCase):
 
 
 class GateTests(unittest.TestCase):
+    def test_source_preview_rejects_replaced_sensor_and_mixed_readings(self):
+        platform = reviewed_sensor()["platform"]
+        image = platform["images"]["coolify-sentinel"]
+        components = {"agent_id": image, "sentinel": "1.1.5"}
+        book = Box(phase=None, current=False, session={}, common=lambda _: {})
+        raw = dict(version=model.VERSION, components=components, environment=A)
+        with patch.object(model, "owner", return_value={"services": []}), patch.object(capture.os, "access", return_value=True), \
+                patch.object(capture.host, "inspect", return_value=raw), patch.object(capture, "panel") as panel, \
+                patch.object(capture, "scope", return_value=dict(platform=platform, key=A)), \
+                patch.object(sensor_check, "instance") as current:
+            panel.instance.parse_env.return_value = {"APP_KEY": "test"}
+            panel.control.database.return_value = "t"
+            panel.credentials.return_value = {"key": B}
+            current.side_effect = [A, A, B, C, C]
+            self.assertEqual(capture.preview(book, {})["observed"]["platform"], platform)
+            with self.assertRaisesRegex(Stop, "CHECK_SENSOR"):
+                capture.preview(book, {})
+            components.update(sentinel="1.1.10", agent_id=sorted(sensor_check.SENTINEL_110_IDS)[0])
+            with self.assertRaisesRegex(Stop, "SENTINEL_PROFILE"):
+                capture.preview(book, {})
+
     def test_fence_does_not_accept_partial_controls(self):
         fence.verify_text(fence.NUMERIC)
         for change in ("hook output", "hook forward", "hook prerouting", "ct direction 1", "tcp dport 22", "policy drop"):
@@ -208,10 +270,10 @@ sys.exit(0 if data==b"private" else 2)"""
                 self.assertNotIn("private-input", str(result))
 
     def test_empty_replacement_pins_checked_sensor_profile_not_the_disposable_container(self):
-        info = generation()["info"]
+        info = reviewed_sensor()
         book = Box(identity={}, session=dict(admin="ops", domain="panel.example.org"))
         local = dict(access=dict(uuid=digest(A.encode()), public=B))
-        checked = dict(sentinel="1.1.5", agent_id="sha256:" + A)
+        checked = dict(sentinel="1.1.5", agent_id=info["platform"]["images"]["coolify-sentinel"])
         with patch.object(model, "distinct"), patch.object(restore, "sensor_preflight") as preflight, \
                 patch.object(restore.os.path, "lexists", return_value=False), \
                 patch.object(restore, "panel") as panel, patch.object(restore, "host") as runtime:
@@ -225,7 +287,7 @@ sys.exit(0 if data==b"private" else 2)"""
             runtime.components.return_value = checked
             sensors = iter([B, B, C, C, B, C, B, B])
             runtime.docker.side_effect = lambda *args: (
-                args[-1] if args[0] == "image" else f"{next(sensors)} sha256:{A} true")
+                args[-1] if args[0] == "image" else f"{next(sensors)} {checked['agent_id']} true")
             first = restore.empty(book, info)
             self.assertEqual(restore.empty(book, info), first)
             self.assertEqual(first["agent_image"], checked["agent_id"])
@@ -239,7 +301,8 @@ sys.exit(0 if data==b"private" else 2)"""
 
     def test_no_sql_replay_after_ambiguous_import(self):
         info = generation()["info"]
-        book = Box(current=True, phase="IMPORTING_PANEL", log={
+        book = Box(current=True, identity=dict(machine=B, installation=C, pin=D, domain=D),
+                   phase="IMPORTING_PANEL", log={
             "plan": dict(kind="restore", archive=A, generation=model.fingerprint(info), code=ledger.code()),
             "detail": {}})
         with patch.object(restore, "isolated"), self.assertRaisesRegex(Stop, "INSPECT_PARTIAL"):
@@ -247,7 +310,7 @@ sys.exit(0 if data==b"private" else 2)"""
 
     def test_interrupted_opening_after_reboot_needs_another_plan_for_the_same_operation(self):
         info = generation()["info"]
-        book = Box(current=True, key=C, phase="OPENING",
+        book = Box(current=True, key=C, phase="OPENING", identity=dict(machine=B, installation=C, pin=D, domain=D),
                    log={"plan": dict(kind="restore", archive=A, generation=model.fingerprint(info), code=ledger.code()),
                         "detail": dict(evidence=info)})
         detail = book.log["detail"]
@@ -396,17 +459,62 @@ class ControlTests(unittest.TestCase):
             with self.assertRaisesRegex(Stop, "KEY_HISTORY"):
                 control.history(expected)
 
-    def test_sensor_tag_must_still_match_the_captured_image(self):
+    def test_exact_sensor_generation_version_tag_and_post_import_process(self):
+        source = load_release()["sentinel"]
+        profiles = {"1.1.5": [source["image_id_x86_64"], source["image_config_id_x86_64"]],
+                    "1.1.10": sorted(sensor_check.SENTINEL_110_IDS)}
         info = generation()["info"]
-        with patch.object(restore.host, "docker", return_value="sha256:" + A) as docker:
+        platform = info["platform"]
+        with self.assertRaisesRegex(Stop, "SENTINEL_PROFILE"):
             restore.sensor_image(info)
-            self.assertEqual(docker.call_args.args[-1], "docker.io/coollabsio/sentinel:1.1.5")
-            docker.return_value = "sha256:" + B
+        for expected, images in profiles.items():
+            other = "1.1.10" if expected == "1.1.5" else "1.1.5"
+            for image in images:
+                platform["images"]["coolify-sentinel"] = image
+                sensor_check.match({"sentinel": expected, "agent_id": image}, platform)
+                for version, wrong in ((other, image), (other, profiles[other][0]),
+                                       (expected, next(d for d in images if d != image))):
+                    with self.assertRaisesRegex(Stop, "SENTINEL_PROFILE"):
+                        sensor_check.match({"sentinel": version, "agent_id": wrong}, platform)
+                tag = "docker.io/coollabsio/sentinel:" + expected
+                with patch.object(restore.host, "docker", return_value=image) as docker:
+                    restore.sensor_image(info)
+                    self.assertEqual(docker.call_args.args[-1], tag)
+                    docker.return_value = profiles[other][0]
+                    with self.assertRaisesRegex(Stop, "SENTINEL_DRIFT"):
+                        restore.sensor_image(info)
+                    rows = sensor_fixture()
+                    rows[0].update(Id=B, Image=image)
+                    rows[0]["Config"]["Image"] = tag
+                    for actual, domain in ((expected, "coolify.example.com"), (other, "coolify.example.com"),
+                                           (expected, "wrong.example.com")):
+                        docker.side_effect = [encode(rows), actual]
+                        if actual == expected and domain == "coolify.example.com":
+                            sensor_check.verify(B, platform, domain)
+                        else:
+                            with self.assertRaisesRegex(Stop, "CHECK_SENSOR"):
+                                sensor_check.verify(B, platform, domain)
+                        self.assertEqual(docker.call_args.args[:2], ("exec", B))
+
+    def test_observed_patch_start_is_literal_and_tag_drift_after_intent_stops_before_call(self):
+        info = generation()["info"]
+        image = sorted(sensor_check.SENTINEL_110_IDS)[0]
+        info["platform"]["images"]["coolify-sentinel"] = image
+        with patch.object(restore.panel, "php") as php, patch.object(restore, "running_sensor", return_value=A), \
+                patch.object(restore.host, "docker", return_value=image) as docker:
+            intents = []
+            book = Box(advance=lambda phase, **kw: intents.append((phase, kw)))
+            restore.start_sensor(book, info)
+            self.assertEqual(intents, [("BINDING_SENSOR", {"sensor_before": A})])
+            self.assertIn("StartSentinel::run($server, true, '1.1.10')", php.call_args.args[0])
+            php.reset_mock()
+            docker.side_effect = [image, "sha256:" + C]
             with self.assertRaisesRegex(Stop, "SENTINEL_DRIFT"):
-                restore.sensor_image(info)
+                restore.start_sensor(book, info)
+            php.assert_called_once_with(restore.SENSOR_PROFILE)
 
     def test_registry_rejection_must_not_publish_an_ambiguous_launch(self):
-        info = generation()["info"]
+        info = reviewed_sensor()
         phases = []
         book = Box(advance=lambda phase, **kw: phases.append((phase, kw)))
         with patch.object(restore, "sensor_image"), patch.object(restore.panel, "php") as php, \
@@ -429,7 +537,8 @@ class ControlTests(unittest.TestCase):
         detail = {}
         book = Box(log=dict(plan=dict(target=dict(agent=A)), detail=detail))
         book.advance = lambda phase, **values: detail.update(values)
-        with patch.object(restore, "sensor_preflight"), patch.object(restore.panel, "php") as php, \
+        with patch.object(restore, "sensor_preflight"), patch.object(restore, "sensor_image"), \
+                patch.object(sensor_check, "version", return_value="1.1.5"), patch.object(restore.panel, "php") as php, \
                 patch.object(restore.panel, "images", return_value=info["platform"]), \
                 patch.object(restore.host, "docker") as docker:
             def sensor(ref, image=A):
@@ -476,11 +585,12 @@ class ControlTests(unittest.TestCase):
             return [f"{ref} sha256:{A} true", start, A, encode([network]), *links]
 
         with patch.object(restore.host, "check_queue") as queue, patch.object(restore.host, "docker") as docker, \
-                patch.object(control, "LocalDatabase") as database:
+                patch.object(control, "LocalDatabase") as database, patch.object(sensor_check, "verify") as verify:
             db = database.return_value
             db.sql.return_value = "15|15"
             docker.side_effect = observation() + observation()
             self.assertTrue(restore.verify_sensor(book, info))
+            verify.assert_called_once_with(B, info["platform"], book.session["domain"])
             queue.assert_called_once_with(first)
             self.assertIn(first, db.sql.call_args.args[0])
             self.assertIn("interval '5 minutes'", db.sql.call_args.args[0])
@@ -524,6 +634,40 @@ class ControlTests(unittest.TestCase):
                     control.reference(item, name, "sha256:" + C)
                 docker.side_effect = [docker.return_value, "sha256:" + A]
                 self.assertEqual(control.reference(item, name, "sha256:" + A), ref + "@sha256:" + B)
+                canonical = "docker.io/" + ("library/" if name != "coolify" else "") + qualified
+                for names in ([canonical], [canonical, qualified]):
+                    docker.side_effect = [encode(["sha256:" + A, names]), "sha256:" + A]
+                    immutable = ref + "@sha256:" + B
+                    self.assertEqual(control.reference(item, name, "sha256:" + A), immutable)
+                    docker.assert_called_with("image", "inspect", "-f", "{{.Id}}", immutable)
+                for names in ([canonical, qualified.replace(B, C)], ["other.invalid/" + qualified],
+                              ["docker.io/foreign/" + qualified], [], None):
+                    docker.side_effect = [encode(["sha256:" + A, names])]
+                    with self.assertRaisesRegex(Stop, "CONTROL_IMAGE_DRIFT"):
+                        control.reference(item, name, "sha256:" + A)
+                docker.side_effect = [encode(["sha256:" + A, [canonical]]), "sha256:" + C]
+                with self.assertRaisesRegex(Stop, "CONTROL_IMAGE_DRIFT"):
+                    control.reference(item, name, "sha256:" + A)
+                docker.side_effect = [encode(["sha256:" + A, [canonical]])]
+                with self.assertRaisesRegex(Stop, "CONTROL_IMAGE_DRIFT"):
+                    control.reference(dict(item, image=ref + "@sha256:" + D), name, "sha256:" + A)
+
+    def test_interrupted_first_claim_checks_executor_and_boot_before_publication(self):
+        for phase in ("CLOSING", "FENCING"):
+            for change in ({"code": C}, {"boot": D}):
+                plan = dict(code=A, boot=B, kind="capture" if phase == "CLOSING" else "restore")
+                plan.update(change)
+                book = object.__new__(ledger.Ledger)
+                book.log = dict(phase=phase, plan=plan, key=model.fingerprint(plan))
+                book.current = None
+                with self.subTest(phase=phase, change=change), patch.object(ledger, "code", return_value=A), \
+                        patch.object(ledger, "boot", return_value=B), patch.object(ledger, "first_entry") as write, \
+                        patch.object(ledger, "require_unit") as scope:
+                    with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                        book.begin(plan)
+                    scope.assert_not_called()
+                    write.assert_not_called()
+                    self.assertIsNone(book.current)
 
     def test_panel_environment_publication_sync_and_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -638,6 +782,48 @@ class ControlTests(unittest.TestCase):
             book.advance = lambda state: setattr(book, "phase", state)
             capture.return_after_boot(book, dict(req, action="return-source", key=plan["plan_id"]))
             self.assertTrue(reopen.call_args.kwargs["abort"])
+
+    def test_new_boot_can_only_claim_unpaired_closing_for_an_approved_return(self):
+        spec = generation()["info"]["inventory"]
+        first = dict(kind="capture", inventory=spec, boot=B, code=ledger.code(), observed=dict(panel=A),
+                     apps={v["slot"]: dict(boot=B) for v in spec["services"]})
+        book = object.__new__(ledger.Ledger)
+        book.log = dict(phase="CLOSING", plan=first, key=model.fingerprint(first), detail={})
+        book.current, book.fd, book.session = None, 42, {}
+        req = dict(inventory=spec, action="return-source-plan")
+        app = Box(inspect_state=lambda **_: dict(boot=A))
+        with tempfile.TemporaryDirectory() as home, patch.object(ledger, "HOME", Path(home)), \
+                patch.object(ledger, "journal", side_effect=lambda: book.log), \
+                patch.object(ledger.guard, "read_reservation", return_value=None), \
+                patch.object(ledger, "ticket", return_value=dict(operation=book.key)), \
+                patch.object(ledger, "save") as save, patch.object(book, "checked"), \
+                patch.object(ledger, "first_entry") as claim, patch.object(ledger, "require_unit"), \
+                patch.object(capture, "app", return_value=app), patch.object(capture, "check_panel"), \
+                patch.object(capture.host, "docker", return_value="exited"), \
+                patch.object(ledger, "boot", return_value=A) as boot, patch.object(capture, "reopen") as reopen:
+            offer = capture.return_after_boot(book, req)
+            self.assertEqual(offer["reason_code"], "RETURN_SOURCE_PLAN")
+            apply = dict(req, action="return-source", key=offer["plan_id"])
+            with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                book.begin(first)
+            with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                capture.return_after_boot(book, dict(apply, key=C))
+            boot.side_effect = [A, D]
+            with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                capture.return_after_boot(book, apply)
+            boot.side_effect = None
+            book.log["phase"] = "FENCING"
+            with self.assertRaisesRegex(Stop, "PLAN_CHANGED"):
+                book.begin(first, return_boot=A)
+            book.log["phase"] = "CLOSING"
+            claim.assert_not_called()
+            save.assert_not_called()
+            reopen.assert_not_called()
+            self.assertEqual(capture.return_after_boot(book, apply)["reason_code"], "SOURCE_RETURNED")
+            self.assertEqual(book.phase, "ABORTING")
+            claim.assert_called_once_with(book.fd, ledger.RESERVATION.name, ledger.guard.encode_json(book.current))
+            save.assert_called_once()
+            reopen.assert_called_once_with(book, first, abort=True)
 
     def test_no_remote_or_shared_storage(self):
         name = "test-pg"

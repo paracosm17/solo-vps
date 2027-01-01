@@ -288,11 +288,12 @@ class Receipt:
         import re
         d = self.doc
         packages = d["packages"]
-        self.check(set(packages) == {"installed", "ubuntu_security_outside_profile", "docker", "ubuntu"}
-                   and type(packages["ubuntu_security_outside_profile"]) is int
-                   and packages["ubuntu_security_outside_profile"] >= 0
+        system = "debian" if "debian" in packages else "ubuntu"
+        outside = system + "_security_outside_profile"
+        self.check(set(packages) == {"installed", outside, "docker", system}
+                   and type(packages[outside]) is int and packages[outside] >= 0
                    and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", d["coolify"]))
-        for kind in ("docker", "ubuntu"):
+        for kind in ("docker", system):
             row = packages[kind]
             self.check(set(row) == {"changes", "blocked"} and type(row["blocked"]) is list)
             self.package_list(row["changes"], kind, row["blocked"])
@@ -323,7 +324,7 @@ class Receipt:
         docker = d["component"] == "docker"
         expected = "CHECK_PACKAGE_STATE"
         if self.phase == "ARMED" and d["package_state"] == "BEFORE":
-            # Only the Ubuntu profile supports a delegated transaction. The
+            # Only OS security plans support a delegated transaction. The
             # response does not include the underlying permission record.
             restricted = not docker and d["next_action"] == "REVIEW_CANCEL"
             expected = "REVIEW_RESUME" if paired and not restricted else "REVIEW_CANCEL"
@@ -360,7 +361,7 @@ class Receipt:
         if self.reason == "CHECK_GUARD_DIRECTORY":
             self.shape("plan_id component packages reconnect_if_stale restart_intents affected_containers impact "
                        "reboot_pending index_freshness phase installer next_action", failed=True)
-            self.check(d["component"] in ("docker", "ubuntu") and self.token(d["plan_id"])
+            self.check(d["component"] in ("docker", "ubuntu", "debian") and self.token(d["plan_id"])
                        and phase == "CANCELLED" and d["installer"] == "NOT_STARTED"
                        and type(d["reboot_pending"]) is bool and d["packages"]
                        and d["next_action"] == "REVIEW_TEMPORARY_CLAIM")
@@ -372,7 +373,7 @@ class Receipt:
                    "reboot_pending index_freshness package_state phase installer unit_active next_action", failed=True)
         paired = self.reason == "MAINTENANCE_PENDING"
         state, result = d["package_state"], d["installer"]
-        self.check(d["component"] in ("docker", "ubuntu") and self.token(d["plan_id"])
+        self.check(d["component"] in ("docker", "ubuntu", "debian") and self.token(d["plan_id"])
                    and type(d["unit_active"]) is bool and type(d["reboot_pending"]) is bool
                    and type(d["packages"]) is list and 0 < len(d["packages"]) <= 32
                    and state in ("BEFORE", "AFTER", "PARTIAL", "UNKNOWN")
@@ -572,7 +573,7 @@ def read_receipt(stream):
 
 # Keep the offline entry point in a file shipped by both generations of
 # the compact installer. No discovery operation grants write authority.
-CLIENT_RELEASE = "v2.1.1"
+CLIENT_RELEASE = "v2.2.0"
 CHART_FILES = (
     "metrics/receiver.py", "metrics/series.py", "metrics/sensor.py", "metrics/service.php",
     "metrics/view/index.html", "metrics/view/charts.js", "metrics/view/charts.css",

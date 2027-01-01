@@ -25,12 +25,13 @@ def main():
     test.need(journal.m.ROOT == HERE and not setup_host.usable_addresses(), "guest or address")
     test.need(interrupt in {"NONE", "FOREIGN_PANEL_KEY", "FOREIGN_DB_KEY", "FOREIGN_REGISTRY",
                             "FOREIGN_SENSOR_IMAGE", "SERVICE_TIMEOUT", "SLOW_APPROVAL",
-                            "FIRST_WRITER", "SENSOR_REPLACED", "DEPLOYED",
+                            "FIRST_WRITER", "SENSOR_REPLACED", "DEPLOYED", "BEFORE_CLAIM", "AFTER_CLAIM",
                             "PANEL_DATABASE", *journal.RESTORE, *journal.CAPTURE}, "fault")
     run = handler.handle
     bind = target.bind_sensor
     plan = target.restore_plan
     change = journal.Ledger.advance
+    publish = journal.first_entry
     opened = target.panel.portable_target.Host.open
 
     delayed = False
@@ -68,6 +69,16 @@ def main():
             journal.require_unit(book.key)
             os._exit(77)
 
+    def claim(fd, name, content):
+        if name != journal.RESERVATION.name or interrupt not in ("BEFORE_CLAIM", "AFTER_CLAIM"):
+            return publish(fd, name, content)
+        receipt = journal.journal()
+        test.need(receipt["phase"] == "CLOSING" and receipt["plan"]["kind"] == "capture", "not a source claim")
+        journal.require_unit(receipt["key"])
+        if interrupt == "AFTER_CLAIM":
+            publish(fd, name, content)
+        os._exit(77)
+
     execute_php = target.panel.php
     docker = target.host.docker
     execute = target.compose.pg.run
@@ -82,7 +93,8 @@ def main():
     def inspect(*args, **kwargs):
         result = docker(*args, **kwargs)
         if (interrupt == "FOREIGN_SENSOR_IMAGE"
-                and args == ("image", "inspect", "-f", "{{.Id}}", "docker.io/coollabsio/sentinel:1.1.5")):
+                and args[:-1] == ("image", "inspect", "-f", "{{.Id}}")
+                and args[-1] in {"docker.io/coollabsio/sentinel:" + v for v in target.sensor.START}):
             # Never change a real tag while Coolify can run independent jobs.
             return "sha256:" + "0" * 64
         return result
@@ -147,7 +159,7 @@ def main():
             raise
 
     with patch.object(setup_host, "usable_addresses", addresses), patch.object(handler, "handle", checked), \
-            patch.object(target, "restore_plan", checked_plan), \
+            patch.object(target, "restore_plan", checked_plan), patch.object(journal, "first_entry", claim), \
             patch.object(target.compose.pg, "run", read_service), \
             patch.object(target, "bind_sensor", trust), patch.object(journal.Ledger, "advance", stop), \
             patch.object(target.host, "docker", inspect), patch.object(target.panel, "php", read_panel), \

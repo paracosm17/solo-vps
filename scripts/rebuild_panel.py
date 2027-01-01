@@ -90,8 +90,14 @@ def database(services, *, empty=False):
 def identity(session):
     current = KEY.read_text().split()
     require(len(current) >= 2 and current[0] == "ssh-ed25519", "SSH_PROFILE")
-    return dict(machine=session["identity"]["machine"], pin=m.network_name(" ".join(current[:2])),
-                domain=digest(session["domain"].encode()), installation=digest(session["installation_id"].encode()))
+    system = host.setup_host.setup_guard.amd64_profile(session["identity"])
+    require(system in m.worker_model.SYSTEMS, "HOST_MISMATCH")
+    fields = dict(machine=session["identity"]["machine"], pin=m.network_name(" ".join(current[:2])),
+                  domain=digest(session["domain"].encode()), installation=digest(session["installation_id"].encode()))
+    # Keep the original Noble journal and generation bytes readable.
+    if system != m.LEGACY_SYSTEM:
+        fields["system"] = system
+    return fields
 
 
 def images():
@@ -164,8 +170,8 @@ def inventory(services, *, present):
 def service(row, side):
     templates = [portable_init.templates(v) for v in ((True, False) if side == "source" else (False,))]
     hashes = {key: [digest(files[key]) for files in templates] for key in templates[0]}
-    point = dict(row, ssh_host_key=" ".join(KEY.read_text().split()[:2]))
-    profile = dict(image=row["image"], postgres=row["postgres"], **{side: point})
+    point = dict(row, ssh_host_key=" ".join(KEY.read_text().split()[:2]), system=portable_target.host_system())
+    profile = dict(schema=portable_target.model.PROFILE, image=row["image"], postgres=row["postgres"], **{side: point})
     return portable_target.Host(portable_init.BASE / row["slot"],
                                 dict(templates=hashes, side=side, profile=profile))
 

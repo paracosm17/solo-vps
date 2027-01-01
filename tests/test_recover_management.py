@@ -41,6 +41,10 @@ class Recovery(unittest.TestCase):
         self.ssh.write_text("ssh-ed25519 " + key + "\n")
         self.mock(stable, "MACHINE", self.machine)
         self.mock(stable, "HOST_KEY", self.ssh)
+        self.os_info = self.mock(stable.platform, "freedesktop_os_release",
+                                 return_value=dict(ID="ubuntu", VERSION_ID="24.04", VERSION_CODENAME="noble"))
+        self.mock(stable.platform, "machine", return_value="x86_64")
+        self.native = self.mock(stable.setup, "debian_amd64", return_value=True)
         base = host.load_release(host.MANIFEST)
         manifest = host.setup_host.digest(host.MANIFEST.read_bytes())
         self.history = {
@@ -114,6 +118,52 @@ class Recovery(unittest.TestCase):
         key = self.run_action()["plan_id"]
         self.assertEqual(self.run_action(key)["reason_code"], "RECOVERED")
         return key
+
+    def test_typed_recovery_requires_matching_guest_and_rechecks_at_replay(self):
+        for system, release in (
+                ({"system": stable.setup.DEBIAN}, ("debian", "13", "trixie")),
+                ({"ubuntu": "26.04"}, ("ubuntu", "26.04", "resolute"))):
+            with self.subTest(release=release):
+                source = self.history["session"]["identity"]
+                for field in ("system", "ubuntu"):
+                    source.pop(field, None)
+                source.update(system)
+                save(self.evidence / "setup.json", self.history)
+                self.os_info.return_value = dict(ID="ubuntu", VERSION_ID="24.04", VERSION_CODENAME="noble")
+                with self.assertRaisesRegex(Blocked, "SOURCE_MISMATCH"):
+                    self.run_action()
+                self.assertFalse(self.record.exists())
+                current = dict(zip(("ID", "VERSION_ID", "VERSION_CODENAME"), release))
+                self.os_info.return_value = current
+                key = self.register()
+                record = json.loads(self.record.read_bytes())
+                self.assertEqual(record["schema"], 2)
+                self.assertEqual(stable.setup.recorded_system(stable.recovery_session(record)[0]["identity"]), system)
+                with self.assertRaises(guard.GuardError):
+                    stable.recovery_evidence(dict(record, schema=1))
+                self.os_info.return_value = dict(current, VERSION_CODENAME="unknown")
+                # Offline custody reads need no host, a live registration does.
+                self.assertEqual(stable.recovery_evidence(record)[0]["recovery"], key)
+                with self.assertRaises(guard.GuardError):
+                    stable.recovery_session(record)
+                self.os_info.return_value = current
+                if release[0] == "debian":
+                    self.native.return_value = False
+                    with self.assertRaisesRegex(Blocked, "SOURCE_MISMATCH"):
+                        self.run_action(key)
+                    self.native.return_value = True
+                rollback = self.run_action()["rollback_id"]
+                self.assertEqual(self.run_action(rollback=rollback)["reason_code"], "ROLLED_BACK")
+
+    def test_no_hybrid_or_unknown_source_system(self):
+        for change in (dict(system=stable.setup.DEBIAN), dict(ubuntu="22.04"), dict(debian="13")):
+            identity = dict(self.history["session"]["identity"], **change)
+            session = dict(self.history["session"], identity=identity)
+            save(self.evidence / "setup.json", dict(self.history, session=session))
+            with self.assertRaisesRegex(Blocked, "SOURCE_MISMATCH"):
+                self.run_action()
+            self.assertFalse(self.path.parent.exists())
+        self.inspect.assert_not_called()
 
     def test_read_only_commit_replay_and_metadata_rollback(self):
         plan = self.run_action()

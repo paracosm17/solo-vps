@@ -8,7 +8,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 
-from scripts.solo_lab import GUEST, ROOT, require, run
+from scripts.solo_lab import GUEST, PLATFORMS, ROOT, require, run
 from scripts.solo_lab_platform import PANEL
 
 _lookup = socket.getaddrinfo
@@ -29,7 +29,7 @@ def private_lookup(host, *args, **kwargs):
 
 
 def browser_setup(guest):
-    require(guest.version == "24.04", "The workstation skill requires Ubuntu 24.04.")
+    require(guest.version in PLATFORMS, "The browser lab requires a reviewed OS image.")
     require(shutil.which("certutil") and Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")).is_absolute(),
             "Install certutil and set an absolute PLAYWRIGHT_BROWSERS_PATH.")
     with patch.object(sys, "path", [str(ROOT / "skills/solo-vps-setup/scripts"), *sys.path]):

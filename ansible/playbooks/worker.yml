@@ -4,16 +4,20 @@
   gather_facts: true
   become: true
   pre_tasks:
-    - name: Require one Ubuntu worker and the operation owner
+    - name: Require one matching deployment worker and the operation owner
       tags: [always]
       block:
         - name: Check the worker platform
           ansible.builtin.assert:
             that:
               - ansible_play_hosts_all | length == 1
-              - ansible_facts.distribution == 'Ubuntu'
-              - ansible_facts.distribution_version == '24.04'
+              - >-
+                ((ansible_facts | solo_vps_distribution(solo_vps_ubuntu_releases)) == 'ubuntu'
+                and worker_system == 'ubuntu-' ~ ansible_facts.distribution_version ~ '-amd64') or
+                ((ansible_facts | solo_vps_distribution(solo_vps_ubuntu_releases)) == 'debian'
+                and worker_system == 'debian-13-amd64')
               - ansible_facts.architecture == 'x86_64'
+              - ansible_facts.userspace_architecture == 'x86_64'
               - not ansible_check_mode
         - name: Check the exclusive worker claim
           solo_vps_worker_claim:
@@ -99,9 +103,12 @@
               {{ worker_files['inbound.nft'] | hash('sha256') }}
             executable: /usr/bin/python3
           changed_when: false
-        - name: Install the Ubuntu Docker and Compose packages
+        - name: Install the distribution engine, command line and Compose plugin
           ansible.builtin.apt:
-            name: [docker.io, docker-compose-v2]
+            name: >-
+              {{ ['docker.io', 'docker-cli', 'docker-compose', 'iptables']
+                 if worker_system == 'debian-13-amd64'
+                 else ['docker.io', 'docker-compose-v2'] }}
             state: present
             install_recommends: false
         - name: Require Docker to recognize its filter dependency

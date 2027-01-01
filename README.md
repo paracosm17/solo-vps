@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.svg" width="100%" alt="Solo VPS · Ubuntu и Coolify"></a>
+  <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.svg" width="100%" alt="Solo VPS · Debian, Ubuntu и Coolify"></a>
 </h1>
 
 <p align="center">
@@ -7,14 +7,13 @@
   <strong>Русский</strong> &nbsp;·&nbsp; <a href="README.en.md">English</a> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-<p align="center"><strong>Настройте сервер Ubuntu и запустите первое приложение в Coolify.</strong></p>
+<p align="center"><strong>От чистого VPS до Coolify с HTTPS. Дальше — приложения, обновления и восстановление.</strong></p>
 
 <p align="center">
   <a href="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://docs.solo-vps.smisla.net/ru/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="Документация на русском, английском и китайском"></a>
-  <a href="https://docs.solo-vps.smisla.net/ru/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Personal%20%2B%20Apache--2.0-455a64" alt="Лицензия Personal + Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-455a64" alt="Лицензия Apache-2.0"></a>
 </p>
 
 <p align="center">
@@ -23,11 +22,13 @@
   <a href="https://github.com/smisla-net/solo-vps/issues">🐞&nbsp;Нашли&nbsp;ошибку?</a>
 </p>
 
-В панели с HTTPS можно запустить готовый сервис, развернуть Docker-образ или подключить сборку из GitHub Actions.
+Solo VPS настраивает SSH, сетевой экран, Docker и Coolify на вашем сервере. Запускайте приложения из GitHub Actions или готовых образов. Если операцию прервали, агент может прочитать сохранённый результат, объяснить причину и предложить следующий шаг без доступа к серверу.
 
-**[Solo VPS v2.1.1](releases/v2.1.1.md)** · [Как обновить клиент при переезде GitHub](docs/command-reference.ru.md#github-owner) · [Графики CPU и RAM](docs/charts.ru.md) · [Как показать агенту роли серверов](docs/orientation.ru.md)
+**[Подойдёт ли вам Solo VPS?](docs/fit.ru.md)** · [Данные для агента](docs/solo-vps.json) · [Свободная лицензия Apache-2.0](LICENSE)
 
-Новая панель хранит 7 дней истории с шагом 10 секунд. Для узла без Docker можно закрепить в Coolify отдельную карточку с защищённой страницей и графиками в Logs. Для копий укажите своё S3-хранилище и проверьте [восстановление](docs/charts.ru.md#restore).
+**[Solo VPS v2.2.0](releases/v2.2.0.md)** · [Как обновить клиент при переезде GitHub](docs/command-reference.ru.md#github-owner) · [Графики CPU и RAM](docs/charts.ru.md) · [Как показать агенту роли серверов](docs/orientation.ru.md)
+
+Панель собирает данные каждые 10 секунд и хранит историю 7 дней. В нашем [тесте Debian](reviews/v2.2-provider.ru.md) старые точки были уже минутными. Для узла без Docker можно закрепить в Coolify отдельную карточку с защищённой страницей и графиками в Logs. Для копий укажите своё S3-хранилище и проверьте [восстановление](docs/charts.ru.md#restore).
 
 ### 🧪 Попробовать без сервера
 
@@ -48,11 +49,25 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 После подключения второго рабочего узла в Coolify видны три сервера. Вход по-прежнему отвечает за трафик.
 
+### 📊 Что показали испытания
+
+**20 мин 58 с до панели с публичным HTTPS** на [чистом Debian 13 VPS](reviews/v2.2-provider.ru.md) с 2 vCPU и 4 ГиБ RAM. Отдельно подготовили DNS и исправили службу генерации ключей в образе провайдера. После перезагрузки повторили вход, а `make platform` сохранил шесть работающих контейнеров без перезапуска. Испытали коммит `2966ce9` с передачей исходников по SSH. Загрузка релиза с GitHub в замер не входила.
+
+В отдельном сравнении получили **5 400 проверенных HTTPS-ответов**. Для каждой ОС взяли одну ВМ, 4 vCPU, 3 ГиБ RAM и одинаковые образы восьми контейнеров. В таблице — медианы трёх двухминутных интервалов при пяти запросах в секунду.
+
+| ОС | RAM, МиБ | CPU, % | Диск, МиБ | p95, мс |
+| --- | ---: | ---: | ---: | ---: |
+| Ubuntu 26.04 | 1084,7 | 7,889 | 4863,7 | 89,86 |
+| Ubuntu 24.04 | 1032 | 6,229 | 4607,4 | 71,8 |
+| Debian 13 | 1100,1 | 3,552 | 3800,3 | 50,08 |
+
+Запрос проверял 32 байта по новому TLS-соединению без обращения к БД. Расход памяти и диска указан для всей ВМ. Загрузка физического хоста менялась. [Методика, данные и команда пересчёта](reviews/v2.2-acceptance.ru.md).
+
 ### 🧭 Куда дальше
 
 | Следующая задача | С чего начать |
 | --- | --- |
-| Разобраться в действующей установке | Скачайте [навык оператора](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-operator.zip) и [проверьте содержимое](docs/orientation.ru.md). Агенту для разбора достаточно одного разрешённого ответа. Доступ к SSH и Docker ему не нужен. |
+| Разобраться в действующей установке | Скачайте [навык оператора](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-operator.zip) и [проверьте содержимое](docs/orientation.ru.md). Агенту для разбора достаточно одного разрешённого ответа. Доступ к SSH и Docker ему не нужен. |
 | Добавить мощности | Проверьте [реестр](docs/nodes.ru.md), [подготовьте узел](docs/workers.ru.md) и [сравните серверы](docs/advisor.ru.md). |
 | Перенести приложение | Сверьте [требования к сервису](docs/portable.ru.md), базу и файлы. Запланируйте перерыв и определите, какой экземпляр может записывать данные. |
 | Разрешить обслуживание | [Подготовьте одно изменение](docs/maintenance.ru.md). Если установку исправлений безопасности выполнит агент, [подпишите конкретную операцию](docs/delegation.ru.md). |
@@ -83,15 +98,18 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 | Что подготовить | Требования |
 | --- | --- |
-| VPS | Чистая **Ubuntu 26.04 LTS** (рекомендуется) или **Ubuntu 24.04 LTS**. Минимум **2 vCPU, 2 ГиБ памяти и 30 ГиБ свободного места**. Приложениям нужны дополнительные ресурсы |
+| VPS | Чистая **Ubuntu 26.04 LTS** (рекомендуется), **Ubuntu 24.04 LTS** или **Debian 13** на amd64. Публичный IPv4. Минимум **2 vCPU, 2 ГиБ памяти и 30 ГиБ свободного места**. Приложениям нужны дополнительные ресурсы |
 | Доступ | Вход по SSH под root, консоль восстановления провайдера и входящие порты TCP 22, 80 и 443 |
 | Компьютер | Windows PowerShell или Linux/WSL с SSH и SCP |
 | Домен | Возможность редактировать записи DNS |
 
-Выберите **один** путь установки. В [v2.1.1](releases/v2.1.1.md) ручная установка и мастер поддерживают оба выпуска Ubuntu.
+Выберите **один** путь установки. В [v2.2.0](releases/v2.2.0.md) все три способа доступны на перечисленных системах.
 
 - **[Настройте VPS и Coolify вручную](https://docs.solo-vps.smisla.net/ru/quick-start/)**, если хотите контролировать каждый шаг. В инструкции указано, когда заполнить конфигурацию и проверить вход администратора.
 - **[Запустите мастер](docs/setup.ru.md)**, если удобнее отвечать на вопросы в терминале. Понадобятся два сеанса SSH и доступ к консоли провайдера. Первого владельца зарегистрируйте в браузере.
+- **[Установите через агента](docs/agents.ru.md)** в Linux или WSL. Проверьте [ZIP навыка v2.2.0](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-setup.zip), подготовьте закрытый файл на своём ПК и передайте агенту только путь.
+
+Если планируете поручать агенту обновления пакетов или восстанавливать сервер через `rebuild`, выберите мастер или навык. Оба сохраняют историю установки, которая нужна для этих операций. Ручной путь через Make такую историю не создаёт.
 
 При ручной установке Make и Ansible работают на VPS. Между этапами меняется учётная запись и выполняются проверки из инструкции.
 
@@ -105,11 +123,11 @@ make setup → make apply → make secure → make platform → make verify
 
 ### Обслуживание и экспериментальные функции
 
-На зарегистрированном контроллере Linux из проверенной копии v2.1.1 запустите `bin/solo-vps next`. Команда проверит текущее состояние и последний отчёт. Если операция прервалась, сохраните журнал и [выясните причину](docs/agents.ru.md) перед повтором.
+На зарегистрированном контроллере Linux из проверенной копии v2.2.0 запустите `bin/solo-vps next`. Команда проверит текущее состояние и последний отчёт. Если операция прервалась, сохраните журнал и [выясните причину](docs/agents.ru.md) перед повтором.
 
-По умолчанию канал **Reviewed** устанавливает [Coolify 4.7.10](config/coolify-release.yml). Экспериментальные **навык установки и Coolify Stable требуют Ubuntu 24.04 amd64**. Применяйте Stable только на одноразовых серверах. Переход 4.7.10 → 4.7.11 проверяли [на частных виртуальных машинах](reviews/2026-12-17-solo-vps-test-lab.md). Если действующую панель 4.7.11 уже перенесли, проверьте [условия восстановления управления](https://docs.solo-vps.smisla.net/ru/move/#recover-management).
+По умолчанию канал **Reviewed** устанавливает [Coolify 4.7.10](config/coolify-release.yml). Экспериментальные **навык установки и Coolify Stable доступны на трёх системах amd64**. Применяйте Stable только на одноразовых серверах. Обновления 4.7.10 → 4.7.11 → 4.7.13 и восстановление между ними проверили [на частных ВМ](reviews/v2.2-acceptance.ru.md).
 
-Для нового тестового VPS можно [скачать навык v2.1.1](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip), [проверить его и подготовить приватный файл](docs/agents.ru.md). Передайте агенту только путь к файлу. Полную установку с `--apply` и публичным DNS ещё предстоит проверить.
+Для действующих серверов сверяйте [границы выбранного профиля](docs/setup.ru.md#systems-22). Закончите начатую операцию исходной версией. Для перенесённой панели отдельно проверьте [условия восстановления управления](https://docs.solo-vps.smisla.net/ru/move/#recover-management).
 
 Попробуйте [офлайн-демо](experiments/topology/README.md) на вымышленных данных. Для действующей установки сначала проверьте [условия Mini](https://docs.solo-vps.smisla.net/ru/mini/).
 
@@ -124,7 +142,7 @@ make setup → make apply → make secure → make platform → make verify
 | Сделать копию базы или сервера | [PostgreSQL](https://docs.solo-vps.smisla.net/ru/operations/postgresql-backups/) · [Внешние копии](https://docs.solo-vps.smisla.net/ru/operations/offsite-backups/) |
 | Проверить, что сохранится при переезде | [Опись для переезда](docs/move.ru.md) (предварительная версия) |
 | Проверить существующую инфраструктуру | [Режим наблюдения](docs/existing.ru.md) |
-| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v2.1.1) |
+| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v2.2.0) |
 | Добавить уведомления, историю логов или метрики | [Uptime](https://docs.solo-vps.smisla.net/ru/operations/external-uptime/) · [Логи](https://docs.solo-vps.smisla.net/ru/operations/observability/) · [Метрики](https://docs.solo-vps.smisla.net/ru/operations/metrics/) |
 | Обновить или восстановить установку | [Как обновиться](https://docs.solo-vps.smisla.net/ru/operations/updates/) · [Восстановление VPS](https://docs.solo-vps.smisla.net/ru/disaster-recovery/) |
 | Найти нужную команду | [Справочник команд](https://docs.solo-vps.smisla.net/ru/command-reference/) |
@@ -161,4 +179,6 @@ make setup → make apply → make secure → make platform → make verify
 
 ## Лицензия
 
-Можно устанавливать Solo VPS на свои серверы и дорабатывать для личных некоммерческих задач. Сохраняйте авторство и отмечайте изменения. Для распространения новых доработок автора, работы с клиентами и использования в бизнесе нужно отдельное письменное разрешение. [Личная лицензия](LICENSE) касается только новых авторских материалов после `946328835a`. Прежние права по [Apache-2.0](LICENSES/Apache-2.0.txt) сохраняются. [Подробнее](docs/license-choice.ru.md).
+Можно устанавливать Solo VPS для себя и клиентов, брать плату за настройку и оставлять свои доработки закрытыми. При распространении приложите [Apache-2.0](LICENSE), сохраните применимые уведомления и отметьте изменения в изменённых файлах. У сторонних компонентов свои условия.
+
+На авторские доработки в `v1.7.0`–`v2.1.1` с 1 января 2027 года действует [дополнительное разрешение](LICENSES/Solo-VPS-grant.md). [Как применять лицензию](docs/license-choice.ru.md) · [Копия текста лицензии](LICENSES/Apache-2.0.txt)

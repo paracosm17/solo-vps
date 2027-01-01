@@ -22,23 +22,35 @@ PROGRAM = "/root/charts-source"
 IP = "192.168.247.2"
 
 
-def guided(version, bundle, *, released=None):
-    """Same wizard on either signed Ubuntu base. The second role runs on the other base."""
+def guided(version, bundle=None, *, released=None):
+    """Use a historical Ubuntu bundle or the clean checkout on a signed native base."""
     import v13_single
-    check(version in ("24.04", "26.04") and re.fullmatch("[a-z]+", bundle), "base or bundle")
-    archive = p.HOME / (bundle + ".bundle")
-    if released is not None:
-        import archive_source
-        archive_source.released("v2.1.0", released)
-        sha = released
+    profiles = {"24.04": "ubuntu", "26.04": "ubuntu", "13": "debian"}
+    check(version in profiles and not sys.flags.optimize, "unsupported OS or disabled assertions")
+    check(not any(os.path.lexists(p.HOME / name)
+                  for name in ("prod", "edge", "current", ".guest", "pair.sock", "solo-charts")), "occupied lab")
+    archive = None
+    if bundle is None:
+        from v22_agent import revision
+        check(released is None, "published source requires a bundle")
+        sha = revision()
     else:
-        sha = p.lab.output("git", "rev-parse", "HEAD", cwd=p.ROOT)
-    check(p.lab.output("git", "bundle", "list-heads", archive, cwd=p.ROOT) == sha + " HEAD", "source")
+        check(re.fullmatch("[a-z]+", bundle), "bundle")
+        archive = p.HOME / (bundle + ".bundle")
+        if released is not None:
+            import archive_source
+            check(version in ("24.04", "26.04"), "historical chart profile")
+            archive_source.released("v2.1.0", released)
+            sha = released
+        else:
+            sha = p.lab.output("git", "rev-parse", "HEAD", cwd=p.ROOT)
+        check(p.lab.output("git", "bundle", "list-heads", archive, cwd=p.ROOT) == sha + " HEAD", "source")
     p.BASE = sha
-    p.start("prod", p.lab.image(p.HOME, version)[0], expansion=True)
+    p.start("prod", p.lab.image(p.HOME, version)[0], expansion=os.environ.get("SOLO_LAB_SMALL_PAIR") != "1")
     p.pin("prod")
-    p.invoke("prod", '. /etc/os-release; test "$ID:$VERSION_ID" = ubuntu:' + version, root=True)
-    p.source(archive)
+    p.invoke("prod", 'set -eu; test ! -e /usr/bin/docker; test ! -e /data/coolify; . /etc/os-release; '
+             'test "$ID:$VERSION_ID" = ' + profiles[version] + ":" + version, root=True)
+    p.source(archive, local_pack=archive is None)
     for name in ("prepare", "secure", "platform"):
         v13_single.wizard(name)
     command("prod", """test "$(cat /etc/solo-vps-chart-default)" = cpu-ram-v1
@@ -85,7 +97,8 @@ def prepare():
     p.fixture("probe", "heartbeat")
     p.login("prod")
     p.pin("edge")
-    check(command("edge", ". /etc/os-release; echo $VERSION_ID").stdout.strip() in (b"24.04", b"26.04"), "Ubuntu")
+    check(command("edge", '. /etc/os-release; echo "$ID:$VERSION_ID:$VERSION_CODENAME"').stdout.strip() in
+          (b"ubuntu:24.04:noble", b"ubuntu:26.04:resolute", b"debian:13:trixie"), "Unexpected sensor OS")
     for guest in ROLES:
         check(command(guest, "test ! -e /usr/local/share/ca-certificates/solo-charts.crt; "
                      "if getent hosts edge.solo.test; then exit 3; fi; python3 -IB -c 'import yaml'").returncode == 0,
@@ -281,6 +294,8 @@ if __name__ == "__main__":
             p.start("edge", p.lab.image(p.HOME, "24.04")[0])
         elif stage == "boot26":
             p.start("edge", p.lab.image(p.HOME, "26.04")[0])
+        elif stage == "boot13":
+            p.start("edge", p.lab.image(p.HOME, "13")[0])
         elif stage in ("cards", "reboot"):
             {"cards": cards, "reboot": reboot}[stage]()
         elif stage == "owner":

@@ -1,10 +1,10 @@
 # Delegate one security update
 
-A trusted administrator can let an agent install one reviewed set of Ubuntu updates. The owner signs the exact request offline. The agent can start the job, check the result and reconcile a lost response. It cannot choose the packages or extend the window.
+A trusted administrator can let an agent install one reviewed set of Ubuntu or Debian updates. The owner signs the exact request offline. The agent can start the job, check the result and reconcile a lost response. It cannot choose the packages or extend the window.
 
 ## Scope
 
-Use a verified full checkout of **v2.1.1**. A smaller CLI bundle returns `FULL_SOURCE`. This experimental profile inherits the [Ubuntu security policy](maintenance.md) for a guided Ubuntu 24.04 amd64 host. It covers a small list of packages with trusted `noble-security` candidates. It leaves other pending fixes to the administrator. The plan uses local APT indexes. Check their age yourself. Docker upgrades, Coolify, service restarts, reboots, traffic and application transfers are outside the grant. Package hooks can affect running services.
+Use a verified full checkout of **v2.2.0**. A smaller CLI bundle returns `FULL_SOURCE`. This experimental profile inherits the [OS security policy](maintenance.md) for a guided Ubuntu 24.04, Ubuntu 26.04 or Debian 13 (amd64) host. It covers a small list of packages with trusted `noble-security`, `resolute-security` or `trixie-security` candidates. It leaves other pending fixes to the administrator. The plan uses local APT indexes. Check their age yourself. Docker upgrades, Coolify, service restarts, reboots, traffic and application transfers are outside the grant. Package hooks can affect running services.
 
 Mini has a [separate authorization flow](mini.md). Do not run a standalone maintenance writer on a Mini member. Work on one host at a time. Finish pending operations with the original version first.
 
@@ -54,6 +54,8 @@ jq -cS .request "$work/request.json" > "$work/request"
 ```
 
 Transfer only the resulting `request` file to the workstation over an authenticated channel. Set `REQUEST` to this file and `SIGNING_KEY` to your dedicated local key. Review the action, operation, generation, agent UID, target, boot, executor, plan hash, package details, confirmations and expiration. Compare them with your independent record from this host. Signing authorizes those exact bytes, including the final newline. Never sign a request supplied by the agent alone.
+
+Independently verify the OS before signing. The example signs `ubuntu.install-security-plan` on either Ubuntu release. For `debian.install-security-plan` on Debian 13 replace only `-n solo-vps-ubuntu-v1` with `-n solo-vps-debian-v1`. Decline a request if its action and OS disagree. On Debian use `debian` in place of `ubuntu` in the manual `maintenance` commands below.
 
 ```bash
 jq . "$REQUEST"

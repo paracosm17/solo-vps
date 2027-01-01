@@ -63,7 +63,7 @@ cat spare-ca.crt
 """)
     dest = LAB / "spare-ca.pem"
     dest.write_bytes(ca)
-    profile.update(standby=dict(ingress=credentials("probe"), interface="wgspare",
+    profile.update(standby=dict(ingress=credentials("probe", profile["schema"]), interface="wgspare",
                                 origin=HOSTS["prod"], ca=str(dest), peer=public["probe"]))
     PROFILE.write_text(json.dumps(profile))
     run("probe", """curl -qfsS --retry 4 --retry-all-errors --max-time 7 --noproxy '*' \

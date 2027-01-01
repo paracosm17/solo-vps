@@ -16,13 +16,14 @@ class AppStarterTests(unittest.TestCase):
             self.assertIn("APP_DIR: .", (app / ".github/workflows/app.yml").read_text())
             self.assertFalse((app / ".git").exists())
             self.assertFalse((app / "config").exists())
-            for path in ("LICENSE", "LICENSES/Apache-2.0.txt"):
+            for path in ("LICENSE", "LICENSES/Apache-2.0.txt", "LICENSES/Solo-VPS-grant.md"):
                 self.assertEqual((app / path).read_bytes(), (ROOT / path).read_bytes())
                 self.assertIn(f"COPY --chmod=0444 {path} /app/{path}", (app / "Dockerfile").read_text())
                 self.assertIn(f"]({path})", (app / "README.md").read_text())
             build = (app / "Dockerfile").read_text()
             search_mode = build.index("RUN chmod 0755 /app/LICENSES")
             self.assertLess(build.index("COPY --chmod=0444 LICENSES/Apache-2.0.txt"), search_mode)
+            self.assertLess(build.index("COPY --chmod=0444 LICENSES/Solo-VPS-grant.md"), search_mode)
             self.assertLess(search_mode, build.index("USER 65532:65532"))
             result = subprocess.run(
                 [sys.executable, "-B", "-m", "unittest", "discover", "-s", ".", "-p", "test_*.py"],

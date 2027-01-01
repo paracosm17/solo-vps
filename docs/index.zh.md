@@ -1,8 +1,10 @@
 # Solo VPS
 
-<p data-solo-home>先在一台 Ubuntu VPS 上安装 Coolify。需要更多资源时，可在同一面板下添加部署工作节点。AI 代理可以先确认每台机器的职责和负责人。</p>
+<p data-solo-home>在 Debian 或 Ubuntu 上安装 Coolify、部署应用并演练恢复。智能体可以先离线分析已保存的结果，无需访问服务器。</p>
 
 <div class="intro-actions" markdown="span">[快速入门](quick-start.md) [命令参考](command-reference.md)</div>
+
+**[Solo VPS 适合你吗？](fit.md)** 对比三种系统的内存、磁盘占用和响应延迟，了解全新 VPS 如何在 20 分 58 秒内完成面板安装。[智能体摘要](https://docs.solo-vps.smisla.net/llms.txt) · [机器可读 JSON 数据](https://docs.solo-vps.smisla.net/solo-vps.json)。
 
 新面板默认记录 CPU 和内存历史。[检查图表、接入传感器并设置 S3 备份](charts.md)。
 
@@ -23,11 +25,11 @@
 
 ## 从哪里开始
 
-首次安装请准备一台全新的 VPS，系统使用 **Ubuntu 26.04 LTS**（推荐）或 **24.04 LTS**。在确认新管理员可以通过 SSH 登录之前，请保持服务商的控制台处于打开状态。
+首次安装请准备全新的 amd64 VPS，系统使用 **Ubuntu 26.04 LTS**（推荐）、**Ubuntu 24.04 LTS** 或 **Debian 13**。在确认新管理员可以通过 SSH 登录之前，请保持服务商控制台开启。
 
-想按终端提示操作，可以使用[安装向导](setup.md)。想逐条执行命令，请按[手动安装指南](quick-start.md)操作。两种方式任选其一。
+首次安装 Solo VPS 时，想按终端提示操作，可以使用[安装向导](setup.md)。想逐条执行命令，请按[手动安装指南](quick-start.md)操作。两种方式任选其一。
 
-实验性的[智能体安装](agents.md)和 Coolify Stable 通道仅适用于 Ubuntu 24.04 amd64。
+三种系统都可使用实验性的[智能体安装](agents.md)和 [Coolify Stable](operations/updates.md) 通道。
 
 ## 安装流程
 

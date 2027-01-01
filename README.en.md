@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.en.svg" width="100%" alt="Solo VPS · Ubuntu and Coolify"></a>
+  <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.en.svg" width="100%" alt="Solo VPS · Debian, Ubuntu and Coolify"></a>
 </h1>
 
 <p align="center">
@@ -7,14 +7,13 @@
   <a href="README.md">Русский</a> &nbsp;·&nbsp; <strong>English</strong> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-<p align="center"><strong>Set up an Ubuntu server and launch your first app in Coolify.</strong></p>
+<p align="center"><strong>From a fresh VPS to Coolify over HTTPS. Deploy apps, plan updates and rehearse recovery.</strong></p>
 
 <p align="center">
   <a href="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="Repository CI"></a>
   <a href="https://docs.solo-vps.smisla.net/en/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="Documentation in English, Russian and Simplified Chinese"></a>
-  <a href="https://docs.solo-vps.smisla.net/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Personal%20%2B%20Apache--2.0-455a64" alt="Personal + Apache-2.0 license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-455a64" alt="Apache-2.0 license"></a>
 </p>
 
 <p align="center">
@@ -23,11 +22,13 @@
   <a href="https://github.com/smisla-net/solo-vps/issues">🐞&nbsp;Report&nbsp;a&nbsp;bug</a>
 </p>
 
-Use the HTTPS dashboard to run a ready-made service, deploy a Docker image or connect a GitHub Actions build.
+Solo VPS sets up SSH, a firewall, Docker and Coolify on your server. Deploy from GitHub Actions or a prebuilt image. If an operation stops, an agent can read the saved result, explain what happened and suggest the next step offline.
 
-**[Solo VPS v2.1.1](releases/v2.1.1.md)** · [Update the client across the GitHub move](docs/command-reference.md#github-owner) · [CPU and RAM charts](docs/charts.md) · [Show an agent what each server does](docs/orientation.md)
+**[Is Solo VPS a good fit?](docs/fit.md)** · [Machine-readable facts](docs/solo-vps.json) · [Apache-2.0 license](LICENSE)
 
-New panels keep 7 days of history at 10-second intervals. For a node without Docker, pin a service in Coolify with a protected page and charts in Logs. For backups, connect your own S3 storage and test a [restore](docs/charts.md#restore).
+**[Solo VPS v2.2.0](releases/v2.2.0.md)** · [Update the client across the GitHub move](docs/command-reference.md#github-owner) · [CPU and RAM charts](docs/charts.md) · [Show an agent what each server does](docs/orientation.md)
+
+New panels sample every 10 seconds and retain 7 days of history. Older samples were a minute apart in our [Debian test](reviews/v2.2-provider.md). For a node without Docker, pin a service in Coolify with a protected page and charts in Logs. For backups, connect your own S3 storage and test a [restore](docs/charts.md#restore).
 
 ### 🧪 Try it without a server
 
@@ -48,11 +49,25 @@ In this example, Solo VPS finds a controller, a worker, an ingress and a planned
 
 After the second worker joins, three servers appear in Coolify. The gateway keeps its traffic role.
 
+### 📊 What we measured
+
+**20 min 58 s to a dashboard over public HTTPS** on a [fresh Debian 13 VPS](reviews/v2.2-provider.md) with 2 vCPU and 4 GiB RAM. DNS preparation and the repair of a host key generator in the provider image were separate. We signed in again after reboot. Repeating `make platform` left all six containers running without a restart. We transferred commit `2966ce9` over SSH. The timing excludes downloading a release from GitHub.
+
+A separate comparison verified **5,400 HTTPS responses**. Each OS ran on one VM with 4 vCPUs, 3 GiB RAM and the same images for eight containers. The table shows medians across three two-minute windows at five requests per second.
+
+| OS | RAM, MiB | CPU, % | Disk, MiB | p95, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Ubuntu 26.04 | 1084.7 | 7.889 | 4863.7 | 89.86 |
+| Ubuntu 24.04 | 1032 | 6.229 | 4607.4 | 71.8 |
+| Debian 13 | 1100.1 | 3.552 | 3800.3 | 50.08 |
+
+Each request verified 32 bytes over a new TLS connection without a database query. RAM and disk cover the whole VM. Physical host load varied. [Method, data and command to reproduce the table](reviews/v2.2-acceptance.md).
+
 ### 🧭 Choose your next step
 
 | Your next step | Where to start |
 | --- | --- |
-| Work on an existing installation | Download the [operator skill](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-operator.zip) and [check its contents](docs/orientation.md). Give the agent one approved response. Keep SSH and Docker access separate. |
+| Work on an existing installation | Download the [operator skill](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-operator.zip) and [check its contents](docs/orientation.md). Give the agent one approved response. Keep SSH and Docker access separate. |
 | Add capacity | Check the [registry](docs/nodes.md), [prepare a worker](docs/workers.md) and [compare hosts](docs/advisor.md). |
 | Move an application | Review [Portable requirements](docs/portable.md), including the database, files, single writer and downtime. |
 | Authorize maintenance | [Plan one change](docs/maintenance.md), then [sign one eligible security transaction](docs/delegation.md) if an agent will run it. |
@@ -77,15 +92,18 @@ Start with **one application VPS**. Solo VPS configures it and Coolify runs your
 
 | Prepare | Requirements |
 | --- | --- |
-| VPS | Fresh **Ubuntu 26.04 LTS** (recommended) or **Ubuntu 24.04 LTS** with at least **2 vCPU, 2 GiB RAM and 30 GiB free disk**. Reserve additional capacity for your workloads |
+| VPS | Fresh **Ubuntu 26.04 LTS** (recommended), **Ubuntu 24.04 LTS** or **Debian 13** on amd64. Public IPv4. At least **2 vCPU, 2 GiB RAM and 30 GiB free disk**. Reserve additional capacity for your workloads |
 | Access | Initial root SSH login, provider's recovery console and incoming TCP ports 22, 80 and 443 |
 | Workstation | Windows PowerShell or Linux/WSL with SSH and SCP |
 | Domain | Permission to update DNS records |
 
-Choose **one** installation path. Both the manual guide and wizard in [v2.1.1](releases/v2.1.1.md) support both Ubuntu releases.
+Choose **one** installation path. [v2.2.0](releases/v2.2.0.md) supports all three methods on the systems listed above.
 
 - **[Set up the VPS and Coolify](https://docs.solo-vps.smisla.net/quick-start/)** to work through the commands yourself. The guide includes the configuration and administrator-login check between stages.
 - **[Use the wizard](docs/setup.md)** for prompts in two SSH sessions. Keep the provider console available. Register the first owner in your browser.
+- **[Install with an agent](docs/agents.md)** on Linux or WSL. Verify the [v2.2.0 skill ZIP](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-setup.zip), prepare a private file on your workstation and share only its path.
+
+For agent-managed package updates or server recovery with `rebuild`, choose the wizard or setup skill. Both record the guided history these operations require. The manual Make path does not create that history.
 
 The manual route runs Make and Ansible on the VPS in this order. Follow the guide for account switches and checks between commands.
 
@@ -97,11 +115,11 @@ make setup → make apply → make secure → make platform → make verify
 
 ### Maintenance and experimental features
 
-On a registered Linux controller, run `bin/solo-vps next` from a verified v2.1.1 checkout. This reads the current state and last report. For an interrupted operation, preserve the journal and [inspect the reason](docs/agents.md) before retrying.
+On a registered Linux controller, run `bin/solo-vps next` from a verified v2.2.0 checkout. This reads the current state and last report. For an interrupted operation, preserve the journal and [inspect the reason](docs/agents.md) before retrying.
 
-The default **Reviewed** channel installs [Coolify 4.7.10](config/coolify-release.yml). The experimental **setup skill and Coolify Stable require Ubuntu 24.04 amd64**. Use Stable only on disposable hosts. [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) covered the 4.7.10 → 4.7.11 patch. After a cold move of a working 4.7.11 panel, check the [management recovery prerequisites](docs/move.md#recover-management-after-a-cold-move).
+The default **Reviewed** channel installs [Coolify 4.7.10](config/coolify-release.yml). The experimental **setup skill and Coolify Stable are available on all three amd64 systems**. Use Stable only on disposable hosts. [Private VM tests](reviews/v2.2-acceptance.md) covered 4.7.10 → 4.7.11 → 4.7.13 with recovery between upgrades.
 
-For a new test VPS, [download the v2.1.1 skill](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip), [verify it and prepare a private file](docs/agents.md). Share only the file path with the agent. A full `--apply` with public DNS remains unverified.
+For an existing installation, check the [profile limits](docs/setup.md#systems-22). Finish pending operations with their original version. If you have moved a working panel, check the [management recovery prerequisites](docs/move.md#recover-management-after-a-cold-move).
 
 For a quick tour, use the [offline demo](experiments/topology/README.md) with sample data. To operate a deployment, start with the [Mini requirements](https://docs.solo-vps.smisla.net/mini/).
 
@@ -114,7 +132,7 @@ For a quick tour, use the [offline demo](experiments/topology/README.md) with sa
 | Back up a database or the server | [PostgreSQL](https://docs.solo-vps.smisla.net/operations/postgresql-backups/) · [Off-site backups](https://docs.solo-vps.smisla.net/operations/offsite-backups/) |
 | Check what would survive a move | [Offline move inventory](docs/move.md) (preview) |
 | Check existing infrastructure | [Observe existing hosts](docs/existing.md) |
-| Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v2.1.1 CLI) |
+| Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v2.2.0 CLI) |
 | Add alerts, log history or metrics | [Uptime](https://docs.solo-vps.smisla.net/operations/external-uptime/) · [Logs](https://docs.solo-vps.smisla.net/operations/observability/) · [Metrics](https://docs.solo-vps.smisla.net/operations/metrics/) |
 | Update or recover an installation | [How to update](https://docs.solo-vps.smisla.net/operations/updates/) · [Lost VPS recovery](https://docs.solo-vps.smisla.net/disaster-recovery/) |
 | Look up a command | [Command reference](https://docs.solo-vps.smisla.net/command-reference/) |
@@ -145,4 +163,6 @@ Bug reports, documentation corrections and focused improvements are welcome. Sta
 
 ## License
 
-You can install Solo VPS on your own servers and modify it privately for personal, noncommercial use. Keep author credits and mark your changes. For new original contributions, redistribution, client work and business use require separate written permission. The [personal license](LICENSE) applies only to additions after `946328835a`. Earlier [Apache-2.0](LICENSES/Apache-2.0.txt) rights remain intact. See the [license decision](docs/license-choice.md).
+Use Solo VPS for your own projects or for clients, charge for setup and keep your own changes private. When redistributing, include [Apache-2.0](LICENSE), retain applicable notices and mark the files you changed. Third-party components keep their own terms.
+
+An [additional grant](LICENSES/Solo-VPS-grant.md) covers the author’s changes in `v1.7.0` through `v2.1.1` from 1 January 2027. [How the license works](docs/license-choice.md) · [License copy](LICENSES/Apache-2.0.txt)

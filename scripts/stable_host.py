@@ -165,8 +165,7 @@ def check_edge(admin):
 
 def check_identity(session):
     release = platform.freedesktop_os_release()
-    require(release.get("ID") == "ubuntu" and release.get("VERSION_ID") == "24.04"
-            and platform.machine() == "x86_64" and session["identity"]["ubuntu"] == "24.04"
+    require(setup_host.setup_guard.stable_system(session, release, platform.machine())
             and session["identity"]["machine"] == setup_host.digest(Path("/etc/machine-id").read_bytes())
             and session["host"] in setup_host.usable_addresses()
             and setup_host.valid_domain(session["domain"])

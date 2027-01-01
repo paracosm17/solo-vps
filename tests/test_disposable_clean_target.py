@@ -2,14 +2,19 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import re
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
 
 from scripts.prove_disposable_clean_target import (
     CONFIRMATION,
+    LAB_GUEST,
     PROVIDER_RECOVERY_CONFIRMATION,
     ProofError,
+    identity_witness,
+    require_root_login_denied,
     configured_production_host,
     parse_recap,
     refuse_production_or_local_target,
@@ -17,6 +22,7 @@ from scripts.prove_disposable_clean_target import (
     validate_inputs,
     write_evidence,
     remote_clean_preflight,
+    system_label,
 )
 
 
@@ -34,16 +40,83 @@ class DisposableCleanTargetUnitTests(unittest.TestCase):
             admin_user="ops",
         )
 
+    def test_preflight_shell_rejects_existing_state_and_dangling_links(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            args = self.args(folder)
+            args.target = "example.invalid"
+            with mock.patch("scripts.prove_disposable_clean_target.run_capture", return_value="") as capture:
+                with self.assertRaises(ProofError):
+                    remote_clean_preflight(args, folder / "known_hosts")
+            script = capture.call_args.args[1][-1]
+            checks = script[script.index("require_absent()"):script.index("if getent passwd")]
+            paths = re.findall(r"^require_absent (\S+)", checks, re.M)
+            self.assertTrue({"/data/coolify", "/var/lib/solo-vps", "/etc/ssh/sshd_config.d/00-solo-vps-hardening.conf",
+                             "/etc/ssh/sshd_config.d/99-solo-vps.conf"}.issubset(paths))
+            isolated = "ROOT=''\n" + checks.replace("require_absent /", "require_absent ./")
+
+            def probe():
+                return subprocess.run(["/bin/sh", "-eu", "-c", isolated], cwd=folder, capture_output=True, timeout=5)
+
+            self.assertEqual(probe().returncode, 0)
+            for path in paths:
+                with self.subTest(path=path):
+                    target = folder / path.lstrip("/")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.touch()
+                    self.assertEqual(probe().returncode, 42)
+                    target.unlink()
+                    target.symlink_to("missing")
+                    self.assertEqual(probe().returncode, 42)
+                    target.unlink()
+
+    def test_root_denial_requires_original_key_and_an_actual_authentication_failure(self):
+        with tempfile.TemporaryDirectory() as work, mock.patch("subprocess.run") as run:
+            key = self.args(Path(work)).bootstrap_identity
+            known = Path(work) / "known_hosts"
+            witness = identity_witness(key)
+            denied = b"root@example.invalid: Permission denied (publickey).\n"
+            run.return_value = subprocess.CompletedProcess([], 255, b"", denied)
+            require_root_login_denied(key, known, "example.invalid", witness=witness)
+            for code, error in ((0, b""), (255, b"Connection timed out"), (1, denied),
+                                (255, b"Load key: missing\n" + denied), (255, b"Host key verification failed."),
+                                (255, denied.replace(b"root@", b"ops@"))):
+                run.return_value = subprocess.CompletedProcess([], code, b"", error)
+                with self.subTest(code=code, error=error), self.assertRaises(ProofError):
+                    require_root_login_denied(key, known, "example.invalid", witness=witness)
+            run.reset_mock()
+            key.write_text("other disposable identity")
+            with self.assertRaises(ProofError):
+                require_root_login_denied(key, known, "example.invalid", witness=witness)
+            run.assert_not_called()
+
     def test_inputs_accept_explicit_safety_contract(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             validate_inputs(self.args(Path(tmp)))
+
+    def test_extended_wait_only_applies_to_the_private_lab_guest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            args = self.args(Path(tmp))
+            args.tcg_lab = True
+            args.target = LAB_GUEST
+            with self.assertRaisesRegex(ProofError, "emulation"):
+                validate_inputs(args)
+            args.target_id = "svlab-" + "0" * 16
+            validate_inputs(args)
+            args.target = "example.invalid"
+            with self.assertRaisesRegex(ProofError, "emulation"):
+                validate_inputs(args)
+            args.target = LAB_GUEST
+            args.provider_recovery_confirm = ""
+            with self.assertRaisesRegex(ProofError, "recovery confirmation"):
+                validate_inputs(args)
 
     def test_clean_preflight_accepts_supported_ubuntu_lts_releases(self) -> None:
         known_hosts = Path("known_hosts")
         for version, codename in (("24.04", "noble"), ("26.04", "resolute")):
             output = (
                 f"OS_ID=ubuntu\nOS_VERSION={version}\nOS_CODENAME={codename}\n"
-                "ARCH=x86_64\nMARKER_VALUE=clean-target-123456\n"
+                "ARCH=x86_64\nDPKG_ARCH=amd64\nMARKER_VALUE=clean-target-123456\n"
                 "MARKER_MODE=root:root:600\nCLEAN=YES\n"
             )
             args = argparse.Namespace(
@@ -59,6 +132,25 @@ class DisposableCleanTargetUnitTests(unittest.TestCase):
                 facts = remote_clean_preflight(args, known_hosts)
                 self.assertEqual(facts["OS_VERSION"], version)
 
+    def test_debian_preflight_and_sanitized_evidence_require_the_exact_native_profile(self) -> None:
+        args = argparse.Namespace(admin_user="ops", bootstrap_identity=Path("bootstrap"), bootstrap_user="root",
+                                  target="example.invalid", target_id="clean-target-123456")
+        text = ("OS_ID=debian\nOS_VERSION=13\nOS_CODENAME=trixie\nARCH=x86_64\nDPKG_ARCH=amd64\n"
+                "MARKER_VALUE=clean-target-123456\nMARKER_MODE=root:root:600\nCLEAN=YES\n")
+        pins = Path("known_hosts")
+        with mock.patch("scripts.prove_disposable_clean_target.run_capture", return_value=text) as probe:
+            facts = remote_clean_preflight(args, pins)
+            self.assertEqual(system_label(facts), "Debian 13")
+            script = probe.call_args.args[1][-1]
+            self.assertIn("dpkg --print-architecture", script)
+            self.assertIn("Status: inactive", script)
+            for old, new in (("debian", "ubuntu"), ("13", "12"), ("trixie", "bookworm"),
+                             ("x86_64", "aarch64"), ("amd64", "i386"), ("DPKG_ARCH=amd64\n", ""),
+                             ("600", "644"), ("YES", "NO")):
+                probe.return_value = text.replace(old, new)
+                with self.subTest(old=old), self.assertRaises(ProofError):
+                    remote_clean_preflight(args, pins)
+
     def test_clean_preflight_rejects_ubuntu_release_outside_supported_lts_pair(self) -> None:
         args = argparse.Namespace(
             admin_user="ops",
@@ -69,7 +161,7 @@ class DisposableCleanTargetUnitTests(unittest.TestCase):
         )
         output = (
             "OS_ID=ubuntu\nOS_VERSION=25.04\nOS_CODENAME=plucky\n"
-            "ARCH=x86_64\nMARKER_VALUE=clean-target-123456\n"
+            "ARCH=x86_64\nDPKG_ARCH=amd64\nMARKER_VALUE=clean-target-123456\n"
             "MARKER_MODE=root:root:600\nCLEAN=YES\n"
         )
         with mock.patch("scripts.prove_disposable_clean_target.run_capture", return_value=output):
@@ -86,7 +178,7 @@ class DisposableCleanTargetUnitTests(unittest.TestCase):
         )
         output = (
             "OS_ID=ubuntu\nOS_VERSION=26.04\nOS_CODENAME=noble\n"
-            "ARCH=x86_64\nMARKER_VALUE=clean-target-123456\n"
+            "ARCH=x86_64\nDPKG_ARCH=amd64\nMARKER_VALUE=clean-target-123456\n"
             "MARKER_MODE=root:root:600\nCLEAN=YES\n"
         )
         with mock.patch("scripts.prove_disposable_clean_target.run_capture", return_value=output):

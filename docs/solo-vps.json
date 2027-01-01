@@ -1,0 +1,497 @@
+{
+  "schema": "solo-vps.fit.v1",
+  "release": "v2.2.0",
+  "repository": "https://github.com/smisla-net/solo-vps",
+  "distribution": "https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0",
+  "purpose": {
+    "ru": "Установить Coolify на чистый VPS, проверить доступ и передать агенту состояние сервера без ключей.",
+    "en": "Install Coolify on a fresh VPS, verify access and give an agent server status without sharing keys.",
+    "zh-CN": "在全新 VPS 上安装 Coolify、验证访问，并在不共享密钥的情况下向智能体提供服务器状态。"
+  },
+  "license": {
+    "terms": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSE",
+    "spdx_id": "Apache-2.0",
+    "personal_use": true,
+    "commercial_use": true,
+    "private_modifications": true,
+    "prior_additions_grant": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSES/Solo-VPS-grant.md",
+    "prior_additions_grant_effective": "2027-01-01",
+    "third_party_notices": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/docs-ui/COSS-LICENSE",
+    "commercial_requires_written_permission": false,
+    "previous_apache_2_0": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSES/Apache-2.0.txt"
+  },
+  "first_install": {
+    "profile": "single",
+    "architecture": "amd64",
+    "systems": [
+      "ubuntu-26.04",
+      "ubuntu-24.04",
+      "debian-13"
+    ],
+    "default_system": "ubuntu-26.04",
+    "clean_host": true,
+    "dedicated_public_ipv4": true,
+    "provider_recovery_console": true,
+    "bootstrap_ssh_user": "root",
+    "tcp_in": [
+      22,
+      80,
+      443
+    ],
+    "dns_control": true,
+    "min_vcpu": 2,
+    "min_ram_gib": 2,
+    "min_free_disk_gib": 30,
+    "workload_capacity_included": false,
+    "reviewed_coolify": "4.7.10",
+    "methods": [
+      "manual",
+      "setup",
+      "solo-vps-setup"
+    ],
+    "in_place_distribution_change": false,
+    "completion": {
+      "manual": {
+        "guided_registration": false,
+        "required_checks": ["make verify-coolify", "make verify", "make audit"]
+      },
+      "setup": {
+        "guided_registration": true,
+        "terminal_text": "Dashboard ready",
+        "verification_reason": "OK"
+      },
+      "solo-vps-setup": {
+        "guided_registration": true,
+        "success_event": "DASHBOARD_READY"
+      }
+    },
+    "guided_history_required_for": ["host_maintenance", "rebuild"]
+  },
+  "agent": {
+    "default_authority": "NONE",
+    "task_guide": {
+      "command_prefix": ["bin/solo-vps", "agent", "--task"],
+      "reason_code": "TASK_GUIDE",
+      "live_probe": false,
+      "executable": false,
+      "topics": {
+        "single": {
+          "goal": {"ru": "Проверить состояние одного VPS", "en": "Check one VPS", "zh-CN": "检查单台 VPS 状态"},
+          "owner": "CONTROLLER_OWNER",
+          "check": "CONFIRM_REGISTRATION",
+          "manual": "https://docs.solo-vps.smisla.net/operations/status-and-logs/",
+          "full_source_required": false
+        },
+        "setup": {
+          "goal": {"ru": "Настроить чистый VPS", "en": "Set up a clean VPS", "zh-CN": "安装全新 VPS"},
+          "owner": "HOST_ADMIN",
+          "check": "VERIFY_EMPTY_HOST",
+          "manual": "https://docs.solo-vps.smisla.net/setup/",
+          "full_source_required": true
+        },
+        "mini": {
+          "goal": {"ru": "Отделить HTTPS-вход от приложений", "en": "Separate HTTPS ingress from the application host", "zh-CN": "将 HTTPS 入口与应用主机分离"},
+          "owner": "MINI_OWNER",
+          "check": "VERIFY_MEMBERSHIP",
+          "manual": "https://docs.solo-vps.smisla.net/mini/",
+          "full_source_required": false
+        },
+        "existing": {
+          "goal": {"ru": "Проверить действующие серверы", "en": "Assess existing infrastructure", "zh-CN": "检查现有基础设施"},
+          "owner": "EXTERNAL_OPERATOR",
+          "check": "REFRESH_OWNER_REPORTS",
+          "manual": "https://docs.solo-vps.smisla.net/existing/",
+          "full_source_required": false
+        },
+        "nodes": {
+          "goal": {"ru": "Разобрать роли серверов в Coolify", "en": "Identify server roles in Coolify", "zh-CN": "识别 Coolify 中的服务器角色"},
+          "owner": "PANEL_OWNER",
+          "check": "CHECK_SERVER_ROLES",
+          "manual": "https://docs.solo-vps.smisla.net/nodes/",
+          "full_source_required": true
+        },
+        "worker": {
+          "goal": {"ru": "Подключить или заменить рабочий узел", "en": "Add or replace a worker", "zh-CN": "添加或替换工作节点"},
+          "owner": "CONTROLLER_OWNER",
+          "check": "VERIFY_WORKER_RECEIPT",
+          "manual": "https://docs.solo-vps.smisla.net/workers/",
+          "full_source_required": true
+        },
+        "backup": {
+          "goal": {"ru": "Проверить резервную копию", "en": "Verify a backup", "zh-CN": "验证备份"},
+          "owner": "BACKUP_OWNER",
+          "check": "VERIFY_EXACT_SNAPSHOT",
+          "manual": "https://docs.solo-vps.smisla.net/backups-restic/",
+          "full_source_required": false
+        },
+        "charts": {
+          "goal": {"ru": "Проверить историю CPU и RAM", "en": "Check CPU and RAM history", "zh-CN": "检查 CPU 和内存历史记录"},
+          "owner": "PANEL_OWNER",
+          "check": "CHECK_CHART_ROLES",
+          "manual": "https://docs.solo-vps.smisla.net/charts/",
+          "full_source_required": true
+        },
+        "migrate": {
+          "goal": {"ru": "Перенести сервис, PostgreSQL и файлы", "en": "Move a service, PostgreSQL and files", "zh-CN": "迁移服务、PostgreSQL 和文件"},
+          "owner": "APPLICATION_OWNER",
+          "check": "CHECK_BOTH_WRITERS",
+          "manual": "https://docs.solo-vps.smisla.net/portable/",
+          "full_source_required": true
+        },
+        "maintenance": {
+          "goal": {"ru": "Спланировать обслуживание", "en": "Plan maintenance", "zh-CN": "规划维护"},
+          "owner": "HOST_ADMIN",
+          "check": "REVIEW_HOST",
+          "manual": "https://docs.solo-vps.smisla.net/maintenance/",
+          "full_source_required": true
+        },
+        "rebuild": {
+          "goal": {"ru": "Восстановить панель и сервисы в изоляции", "en": "Recover the panel and services in isolation", "zh-CN": "在隔离环境恢复面板与服务"},
+          "owner": "RECOVERY_OWNER",
+          "check": "CHECK_ISOLATION",
+          "manual": "https://docs.solo-vps.smisla.net/rebuild/",
+          "full_source_required": true
+        },
+        "delegation": {
+          "goal": {"ru": "Разрешить агенту одно обновление безопасности", "en": "Authorize one security update for an agent", "zh-CN": "授权智能体执行一次安全更新"},
+          "owner": "PERMIT_OWNER",
+          "check": "CHECK_BOTH_RECORDS",
+          "manual": "https://docs.solo-vps.smisla.net/delegation/",
+          "full_source_required": true
+        },
+        "advisor": {
+          "goal": {"ru": "Сравнить размещение и стоимость", "en": "Compare placement and cost", "zh-CN": "比较部署位置和成本"},
+          "owner": "APPLICATION_OWNER",
+          "check": "REFRESH_MEASUREMENTS",
+          "manual": "https://docs.solo-vps.smisla.net/advisor/",
+          "full_source_required": true
+        }
+      }
+    },
+    "offline_examples": [
+      "bin/solo-vps agent --task worker",
+      "bin/solo-vps nodes demo | bin/solo-vps agent --result -"
+    ],
+    "receipts_grant_authority": false,
+    "setup_skill": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/skills/solo-vps-setup/SKILL.md",
+    "operator_skill": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/skills/solo-vps-operator/SKILL.md",
+    "private_values_in_chat": false,
+    "backup_offsite_requires_configuration": true,
+    "automatic_traffic_cutover": false
+  },
+  "guides": {
+    "ru": {
+      "selection": "https://docs.solo-vps.smisla.net/ru/fit/",
+      "installation": "https://docs.solo-vps.smisla.net/ru/quick-start/",
+      "agent": "https://docs.solo-vps.smisla.net/ru/agents/",
+      "operator": "https://docs.solo-vps.smisla.net/ru/orientation/"
+    },
+    "en": {
+      "selection": "https://docs.solo-vps.smisla.net/fit/",
+      "installation": "https://docs.solo-vps.smisla.net/quick-start/",
+      "agent": "https://docs.solo-vps.smisla.net/agents/",
+      "operator": "https://docs.solo-vps.smisla.net/orientation/"
+    },
+    "zh-CN": {
+      "selection": "https://docs.solo-vps.smisla.net/zh/fit/",
+      "installation": "https://docs.solo-vps.smisla.net/zh/quick-start/",
+      "agent": "https://docs.solo-vps.smisla.net/zh/agents/",
+      "operator": "https://docs.solo-vps.smisla.net/zh/orientation/"
+    }
+  },
+  "evidence": {
+    "public_vps": {
+      "level": "V3",
+      "system": "debian-13",
+      "architecture": "amd64",
+      "commit": "2966ce98135b0129b514cf826697cb535007216d",
+      "vcpu": 2,
+      "ram_gib": 4,
+      "disk_gib": 40,
+      "elapsed_seconds": 1258.3,
+      "public_dns": "preconfigured_A",
+      "https": "Let’s Encrypt",
+      "reboot": true,
+      "provider_image_repair_before_timing": true,
+      "source_selection": "pinned_commit",
+      "github_release_download_timed": false,
+      "platform_replay_changes": 0,
+      "follow_up": {
+        "date": "2027-01-01",
+        "kernel_before": "6.12.95+deb13-amd64",
+        "kernel_after": "6.12.123+deb13-amd64",
+        "first_verified_https_after_scheduling_seconds": 130,
+        "exact_downtime_measured": false,
+        "container_ids_retained": 6,
+        "configured_health_checks_passed": 5,
+        "zero_change_checks": ["verify-ssh", "verify-coolify", "verify", "audit"],
+        "provider_logrotate_duplicate_repaired_by_operator": true,
+        "chart_export": {
+          "from_utc": "2026-12-30T16:03:00.000Z",
+          "through_utc": "2027-01-01T07:43:38.457Z",
+          "pairs": 9652,
+          "older": {"pairs": 923, "median_step_seconds": 60},
+          "recent": {"pairs": 8729, "median_step_seconds": 10},
+          "verified_seven_day_retention": false,
+          "verified_offsite_restore": false
+        }
+      },
+      "report": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md"
+    },
+    "comparison": {
+      "level": "V3",
+      "commit": "0f7deae3953595ed05dbde967c87aca9789937e5",
+      "hypervisor": "KVM",
+      "guests_per_system": 1,
+      "vcpu": 4,
+      "ram_mib": 3072,
+      "docker": "29.10.2",
+      "containers": 8,
+      "load_windows_per_system": 3,
+      "seconds_per_window": 120,
+      "requests_per_second": 5,
+      "verified_https_responses": 5400,
+      "database_in_request_path": false,
+      "load_window_medians": {
+        "ubuntu-26.04": {
+          "ram_mib": 1084.7,
+          "cpu_pct": 7.889,
+          "disk_mib": 4863.7,
+          "p95_ms": 89.86
+        },
+        "ubuntu-24.04": {
+          "ram_mib": 1032,
+          "cpu_pct": 6.229,
+          "disk_mib": 4607.4,
+          "p95_ms": 71.8
+        },
+        "debian-13": {
+          "ram_mib": 1100.1,
+          "cpu_pct": 3.552,
+          "disk_mib": 3800.3,
+          "p95_ms": 50.08
+        }
+      },
+      "report": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.md",
+      "data": "https://github.com/smisla-net/solo-vps/tree/v2.2.0/reviews/v2.2-resources",
+      "recompute": "python3 -B -m experiments.topology.lab.v22_compare reviews/v2.2-resources/*.json"
+    },
+    "lab": {
+      "environment": "private_kvm",
+      "level": "V3",
+      "architecture": "amd64",
+      "published_release_replay": false,
+      "reports": {
+        "ru": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.ru.md",
+        "en": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.md",
+        "zh-CN": "https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.zh.md"
+      },
+      "trials": {
+        "guided-single": {
+          "topic": "setup",
+          "systems": [
+            "ubuntu-26.04",
+            "ubuntu-24.04",
+            "debian-13"
+          ],
+          "commits": [
+            "0f7deae3953595ed05dbde967c87aca9789937e5"
+          ],
+          "scope": {
+            "ru": "Установка из ZIP, закрытие входа root, вход администратора и перезагрузка. GitHub и публичный DNS моделировались.",
+            "en": "ZIP setup, direct root login disabled, administrator login and reboot. The lab supplied the release and DNS locally.",
+            "zh-CN": "使用 ZIP 安装，关闭 root 直接登录，核验管理员登录并重启。实验室提供了本地发行文件与 DNS。"
+          }
+        },
+        "clean-host-replay": {
+          "topic": "setup",
+          "systems": [
+            "ubuntu-26.04"
+          ],
+          "commits": [
+            "c7307ac2c9ed79526c24ac7314378dee12ad43ec"
+          ],
+          "checks": 13,
+          "elapsed_seconds": 832,
+          "panel_included": false,
+          "direct_root_ssh": "DENIED",
+          "second_bootstrap_changed": 0,
+          "second_bootstrap_failed": 0,
+          "scope": {
+            "ru": "Базовая установка, отдельный вход администратора, защита SSH, повтор без изменений и итоговый аудит. Время установки панели в замер не входит.",
+            "en": "Host setup, independent administrator login, SSH hardening, replay with zero changes and final audit. Timing excludes panel installation.",
+            "zh-CN": "基础安装、独立管理员登录、SSH 加固、零变更重跑和最终审计。计时不含面板安装。"
+          }
+        },
+        "reviewed-update": {
+          "topic": "maintenance",
+          "systems": [
+            "ubuntu-26.04"
+          ],
+          "commits": [
+            "c7307ac2c9ed79526c24ac7314378dee12ad43ec"
+          ],
+          "from": "4.7.8",
+          "to": "4.7.10",
+          "resumed": true,
+          "post_reboot_platform_changes": 0,
+          "scope": {
+            "ru": "Сверили расшифрованную копию. Продолжили прерванное обновление. После перезагрузки проверили HTTPS, отчёт Sentinel, файл и данные PostgreSQL.",
+            "en": "Verified decrypted backup bytes and resumed an interrupted update. HTTPS, a Sentinel report, an uploaded file and PostgreSQL data passed checks after reboot.",
+            "zh-CN": "逐字节核对解密备份后继续中断的升级。重启后验证了 HTTPS、Sentinel 报告、上传文件和 PostgreSQL 数据。"
+          }
+        },
+        "panel-update": {
+          "topic": "maintenance",
+          "systems": [
+            "ubuntu-26.04",
+            "ubuntu-24.04",
+            "debian-13"
+          ],
+          "commits": [
+            "0f7deae3953595ed05dbde967c87aca9789937e5"
+          ],
+          "scope": {
+            "ru": "Coolify 4.7.10 → 4.7.11 → 4.7.13. После прерывания первого перехода продолжили по тому же плану. Второй переход выполняли на восстановленной машине.",
+            "en": "Coolify 4.7.10 → 4.7.11 → 4.7.13. We resumed the first update with the original plan. The second ran on a restored VM.",
+            "zh-CN": "Coolify 4.7.10 → 4.7.11 → 4.7.13。第一次更新中断后按原计划继续，第二次在恢复后的虚拟机上运行。"
+          }
+        },
+        "same-os-restore": {
+          "topic": "backup",
+          "systems": [
+            "ubuntu-26.04",
+            "ubuntu-24.04",
+            "debian-13"
+          ],
+          "commits": [
+            "0f7deae3953595ed05dbde967c87aca9789937e5"
+          ],
+          "scope": {
+            "ru": "Восстановление панели 4.7.11 на новой машине с той же ОС. В стенде данные приложения восстанавливали отдельно от панели.",
+            "en": "We restored the 4.7.11 panel to a fresh VM on the same OS. The fixture handled application data separately.",
+            "zh-CN": "在相同系统的新虚拟机上恢复 4.7.11 面板。实验环境另行恢复应用数据。"
+          }
+        },
+        "ubuntu-worker": {
+          "topic": "worker",
+          "systems": [
+            "ubuntu-26.04",
+            "ubuntu-24.04"
+          ],
+          "commits": [
+            "8dd31c1bfa61a838747dcd2b54d131ab5482a873",
+            "0f7deae3953595ed05dbde967c87aca9789937e5"
+          ],
+          "scope": {
+            "ru": "Замена узлов Ubuntu 24.04 и 26.04 в обоих направлениях с панелью на 26.04. Пример без постоянных данных.",
+            "en": "Worker replacement in both directions between Ubuntu 24.04 and 26.04 with a 26.04 panel. The sample app was stateless.",
+            "zh-CN": "在 Ubuntu 26.04 面板下双向替换 Ubuntu 24.04 和 26.04 工作节点，示例应用无状态。"
+          }
+        },
+        "debian-worker": {
+          "topic": "worker",
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "2b7d6e4df6568cdcc27beda94f70a647c33b82a4",
+            "5a6a1b679ff3e69cb1549e2dade80f458631267f",
+            "6520aa7dd10761b006d4cbaa9dc78012d525d0a7"
+          ],
+          "scope": {
+            "ru": "Подготовка, проверка ограничений SSH, перезагрузка, отзыв доступа и замена. Пример без постоянных данных.",
+            "en": "Preparation, SSH restrictions, reboot, access revocation and replacement. The sample app was stateless.",
+            "zh-CN": "验证工作节点准备、SSH 限制、重启、撤销访问和节点替换，示例应用无状态。"
+          }
+        },
+        "portable-service": {
+          "topic": "migrate",
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "b3d195dd8c862e50f4f21397356e36daef7fbf57"
+          ],
+          "scope": {
+            "ru": "Перенос сервиса, PostgreSQL и файлов между двумя узлами с остановкой записи. После RELEASED возврат к прежней базе запрещён.",
+            "en": "A service, PostgreSQL and files moved between two hosts with writes paused. After RELEASED, recovery proceeds on the target only.",
+            "zh-CN": "暂停写入后，在两台主机间迁移服务、PostgreSQL 和文件。进入 RELEASED 后只能在目标主机继续恢复。"
+          }
+        },
+        "mini-spare": {
+          "topic": "mini",
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "e6fe858a90c083d015f3b9a1b1425f71cfaef092",
+            "ff1d3235b1dcd808c208dee64cdedccb1b81de19"
+          ],
+          "scope": {
+            "ru": "Отдельный вход, сервер приложений и запасной узел. Проверили готовность в изоляции. Публичный трафик не переключали.",
+            "en": "Separate ingress, application server and spare. We verified private readiness without switching public traffic.",
+            "zh-CN": "独立入口、应用服务器和备用节点。在隔离环境中验证就绪状态，未切换公网流量。"
+          }
+        },
+        "rebuild-replacement": {
+          "topic": "rebuild",
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "c7307ac2c9ed79526c24ac7314378dee12ad43ec"
+          ],
+          "application_databases": 2,
+          "panel_database": true,
+          "restic_full_read": true,
+          "archive_retrieved_after_source_loss": true,
+          "replacement_private_verified": true,
+          "recheck_changes": 0,
+          "new_writes_verified_after_reboot": true,
+          "traffic_switched": false,
+          "scope": {
+            "ru": "После потери диска восстановили панель и два сервиса на заранее подготовленной пустой замене. Проверили прежние и новые данные после перезагрузки. PRIVATE_VERIFIED сохраняет изоляцию.",
+            "en": "After source disk loss, restored the panel and two services on a prepared empty replacement. Verified old and new data after reboot. PRIVATE_VERIFIED retains isolation.",
+            "zh-CN": "丢失源磁盘后，在预先准备的空白替换机上恢复面板和两个服务。重启后验证原有和新增的数据。PRIVATE_VERIFIED 保持隔离。"
+          }
+        },
+        "rebuild-source": {
+          "topic": "rebuild",
+          "application_databases": 2,
+          "panel_database": true,
+          "restic_full_read": true,
+          "archive_retrieved_after_source_loss": true,
+          "replacement_private_verified": false,
+          "traffic_switched": false,
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "fcb5ae394e5534532767d44e325cce34d33f5cb9",
+            "cffee3320fdd6672513929b2b179df0f05811deb"
+          ],
+          "scope": {
+            "ru": "Общая копия панели и двух сервисов. Загрузили три базы в изоляции и проверили файлы. Повторно извлекли архив после потери исходной ВМ. Запуск на замене до PRIVATE_VERIFIED здесь не проверен.",
+            "en": "One recovery set for a panel and two services. Restored three databases in isolation, checked the files and recovered the archive again after loss of the VM. This trial did not verify PRIVATE_VERIFIED on a replacement.",
+            "zh-CN": "同一份备份覆盖面板和两个服务。在隔离环境中恢复了三个数据库，核对文件，并在源虚拟机丢失后再次取回归档。本次未验证替换机上的 PRIVATE_VERIFIED。"
+          }
+        },
+        "security-permission": {
+          "topic": "delegation",
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "36244915f79919694b4cb9780958e6da0cbd9bd4"
+          ],
+          "scope": {
+            "ru": "Одно подписанное разрешение на обновление unzip. Проверили отзыв, истечение срока, потерю ответа и отсутствие повторной установки.",
+            "en": "One signed approval for an unzip update. We verified revocation, expiry, lost replies and no duplicate installation.",
+            "zh-CN": "一次签名授权仅更新 unzip。检查撤权、到期、响应丢失和避免重复安装。"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-"""Private, single-guest Ubuntu test lab. Runs as an unprivileged Linux user."""
+"""Private, single-guest test lab. Runs as an unprivileged Linux user."""
 import argparse
 from contextlib import contextmanager
 import fcntl
@@ -20,8 +20,15 @@ from scripts import prove_disposable_clean_target as proof
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ("26.04", "24.04")
+# Keep --ubuntu specific to Ubuntu. Debian uses a dated generic image and
+# its own pin, never a mutable latest.
+PLATFORMS = (*VERSIONS, "13")
+DEBIAN_BUILD = "20261217-2695"
+DEBIAN_IMAGE = f"debian-13-generic-amd64-{DEBIAN_BUILD}.qcow2"
+DEBIAN_SHA512 = ("9f1a8c1fbca490070086a4c815400a9e6da6815aabe14cc855f295177feb51b4"
+                 "d24eb88beeafcd8979231f7b0571b03cea264aa4a1c4eb8e18fcbcf8fb953c96")
 TAP = "svlab0"
-GUEST = "192.168.247.2"
+GUEST = proof.LAB_GUEST
 KEYRING = "/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg"
 ID = re.compile(r"svlab-[0-9a-f]{16}")
 FINGERPRINT = re.compile(r"SVLAB-READY (svlab-[0-9a-f]{16}) (SHA256:[A-Za-z0-9+/]{43})")
@@ -55,27 +62,58 @@ def output(*cmd, **kwargs):
     return run(*cmd, capture_output=True, text=True, **kwargs).stdout.strip()
 
 
+def system_field(version):
+    require(version in PLATFORMS, "Unsupported lab release.")
+    return {"debian" if version == "13" else "ubuntu": version}
+
+
+def matches_system(record, version):
+    return {k: record[k] for k in ("ubuntu", "debian") if k in record} == system_field(version)
+
+
 def image(root, version):
-    require(version in VERSIONS, "Unsupported Ubuntu release.")
+    system_field(version)
     parent = root / "images"
     parent.mkdir(exist_ok=True)
     folder = private(parent) / version
     folder.mkdir(exist_ok=True)
     private(folder)
-    name = f"ubuntu-{version}-server-cloudimg-amd64.img"
+    if version == "13":
+        url = f"https://cdimage.debian.org/images/cloud/trixie/{DEBIAN_BUILD}/"
+        name = DEBIAN_IMAGE
+    else:
+        url = f"https://cloud-images.ubuntu.com/releases/{version}/release/"
+        name = f"ubuntu-{version}-server-cloudimg-amd64.img"
 
     def obtain(filename):
         dest = folder / filename
-        if not dest.exists():
-            addr = f"https://cloud-images.ubuntu.com/releases/{version}/release/{filename}"
+        if not os.path.lexists(dest):
+            addr = url + filename
             with tempfile.TemporaryDirectory(dir=folder) as staging:
                 tmp = Path(staging) / filename
                 with tmp.open("xb") as file:
                     run("curl", "-qfsSL", "--proto", "=https", "--retry", "2", "--max-time", "1200",
                         addr, stdout=file)
-                tmp.replace(dest)
-        require(dest.is_file() and not dest.is_symlink(), "Invalid image cache.")
+                os.link(tmp, dest)
+        info = dest.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.getuid(),
+                "Invalid image cache.")
         return dest
+
+    if version == "13":
+        manifest = obtain("SHA512SUMS")
+        entries = [s[:128] for s in manifest.read_text().splitlines()
+                   if re.fullmatch(r"[a-f0-9]{128} [ *]" + re.escape(name), s)]
+        require(entries == [DEBIAN_SHA512], "Unexpected Debian image manifest.")
+        disk = obtain(name)
+        sha512, sha256 = hashlib.sha512(), hashlib.sha256()
+        with disk.open("rb") as file:
+            while block := file.read(1024 * 1024):
+                sha512.update(block)
+                sha256.update(block)
+        require(sha512.hexdigest() == DEBIAN_SHA512, "Cloud image digest mismatch.")
+        disk.chmod(0o400)
+        return disk, sha256.hexdigest()
 
     manifest = obtain("SHA256SUMS")
     run("gpgv", "--keyring", KEYRING, obtain("SHA256SUMS.gpg"), manifest, capture_output=True)
@@ -154,16 +192,30 @@ def owned(root):
     return work
 
 
-def evidence(root, step):
+def accelerator(work):
+    """Distinguish the requested software emulator from a real KVM run."""
+    expected = (work / "accelerator").read_text() if (work / "accelerator").exists() else "kvm"
+    require(expected in ("kvm", "tcg"), "Unknown lab accelerator.")
+    require(monitor(work, "query-kvm").get("enabled") is (expected == "kvm"),
+            "The live accelerator differs from the lab profile.")
+    return expected
+
+
+def evidence(root, step, *, archive_sha256=None):
     """Retain only completed steps and their provenance outside disposable overlays."""
+    if step == "test-postcheck":
+        require(isinstance(archive_sha256, str) and re.fullmatch("[a-f0-9]{64}", archive_sha256),
+                "Missing checked export digest.")
+    else:
+        require(archive_sha256 is None, "Unexpected archive witness.")
     work = owned(root)
     results = root / "results"
     results.mkdir(mode=0o700, exist_ok=True)
     folder = private(results) / (work / "owner").read_text()
     folder.mkdir(mode=0o700, exist_ok=True)
     path = private(folder) / "lab.jsonl"
-    row = dict(guest="QEMU/KVM", address_scope="private TAP", ssh_pin="serial console",
-               ubuntu=(work / "version").read_text(), cloud_image_sha256=(work / "image-sha256").read_text(),
+    row = dict(guest="QEMU/" + accelerator(work).upper(), address_scope="private TAP", ssh_pin="serial console",
+               **system_field((work / "version").read_text()), cloud_image_sha256=(work / "image-sha256").read_text(),
                step=step, completed_utc=proof.now_utc(), source=proof.tree_fingerprint(ROOT))
     if (work / "commit").exists():
         row.update(guided_commit=(work / "commit").read_text(), address_adapter=True)
@@ -171,16 +223,37 @@ def evidence(root, step):
         row.update(platform_source=(work / "platform-source").read_text())
     if step == "test-install":
         row.update(core_sha256=hashlib.sha256((folder / "clean-target-evidence.json").read_bytes()).hexdigest())
+    if step == "test-postcheck":
+        row.update(archive_sha256=archive_sha256)
     with path.open("a") as stream:
         stream.write(json.dumps(row, sort_keys=True) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
 
 
-def create(root, version):
+def reporting_device():
+    """Let a guest return unused pages without changing its configured RAM."""
+    if os.environ.get("SOLO_LAB_PAGE_REPORTING") == "1":
+        return ("-device", "virtio-balloon-pci,free-page-reporting=on")
+    return ()
+
+
+def acceleration_options():
+    mode = os.environ.get("SOLO_LAB_TCG", "0")
+    require(mode in ("0", "1"), "Use SOLO_LAB_TCG=1 for software emulation or unset it for KVM.")
+    if mode == "1":
+        return "tcg", "max", 900
+    require(os.access("/dev/kvm", os.R_OK | os.W_OK), "KVM access required for the lab process.")
+    return "kvm", "host", 120
+
+
+def create(root, version, *, memory_mib=6144):
+    require(memory_mib in (3072, 3584, 4096, 6144), "Unsupported guest memory.")
     work = root / "current"
     require(not os.path.lexists(work) and not os.path.lexists(root / ".guest"),
             "A lab already exists. Inspect it before destroying it.")
     network()
-    require(os.access("/dev/kvm", os.R_OK | os.W_OK), "KVM access required for the lab process.")
+    accel, cpu, attempts = acceleration_options()
     base, digest = image(root, version)
     work.mkdir(mode=0o700)
     token = "svlab-" + secrets.token_hex(8)
@@ -189,31 +262,37 @@ def create(root, version):
     with (root / ".guest").open("x") as record:
         record.write(f"{info.st_dev}:{info.st_ino}:{token}")
     (work / "version").write_text(version)
+    (work / "accelerator").write_text(accel)
     (work / "image-sha256").write_text(digest)
+    device = reporting_device()
+    (work / "page-reporting").write_text("1" if device else "0")
     seed(work, token)
     run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", base, work / "os.qcow2", "50G")
-    run("qemu-system-x86_64", "-name", token, "-machine", "q35,accel=kvm", "-cpu", "host",
-        "-smp", "4", "-m", "6144", "-display", "none", "-monitor", "none",
+    run("qemu-system-x86_64", "-name", token, "-machine", "q35,accel=" + accel, "-cpu", cpu,
+        "-smp", "4", "-m", str(memory_mib), "-display", "none", "-monitor", "none",
         "-drive", "file=os.qcow2,if=virtio,format=qcow2",
         "-drive", "file=seed.iso,if=virtio,format=raw,readonly=on",
         "-netdev", "user,id=wan,ipv6=off", "-device", "virtio-net-pci,netdev=wan,mac=52:54:00:57:11:01",
         "-netdev", f"tap,id=lab,ifname={TAP},script=no,downscript=no",
         "-device", "virtio-net-pci,netdev=lab,mac=52:54:00:57:11:02",
+        *device,
         "-chardev", "socket,id=console,path=console,server=on,wait=off,logfile=serial.log",
         "-serial", "chardev:console", "-qmp", "unix:qmp,server=on,wait=off",
         "-pidfile", "qemu.pid", "-daemonize", cwd=work)
     require(monitor(work, "query-status")["running"], "Guest did not start.")
-    print(f"Booting Ubuntu {version} with a verified base and private serial console.", flush=True)
-    for _ in range(120):
+    require(accelerator(work) == accel, "Guest accelerator changed.")
+    distro = next(iter(system_field(version)))
+    print(f"Booting {distro.title()} {version} with a verified base and private serial console.", flush=True)
+    for _ in range(attempts):
         match = FINGERPRINT.search((work / "serial.log").read_text(errors="replace"))
         if match and match[1] == token:
             (work / "fingerprint").write_text(match[2])
             proof.ssh_keyscan(GUEST, match[2], work / "known_hosts")
             os_id = output(*proof.ssh_command(work / "bootstrap", work / "known_hosts", "root", GUEST,
                                               '. /etc/os-release; echo "$ID $VERSION_ID"'))
-            require(os_id == f"ubuntu {version}", "Guest OS mismatch.")
+            require(os_id == f"{distro} {version}", "Guest OS mismatch.")
             evidence(root, "boot")
-            print(f"PASS Ubuntu {version} boot and console-pinned SSH.")
+            print(f"PASS {distro.title()} {version} boot and console-pinned SSH.")
             return
         time.sleep(2)
     raise ValueError("Guest readiness timeout. Inspect the private console.")
@@ -224,22 +303,23 @@ def core(root):
     network()
     require(monitor(work, "query-status")["running"], "Guest stopped.")
     token = (work / "owner").read_text()
+    options = ["--tcg-lab"] if accelerator(work) == "tcg" else []
     run(sys.executable, "-IB", ROOT / "scripts/prove_disposable_clean_target.py", "--root", ROOT,
         "--target", GUEST, "--target-id", token, "--bootstrap-user", "root", "--admin-user", "ops",
         "--bootstrap-identity", work / "bootstrap", "--host-key-sha256", (work / "fingerprint").read_text(),
         "--confirm", proof.CONFIRMATION, "--provider-recovery-confirm", proof.PROVIDER_RECOVERY_CONFIRMATION,
-        "--evidence-dir", root / "results" / token, cwd=ROOT, env=controller_env())
+        "--evidence-dir", root / "results" / token, *options, cwd=ROOT, env=controller_env())
     evidence(root, "test-install")
 
 
-def replacement_export(root, ubuntu, version):
+def replacement_export(root, system, version):
     candidates = []
     for folder in private(root / "backups").glob("svlab-*-" + version):
         meta = private(folder) / "evidence.json"
         require(meta.is_file() and not meta.is_symlink(), "Missing lab export evidence.")
-        if json.loads(meta.read_bytes())["ubuntu"] == ubuntu:
+        if matches_system(json.loads(meta.read_bytes()), system):
             candidates.append(folder)
-    require(len(candidates) == 1, "Use a lab with one export for this Ubuntu and Coolify version.")
+    require(len(candidates) == 1, "Use a lab with one export for this OS and Coolify version.")
     return candidates[0]
 
 
@@ -262,10 +342,10 @@ def platform_action(root, action, profile):
     elif action == "test-replay":
         if not (guest.work / "commit").exists():
             guest.replay()
-        elif guest.version == "26.04":
-            guest.guided_replay()
-        else:
+        elif (guest.work / "stable-verified").is_file():
             guest.stable_replay()
+        else:
+            guest.guided_replay()
     elif action == "test-guided":
         guest.guided()
     elif action == "test-wizard":
@@ -276,7 +356,7 @@ def platform_action(root, action, profile):
     elif action == "test-stable":
         guest.stable()
     elif action == "test-postcheck":
-        guest.postcheck()
+        return evidence(root, action, archive_sha256=guest.postcheck())
     elif action == "test-backup":
         guest.upload()
         guest.backup("4.7.10")
@@ -298,7 +378,7 @@ def suite(root, profile):
     from scripts.solo_lab_platform import Guest
 
     if profile in ("core", "full"):
-        for version in VERSIONS:
+        for version in PLATFORMS:
             create(root, version)
             core(root)
             destroy(root)
@@ -382,14 +462,19 @@ def main():
                                            "test-stable", "test-reboot", "test-recovery", "test-backup", "test-replay",
                                            "test-postcheck", "test-verify", "test-stable-recovery", "test-wizard",
                                            "test-browser"))
-    parser.add_argument("--ubuntu", choices=VERSIONS, default=VERSIONS[0])
+    system = parser.add_mutually_exclusive_group()
+    system.add_argument("--ubuntu", choices=VERSIONS)
+    system.add_argument("--system", choices=PLATFORMS)
+    parser.add_argument("--memory-mib", choices=(3072, 3584, 4096, 6144), type=int)
     parser.add_argument("--profile", choices=("core", "reviewed", "full"), default="core")
     args = parser.parse_args()
+    if args.action != "create" and (args.system or args.memory_mib):
+        parser.error("--system and --memory-mib only apply to create")
     with lab() as root:
         if args.action == "test-all":
             suite(root, args.profile)
         elif args.action == "create":
-            create(root, args.ubuntu)
+            create(root, args.system or args.ubuntu or VERSIONS[0], memory_mib=args.memory_mib or 6144)
         elif args.action == "destroy":
             destroy(root)
         elif args.action == "test-install":

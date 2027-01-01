@@ -2,6 +2,7 @@
 import hashlib
 import shlex
 import json
+import sys
 
 import pair as p
 
@@ -15,15 +16,19 @@ def run(role, script, data=b""):
         "umask 077\n" + script), data=data).stdout
 
 
-def credentials(role):
+def credentials(role, schema=1):
     folder = p.lab.owned(p.work(role))
-    return dict(host="127.0.0.1", port=p.port(role), admin="ops", key=str(folder / "admin"),
+    extra = {}
+    if schema == 2:
+        identity = run(role, '. /etc/os-release; printf "%s-%s-%s" "$ID" "$VERSION_ID" "$(dpkg --print-architecture)"')
+        extra["system"] = identity.decode("ascii")
+    return dict(host="127.0.0.1", port=p.port(role), admin="ops", key=str(folder / "admin"), **extra,
                 host_key=next(line.split()[2] for line in (folder / "pins").read_text().splitlines()
                               if not line.startswith("#") and line.split()[1] == "ssh-ed25519"), address=HOSTS[role],
                 probe_port=p.port(role, True))
 
 
-def prepare():
+def prepare(schema=1):
     # Each VM generates and keeps its own WireGuard private key.
     assert not PROFILE.exists()
     public = {}
@@ -52,7 +57,9 @@ AllowedIPs = {HOSTS[peer]}/32
 Endpoint = 192.168.247.{last}:51820
 PersistentKeepalive = 20
 END
-ufw allow in on enp0s2 from 192.168.247.{last} to any port 51820 proto udp
+device=$(ip -j route get 192.168.247.{last} | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["dev"])')
+[[ "$device" =~ ^[a-zA-Z0-9._-]+$ ]]
+ufw allow in on "$device" from 192.168.247.{last} to any port 51820 proto udp
 systemctl enable --now wg-quick@wgsolo
 """)
     print("PASS separate WireGuard keys and private addresses")
@@ -75,15 +82,16 @@ curl --noproxy '*' --fail --silent --max-time 10 --resolve app.solo.test:443:10.
     root.write_bytes(run("edge", "cat /etc/solo-vps/client-ca.crt"))
     (LAB / "prod-ca.pem").write_bytes(ca)
     marker = run("prod", "cat /opt/solo-lab/uploads/canary")
-    profile = dict(schema=1, policy="DEDICATED_ORIGIN_SSH_PANEL_EXTERNAL_RENEWAL",
+    profile = dict(schema=schema, policy="DEDICATED_ORIGIN_SSH_PANEL_EXTERNAL_RENEWAL",
                    domain="app.solo.test", panel="panel.solo.test", path="/canary",
                    marker=hashlib.sha256(marker).hexdigest(), interface="wgsolo",
-                   ca=str(root), origin_ca=str(LAB / "prod-ca.pem"), prod=credentials("prod"),
-                   ingress=credentials("edge"))
+                   ca=str(root), origin_ca=str(LAB / "prod-ca.pem"), prod=credentials("prod", schema),
+                   ingress=credentials("edge", schema))
     with PROFILE.open("x") as output:
         json.dump(profile, output)
     print("PASS private HTTPS marker and independent issuer")
 
 
 if __name__ == "__main__":
-    prepare()
+    p.lab.require(sys.argv[1:] in ([], ["--platforms"]), "unknown profile")
+    prepare(2 if sys.argv[1:] else 1)

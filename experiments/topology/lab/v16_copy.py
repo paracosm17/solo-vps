@@ -60,6 +60,37 @@ def early():
     proof()
 
 
+def claim_loss():
+    """Lose both replies around the reservation while preserving the original operation."""
+    proof()
+    key = invoke("capture-plan")["plan_id"]
+    invoke("capture", key, lost="BEFORE_CLAIM")
+    pending = invoke("status", want="CAPTURE_PENDING")
+    need(pending["phase"] == "CLOSING" and pending["operation"] == key
+         and not pending["reservation"], "not an unpaired source")
+    proof()
+    reboot()
+    for slot in CASES:
+        app.wait_service("prod", check.service("prod", slot))
+    p.fixture("heartbeat")
+    proof()
+    invoke("capture", key, want="PLAN_CHANGED")
+    plan = invoke("return-source-plan", want="RETURN_SOURCE_PLAN")
+    need(plan["operation"] == key and plan["plan_id"] != key, "expected independent consent")
+    invoke("return-source", key, want="PLAN_CHANGED")
+    invoke("return-source", plan["plan_id"], lost="AFTER_CLAIM")
+    paired = invoke("status", want="CAPTURE_PENDING")
+    need(paired == dict(pending, reservation=True), "other change during claim")
+    invoke("return-source", plan["plan_id"], want="PLAN_CHANGED")
+    next_plan = invoke("return-source-plan", want="RETURN_SOURCE_PLAN")
+    need(next_plan["operation"] == key and next_plan["plan_id"] not in (key, plan["plan_id"]), "stale consent")
+    invoke("return-source", next_plan["plan_id"], want="SOURCE_RETURNED")
+    done = invoke("status", want="CANCELLED")
+    need(done["operation"] == key and not done["reservation"], "source still claimed")
+    proof()
+    print("PASS both sides of durable CLOSING claim after reboot, same operation, independent approvals")
+
+
 def power_loss():
     key = invoke("capture-plan")["plan_id"]
     invoke("capture", key, lost="SNAPSHOT")
@@ -108,8 +139,18 @@ def capture():
         sp.run(["age-keygen", "-o", other], check=True, capture_output=True)
         invoke("inspect", archive=data, identity=other, want="DECRYPT_FAILED")
     need(invoke("inspect", archive=data, want="GENERATION_CHECKED")["restore"] == "UNTESTED", "false readiness")
-    invoke("isolate-plan", archive=data, want="DIFFERENT_RECOVERY")
+    same_host()
     print("PASS consistent recovery point, both services reopened, no new public route")
+
+
+def same_host():
+    before = invoke("status", want="CAPTURED")
+    need(not before["reservation"] and before["sha256"] == PIN.read_text(), "source receipt")
+    data = STATE / (before["operation"] + ".age")
+    need(invoke("isolate-plan", archive=data, want="NEW_MACHINE_REQUIRED")["exit_code"] == 2,
+         "source accepted as destination")
+    need(invoke("status", want="CAPTURED") == before, "source receipt changed")
+    print("PASS source refused as its own target, receipt unchanged")
 
 
 def fetch():
@@ -235,5 +276,6 @@ def lose():
 
 if __name__ == "__main__":
     for action in sys.argv[1:]:
-        {"early": early, "reboot": power_loss, "capture": capture, "external": external,
+        {"early": early, "claim": claim_loss, "reboot": power_loss, "capture": capture, "external": external,
+         "same-host": same_host,
          "check-external": verify_external, "verify": rehearsal, "lose": lose, "fetch": fetch}[action]()

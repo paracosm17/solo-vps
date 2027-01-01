@@ -30,6 +30,8 @@ Updating Solo VPS source and updating Coolify are separate actions. Small review
 
 ## Update Solo VPS source
 
+**Before v2.1.1** the existing checkout may reject the new GitHub organization. Save the output of `make paths` and finish pending operations with their original version. Skip the `make source-update-prepare` block below. Follow the [GitHub ownership change procedure](command-reference.md#github-owner) with the full verified commit SHA. Keep the previous checkout, its `origin` and the registration intact. Check the new checkout separately before switching.
+
 Solo VPS source is updated by opening a **new checkout of a reviewed release**, not by running `git pull` in the active checkout. Installation-specific config, inventory and encrypted operator state live outside the source tree, so both checkouts use the same persistent state.
 
 This procedure updates between published releases. Choose a target from [GitHub Releases](https://github.com/smisla-net/solo-vps/releases), then run the following in the **old checkout**, replacing the example with that published tag:
@@ -83,7 +85,7 @@ Keep fixed paths such as `~/solo-vps` intact while any registration or job refer
 
 ## Docker Engine and Compose
 
-Release v2.1.1 supports **Docker 29.x** on Ubuntu 26.04 and 24.04. If only an unreviewed **Docker 30** is available, the role must **fail closed** and stop before installation.
+Release v2.2.0 supports **Docker 29.x** on Ubuntu 26.04, Ubuntu 24.04 or Debian 13 on amd64. If only an unreviewed **Docker 30** is available, the role must **fail closed** and stop before installation.
 
 The Docker role uses package state `present`. Therefore **`make docker` does not upgrade an already-installed Docker Engine** merely because a newer package is available.
 
@@ -280,7 +282,7 @@ After:
 The supported update scope is:
 
 - source updates use published tags and a new checkout; installation state stays in the external data directory;
-- Docker support for v2.1.1 covers 29.x on Ubuntu 26.04 and 24.04 without automatic major upgrades,
+- Docker support for v2.2.0 covers 29.x on Ubuntu 26.04, Ubuntu 24.04 or Debian 13 on amd64 without automatic major upgrades,
 - only the manifest-selected Coolify transition is represented by the current lifecycle source;
 - optional modules retain separate lifecycle contracts.
 

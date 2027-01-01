@@ -1,4 +1,4 @@
-"""One disposable Ubuntu guest. Keep the setup tree separate from later controllers."""
+"""One disposable guided guest. Keep the setup tree separate from later controllers."""
 import json
 from pathlib import Path
 import re
@@ -23,6 +23,16 @@ PROBE = "/opt/solo-lab/tests/v15_probe.py"
 
 def invoke(command, data=b"", root=False, check=True):
     return p.invoke("prod", "set -eu; umask 077\n" + command, data, root=root, check=check)
+
+
+def security_component():
+    """Derive the expected grant independently of the maintenance response."""
+    probe = invoke('. /etc/os-release; printf "%s %s %s " "$ID" "$VERSION_ID" "$VERSION_CODENAME"; '
+                   'dpkg --print-architecture').stdout.strip()
+    systems = {b"ubuntu 24.04 noble amd64": "ubuntu", b"ubuntu 26.04 resolute amd64": "ubuntu",
+               b"debian 13 trixie amd64": "debian"}
+    need(probe in systems, "unexpected security guest")
+    return systems[probe]
 
 
 def prepare():
@@ -113,12 +123,13 @@ def cli(*args, feed="4.7.11", fault="clean", expected=None):
 def preview():
     data = cli("status", expected="HOST_INSPECTED")
     print(data["coolify"], data["runtime"], "containers", data["services"])
-    for name in ("docker", "ubuntu"):
+    system = security_component()
+    for name in ("docker", system):
         subset = data["packages"][name]
         print(name, [(c["name"], c["installed"], c["target"]) for c in subset["changes"]], subset["blocked"])
         plan = cli("plan", name)
         need(plan["packages"] == subset["changes"], "unexpected selection")
-    print("outside profile", data["packages"]["ubuntu_security_outside_profile"])
+    print("outside profile", data["packages"][system + "_security_outside_profile"])
     cli("plan", "coolify")
 
 

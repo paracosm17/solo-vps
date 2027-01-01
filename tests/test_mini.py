@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from scripts import mini_model as model
 from scripts import operator_mini as op
+from scripts.operator_setup import setup_guard
 
 
 def sample():
@@ -25,6 +26,121 @@ def sample():
 
 
 class MiniTests(unittest.TestCase):
+    def test_incomplete_standalone_writers_block_both_mini_roles(self):
+        from scripts import mini_target as target
+        prod = {"setup.json", "setup.log", ".reservation.json.lock"}
+        with patch.object(target.os, "listdir") as names, patch.object(target.os.path, "lexists", return_value=False):
+            for role, base in (("prod", prod), ("ingress", {".reservation.json.lock"})):
+                for existing in (set(), {"reservation.json"}):
+                    names.return_value = base | existing
+                    target.check_writers(7, role, setup_guard.guard)
+                    for foreign in ("ansible-writer.json", ".reservation.json.0123456789abcdef.tmp",
+                                    "stable-job.json", "recovered.json"):
+                        names.return_value = base | existing | {foreign}
+                        with self.subTest(role=role, file=foreign), self.assertRaisesRegex(model.Blocked, "GUARD_CONFLICT"):
+                            target.check_writers(7, role, setup_guard.guard)
+            names.return_value = prod
+            with self.assertRaisesRegex(model.Blocked, "GUARD_CONFLICT"):
+                target.check_writers(7, "ingress", setup_guard.guard)
+
+    def test_package_journal_requires_a_known_terminal_result(self):
+        from scripts import mini_target as target
+        from types import SimpleNamespace
+        plan = {"component": "debian"}
+        job = dict(schema=1, key=model.digest(model.encode(plan) + b"\n"), plan=plan)
+        prod = {"setup.json", "setup.log", ".reservation.json.lock"}
+        with patch.object(target.os.path, "lexists", return_value=True), \
+                patch.object(target.guide, "directory") as directory, \
+                patch.object(target.os, "fstat", return_value=SimpleNamespace(st_mode=0o40700)), \
+                patch.object(target.os, "listdir", side_effect=lambda fd: prod if fd == 7 else {"package.json"}), \
+                patch.object(target, "protected") as contents:
+            directory.return_value.__enter__.return_value = 8
+            with self.assertRaisesRegex(model.Blocked, "GUARD_CONFLICT"):
+                target.check_writers(None, "ingress", setup_guard.guard)
+            for phase, result in (("VERIFIED", "SUCCESS"), ("CANCELLED", "NOT_STARTED")):
+                contents.return_value = model.encode(dict(job, state=phase, installer=result)) + b"\n"
+                target.check_writers(7, "prod", setup_guard.guard)
+            delegated = dict(job, state="VERIFIED", installer="SUCCESS", permission="a"*64)
+            contents.side_effect = [model.encode(delegated) + b"\n", FileNotFoundError()]
+            with self.assertRaisesRegex(model.Blocked, "GUARD_CONFLICT"):
+                target.check_writers(7, "prod", setup_guard.guard)
+            contents.side_effect = None
+            for phase, result in (("ARMED", "NOT_STARTED"), ("INSTALLING", "SUCCESS"),
+                                  ("VERIFIED", "UNKNOWN"), ("VERIFIED", "FAILED")):
+                contents.return_value = model.encode(dict(job, state=phase, installer=result)) + b"\n"
+                with self.assertRaisesRegex(model.Blocked, "GUARD_CONFLICT"):
+                    target.check_writers(7, "prod", setup_guard.guard)
+            for invalid in (b"{", b'{"a":1,"a":1}', b"{}", b"null",
+                            model.encode(dict(job, state="VERIFIED", installer="SUCCESS", key="wrong")) + b"\n"):
+                contents.return_value = invalid
+                with self.assertRaisesRegex(model.Blocked, "GUARD_CONFLICT"):
+                    target.check_writers(7, "prod", setup_guard.guard)
+
+    def test_role_bound_platforms_and_private_spare(self):
+        from scripts import mini_target as target, worker_model
+        docs = sample()
+        self.assertEqual(model.system(model.validate(docs), "prod"), model.NOBLE)
+        with self.assertRaises(model.Blocked):
+            model.validate(dict(docs, prod=dict(docs["prod"], system=model.NOBLE)))
+        docs["schema"] = 2
+        docs["prod"]["system"] = "debian-13-amd64"
+        docs["ingress"]["system"] = "ubuntu-26.04-amd64"
+        docs["standby"] = dict(ingress=dict(docs["ingress"], system=model.NOBLE, address="10.0.0.3",
+                                            host="192.0.2.3", host_key=base64.b64encode(
+                                                b"\0\0\0\x0bssh-ed25519\0\0\0\x20" + b"z"*32).decode()),
+                               origin="10.0.0.4", ca="/private/other", interface="wg2", peer="a"*43 + "=")
+        private = model.isolated_profile(model.validate(docs))
+        self.assertEqual(model.system(private, "prod"), docs["prod"]["system"])
+        self.assertEqual(model.system(private, "ingress"), model.NOBLE)
+        for node in ("prod", "ingress", "standby"):
+            for value in (None, {}, "debian-13-arm64", "ubuntu-25.10-amd64"):
+                changed = copy.deepcopy(docs)
+                item = changed[node] if node != "standby" else changed[node]["ingress"]
+                item["system"] = value
+                with self.assertRaises(model.Blocked):
+                    model.validate(changed)
+        with patch.dict(target.sys.modules, {"solo_setup": setup_guard}), \
+                patch.object(target.platform, "freedesktop_os_release") as probe, \
+                patch.object(target.platform, "machine", return_value="x86_64") as kernel, \
+                patch.object(setup_guard, "debian_amd64", return_value=True) as arch:
+            for system, (family, version, name) in worker_model.SYSTEMS.items():
+                api = dict(ID=family, VERSION_ID=version, VERSION_CODENAME=name)
+                probe.return_value = api
+                for profile, role in [(docs, "prod"), (docs, "ingress"), (private, "ingress"),
+                                      (sample(), "prod")]:
+                    if model.system(profile, role) == system:
+                        self.assertEqual(target.check_system(profile, role), system)
+                        for flag, wrong in ((probe, dict(api, VERSION_CODENAME="unknown")),
+                                            (arch, False), (kernel, "aarch64")):
+                            original = flag.return_value
+                            flag.return_value = wrong
+                            with self.assertRaisesRegex(model.Blocked, "UNSUPPORTED_OS"):
+                                target.check_system(profile, role)
+                            flag.return_value = original
+                    else:
+                        with self.assertRaisesRegex(model.Blocked, "UNSUPPORTED_OS"):
+                            target.check_system(profile, role)
+
+    def test_ingress_series_and_dedicated_resolver(self):
+        from scripts import mini_target as target
+        with patch.object(target, "run") as call:
+            for system, series in model.HAPROXY_SERIES.items():
+                call.return_value = f"HAProxy version {series}.13-1+deb13u4 2026-12-29"
+                target.check_ingress_series(system)
+                for wrong in ("3.3.0", "2.9.4", series + ".1bad", series + "x1"):
+                    call.return_value = "HAProxy version " + wrong
+                    with self.assertRaisesRegex(model.Blocked, "INGRESS_BASE"):
+                        target.check_ingress_series(system)
+            call.return_value = "215"
+            row = 'LISTEN 0 4096 0.0.0.0:5355 0.0.0.0:* users:(("systemd-resolve",pid=215,fd=13))'
+            with patch.object(target.os, "readlink", return_value="/usr/lib/systemd/systemd-resolved") as exe:
+                self.assertTrue(target.resolver_listener(row))
+                for first, last in [("215", "216"), ("5355", "5356"), ("systemd-resolve", "docker-proxy"),
+                                    ("fd=13", "fd=13),(other")]:
+                    self.assertFalse(target.resolver_listener(row.replace(first, last)))
+                exe.return_value = "/opt/systemd-resolve"
+                self.assertFalse(target.resolver_listener(row))
+
     def test_unrelated_direct_application_ports_are_blocked(self):
         from scripts.mini_target import check_bindings
 
@@ -64,7 +180,7 @@ class MiniTests(unittest.TestCase):
         # First sample is clean. A later publication changes without reconnecting.
         samples = ["", "b"*64, proxy, "", "b"*64, invalid, "", "b"*64, invalid]
         with patch.object(target, "run", side_effect=samples), patch.object(target.guide, "publish") as publish:
-            target.check_origin_ports()
+            target.check_origin_ports(data)
             with self.assertRaisesRegex(model.Blocked, "EXTRA_LISTENER"):
                 target.configure(data, "prod", True)
             publish.assert_not_called()

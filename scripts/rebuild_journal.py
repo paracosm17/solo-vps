@@ -15,7 +15,8 @@ RESERVATION = setup.PATH
 BOOT = Path("/proc/sys/kernel/random/boot_id")
 INPUTS = ("rebuild_model.py", "rebuild_control.py", "rebuild_panel.py", "rebuild_fence.py", "rebuild_journal.py",
           "rebuild_compose.py", "rebuild_host.py", "rebuild_capture.py", "rebuild_restore.py", "operator_rebuild.py",
-          "coolify_instance_restore.py", "portable_database.py", "portable_service.py", "portable_files.py")
+          "coolify_instance_restore.py", "portable_database.py", "portable_service.py", "portable_files.py",
+          "worker_model.py", "node_inventory.py", "rebuild_sensor.py")
 CAPTURE = ("CLOSING", "FROZEN", "SUSPENDING_PANEL", "SNAPSHOT", "STORED", "ABORTING", "REOPENING", "CAPTURED", "CANCELLED")
 RESTORE = ("FENCING", "ISOLATED", "IMPORTING_PANEL", "PANEL_IMPORTED", "BINDING_SENSOR", "SENSOR_STARTED", "PREPARING_SERVICES", "STARTING_SERVICE",
            "IMPORTING_DATA", "STAGED", "OPENING", "PRIVATE_VERIFIED")
@@ -110,8 +111,20 @@ class Ledger:
                 and self.current == guard.read_reservation(self.fd, RESERVATION.name, 0)
                 and self.log["plan"]["code"] == code(), "CLAIM_LOST")
 
-    def begin(self, plan):
+    def begin(self, plan, *, return_boot=None):
         key = m.fingerprint(plan)
+        # A previous executor may have died after writing FENCING or CLOSING
+        # but before publishing its lease. Do not acquire it with different code.
+        require(plan["code"] == code(), "PLAN_CHANGED")
+        current_boot = boot()
+        if return_boot is None:
+            require(plan["boot"] == current_boot, "PLAN_CHANGED")
+        else:
+            # Only an approved source return may claim an old unpaired CLOSING
+            # on a new boot. The original freeze is never resumed in this case.
+            require(not self.current and self.phase == "CLOSING" and self.key == key
+                    and plan["kind"] == "capture" and self.log["plan"] == plan
+                    and plan["boot"] != current_boot == return_boot, "PLAN_CHANGED")
         require_unit(key)
         require(not self.current and self.log == journal()
                 and not guard.read_reservation(self.fd, RESERVATION.name, 0), "OTHER_WRITER")
@@ -168,7 +181,9 @@ def locked(write):
             session = history["session"]
             require(not {"recovery", "edge", "connector"}.intersection(session) and session["admin"] == "ops",
                     "GUIDED_REQUIRED")
+            require(setup.recorded_system(session["identity"]) is not None, "HOST_MISMATCH")
             host.check_identity(session)
             job = maintenance.receipt()
-            require(not job or job["state"] in ("CANCELLED", "VERIFIED"), "MAINTENANCE_PENDING")
+            require((not job or job["state"] in ("CANCELLED", "VERIFIED"))
+                    and guard.delegation_settled(job, read), "MAINTENANCE_PENDING")
             yield Ledger(fd, session)

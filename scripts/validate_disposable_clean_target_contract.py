@@ -50,12 +50,20 @@ def validate(root: Path) -> None:
         'PROVIDER_RECOVERY_CONFIRMATION = "I_HAVE_VERIFIED_DISPOSABLE_PROVIDER_RECOVERY"',
         'MARKER_PATH = "/root/.solo-vps-disposable-clean-target"',
         "refuse_production_or_local_target(args.target)",
-        'facts.get("OS_ID") != "ubuntu"',
-        '"24.04": ("noble", "Ubuntu 24.04 LTS")',
-        '"26.04": ("resolute", "Ubuntu 26.04 LTS")',
-        'SUPPORTED_UBUNTU_RELEASES.get(facts.get("OS_VERSION", ""))',
+        '("ubuntu", "24.04", "noble"): "Ubuntu 24.04 LTS"',
+        '("ubuntu", "26.04", "resolute"): "Ubuntu 26.04 LTS"',
+        '("debian", "13", "trixie"): "Debian 13"',
+        'profile not in SUPPORTED_SYSTEMS',
+        'dpkg --print-architecture',
+        '(facts.get("ARCH"), facts.get("DPKG_ARCH")) != ("x86_64", "amd64")',
+        'system_label(facts)',
+        'DIRTY=ufw-active-or-unknown',
         "DIRTY=docker-command",
-        "DIRTY=coolify-marker",
+        "require_absent /data/coolify DIRTY=coolify-marker",
+        "require_absent /var/lib/solo-vps DIRTY=solo-vps-state",
+        "require_absent /etc/ssh/sshd_config.d/00-solo-vps-hardening.conf",
+        "Permission denied (publickey).",
+        "witness=original_identity",
         "DIRTY=managed-admin-exists",
         "StrictHostKeyChecking=yes",
         "host-key fingerprint",
@@ -110,7 +118,7 @@ def validate(root: Path) -> None:
 
     for needle in (
         "provider-neutral",
-        "fresh Ubuntu 24.04 or 26.04",
+        "Debian 13 (trixie)",
         "Ubuntu 26.04 LTS (resolute)",
         "one-shot",
         "0600",
@@ -126,7 +134,7 @@ def validate(root: Path) -> None:
     for needle in (
         "disposable clean-target core proof",
         "sanitized evidence",
-        "does not satisfy the deferred self-repository `fast-source` proof",
+        "does not replace the required self-repository `fast-source` check",
     ):
         require(testing, needle, str(TESTING))
 
@@ -147,7 +155,7 @@ def main(argv: list[str]) -> int:
     except (OSError, ContractError) as exc:
         print(f"ERROR disposable clean-target contract: {exc}", file=sys.stderr)
         return 2
-    print("PASS disposable clean-target contract: explicit marked Ubuntu 24.04/26.04 target -> hardened host -> changed=0 with sanitized evidence")
+    print("PASS disposable clean-target contract: marked Ubuntu 24.04/26.04 or Debian 13 amd64 -> hardened host -> changed=0 with sanitized evidence")
     return 0
 
 

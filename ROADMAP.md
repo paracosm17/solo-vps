@@ -1,16 +1,25 @@
 # Solo VPS — ROADMAP
 
-> **Last updated:** 2026-12-29
+> **Last updated:** 2027-01-01
+> **v2.2.0** · [Совместимость](docs/fit.ru.md) · [Compatibility](docs/fit.md) · [兼容性](docs/fit.zh.md) · [JSON](docs/solo-vps.json) · [Release notes](releases/v2.2.0.md)
 > **v2.1.1 scope** · [Launcher transition](docs/command-reference.md#github-owner) · [Release notes](releases/v2.1.1.md). The V2 controller exercise covers selection and rollback with a simulated GitHub move and host observation. Server profiles remain as in v2.1.0.
 > **v2.1.0 scope** · [Графики](docs/charts.ru.md) · [Chart history](docs/charts.md) · [图表历史](docs/charts.zh.md) · [Release notes](releases/v2.1.0.md). A fresh panel records host metrics. Independent sensor pairing and the owner’s storage connection each require a separate decision.
 > **v2.0.0 scope** · [Release notes](releases/v2.0.0.md) · Ubuntu 26.04 and 24.04 for the base installation and wizard. The launcher and the [ordinary registration](docs/maintenance.md#select-source) have separate upgrade procedures. Only an approved plan selects a compatible registered source.
 > **Cold move** · [Management recovery](docs/move.md#recover-management-after-a-cold-move) starts with a healthy Stable 4.7.11 host and authenticated records. A [controlled cold move](reviews/2026-12-21-management-recovery.md) reached V3. Public routing and an independent provider move remain open.
-> **Current phase** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. The [setup skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
+> **Released baseline** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. In v2.1.1 the [setup skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Check both public launcher downloads before the GitHub transfer and the repository identity and release checksums after it. Extend reliability testing to longer observation windows and additional application profiles on disposable hosts. Require separate evidence for every extension of recovery or deployment authority.
+> **Next action:** Keep each 2.2 distribution covered on a clean host. Check the downloadable setup ZIP and client rollback against the published tag. Record any independent operator replay separately.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
+
+## 2.2 · [ADR-0022](docs/adr/0022-host-systems.md) · [KVM](experiments/topology/lab/PLATFORMS.md)
+
+**Русский** · [Три системы amd64](reviews/v2.2-acceptance.ru.md) прошли установку агентом, обновление Coolify, восстановление на той же ОС и проверку рабочего узла. В сравнение вошли 5 400 ответов HTTPS при одинаковой нагрузке. Для Debian отдельно проверили Mini и перенос PostgreSQL с файлами. На [чистом VPS с публичным DNS](reviews/v2.2-provider.ru.md) проверили HTTPS, перезагрузку и повтор без изменений. Выберите [способ установки](docs/fit.ru.md) с учётом будущего обслуживания.
+
+**English** · [Three amd64 systems](reviews/v2.2-acceptance.md) passed agent setup, Coolify updates, same-OS recovery and worker checks. We measured 5,400 HTTPS responses under the same workload. Debian also passed Mini and PostgreSQL transfer with files. A separate [clean VPS with public DNS](reviews/v2.2-provider.md) passed HTTPS, reboot and a zero-change platform replay. Choose an [installation method](docs/fit.md) that fits later maintenance.
+
+**简体中文** · [三种 amd64 系统](reviews/v2.2-acceptance.zh.md)通过了智能体安装、Coolify 更新、同系统恢复与工作节点检查。相同负载下的对比共包含 5,400 次 HTTPS 响应。Debian 还通过了 Mini 与 PostgreSQL 及文件迁移测试。[配置公网 DNS 的全新 VPS](reviews/v2.2-provider.zh.md)通过了 HTTPS、重启和平台零变更复跑检查。请根据后续维护需求选择[安装方式](docs/fit.zh.md)。
 
 ## Solo VPS 2.x coverage
 
@@ -27,6 +36,7 @@ Each row is a delivery target. Only a linked acceptance record establishes what 
 | [1.9](reviews/v1.9-acceptance.md) | Interpret receipts and check client compatibility (V2). Rehearse a planned worker interruption on a private pair (V3). | Four-hour probes, a planned worker power cycle, interrupted-operation fixtures and client compatibility |
 | [2.0](reviews/v2.0-acceptance.md) | Start with a safe operator interface and run a small deployment (V3) | Rehearse the complete supported journey, publish migration, recovery and support boundaries, verify release assets |
 | [2.1](reviews/v2.1-acceptance.md) | Record CPU and RAM on new hosts and verify one independent sensor on a private pair (V3) | Check the panel defaults, owner access, card, Logs, restart, backup timer and separate restore. Keep public DNS, the S3 provider and production authorization with the owner. |
+| [2.2](reviews/v2.2-acceptance.md) | Install and recover on Ubuntu 24.04, Ubuntu 26.04 or Debian 13 amd64 (V3) | Keep the 2.1.1 client readable, verify worker identities, [one public install](reviews/v2.2-provider.md) and separate [package checks](docs/release-process.md). |
 
 ## Delivery plan
 
@@ -145,7 +155,7 @@ CLI-11/12 remain open. [D4](reviews/2026-12-01-cli12-dynamic-network-admission-p
 - The [release process](docs/release-process.md) retains the earlier V3 scope for unchanged host operations. Confirm tag resolution and the installed launcher after publication.
 - Repeat affected clean-host scenarios before extending support. Keep the [original V4 replay](reviews/2026-09-28-clean-user-replay.md) distinct from later controlled tests.
 - Require hosted CI, the documentation domain, verified canonical links, exact-source history and archive checks including independent secret scanning, release dry-run and review before tagging a new release.
-- The setup skill pins the corresponding release for Ubuntu 24.04 amd64 only. Check the packaged files, checksum and tag resolution separately from the full private-file installation.
+- The 2.2 setup skill pins the release for all three amd64 systems. Check contents, checksums and public tag resolution separately from the owner-file installation. Preserve the Ubuntu 24.04 limit for the historical v2.1.1 skill.
 - Keep recovery, optional services, IPv6 reachability and browser walkthrough evidence separate. Historical [backup export](reviews/2026-10-10-coolify-backup-export-runtime.md) and [local capture](reviews/2026-10-10-local-coolify-backup-runtime.md) qualify only those scenarios.
 
 ### Explicitly deferred

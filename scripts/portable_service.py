@@ -6,6 +6,60 @@ import time
 from scripts.existing_common import HEX, Stop, decode, digest, encode, require
 from scripts.portable_database import run
 
+INDEX = ("application/vnd.oci.image.index.v1+json",
+         "application/vnd.docker.distribution.manifest.list.v2+json")
+MANIFEST = ("application/vnd.oci.image.manifest.v1+json",
+            "application/vnd.docker.distribution.manifest.v2+json")
+CONFIG = ("application/vnd.oci.image.config.v1+json",
+          "application/vnd.docker.container.image.v1+json")
+
+
+def image_blob(ref):
+    """Local content only. Never fetch, tag or resolve a mutable name."""
+    require(isinstance(ref, str) and re.fullmatch("sha256:[a-f0-9]{64}", ref), "IMAGE_OR_RUNTIME")
+    raw = run("/usr/bin/ctr", "--address", "/run/containerd/containerd.sock", "--namespace", "moby",
+              "content", "get", ref, failure="IMAGE_OR_RUNTIME")
+    require("sha256:" + digest(raw) == ref, "IMAGE_OR_RUNTIME")
+    try:
+        data = decode(raw)
+    except (ValueError, RecursionError):
+        raise Stop("IMAGE_OR_RUNTIME") from None
+    require(isinstance(data, dict), "IMAGE_OR_RUNTIME")
+    return data
+
+
+def image_match(row, profile, endpoint, field):
+    """Different Docker stores can name the same config by different descriptors."""
+    expected = profile[field]
+    cross = profile.get("containerd")
+    if not cross:
+        require(row["Image"] == expected, "IMAGE_OR_RUNTIME")
+        return
+    desc = row.get("ImageManifestDescriptor")
+    if endpoint != profile[cross["side"]]:
+        require(row["Image"] == expected and desc is None, "IMAGE_OR_RUNTIME")
+        return
+    ref = cross[field]
+    require(row["Image"] == ref and isinstance(desc, dict) and desc.get("mediaType") in MANIFEST
+            and isinstance(desc.get("digest"), str), "IMAGE_OR_RUNTIME")
+    manifest = image_blob(ref)
+    if manifest.get("mediaType") in INDEX:
+        entries = manifest.get("manifests")
+        require(type(manifest.get("schemaVersion")) is int and manifest["schemaVersion"] == 2 and isinstance(entries, list)
+                and all(isinstance(item, dict) for item in entries), "IMAGE_OR_RUNTIME")
+        selected = [item for item in entries if isinstance(item.get("platform"), dict)
+                    and item["platform"].get("os") == "linux" and item["platform"].get("architecture") == "amd64"]
+        require(len(selected) == 1 and selected[0].get("mediaType") == desc["mediaType"]
+                and selected[0].get("digest") == desc.get("digest"), "IMAGE_OR_RUNTIME")
+        ref = selected[0]["digest"]
+        manifest = image_blob(ref)
+    config = manifest.get("config")
+    require(desc.get("digest") == ref and type(manifest.get("schemaVersion")) is int and manifest["schemaVersion"] == 2
+            and manifest.get("mediaType") == desc["mediaType"] and isinstance(config, dict)
+            and config.get("mediaType") in CONFIG and config.get("digest") == expected, "IMAGE_OR_RUNTIME")
+    actual = image_blob(expected)
+    require(actual.get("os") == "linux" and actual.get("architecture") == "amd64", "IMAGE_OR_RUNTIME")
+
 
 def fields(record):
     pairs = [entry.split("=", 1) for entry in record["Config"]["Env"]]
@@ -16,15 +70,15 @@ def fields(record):
 
 def endpoint(web, db, profile, endpoint, home):
     project = endpoint["service"]
-    for name, row, image in (("web", web, profile["image"]), ("database", db, profile["postgres"])):
+    for name, row, field in (("web", web, "image"), ("database", db, "postgres")):
         labels = row["Config"]["Labels"]
         host = row["HostConfig"]
         require(labels.get("coolify.managed") == "true" and labels.get("coolify.type") == "service"
                 and labels.get("com.docker.compose.project") == project
                 and labels.get("com.docker.compose.service") == name
                 and row["Name"] == "/" + name + "-" + project, "SERVICE_ID")
-        require(row["Image"] == image and HEX.fullmatch(row["Id"])
-                and row["State"]["Status"] == "running", "IMAGE_OR_RUNTIME")
+        require(HEX.fullmatch(row["Id"]) and row["State"]["Status"] == "running", "IMAGE_OR_RUNTIME")
+        image_match(row, profile, endpoint, field)
         require(not host["Privileged"] and not host.get("CapAdd") and not host.get("Devices")
                 and not host.get("PidMode") and not host.get("PortBindings") and not host.get("PublishAllPorts")
                 and not host.get("Tmpfs") and not host.get("VolumesFrom")

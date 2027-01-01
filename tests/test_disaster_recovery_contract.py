@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import re
 import shutil
@@ -16,11 +17,26 @@ class DisasterRecoveryContractTests(unittest.TestCase):
     def test_repository_contract_passes(self):
         contract.validate(ROOT)
 
-    def test_recovery_docs_support_both_os_releases_and_require_same_series(self):
-        docs = (ROOT / "docs/disaster-recovery.md").read_text(encoding="utf-8")
-        self.assertIn("Ubuntu 26.04", docs)
-        self.assertIn("Ubuntu 24.04", docs)
-        self.assertIn("same Ubuntu LTS release", docs)
+    def test_recovery_plan_and_guides_preserve_distribution_and_release(self):
+        for lang, suffix, guide_rule, plan_rule in (
+            ("ru", ".ru", "той же системой и версией", "тем же дистрибутивом и версией"),
+            ("en", "", "same distribution and release", "same distribution and release"),
+            ("zh-CN", ".zh", "相同系统和版本", "发行版及版本相同"),
+        ):
+            with self.subTest(lang=lang):
+                name = f"docs/disaster-recovery{suffix}.md"
+                guide = (ROOT / name).read_text(encoding="utf-8")
+                plan = subprocess.run(
+                    ["make", "-s", "recover"], cwd=ROOT, env=dict(os.environ, SOLO_VPS_LANG=lang),
+                    text=True, capture_output=True, check=True, timeout=15,
+                ).stdout
+                for release in ("Ubuntu 26.04", "Ubuntu 24.04", "Debian 13"):
+                    self.assertIn(release, guide)
+                    self.assertIn(release, plan)
+                self.assertIn(guide_rule, guide)
+                self.assertIn(plan_rule, plan)
+                self.assertIn(name, plan)
+                self.assertIn("make recovery-kit-verify", plan)
 
     @unittest.skipUnless(Path("/proc/sys/kernel/random/uuid").is_file(), "Linux UUID source required")
     def test_full_restore_example_leaves_directory_creation_to_ansible(self):

@@ -17,7 +17,10 @@ import time
 import yaml
 
 from scripts import prove_disposable_clean_target as proof
-from scripts.solo_lab import GUEST, ROOT, controller_env, monitor, network, output, owned, private, require, run
+from scripts.solo_lab import (
+    GUEST, PLATFORMS, ROOT, accelerator, controller_env, matches_system, monitor, network,
+    output, owned, private, require, run, system_field,
+)
 
 ORIGIN = "777da8cbba93644cac5d541cddf1fde53db50e35"
 # Fixed lab experiment. A newer upstream release needs an explicit new test case.
@@ -113,7 +116,9 @@ class Guest:
     def make(self, *args, source=ROOT, initial=False, interrupt=False, replay=False, **values):
         if args[0] not in ("coolify-evaluation-init", "use-bootstrap", "use-admin"):
             self.stamp(initial=initial)
-        env = proof.make_env(self.config, self.inventory, self.initial if initial else self.admin, self.hosts)
+        tcg = accelerator(self.work) == "tcg"
+        env = proof.make_env(self.config, self.inventory, self.initial if initial else self.admin, self.hosts,
+                             tcg_lab=tcg)
         env.update(SOLO_VPS_DATA_DIR=str(self.data),
                    SOLO_VPS_TOOLCHAIN_DIR=str(Path(controller_env()["SOLO_VPS_DATA_DIR"]) / "toolchain"),
                    COOLIFY_EVALUATION_TARGET_ID=self.token,
@@ -128,16 +133,19 @@ class Guest:
                                                   "ansible_user": "root" if initial else "ops"}],
                         "Unexpected lab inventory.")
         print("LAB", *args, flush=True)
+        timeout = 1800
+        if tcg:
+            timeout *= proof.TCG_TIMEOUT_SCALE
         command = ["make", "--no-print-directory", *args, "CONFIG=" + str(self.config),
                    "INVENTORY=" + str(self.inventory)]
         if interrupt:
-            result = subprocess.run(command, cwd=source, env=env, timeout=1800, stdout=subprocess.PIPE,
+            result = subprocess.run(command, cwd=source, env=env, timeout=timeout, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT)
             if result.returncode != 2 or b"EXPECTED EVALUATION INTERRUPTION" not in result.stdout:
                 (self.work / "interruption.log").write_bytes(result.stdout)
                 raise ValueError("Missing the expected interruption. Review the private log.")
         elif replay:
-            result = subprocess.run(command, cwd=source, env=env, timeout=1800, text=True, stdout=subprocess.PIPE,
+            result = subprocess.run(command, cwd=source, env=env, timeout=timeout, text=True, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT)
             (self.work / "replay.log").write_text(result.stdout)
             recaps = list(proof.RECAP_RE.finditer(result.stdout))
@@ -146,7 +154,7 @@ class Guest:
             ), "Replay failed or changed the guest. Review the private log.")
             print("PASS platform replay with zero changes", flush=True)
         else:
-            run(*command, cwd=source, env=env, timeout=1800)
+            run(*command, cwd=source, env=env, timeout=timeout)
 
     def prepare(self, *, origin=False):
         require(not self.data.exists(), "A platform controller is already bound to this VM.")
@@ -186,7 +194,7 @@ class Guest:
                 run("git", "clone", "--quiet", "--no-hardlinks", "--branch", "v0.2.8", ROOT, source)
             require(output("git", "rev-parse", "HEAD", cwd=source) == ORIGIN
                     and not output("git", "status", "--porcelain", cwd=source), "Unexpected origin source.")
-        if source != ROOT and self.version == "26.04":
+        if source != ROOT and self.version in ("26.04", "13"):
             # The historical controller only supports Noble. Use the current controller
             # and substitute just the reviewed origin manifest in a private copy.
             with tempfile.TemporaryDirectory(dir=self.work) as folder:
@@ -196,7 +204,7 @@ class Guest:
                     archive.extractall(tree, filter="data")
                 manifest = Path("config/coolify-release.yml")
                 (tree / manifest).write_bytes((source / manifest).read_bytes())
-                print("LAB origin manifest on current Ubuntu 26.04 controller", flush=True)
+                print("LAB origin manifest on current controller for", self.version, flush=True)
                 self.make("platform", source=tree)
         else:
             self.make("platform", source=source)
@@ -321,7 +329,7 @@ class Guest:
         require(run("age", "-d", "-i", key, encrypted, capture_output=True).stdout == raw,
                 "Off-guest backup failed round trip.")
         (target / "evidence.json").write_text(json.dumps(dict(
-            ubuntu=self.version, guest=self.token, version=version, digest=digest,
+            **system_field(self.version), guest=self.token, version=version, digest=digest,
             sha256=hashlib.sha256(raw).hexdigest(), host_key=(self.work / "fingerprint").read_text())))
         print("PASS independent encrypted copy and byte-for-byte decryption", version, flush=True)
         return target
@@ -354,6 +362,7 @@ class Guest:
         read_id = "cat /proc/sys/kernel/random/boot_id"
         old = self.ssh(read_id)
         require(self.get(), "Dashboard unavailable before reboot.")
+        started = time.monotonic()
         self.ssh("sudo -n systemd-run --quiet --on-active=2 /usr/bin/systemctl reboot")
         down = False
         deadline = time.monotonic() + 420
@@ -362,6 +371,8 @@ class Guest:
             try:
                 if self.get() and down and self.ssh(read_id, timeout=10) != old:
                     self.check()
+                    print(f"PASS panel and pinned SSH after boot change in {time.monotonic() - started:.1f} s "
+                          "from scheduling", flush=True)
                     break
             except subprocess.CalledProcessError as exc:
                 if exc.cmd[0] == "curl" and exc.returncode in (7, 28, 52, 56):
@@ -370,7 +381,8 @@ class Guest:
             raise ValueError("Did not observe a dashboard outage, reboot and recovery.")
         self.fixture("heartbeat", "probe")
         self.check_app()
-        print("PASS reboot, pinned SSH, TLS, Sentinel and application data")
+        print(f"PASS reboot, pinned SSH, TLS, Sentinel and application data in {time.monotonic() - started:.1f} s "
+              "from scheduling")
 
     def guided_stage(self, stage, expected):
         request = dict(commit=(self.work / "commit").read_text(), host=GUEST, admin="ops", domain=PANEL,
@@ -415,7 +427,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
                      stdin=(ROOT / "tests" / name).read_text())
 
     def wizard(self):
-        require(self.version == "26.04", "The interactive lab scenario requires Ubuntu 26.04.")
+        require(self.version in PLATFORMS, "The interactive lab scenario requires a reviewed OS image.")
         self.guided_source()
         public = (self.work / "automation.pub").read_text().strip()
 
@@ -452,7 +464,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         self.guided_dashboard(replacement=replacement)
 
     def guided_platform(self):
-        require(self.version == "24.04", "The current Stable qualification requires Ubuntu 24.04.")
+        require(self.version in PLATFORMS, "The guided lab requires a reviewed OS image.")
         self.guided_source()
         self.guided_stage("prepare", "APPLIED")
         proof.exact_admin_login(self.admin, self.hosts, "ops", GUEST, "Independent workstation login")
@@ -486,11 +498,11 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         return result
 
     def stable(self):
-        require(self.version == "24.04" and (self.work / "commit").is_file(), "Missing guided source.")
+        require(self.version in PLATFORMS and (self.work / "commit").is_file(), "Missing guided source.")
         self.upload()
         plan = json.loads(self.stable_cli("--plan", "--json"))
         key = qualified_plan(plan)
-        print("PASS live Stable metadata and exact patch plan", flush=True)
+        print("PASS Stable metadata and exact patch plan", flush=True)
         self.backup("4.7.10")
         require(qualified_plan(json.loads(self.stable_cli("--plan", "--json"))) == key, "Stable plan changed.")
         require(self.stable_cli("--approve-plan", key, status=2, interrupt=True).startswith("CHECK_OPERATION "),
@@ -509,6 +521,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         require(current["reason_code"] == "CURRENT" and current["installed"] == "4.7.11", "Stable drift.")
         self.check_app()
         self.ssh("cd /home/ops/solo-vps && make verify-coolify verify audit", timeout=1200)
+        (self.work / "stable-verified").write_text(current["installed"] + "\n")
         print("PASS Stable resume, current status and independent verification", flush=True)
 
     def postcheck(self):
@@ -522,6 +535,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
                       "-xf - -C /opt/solo-lab/postcheck -- coolify-db.dump counts release", raw)
         self.fixture("database-check")
         self.stable_replay()
+        return hashlib.sha256(raw).hexdigest()
 
     def stable_replay(self):
         self.guided_replay()
@@ -545,7 +559,7 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
     def read_backup(self, target, version):
         target = private(target)
         record = json.loads((target / "evidence.json").read_text())
-        require(record["ubuntu"] == self.version and record["guest"] != self.token
+        require(matches_system(record, self.version) and record["guest"] != self.token
                 and record["host_key"] != (self.work / "fingerprint").read_text()
                 and record["version"] == version and target.parent == private(self.root / "backups")
                 and target.name == record["guest"] + "-" + version, "Expected a separate, matching guest.")
@@ -605,4 +619,5 @@ install -d -m 0700 /opt/solo-lab /opt/solo-lab/tests""", initial=True, timeout=9
         self.upload()
         self.restore_export(record, raw)
         self.ssh("cd /home/ops/solo-vps && make verify-coolify verify audit", timeout=1200)
+        (self.work / "stable-verified").write_text(plan["installed"] + "\n")
         print("PASS migrated control plane and application on separate Stable installation")

@@ -14,6 +14,7 @@ v1.0.0           first stable supported baseline
 v2.0.0           operator interface and qualified deployment profiles
 v2.1.0           CPU and RAM history on new hosts, optional independent sensor and verified archives
 v2.1.1           verified GitHub repository ownership change for the client and setup skill
+v2.2.0           three amd64 operating systems, matched recovery and reproducible host measurements
 ```
 
 For `v0.x.y`, compatibility is not guaranteed. Project convention is:
@@ -26,7 +27,13 @@ The v1.0.0 verification section records the original baseline. A later major rel
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
-## Release archives from v1.7.0
+<a id="release-archives-from-v170"></a>
+
+## Release archives from v2.2.0
+
+- **RU** · С выпуска 2.2.0 пакет включает Apache-2.0 и дополнительное разрешение автора. Для прежних версий берите исходные архивы и контрольные суммы из их выпусков. Условия для изменений автора в 1.7.0–2.1.1 описаны в [справке о лицензии](license-choice.ru.md).
+- **EN** · Starting with 2.2.0, packages include Apache-2.0 and the author's additional grant. Use each earlier release's original downloads and checksums. See the [license guide](license-choice.md) for the author's changes in 1.7.0–2.1.1.
+- **简体中文** · 从 2.2.0 起，发行包包含 Apache-2.0 许可证和作者的补充授权。对于旧版本，请使用对应发行版的原始文件和校验和。作者在 1.7.0 至 2.1.1 期间所做修改的许可条件见[许可说明](license-choice.zh.md)。
 
 Use a clean checkout at the selected commit. Keep the source notices and the comparison with the v1.6.0 baseline inside the extracted directory. The documentation workflow adds them and the UI notice before computing the site digest. Publish that complete artifact. Use a new private output directory outside the checkout. From v2.0.0 package both skills separately. Earlier releases with a setup archive use only `solo-vps-setup`.
 
@@ -48,7 +55,28 @@ done
 printf '%s\n' "$OUT"
 ```
 
-Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
+Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt`, `LICENSES/Solo-VPS-grant.md` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
+
+## v2.2.0 verification
+
+**RU** · Сверьте [системы и условия замера](../reviews/v2.2-acceptance.ru.md), [первую установку с публичным HTTPS](../reviews/v2.2-provider.ru.md) и [критерии завершения](solo-vps.json). Выделите для каждой ОС чистую машину. Данные и тестовые разрешения храните отдельно. До публикации проверьте переход 2.1.1 → 2.2.0 → 2.1.1 с обоими локальными адресами прежней регистрации. После публикации повторите команду с `--published` на точном коммите тега. Проверьте два скачанных ZIP и контрольные суммы. Для сайта проверьте `revision.txt`, старые маршруты, 404, `llms.txt` и `solo-vps.json`.
+
+**EN** · Compare the [systems and measurements](../reviews/v2.2-acceptance.md), the [public HTTPS exercise](../reviews/v2.2-provider.md) and the [completion signals](solo-vps.json). Use a new machine per OS with independent data and permissions. Before release, check the 2.1.1 → 2.2.0 → 2.1.1 round trip for both local origins of the previous registration. After release repeat the command with `--published` at the exact tagged commit. Check both downloaded ZIPs and checksums. On the site verify `revision.txt`, old routes, 404, `llms.txt` and `solo-vps.json`.
+
+**简体中文** · 核对[系统和测量条件](../reviews/v2.2-acceptance.zh.md)、[公网 HTTPS 安装](../reviews/v2.2-provider.zh.md)与[完成信号](solo-vps.json)。每个系统使用新的测试主机、独立数据和授权。发布前，两种旧注册本地源地址都要验证 2.1.1 → 2.2.0 → 2.1.1 往返流程。发布后在标签指向的确切提交上加 `--published` 重试。核验下载的两个 ZIP 及校验和。检查网站的 `revision.txt`、旧路径、404、`llms.txt` 和 `solo-vps.json`。
+
+```bash
+set -eu
+test "$(id -u)" -ne 0
+test "$(git rev-parse 'v2.1.1^{commit}')" = 5da170be7bc3c5a79fe305cfddefb8ed73d84396
+COMMIT=$(git rev-parse HEAD)
+python3 -B experiments/topology/lab/v22_client.py --new "$COMMIT"
+python3 -B -m experiments.topology.lab.v22_compare reviews/v2.2-resources/*.json
+```
+
+- **RU** · В первом опыте ответы GitHub и узла имитируются. Во втором клиент получает данные опубликованных версий с GitHub. Ответы узла остаются имитацией. Не подключайте к проверке рабочий сервер.
+- **EN** · The first run simulates GitHub and host replies. The second uses real published versions from GitHub with simulated host replies. Keep customer machines outside this test.
+- **简体中文** · 首次检查模拟 GitHub 和主机响应。发布后通过 GitHub 获取真实版本，主机响应仍为模拟。请勿接入生产服务器。
 
 ## v2.1.1 verification
 
@@ -214,7 +242,9 @@ The built-in history check is intentionally narrow and deterministic. The first 
 
 `release-dry-run` depends on `make validate`. It does **not** run network requests, query GitHub branch protection/status APIs, create a tag, push Git state, create a GitHub Release, or upload an asset. The required remote Solo VPS `fast-source` status therefore remains an explicit GitHub release prerequisite rather than something an offline dry run can fabricate. The upstream repository is `https://github.com/smisla-net/solo-vps`; `main` requires `fast-source`, and the eventual release commit must pass it. A green consumer-application workflow cannot substitute for it.
 
-Ship both the root `LICENSE` and `LICENSES/Apache-2.0.txt` with mixed releases. Preserve component notices and identify modified files. Before v0.1.0, a dated changelog entry, a clean release commit, and available pinned QA tooling are still required; hosted and runtime evidence remain separate prerequisites.
+- **RU** · Сверьте `LICENSE`, `LICENSES/Apache-2.0.txt` и `LICENSES/Solo-VPS-grant.md` с файлами коммита выпуска в каждом из двух навыков и в архиве документации. Сохраните уведомления о сторонних материалах.
+- **EN** · Verify `LICENSE`, `LICENSES/Apache-2.0.txt` and `LICENSES/Solo-VPS-grant.md` against the release commit in both skills and in the documentation archive. Retain third-party notices.
+- **简体中文** · 在两个技能包和文档存档中逐一比对发布提交内的 `LICENSE`、`LICENSES/Apache-2.0.txt` 和 `LICENSES/Solo-VPS-grant.md`。保留第三方声明。
 
 ## Actual release — explicit owner action only
 

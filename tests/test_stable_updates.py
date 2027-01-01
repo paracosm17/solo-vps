@@ -127,6 +127,58 @@ class Discovery(unittest.TestCase):
 
 
 class Boundaries(unittest.TestCase):
+    def test_stable_matches_machine_arch_and_recorded_release_before_any_change(self):
+        machine = b"e" * 32 + b"\n"
+        identity = dict(ubuntu="26.04", machine=host.setup_host.digest(machine),
+                        manifest=host.setup_host.digest(machine))
+        session = dict(identity=identity, admin="ops", domain="panel.solo.test", host="192.0.2.2")
+        with tempfile.TemporaryDirectory() as raw, \
+                patch.object(host, "DATA", Path(raw)), patch.object(host, "SOURCE", Path(raw)), \
+                patch.object(Path, "read_bytes", return_value=machine), \
+                patch.object(host.setup_host, "usable_addresses", return_value={session["host"]}), \
+                patch.object(host.platform, "freedesktop_os_release") as distro, \
+                patch.object(host.platform, "machine") as arch:
+            for version, codename in (("24.04", "noble"), ("26.04", "resolute")):
+                release = dict(ID="ubuntu", VERSION_ID=version, VERSION_CODENAME=codename)
+                identity["ubuntu"] = version
+                distro.return_value, arch.return_value = release, "x86_64"
+                host.check_identity(session)
+                for change in [dict(VERSION_ID="22.04"), dict(ID="debian"),
+                               dict(VERSION_CODENAME="foreign"), dict(VERSION_CODENAME=None)]:
+                    distro.return_value = release | change
+                    with self.subTest(version=version, change=change), self.assertRaisesRegex(
+                            host.Blocked, "HOST_MISMATCH"):
+                        host.check_identity(session)
+                distro.return_value = release
+                arch.return_value = "aarch64"
+                with self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
+                    host.check_identity(session)
+            arch.return_value = "x86_64"
+            with self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
+                host.check_identity(session | dict(recovery={}))
+            identity["ubuntu"] = "24.04"
+            with self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
+                host.check_identity(session)
+            distro.return_value = dict(ID="debian", VERSION_ID="13", VERSION_CODENAME="trixie")
+            del identity["ubuntu"]
+            system = dict(schema="solo-vps.system.v1", distribution="debian", version="13",
+                          codename="trixie", architecture="amd64")
+            identity["system"] = system
+            with patch.object(host.setup_host.setup_guard, "debian_amd64", return_value=False):
+                with self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
+                    host.check_identity(session)
+            with patch.object(host.setup_host.setup_guard, "debian_amd64", return_value=True):
+                host.check_identity(session)
+            with self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
+                host.check_identity(session | dict(recovery={}))
+            for change in (dict(ubuntu="24.04"), dict(system=dict(system, schema="solo-vps.system.v2")),
+                           dict(system=dict(system, architecture="arm64")), dict(system="debian-13")):
+                with self.subTest(change=change), self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
+                    host.check_identity(session | dict(identity=identity | change))
+            arch.return_value = "aarch64"
+            with self.assertRaisesRegex(host.Blocked, "HOST_MISMATCH"):
+                host.check_identity(session)
+
     def test_platform_checks_receipt_before_reconciling_and_skips_mutations(self):
         playbook = yaml.safe_load((stable.ROOT / "ansible/playbooks/coolify.yml").read_bytes())
         tasks = playbook[-1]["tasks"]

@@ -7,8 +7,9 @@ The new v2 profile includes [CPU and RAM history](charts.md#backup) as separate 
 <a id="guided-setup-in-v200"></a>
 
 <a id="guided-setup-in-v210"></a>
+<a id="guided-setup-in-v211"></a>
 
-## Guided setup in v2.1.1
+## Guided setup in v2.2.0
 
 Preview on your controller from a full reviewed checkout. Run `bin/solo-vps backup` for questions or specify the choices directly.
 

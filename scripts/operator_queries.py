@@ -66,7 +66,8 @@ def query_output(document, *, issue):
 
     query = {
         "solo-vps.next.v1": "next",
-        "solo-vps.setup.v1": "setup", "solo-vps.move.v1": "move", "solo-vps.logs.v1": "logs",
+        "solo-vps.setup.v1": "setup", "solo-vps.move.v1": "move", "solo-vps.move.v2": "move",
+        "solo-vps.logs.v1": "logs",
         "solo-vps.status.v1": "status", "solo-vps.versions.v1": "versions", "solo-vps.plan.v1": "update --plan",
     }[document["schema"]]
     if query == "setup":
@@ -123,7 +124,8 @@ def query_output(document, *, issue):
     ):
         lines.append(f"- Previous release provides Coolify `{gap['from']}`. This step requires `{gap['required_from']}`.")
     lines.extend([
-        "", "### Reproduction", "- CLI release or public commit and Ubuntu version — …",
+        "", "### Reproduction", "- CLI release or public commit — …",
+        "- Дистрибутив, версия и архитектура / Distribution, release and architecture / 发行版、版本和架构 — …",
         "- Safe steps on a disposable system — …", "- Expected behavior — …",
         "- Observed behavior and impact — …", "- Workaround, if known — …",
     ])

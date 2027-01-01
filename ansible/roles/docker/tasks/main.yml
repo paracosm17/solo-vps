@@ -6,6 +6,23 @@
   ansible.builtin.package_facts:
     manager: apt
 
+- name: Derive whether Docker package installation is still required
+  ansible.builtin.set_fact:
+    solo_vps_docker_missing_packages: >-
+      {{ solo_vps_docker_packages
+         | difference(ansible_facts.packages.keys() | list)
+         | list }}
+
+- name: Stop on partial Debian installations before changing the Docker repository
+  ansible.builtin.assert:
+    that:
+      - solo_vps_docker_missing_packages | length in [0, solo_vps_docker_packages | length]
+    fail_msg: >-
+      Установка Docker не завершена. Проверьте dpkg --audit и журнал APT.
+      Incomplete Docker installation. Review dpkg --audit and the APT log.
+      Docker 安装未完成。请检查 dpkg --audit 和 APT 日志。
+  when: ansible_facts.distribution == 'Debian'
+
 - name: Inspect whether Docker Engine is already installed before any repository mutation
   ansible.builtin.stat:
     path: "{{ solo_vps_docker_binary }}"
@@ -79,6 +96,18 @@
       that can interrupt containers or change data/runtime ownership. Review and
       migrate the existing installation explicitly before rerunning M7.
 
+- name: Read the native dpkg architecture for the Docker repository
+  ansible.builtin.command:
+    argv:
+      - "{{ solo_vps_dpkg_binary }}"
+      - --print-architecture
+  changed_when: false
+  register: solo_vps_docker_dpkg_architecture
+  failed_when: >-
+    solo_vps_docker_dpkg_architecture.rc != 0 or
+    solo_vps_docker_dpkg_architecture.stdout | trim !=
+    {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture]
+
 - name: Ensure the APT keyring directory exists
   ansible.builtin.file:
     path: "{{ solo_vps_docker_keyring_dir }}"
@@ -96,14 +125,6 @@
     mode: "0644"
   register: solo_vps_docker_repository_key_result
 
-- name: Read the native dpkg architecture for the Docker repository
-  ansible.builtin.command:
-    argv:
-      - "{{ solo_vps_dpkg_binary }}"
-      - --print-architecture
-  changed_when: false
-  register: solo_vps_docker_dpkg_architecture
-
 - name: Configure the Docker official APT repository
   ansible.builtin.template:
     src: docker.sources.j2
@@ -112,13 +133,6 @@
     group: root
     mode: "0644"
   register: solo_vps_docker_repository_source_result
-
-- name: Derive whether Docker package installation is still required
-  ansible.builtin.set_fact:
-    solo_vps_docker_missing_packages: >-
-      {{ solo_vps_docker_packages
-         | difference(ansible_facts.packages.keys() | list)
-         | list }}
 
 - name: Refresh APT metadata after Docker repository changes or before first install
   ansible.builtin.apt:
@@ -177,10 +191,20 @@
       silently. Upgrade the Solo VPS source only after that Docker major has been reviewed and tested.
   when: solo_vps_docker_missing_packages | length > 0
 
+- name: Resolve exact Docker package versions from the configured Debian repository
+  solo_vps_debian_sources:
+    docker_candidate: "{{ solo_vps_docker_ce_candidate_version }}"
+  register: solo_vps_docker_debian
+  when:
+    - ansible_facts.distribution == 'Debian'
+    - solo_vps_docker_missing_packages | length > 0
+
 - name: Install Docker Engine, Buildx, and Compose plugin packages
   ansible.builtin.apt:
-    name: "{{ solo_vps_docker_packages }}"
+    name: "{{ solo_vps_docker_debian.pins if ansible_facts.distribution == 'Debian' else solo_vps_docker_packages }}"
     state: present
+    fail_on_autoremove: true
+  when: ansible_facts.distribution == 'Ubuntu' or solo_vps_docker_missing_packages | length > 0
 
 - name: Ensure the Docker daemon configuration directory exists
   ansible.builtin.file:

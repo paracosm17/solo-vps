@@ -71,7 +71,7 @@ def action(uid, verb):
                 auth.identify(result, op)
                 return auth.summary(result, "RECONCILED")
     mode = "apply" if phase == "READY" else "resume"
-    outcome = host.dispatch(mode, "ubuntu", key, permit=op)
+    outcome = host.dispatch(mode, auth.component(req), key, permit=op)
     result = observed(uid, run=False)
     auth.identify(result, op)
     require(result["phase"] == "DONE" and outcome.get("installer") == result["installer"],

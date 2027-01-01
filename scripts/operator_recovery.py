@@ -42,13 +42,16 @@ def archive(path, binding, manifest, owner):
             and (history["verification"] or {}).get("reason_code") == "OK", "EVIDENCE_INCOMPLETE")
     previous = history["session"]
     identity = previous["identity"]
+    system = setup.recorded_system(identity)
     require(set(previous) == {"installation_id", "identity", "host", "domain", "admin", "fingerprint"}
             and guard._matches(setup.HEX, previous["installation_id"])
             and guard._matches(guard.PROXY_ADMIN, previous["admin"]) and previous["admin"] != "root"
             and host.setup_host.valid_domain(previous["domain"])
-            and identity["ubuntu"] == "24.04" and identity["coolify"] == "4.7.10"
+            and system and set(identity) == {*system, "machine", "manifest", "coolify", "source", "commit"}
+            and identity["coolify"] == "4.7.10" and guard._matches(stable.PLAN, identity["source"])
+            and (identity["commit"] is None or re.fullmatch("[0-9a-f]{40}", identity["commit"]))
             and identity["manifest"] == manifest and guard._matches(stable.PLAN, identity["machine"])
-            and identity["machine"] != binding["machine"], "SOURCE_MISMATCH")
+            and identity["machine"] != binding["machine"] and stable.on_system(identity), "SOURCE_MISMATCH")
     require(receipt and set(receipt) == {"schema", "installation", "plan_id", "version", "digest", "commit",
                                         "image_id", "checkpoint", "artifacts"}
             and all(receipt[key] == value for key, value in stable.ORIGIN.items())
@@ -57,7 +60,7 @@ def archive(path, binding, manifest, owner):
     base = host.load_release(host.MANIFEST)
     stable.active_release(receipt, previous, base["version"], base["artifacts"])
     return {"admin": previous["admin"], "domain": previous["domain"],
-            "identity": dict(binding, coolify=base["version"], manifest=manifest, ubuntu="24.04"),
+            "identity": dict(binding, coolify=base["version"], manifest=manifest, **system),
             "origin": dict(stable.ORIGIN, image_id=receipt["image_id"], artifacts=base["artifacts"]),
             "archive": proof([history, receipt])}
 
@@ -240,7 +243,8 @@ def recover(args, *, path=setup.PATH, owner=0):
                 os.unlink(stable.RECOVERED, dir_fd=fd)
                 os.fsync(fd)
                 return dict(summary, reason_code="ROLLED_BACK")
-            record = dict(schema=1, installation_id=secrets.token_hex(16), plan=plan, plan_id=key)
+            record = dict(schema=stable.recovery_version(plan["identity"]), installation_id=secrets.token_hex(16),
+                          plan=plan, plan_id=key)
             stable.recovery_session(record)
             guard.write_private(fd, stable.RECOVERED, owner, guard.encode_json(record))
             return dict(summary, reason_code="RECOVERED", rollback_id=proof(record))

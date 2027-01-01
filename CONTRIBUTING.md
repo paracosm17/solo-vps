@@ -4,9 +4,13 @@ Contributions should improve the setup, operation or recovery of a single VPS. F
 
 ## License
 
-The [personal license](LICENSE) applies to new original work by paracosm17. Existing Apache-2.0 rights remain intact. See the [license decision](docs/license-choice.md).
+- **RU** · По умолчанию намеренно присланные для включения в проект изменения принимаются на условиях [Apache-2.0](LICENSE), раздел 5. Вы сохраняете авторство. Присылайте только то, что вправе лицензировать. [Что изменилось](docs/license-choice.ru.md).
+- **EN** · Contributions intentionally submitted for inclusion are under [Apache-2.0](LICENSE), section 5, unless explicitly stated otherwise. You retain authorship. Submit only material you can license. Existing Apache-2.0 rights remain intact. [License details](docs/license-choice.md).
+- **简体中文** · 除非另有明确声明，有意提交给本项目合入的贡献适用 [Apache-2.0](LICENSE) 第 5 条。您保留作者身份。请仅提交有权许可的材料。[许可说明](docs/license-choice.zh.md)。
 
-Before submitting code or documentation, agree in writing with the maintainer on rights to use, modify and distribute your work, including any commercial licensing. You retain authorship. Do not submit material you cannot license. Sending a patch does not transfer ownership.
+- **RU** · Если действуют другие условия, сообщите о них до отправки изменений и согласуйте их с сопровождающим проекта.
+- **EN** · If different terms apply, disclose and agree on them with the maintainer before sending changes.
+- **简体中文** · 如适用其他条款，请在提交修改前向维护者说明并与其协商。
 
 ## Before changing code
 

@@ -11,22 +11,23 @@
     follow: false
   register: solo_vps_sshd_main_config_state
 
-- name: Confirm expected Ubuntu OpenSSH files are available
+- name: Confirm expected OpenSSH files are available
   ansible.builtin.assert:
     that:
       - solo_vps_sshd_binary_state.stat.isreg | default(false)
       - solo_vps_sshd_binary_state.stat.executable | default(false)
       - solo_vps_sshd_main_config_state.stat.isreg | default(false)
     fail_msg: >-
-      Expected Ubuntu OpenSSH server files are unavailable. Do not attempt
-      SSH policy activation on an unexpected target layout.
+      Не удалось проверить файлы сервера OpenSSH. Сверьте пути и права перед изменением доступа.
+      Cannot verify the OpenSSH server files. Check paths and permissions before changing access.
+      无法验证 OpenSSH 服务器文件。更改访问设置前请核对路径和权限。
 
 - name: Read the main OpenSSH daemon configuration
   ansible.builtin.slurp:
     src: "{{ solo_vps_sshd_main_config }}"
   register: solo_vps_sshd_main_config_file
 
-- name: Confirm Ubuntu sshd_config activates the drop-in directory
+- name: Confirm sshd_config activates the drop-in directory
   ansible.builtin.assert:
     that:
       - >-

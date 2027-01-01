@@ -58,6 +58,20 @@ python3 -Bu v21_fault.py lost
 python3 -Bu v21_charts.py sensor verify owner cards reboot
 ```
 
+### Debian 13 amd64 · 2.2
+
+**RU** · Для свежей пары Debian 13 вместо создания `candidate.bundle` и первых двух команд Python выполните блок ниже. Мастер получает один проверенный коммит без загрузки релиза. Дайте ВМ 3 072 и 1 536 МиБ, оставьте контроллеру запас памяти. Продолжайте с `v21_charts.py pair viewer`. Для этого опыта в разделе 3 замените `before` на `before13`.
+
+**EN** · For a fresh Debian 13 pair use this block in place of creating `candidate.bundle` and running the first two Python commands. The wizard uses one verified commit without downloading a release. Allow 3,072 and 1,536 MiB for the guests plus controller headroom. Continue at `v21_charts.py pair viewer`. In section 3 replace `before` with `before13` for this exercise.
+
+**简体中文** · 对全新的 Debian 13 虚拟机对，请用以下命令代替创建 `candidate.bundle` 和前两条 Python 命令。向导使用已核验的单个提交，无需下载发布包。两台虚拟机分别需要 3,072 和 1,536 MiB 内存，还需为控制端预留空间。随后从 `v21_charts.py pair viewer` 继续。第 3 节中请将 `before` 换为 `before13`。
+
+```bash
+export SOLO_LAB_SMALL_PAIR=1
+python3 -Bu -c "import v21_charts as q; q.guided('13')"
+python3 -Bu v21_charts.py boot13 prepare source
+```
+
 ## 2 · Restic + RustFS
 
 Отдельно запустите одноразовый RustFS в той же изолированной сети на `127.0.0.1:19900`. Проверенный образ указан ниже. В примере демон работает с отдельным новым каталогом данных, общим loopback с контроллером и тестовыми файлами, доступными только его пользователю. Не передавайте ему корень стенда или Docker socket. Не выводите ключи и не используйте внешние данные.

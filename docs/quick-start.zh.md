@@ -1,6 +1,6 @@
 # 配置 VPS 和 Coolify
 
-按照本页步骤逐项完成安装。最后，你将得到一台通过检查的服务器，并可通过 HTTPS 登录 Coolify 控制台。如需在终端中按提示操作，请使用[安装向导](setup.md)。Ubuntu 24.04 amd64 还可使用实验性的[智能体技能](agents.md)。
+按照本页步骤逐项完成安装。最后，你将得到一台通过检查的服务器，并可通过 HTTPS 登录 Coolify 控制台。如需在终端中按提示操作，请使用[安装向导](setup.md)。三种 amd64 系统 还可使用实验性的[智能体技能](agents.md)。
 
 每一步都注明操作位置。电脑上的命令适用于 Windows PowerShell 和 Linux/WSL，Make 和 Ansible 则在 VPS 上运行。
 
@@ -10,7 +10,7 @@
 
 ## 开始之前
 
-- 一台全新安装 **Ubuntu 26.04 LTS**（推荐）或 **Ubuntu 24.04 LTS** 的 VPS，至少有 **2 vCPU、2 GiB 内存和 30 GiB 可用磁盘空间**。为后续运行的应用和数据库预留额外空间。
+- 一台全新安装 **Ubuntu 26.04 LTS**（推荐）、**Ubuntu 24.04 LTS** 或 **Debian 13** 的 amd64 VPS，至少有 **2 vCPU、2 GiB 内存和 30 GiB 可用磁盘空间**。为后续运行的应用和数据库预留额外空间。
 - 可通过 SSH 以 `root` 登录，且可以打开服务商的恢复控制台。在服务商的防火墙中允许入站 TCP **22、80 和 443**。
 - 本地电脑可运行 `ssh` 和 `scp`，可以获取 Solo VPS 源码，并可管理域名的 DNS 记录。
 
@@ -20,7 +20,9 @@
 | `ADMIN_USER` | 新建的 Linux 管理员用户名，对应 `admin.user` 字段 |
 | `COOLIFY_DOMAIN` | Coolify 控制台域名，例如 `coolify.example.com` |
 
-**验证情况。** 两个 Ubuntu 版本均在隔离的 amd64 虚拟机上完成了全新安装。在一次有协助的 Ubuntu 24.04 安装中，完成了 Coolify 4.7.10 的 HTTPS 配置，并由操作人员手动注册所有者账号。
+**实测结果。** 三种 amd64 系统均通过安装、重启和新虚拟机恢复测试。另在全新 Debian 13 公网 VPS 上验证了 DNS、HTTPS、重启后登录，并确认重复执行 Coolify 安装阶段没有产生变更。[测量与限制](fit.md)。
+
+安装前在 VPS 上检查 `systemctl --failed`。若有服务失败，保持 SSH 会话开启并在供应商控制台排查。[如何处理 `FAILED_HOST_UNITS`](setup.md#systems-22)。
 
 ## 1. 连接到新服务器
 
@@ -42,7 +44,7 @@
 
 首次连接时，对照服务商控制台核验 SSH 指纹，确认连接，再输入服务商提供的密码。
 
-进入 Ubuntu 命令行后，在 VPS 上运行下面的命令。
+在已经打开的 VPS SSH 会话中运行以下命令。
 
 ## 2. 安装依赖并获取 Solo VPS
 
@@ -54,23 +56,23 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
 第一条命令更新软件包索引，第二条安装获取和配置项目所需的工具。
 
-两个 Ubuntu 版本均使用 [Solo VPS v2.1.1](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1)。可以使用 Git 或 ZIP 安装。
+三种系统均使用 [Solo VPS v2.2.0](https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0)。可以使用 Git 或 ZIP 安装。
 
 === "Git"
 
     **在 VPS 上以 root 身份运行：**
 
     ```bash
-    git clone --branch v2.1.1 https://github.com/smisla-net/solo-vps.git solo-vps &&
+    git clone --branch v2.2.0 https://github.com/smisla-net/solo-vps.git solo-vps &&
     cd solo-vps &&
     git rev-parse HEAD
     ```
 
-    将最后一行的全部 40 个字符与[发布说明](https://github.com/smisla-net/solo-vps/releases/tag/v2.1.1)中的提交 SHA 对照。如果不一致，停止操作。检出标签时显示 detached HEAD 属正常情况。
+    将最后一行的全部 40 个字符与[发布说明](https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0)中的提交 SHA 对照。如果不一致，停止操作。检出标签时显示 detached HEAD 属正常情况。
 
 === "ZIP"
 
-    在本地电脑上将 [v2.1.1 源码归档](https://github.com/smisla-net/solo-vps/archive/refs/tags/v2.1.1.zip)保存为 `solo-vps.zip`。其中包含 `solo-vps-2.1.1` 目录。另一个归档 `solo-vps-setup.zip` 包含智能体技能、许可证文本和源码链接。
+    在本地电脑上将 [v2.2.0 源码归档](https://github.com/smisla-net/solo-vps/archive/refs/tags/v2.2.0.zip)保存为 `solo-vps.zip`。其中包含 `solo-vps-2.2.0` 目录。另一个归档 `solo-vps-setup.zip` 包含智能体技能、许可证文本和源码链接。
 
     **在 VPS 上以 root 身份运行：**
 
@@ -101,9 +103,9 @@ apt-get update && apt-get install -y --no-install-recommends make git nano ca-ce
 
     ```bash
     test ! -e /root/solo-vps && test ! -L /root/solo-vps &&
-    test ! -e /root/solo-vps-2.1.1 && test ! -L /root/solo-vps-2.1.1 &&
+    test ! -e /root/solo-vps-2.2.0 && test ! -L /root/solo-vps-2.2.0 &&
     unzip -q /root/solo-vps-upload/solo-vps.zip -d /root &&
-    mv -T /root/solo-vps-2.1.1 /root/solo-vps &&
+    mv -T /root/solo-vps-2.2.0 /root/solo-vps &&
     cd /root/solo-vps && ls Makefile scripts ansible &&
     rm -- /root/solo-vps-upload/solo-vps.zip && rmdir /root/solo-vps-upload
     ```
@@ -346,7 +348,7 @@ make verify
 make audit
 ```
 
-检查涵盖 Ubuntu 和 Coolify 的运行状态、固定版本的镜像及 Sentinel 的 HTTPS 端点。通过后，在隧道所在终端按 **Ctrl+C** 关闭隧道。
+检查涵盖 操作系统 和 Coolify 的运行状态、固定版本的镜像及 Sentinel 的 HTTPS 端点。通过后，在隧道所在终端按 **Ctrl+C** 关闭隧道。
 
 ## 下一步
 

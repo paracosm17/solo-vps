@@ -664,6 +664,9 @@ class OperatorCliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("HISTORY", draft)
         self.assertIn("Previous operation `FAILED` (exit 1)", draft)
+        for label in ("Дистрибутив, версия и архитектура", "Distribution, release and architecture", "发行版、版本和架构"):
+            self.assertIn(label, draft)
+        self.assertNotIn("Ubuntu version", draft)
         self.assertIn("`preflight`", draft)
         for value in ("private-operation-id", record["installation_id"], previous["source"]["active_commit"],
                       previous["updated_at"], str(self.data)):

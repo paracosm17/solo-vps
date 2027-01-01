@@ -1,0 +1,79 @@
+{
+  "clients": 4,
+  "docker": "29.10.2",
+  "guest_commit": "0f7deae3953595ed05dbde967c87aca9789937e5",
+  "images": {
+    "coolify": "sha256:3fa2d560cb41a1761c1dc3ad2ef83f0171993041e3609a9369dda9bc381094f0",
+    "coolify-db": "sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1",
+    "coolify-proxy": "sha256:c8a121e4bb1347e8fd52657fab12f2cb70b68f8a018895e2068f92c9e519b9c2",
+    "coolify-proxy-error-pages": "sha256:d08c8fa1bd2ff48a2e28bab531d5076edf66eed42730a526557206210ebe529c",
+    "coolify-redis": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+    "coolify-sentinel": "sha256:b3ee40d4d00b508c1018e67dc6a9e5693d0027b117f560c9fb003f464879243e",
+    "solo-lab-app": "sha256:3fa2d560cb41a1761c1dc3ad2ef83f0171993041e3609a9369dda9bc381094f0",
+    "solo-lab-db": "sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1"
+  },
+  "kernel": "6.12.122+deb13-amd64",
+  "memory_mib": 3072,
+  "page_reporting": true,
+  "rate": 5,
+  "rounds": [
+    {
+      "cpu_pct": 4.1,
+      "disk_mib": 3798.3,
+      "min_available_mib": 1761,
+      "peak_swap_mib": 0,
+      "ram_mib": 1087.3,
+      "requests": 0
+    },
+    {
+      "cpu_pct": 3.425,
+      "disk_mib": 3799.7,
+      "max_late_ms": 0.7641310221515596,
+      "min_available_mib": 1698.9,
+      "p95_ms": 50.08,
+      "peak_swap_mib": 0,
+      "ram_mib": 1092.9,
+      "requests": 600
+    },
+    {
+      "cpu_pct": 2.995,
+      "disk_mib": 3800.1,
+      "min_available_mib": 1706,
+      "peak_swap_mib": 0,
+      "ram_mib": 1102.6,
+      "requests": 0
+    },
+    {
+      "cpu_pct": 3.552,
+      "disk_mib": 3800.3,
+      "max_late_ms": 0.4223250434733927,
+      "min_available_mib": 1716,
+      "p95_ms": 49.8,
+      "peak_swap_mib": 0,
+      "ram_mib": 1100.1,
+      "requests": 600
+    },
+    {
+      "cpu_pct": 3.135,
+      "disk_mib": 3800.3,
+      "min_available_mib": 1707.6,
+      "peak_swap_mib": 0,
+      "ram_mib": 1111.8,
+      "requests": 0
+    },
+    {
+      "cpu_pct": 3.995,
+      "disk_mib": 3800.5,
+      "max_late_ms": 0.4555870546028018,
+      "min_available_mib": 1669.6,
+      "p95_ms": 51.05,
+      "peak_swap_mib": 0,
+      "ram_mib": 1108.4,
+      "requests": 600
+    }
+  ],
+  "seconds": 120,
+  "settle": 120,
+  "system": "13",
+  "vcpus": 4
+}

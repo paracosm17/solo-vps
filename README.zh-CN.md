@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.zh-CN.svg" width="100%" alt="Solo VPS · Ubuntu 与 Coolify"></a>
+  <a href="https://smisla.net/"><img src="docs/assets/brand/solo-vps-banner.zh-CN.svg" width="100%" alt="Solo VPS · Debian、Ubuntu 与 Coolify"></a>
 </h1>
 
 <p align="center">
@@ -7,14 +7,13 @@
   <a href="README.md">Русский</a> &nbsp;·&nbsp; <a href="README.en.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong>
 </p>
 
-<p align="center"><strong>配置 Ubuntu 服务器，用 Coolify 启动第一个应用。</strong></p>
+<p align="center"><strong>从全新 VPS 开始，通过 HTTPS 访问 Coolify，部署应用、规划更新并演练恢复。</strong></p>
 
 <p align="center">
   <a href="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml"><img src="https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml/badge.svg?branch=main" alt="仓库持续集成"></a>
   <a href="https://docs.solo-vps.smisla.net/zh/"><img src="https://img.shields.io/badge/docs-RU%20%2F%20EN%20%2F%20ZH-3273dc" alt="英文、俄文和简体中文文档"></a>
-  <a href="https://docs.solo-vps.smisla.net/zh/quick-start/"><img src="https://img.shields.io/badge/Ubuntu-26.04%20%7C%2024.04%20LTS-E95420?logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS / Ubuntu 24.04 LTS"></a>
   <a href="config/coolify-release.yml"><img src="https://img.shields.io/badge/Coolify-4.7.10-6366f1?logo=docker&amp;logoColor=white" alt="Coolify 4.7.10"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Personal%20%2B%20Apache--2.0-455a64" alt="Personal + Apache-2.0 许可证"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-455a64" alt="Apache-2.0 许可证"></a>
 </p>
 
 <p align="center">
@@ -23,11 +22,13 @@
   <a href="https://github.com/smisla-net/solo-vps/issues">🐞&nbsp;报告问题</a>
 </p>
 
-通过 HTTPS 面板运行现成的服务、部署 Docker 镜像，或接入 GitHub Actions 构建流程。
+Solo VPS 在你的服务器上配置 SSH、防火墙、Docker 和 Coolify。你可以通过 GitHub Actions 或现成镜像部署应用。操作中断时，智能体可以离线读取已保存的结果，解释原因并建议下一步。
 
-**[Solo VPS v2.1.1](releases/v2.1.1.md)** · [迁移 GitHub 仓库时更新客户端](docs/command-reference.zh.md#github-owner) · [CPU 和内存图表](docs/charts.zh.md) · [让智能体了解各台服务器的职责](docs/orientation.zh.md)
+**[Solo VPS 适合你吗？](docs/fit.zh.md)** · [智能体可读数据](docs/solo-vps.json) · [Apache-2.0 许可证](LICENSE)
 
-新面板每 10 秒采样一次，保留 7 天历史。对于不运行 Docker 的节点，可在 Coolify 中置顶带有受保护页面和 Logs 图表的服务。请接入自己的 S3 存储并测试[恢复](docs/charts.zh.md#restore)。
+**[Solo VPS v2.2.0](releases/v2.2.0.md)** · [迁移 GitHub 仓库时更新客户端](docs/command-reference.zh.md#github-owner) · [CPU 和内存图表](docs/charts.zh.md) · [让智能体了解各台服务器的职责](docs/orientation.zh.md)
+
+新面板每 10 秒采样一次，保留 7 天历史。[Debian 实测](reviews/v2.2-provider.zh.md)中较早的数据已按分钟记录。对于不运行 Docker 的节点，可在 Coolify 中置顶带有受保护页面和 Logs 图表的服务。请接入自己的 S3 存储并测试[恢复](docs/charts.zh.md#restore)。
 
 ### 🧪 无需服务器即可试用
 
@@ -48,11 +49,25 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 接入第二个工作节点后，Coolify 中会显示三台服务器。入口仍然只负责流量转发。
 
+### 📊 实测结果
+
+在[全新 Debian 13 VPS](reviews/v2.2-provider.zh.md) 上使用 2 个虚拟 CPU 和 4 GiB 内存，**20 分 58 秒**后通过公网 HTTPS 访问了面板。时间不包括准备 DNS 和修复供应商镜像中的主机密钥生成服务。重启后再次登录，重复执行 `make platform`，六个容器均未重启。测试通过 SSH 传输了提交 `2966ce9`，计时不包括从 GitHub 下载发布包。
+
+另一次对比共验证了 **5,400 次 HTTPS 响应**。每个系统各用一台虚拟机，配有 4 个虚拟 CPU、3 GiB 内存，八个容器使用相同镜像。下表为三个两分钟窗口的中位数，每秒发出五个请求。
+
+| 系统 | 内存（MiB） | CPU（%） | 磁盘（MiB） | p95（毫秒） |
+| --- | ---: | ---: | ---: | ---: |
+| Ubuntu 26.04 | 1084.7 | 7.889 | 4863.7 | 89.86 |
+| Ubuntu 24.04 | 1032 | 6.229 | 4607.4 | 71.8 |
+| Debian 13 | 1100.1 | 3.552 | 3800.3 | 50.08 |
+
+每次请求都新建 TLS 连接，验证 32 字节的响应，不查询数据库。内存和磁盘覆盖整台虚拟机。物理主机的负载会变化。[方法、数据与复算命令](reviews/v2.2-acceptance.zh.md)。
+
 ### 🧭 接下来做什么
 
 | 下一步 | 从这里开始 |
 | --- | --- |
-| 了解现有环境 | 下载[运维技能](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-operator.zip)，[核对内容](docs/orientation.zh.md)。代理只需一份获准查看的结果，无需 SSH 或 Docker 访问权限。 |
+| 了解现有环境 | 下载[运维技能](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-operator.zip)，[核对内容](docs/orientation.zh.md)。代理只需一份获准查看的结果，无需 SSH 或 Docker 访问权限。 |
 | 增加容量 | 查看[节点清单](docs/nodes.zh.md)、[准备工作节点](docs/workers.zh.md)并[比较主机](docs/advisor.zh.md)。 |
 | 迁移应用 | 核对[服务要求](docs/portable.zh.md)、数据库、文件和唯一写入者，预留停机时间。 |
 | 授权维护 | [规划单项变更](docs/maintenance.zh.md)。若由代理安装安全更新，请为[具体事务签名](docs/delegation.zh.md)。 |
@@ -77,15 +92,18 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 | 准备项目 | 要求 |
 | --- | --- |
-| VPS | 全新安装 **Ubuntu 26.04 LTS**（推荐）或 **Ubuntu 24.04 LTS**，至少 **2 个虚拟 CPU、2 GiB 内存、30 GiB 可用磁盘空间**。请为应用预留额外资源 |
+| VPS | 全新安装 **Ubuntu 26.04 LTS**（推荐）、**Ubuntu 24.04 LTS** 或 **Debian 13**，amd64 架构，公网 IPv4。至少 **2 个虚拟 CPU、2 GiB 内存、30 GiB 可用磁盘空间**。请为应用预留额外资源 |
 | 访问权限 | 初始 root SSH 登录权限、服务商的恢复控制台，以及入站 TCP 端口 22、80 和 443 |
 | 工作站 | 支持 SSH 和 SCP 的 Windows PowerShell 或 Linux/WSL |
 | 域名 | 可修改 DNS 记录 |
 
-以下方式**任选其一**。[v2.1.1](releases/v2.1.1.md) 的手动安装和安装向导均支持上述两个 Ubuntu 版本。
+请只选择**一种**安装方式。[v2.2.0](releases/v2.2.0.md) 在以上三个系统上都支持这三种方式。
 
 - **[手动配置 VPS 和 Coolify](https://docs.solo-vps.smisla.net/zh/quick-start/)**。逐条执行命令，按步骤完成配置并验证管理员登录。
 - **[使用安装向导](docs/setup.zh.md)**。按提示在两个 SSH 会话中操作。保持服务商控制台可用，在浏览器中注册首个所有者账户。
+- **[使用智能体安装](docs/agents.zh.md)**。在 Linux 或 WSL 工作站上验证 [v2.2.0 技能 ZIP](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-setup.zip)，准备私有配置文件，只向智能体提供路径。
+
+若计划让智能体更新软件包或使用 `rebuild` 恢复服务器，请选择安装向导或安装技能。两者都会保存这些操作所需的向导记录。手动执行 Make 命令不会生成此记录。
 
 手动安装时，Make 和 Ansible 在 VPS 上按下列顺序运行。请按指南在各阶段之间切换账户并完成检查。
 
@@ -97,11 +115,11 @@ make setup → make apply → make secure → make platform → make verify
 
 ### 维护与实验性功能
 
-在已注册的 Linux 控制端上，进入已验证的 v2.1.1 源码目录，运行 `bin/solo-vps next` 查看当前状态和上次报告。若操作中断，请保留操作日志，先[检查原因](docs/agents.zh.md)再重试。
+在已注册的 Linux 控制端上，进入已验证的 v2.2.0 源码目录，运行 `bin/solo-vps next` 查看当前状态和上次报告。若操作中断，请保留操作日志，先[检查原因](docs/agents.zh.md)再重试。
 
-默认的 **Reviewed** 通道安装 [Coolify 4.7.10](config/coolify-release.yml)。实验性的**智能体安装技能和 Coolify Stable 通道仅支持 Ubuntu 24.04 amd64**。Stable 仅用于可随时重建的测试主机。[私有虚拟机测试](reviews/2026-12-17-solo-vps-test-lab.md)覆盖了从 4.7.10 到 4.7.11 的补丁升级。如果已对正常运行的 4.7.11 面板执行冷迁移，请核对[恢复管理能力的前提条件](https://docs.solo-vps.smisla.net/zh/move/#recover-management)。
+默认 **Reviewed** 通道安装 [Coolify 4.7.10](config/coolify-release.yml)。实验性的**智能体安装技能和 Coolify Stable 通道适用于三种 amd64 系统**。Stable 仅用于可随时重建的测试主机。[私有虚拟机测试](reviews/v2.2-acceptance.zh.md)覆盖了 4.7.10 → 4.7.11 → 4.7.13 两次升级及中间的恢复流程。
 
-若要用新的测试 VPS 试用安装技能，请[下载 v2.1.1 安装包](https://github.com/smisla-net/solo-vps/releases/download/v2.1.1/solo-vps-setup.zip)，然后[验证文件并准备私有配置](docs/agents.zh.md)。只向智能体提供文件路径。使用公网 DNS 的完整 `--apply` 流程仍待验证。
+已有服务器请核对[适用条件](docs/setup.zh.md#systems-22)。未完成的操作应使用原版本继续。迁移已运行的面板后，请核对[恢复管理能力的前提条件](https://docs.solo-vps.smisla.net/zh/move/#recover-management)。
 
 可以先用示例数据运行[离线演示](experiments/topology/README.md)。操作实际部署前，请先核对 [Mini 的要求](https://docs.solo-vps.smisla.net/zh/mini/)。
 
@@ -114,7 +132,7 @@ make setup → make apply → make secure → make platform → make verify
 | 备份数据库或服务器 | [PostgreSQL](https://docs.solo-vps.smisla.net/zh/operations/postgresql-backups/) · [异地备份](https://docs.solo-vps.smisla.net/zh/operations/offsite-backups/) |
 | 确认迁移后能保留哪些数据 | [离线迁移清单](docs/move.zh.md)（预览） |
 | 检查现有基础设施 | [观察现有主机](docs/existing.zh.md) |
-| 比较当前版本、已审核版本和上游版本 | [跨版本更新](docs/operations/updates.zh.md)（v2.1.1 CLI） |
+| 比较当前版本、已审核版本和上游版本 | [跨版本更新](docs/operations/updates.zh.md)（v2.2.0 CLI） |
 | 设置告警、历史日志或主机指标 | [可用性](https://docs.solo-vps.smisla.net/zh/operations/external-uptime/) · [日志](https://docs.solo-vps.smisla.net/zh/operations/observability/) · [指标](https://docs.solo-vps.smisla.net/zh/operations/metrics/) |
 | 更新或恢复已有安装 | [更新步骤](https://docs.solo-vps.smisla.net/zh/operations/updates/) · [原主机丢失后的恢复](https://docs.solo-vps.smisla.net/zh/disaster-recovery/) |
 | 查找命令 | [命令参考](https://docs.solo-vps.smisla.net/zh/command-reference/) |
@@ -145,4 +163,6 @@ make setup → make apply → make secure → make platform → make verify
 
 ## 许可证
 
-你可以在自己的服务器上安装 Solo VPS，并为个人非商业用途私下修改。请保留署名并标明修改内容。分发新增代码、为客户部署或用于商业活动须另获书面许可。[个人许可](LICENSE)仅适用于 `946328835a` 之后作者的新增内容。原有 [Apache-2.0](LICENSES/Apache-2.0.txt) 权利保持不变。详见[许可说明](docs/license-choice.md)。
+可将 Solo VPS 用于自己的项目或为客户部署，可以收取安装费用，也可以将自己的修改保密。再分发时请附上 [Apache-2.0](LICENSE)，保留适用的声明，并在修改过的文件中标明改动。第三方组件仍适用各自条款。
+
+自 2027 年 1 月 1 日起，[补充授权](LICENSES/Solo-VPS-grant.md)涵盖作者在 `v1.7.0` 至 `v2.1.1` 之间的原创修改（含首尾版本）。[许可说明](docs/license-choice.zh.md) · [许可证副本](LICENSES/Apache-2.0.txt)

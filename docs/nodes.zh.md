@@ -2,7 +2,7 @@
 
 如果使用全新的专用主机，请先[准备部署节点](workers.md)。注册时填写该配置中的私有部署端口。如果主机已符合前提条件，请继续本页的操作。
 
-在 Linux 上使用 **v2.1.1 完整源码**。安装版 CLI 返回 `FULL_SOURCE`。此实验功能将准备好的应用主机注册到同一个 Coolify 4.7.13 团队。面板在一台控制器上运行。分组仅表示部署位置。网络隔离、调度和可用性由基础设施负责人管理。[观察流程](existing.md)保持独立。
+在 Linux 上使用 **v2.2.0 完整源码**。安装版 CLI 返回 `FULL_SOURCE`。此实验功能将准备好的应用主机注册到同一个 Coolify 4.7.13 团队。面板在一台控制器上运行。分组仅表示部署位置。网络隔离、调度和可用性由基础设施负责人管理。[观察流程](existing.md)保持独立。
 
 ## 离线查看
 
@@ -42,7 +42,7 @@ bin/solo-vps nodes demo
 
 仅 `demo` 和 `list` 可离线使用。其他命令要求受信任的操作员在面板主机上已有 Docker 访问权限。客户端通过本地 Docker 套接字确定运行中的 `coolify` 容器 ID，仅通过标准输入向该容器传递令牌。API 请求在容器内部访问 `127.0.0.1:8080`。Docker、容器和管理员均须可信。不要向代理授予这些权限。注册前确认 `SSH_HOST_KEY_CHECKING=enforce` 已生效。先在隔离环境验证此全局策略对现有主机的影响。CLI 不更改此策略。
 
-1. 验证备份和恢复。为专用 Ubuntu 24.04 amd64 主机准备 Docker、Compose、git、curl 和 jq。确认面板到目标的私有路由、目录权限、端口限制、数据放置规则和独立救援入口。在 Coolify 中预先添加专用 SSH 密钥，只允许从面板网络以 root 身份访问该工作节点。管理人员使用独立密钥。
+1. 验证备份和恢复。为专用 [amd64 工作节点](workers.md)准备 Docker、Compose、git、curl 和 jq。确认面板到目标的私有路由、目录权限、端口限制、数据放置规则和独立救援入口。在 Coolify 中预先添加专用 SSH 密钥，只允许从面板网络以 root 身份访问该工作节点。管理人员使用独立密钥。
 2. 启用 API 前，独立验证所有隧道和反向代理均禁止外部访问 API。Coolify 4.7.13 使用仅含 read 和 write 的短期令牌，不含敏感读取、deploy 或 delete。将令牌保存在权限为 0600 的 `$d/api-token`。始终使用同一个系统用户和目录。无法确认隔离时只用 `list`。
 3. 将预留的 `apps` 条目替换为以下模板，填写私网 IPv4 和不带注释的主机**公钥**。`prepared_until` 是所有者声明的准备有效期，填写未来 900 秒内的 Unix 时间戳。零会阻止创建。指定目标分组。
 
@@ -67,7 +67,7 @@ bin/solo-vps nodes status --state "$d"
 
 ## 接入第二个工作节点
 
-假设 blue 组的 `apps` 已注册，green 组为 `future` 预留了名称。在 [2.0 演练](https://github.com/smisla-net/solo-vps/blob/v2.1.1/reviews/v2.0-acceptance.zh.md)中，两组共用**一个** Coolify 4.7.13 面板。每个工作节点都有自己的私网链路、主机密钥和部署密钥。
+假设 blue 组的 `apps` 已注册，green 组为 `future` 预留了名称。在 [2.0 演练](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.0-acceptance.zh.md)中，两组共用**一个** Coolify 4.7.13 面板。每个工作节点都有自己的私网链路、主机密钥和部署密钥。
 
 ![Coolify 中显示 primary、apps 和 future。入口 front 只在 Solo VPS 的清单中。](assets/brand/fleet-zh.svg)
 

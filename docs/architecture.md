@@ -2,7 +2,7 @@
 
 For externally operated ingress, [inspect the supplied owner snapshot](existing.md) first. Keep both controller registrations.
 
-One Ubuntu VPS runs Docker, Coolify and the applications. A controller runs the management commands. It can be the VPS itself during setup. The owner keeps an independent way to log in and recover data from a workstation.
+One VPS running Ubuntu 24.04, Ubuntu 26.04 or Debian 13 (amd64) runs Docker, Coolify and the applications. A controller runs the management commands. It can be the VPS itself during setup. The owner keeps an independent way to log in and recover data from a workstation.
 
 Sentinel keeps CPU and RAM history on the ordinary host. An independent [sensor](charts.md) sends pairs over HTTPS to a dedicated Coolify service. It has no Docker, panel SSH or S3 access. The receiver and local Sentinel have separate checks.
 
@@ -12,9 +12,9 @@ Check the code, tests and recorded runs for actual behavior. `README.md` describ
 
 ## Accepted baseline
 
-Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on Ubuntu 24.04 amd64. A trusted executor can run an approved plan. The default installation remains single.
+Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on Ubuntu 24.04, Ubuntu 26.04 or Debian 13 (amd64). A trusted executor can run an approved plan. The default installation remains single.
 
-- **Ansible** configures access, Ubuntu, the firewall, Docker and host checks.
+- **Ansible** configures access, the OS, the firewall, Docker and host checks.
 - **Coolify** manages applications, domains, HTTPS, databases, deployments and live logs.
 - **GitHub Actions** builds and tests application images outside the VPS. **GHCR** stores the images.
 - **SOPS + age** protects infrastructure credentials. **restic + off-site storage** protects selected files. Database dumps and control-panel exports have separate recovery paths.
@@ -22,8 +22,9 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 <a id="first-installation-in-v200"></a>
 
 <a id="first-installation-in-v210"></a>
+<a id="first-installation-in-v211"></a>
 
-## First installation in v2.1.1
+## First installation in v2.2.0
 
 The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
 
@@ -42,7 +43,7 @@ The administrator registers a separate controller against the current published 
 ## System map
 
 ```text
-Workstation ── SSH / Ansible ──► Ubuntu VPS
+Workstation ── SSH / Ansible ──► Ubuntu or Debian VPS
                                   ├─ Docker
 GitHub Actions ──► GHCR ────────► ├─ Coolify ──► apps + databases
                                   └─ restic ───► off-site storage
@@ -92,11 +93,17 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | [`ADR-0014`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0014-portable-services.md) | **Accepted** | Move a compatible application, uploads and PostgreSQL under a single writer decision |
 | [`ADR-0015`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0015-maintenance.md) | **Accepted** | Approve one component, retain installer evidence and recheck the running services. |
 | [`ADR-0016`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0016-rebuild.md) | **Accepted** | Recover one declared host from a verified generation under quarantine. |
-| [`ADR-0017`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | **Accepted** | Authorize one Ubuntu package transaction and separate the agent from its signer. |
+| [`ADR-0017`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0017-delegated-security.md) | **Accepted** | Authorize one Ubuntu or Debian package transaction and separate the agent from its signer. |
 | [`ADR-0018`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0018-placement.md) | **Accepted** | Compare application placements using observed headroom, response times and owner-supplied costs. |
 | [`ADR-0019`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0019-receipts.md) | **Accepted** | Explain a supplied result without loading a registration or resuming a job. |
 | [`ADR-0020`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0020-orientation.md) | **Accepted** | Locate the owner, local guides and next check before using any credentials. |
 | [`ADR-0021`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0021-chart-history.md) | **Accepted** | Keep CPU and RAM history on the panel host, pair a sensor without Docker and verify chart recovery separately. |
+
+## 2.2 branch
+
+| ADR | Status | Proposal |
+| --- | --- | --- |
+| [`ADR-0022`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0022-host-systems.md) | **Accepted** | Check the OS before each operation and retain compatibility with existing Ubuntu records. |
 
 ## Trust and exposure boundaries
 
@@ -108,7 +115,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 
 ## Current evidence boundary
 
-These design decisions are not implementation proof. Private VM tests covered Ubuntu 24.04 and 26.04 on amd64, including replacements on the same OS release. A controlled cold move tested management recovery on Stable 4.7.11. This does not establish recovery across independent providers or a public DNS cutover. Check `ROADMAP.md` for the remaining tests.
+These design decisions are not implementation proof. Private VM tests covered Ubuntu 24.04, Ubuntu 26.04 and Debian 13 on amd64, including replacements on the same OS release. A controlled cold move tested management recovery on Stable 4.7.11. This does not establish recovery across independent providers or a public DNS cutover. Check `ROADMAP.md` for the remaining tests.
 
 ## Architecture change rule
 

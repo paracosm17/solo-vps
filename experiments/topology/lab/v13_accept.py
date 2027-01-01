@@ -123,11 +123,12 @@ rmdir {link.SHARE}-retired
 END""")
 
 
-def replace():
+def replace(version="24.04"):
     # Only after panel deletion, receipt archival, retirement and reboot.
     need(w.call("status")["phase"] == "RETIRED", "old worker")
     link.login(False)
     p.fixture("probe")
+    base, _ = p.lab.image(p.HOME, version)
     link.panel(f"""sudo -n bash -eu <<'END'
 test ! -e {link.SHARE}-retired
 test ! -L {link.SHARE}-retired
@@ -137,7 +138,6 @@ mv -T {link.SHARE} {link.SHARE}-retired
 END""")
     p.lab.destroy(p.work("edge"))
     p.work("edge").rmdir()
-    base, _ = p.lab.image(p.HOME, "24.04")
     p.start("edge", base)
 
 

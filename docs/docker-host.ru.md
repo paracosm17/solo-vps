@@ -1,10 +1,10 @@
 # Docker на управляемом VPS
 
-Solo VPS управляет пакетами, службами и настройками Docker на хосте. Coolify запускает приложения в Docker и управляет сетями контейнеров. Поддерживаются Ubuntu 26.04 LTS и 24.04 LTS на amd64 и arm64. Для текущей интеграции требуются Docker Engine 29.x и плагин Docker Compose версии 2.24.4 или новее.
+Solo VPS управляет пакетами, службами и настройками Docker на хосте. Coolify запускает приложения в Docker и управляет сетями контейнеров. Поддерживаются Ubuntu 26.04 LTS и 24.04 LTS на amd64 и arm64, а также Debian 13 на amd64. Для текущей интеграции требуются Docker Engine 29.x и плагин Docker Compose версии 2.24.4 или новее.
 
 ## Что устанавливается на хосте
 
-`make apply` устанавливает `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin` и `docker-compose-plugin` из репозитория Docker для Ubuntu. При первой установке проверка отклоняет конфликтующие пакеты, например `docker.io`, `podman-docker` или отдельно управляемые `containerd` и `runc`. Сохраните существующую среду и её контейнеры, пока планируете перенос на чистый сервер.
+`make apply` устанавливает `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin` и `docker-compose-plugin` из репозитория Docker для вашей системы, Ubuntu или Debian. При первой установке проверка отклоняет конфликтующие пакеты, например `docker.io`, `podman-docker` или отдельно управляемые `containerd` и `runc`. Сохраните существующую среду и её контейнеры, пока планируете перенос на чистый сервер.
 
 Управляемая конфигурация службы находится в `/etc/docker/daemon.json`:
 

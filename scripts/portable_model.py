@@ -2,10 +2,12 @@
 import ipaddress
 import re
 
+from scripts import worker_model
 from scripts.existing_common import HEX, digest, encode, require
 from scripts.node_inventory import ID, UUID, pin
 
 FORMAT = "solo-vps.portable.v1"
+PROFILE = "solo-vps.portable.v2"
 OPEN = ("PRIMARY", "ACTIVE", "RETURNED")
 SOURCE = (*OPEN, "CLOSING", "FROZEN", "RELEASED", "RETURNING")
 DEST = ("EMPTY", "RESERVED", "STAGED", "OPENING", "ACTIVE", "CANCELLED")
@@ -15,14 +17,34 @@ COUNT = 4096
 UID = 10001
 
 
+def system(doc, side):
+    endpoint = doc[side]
+    if doc["schema"] == FORMAT:
+        require("system" not in endpoint, "ENDPOINT")
+        return "ubuntu-24.04-amd64"
+    require(doc["schema"] == PROFILE and isinstance(endpoint.get("system"), str)
+            and endpoint["system"] in worker_model.SYSTEMS, "ENDPOINT")
+    return endpoint["system"]
+
+
 def profile(doc, lab):
-    require(isinstance(doc, dict) and doc.get("schema") == FORMAT
-            and set(doc) == {"schema", "app", "image", "postgres", "recipient", "source", "target"}
+    require(isinstance(doc, dict) and doc.get("schema") in (FORMAT, PROFILE)
+            and set(doc) - {"containerd"} == {"schema", "app", "image", "postgres", "recipient", "source", "target"}
             and ID.fullmatch(doc["app"]), "MOVE_PROFILE")
+    images = [doc]
+    if "containerd" in doc:
+        pins = doc["containerd"]
+        require(doc["schema"] == PROFILE and type(pins) is dict and set(pins) == {"side", "image", "postgres"}
+                and pins["side"] in ("source", "target"), "IMAGE_ID")
+        images.append(pins)
     for name in ("source", "target"):
         endpoint = doc[name]
-        require(set(endpoint) == {"host", "port", "ssh_host_key", "service", "slot"}
+        fields = {"host", "port", "ssh_host_key", "service", "slot"}
+        if doc["schema"] == PROFILE:
+            fields.add("system")
+        require(isinstance(endpoint, dict) and set(endpoint) == fields
                 and UUID.fullmatch(endpoint["service"]) and ID.fullmatch(endpoint["slot"]), "ENDPOINT")
+        system(doc, name)
         address = ipaddress.IPv4Address(endpoint["host"])
         require(str(address) == endpoint["host"] and type(endpoint["port"]) is int
                 and 1 <= endpoint["port"] <= 65535 and
@@ -33,8 +55,9 @@ def profile(doc, lab):
     first, second = doc["source"], doc["target"]
     require(first["ssh_host_key"] != second["ssh_host_key"] and first["service"] != second["service"]
             and (first["host"], first["port"]) != (second["host"], second["port"]), "DISTINCT_HOSTS_REQUIRED")
-    require(all(re.fullmatch("sha256:[a-f0-9]{64}", doc[k]) for k in ("image", "postgres"))
-            and doc["image"] != doc["postgres"], "IMAGE_ID")
+    ids = [row[k] for row in images for k in ("image", "postgres")]
+    require(all(isinstance(value, str) and re.fullmatch("sha256:[a-f0-9]{64}", value) for value in ids)
+            and len(set(ids)) == len(ids), "IMAGE_ID")
     require(re.fullmatch("age1[a-z0-9]{58}", doc["recipient"]), "RECIPIENT")
     return doc
 

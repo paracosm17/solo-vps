@@ -1,4 +1,5 @@
 """Cold private spare with the actual primary guest paused via QMP."""
+import hashlib
 import json
 import os
 import subprocess
@@ -31,6 +32,23 @@ def spare_cmd(command):
         return run("probe", "cd /etc/solo-vps\n" + command)
 
 
+def spare_transport():
+    """Prove the standby path after boot, even when wg-quick reports active."""
+    spec = json.loads(PROFILE.read_bytes())
+    need(spec["standby"]["origin"] == "10.66.8.2" and spec["standby"]["interface"] == "wgspare",
+         "wrong spare transport")
+    response = run("probe", """
+test ! -e /var/lib/solo-vps/operation-guard/reservation.json
+ip -j route get 192.168.249.1 | python3 -c 'import json,sys
+route, = json.load(sys.stdin)
+sys.exit(route.get("prefsrc") != "192.168.249.2" or "gateway" in route)'
+test "$(ip -j route get 10.66.8.2 | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["dev"])')" = wgspare
+curl -qfsS --noproxy '*' --retry 4 --retry-all-errors --max-time 7 \\
+  --resolve app.solo.test:443:10.66.8.2 --cacert /etc/solo-vps/origin-ca.pem https://app.solo.test/canary
+""")
+    need(hashlib.sha256(response).hexdigest() == spec["marker"], "wrong origin response after boot")
+
+
 def disposable_boot(*, snapshot):
     """Rehearse in a throwaway QEMU overlay before using the prepared disk."""
     with patch.object(p, "NODES", (*p.NODES, "probe")):
@@ -58,8 +76,9 @@ def disposable_boot(*, snapshot):
                                   timeout=12, check=False)
                 if not result.returncode:
                     p.login("probe")
-                    run("probe", "test ! -e /var/lib/solo-vps/operation-guard/reservation.json")
-                    print("PASS spare boot", "temporary overlay" if snapshot else "prepared disk")
+                    spare_transport()
+                    print("PASS spare boot, private route and TLS marker",
+                          "temporary overlay" if snapshot else "prepared disk")
                     return
             except (ValueError, subprocess.TimeoutExpired):
                 pass
@@ -69,8 +88,9 @@ def disposable_boot(*, snapshot):
 def exercise(interrupt):
     bind()
     with patch.object(p, "NODES", (*p.NODES, "probe")), patch.dict(HOSTS, probe="10.66.8.1"):
-        spare = json.loads(PROFILE.read_bytes())["standby"]
-        need(spare["ingress"] == credentials("probe"), "wrong spare")
+        spec = json.loads(PROFILE.read_bytes())
+        spare = spec["standby"]
+        need(spare["ingress"] == credentials("probe", spec["schema"]), "wrong spare")
         p.login("probe")
     primary = p.lab.owned(p.work("edge"))
     before = witness()
