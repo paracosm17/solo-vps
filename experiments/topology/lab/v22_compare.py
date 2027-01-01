@@ -19,6 +19,9 @@ GEOMETRY = {"vcpus": 4, "memory_mib": MEMORY_MIB, "seconds": SECONDS, "rate": RA
             "clients": CLIENTS}
 MATCH = ("guest_commit", "docker", "images", "page_reporting", *GEOMETRY)
 FIELDS = {"cpu_pct", "ram_mib", "disk_mib", "min_available_mib", "peak_swap_mib"}
+# The three original 0f7deae reports under reviews/v2.2-resources predate
+# the accelerator field. Only that complete, unmodified series can omit it.
+ORIGINAL_SERIES_SHA256 = "2b700fb326ae4d2e769c642c686391bc455c2b9b19307c449f48cf97a4dee08b"
 
 
 def unique(items):
@@ -53,6 +56,14 @@ def aggregate(rounds, rate):
 def compare(reports):
     require(len(reports) == len(PLATFORMS) and {r["system"] for r in reports} == set(PLATFORMS),
             "Expected one measurement per system")
+    if all("accelerator" not in r for r in reports):
+        data = json.dumps({r["system"]: r for r in reports}, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        require(hashlib.sha256(data.encode()).hexdigest() == ORIGINAL_SERIES_SHA256,
+                "Only the published 0f7deae series may omit the accelerator.")
+        evidence = "original-series"
+    else:
+        require(all(r.get("accelerator") == "kvm" for r in reports), "Every report must specify KVM.")
+        evidence = "reported-kvm"
     base = reports[0]
     images = base["images"]
     require(re.fullmatch("[0-9a-f]{40}", base["guest_commit"])
@@ -61,6 +72,7 @@ def compare(reports):
             and images["solo-lab-app"] == images["coolify"] and images["solo-lab-db"] == images["coolify-db"],
             "Unrecognized application inventory")
     result = {k: base[k] for k in MATCH if k != "images"}
+    result["accelerator_evidence"] = evidence
     result["image_table_sha256"] = hashlib.sha256(json.dumps(images, sort_keys=True).encode()).hexdigest()
     for report in reports:
         require(all(report[k] == base[k] for k in MATCH) and type(report["page_reporting"]) is bool

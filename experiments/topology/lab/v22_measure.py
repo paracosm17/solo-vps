@@ -170,7 +170,9 @@ def benchmark(guest):
     guest.check_app()
     require(before == inventory(guest) and boot == guest.ssh("cat /proc/sys/kernel/random/boot_id"),
             "Guest restarted or containers changed")
-    record = dict(system=guest.version, guest_commit=(guest.work / "commit").read_text(),
+    require(monitor(guest.work, "query-kvm").get("enabled") is True,
+            "KVM was not confirmed after the measurement.")
+    record = dict(system=guest.version, guest_commit=(guest.work / "commit").read_text(), accelerator="kvm",
                   kernel=guest.ssh("uname -r"), docker=guest.ssh("sudo -n docker version --format '{{.Server.Version}}'"),
                   vcpus=cpus, memory_mib=memory, page_reporting=reporting == "1",
                   seconds=SECONDS, rate=RATE, settle=SETTLE, clients=CLIENTS, rounds=rounds,

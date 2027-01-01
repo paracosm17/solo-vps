@@ -306,11 +306,19 @@ class LabTests(unittest.TestCase):
         load = dict(idle, requests=600, cpu_pct=10, p95_ms=8, max_late_ms=1)
         rounds = [idle, load, idle, dict(load, cpu_pct=16, min_available_mib=1800),
                   idle, dict(load, cpu_pct=12)]
-        reports = [dict(system=system, kernel="6.9.0", guest_commit="f"*40, docker="29.10.2",
+        reports = [dict(system=system, kernel="6.9.0", guest_commit="f"*40, docker="29.10.2", accelerator="kvm",
                         vcpus=4, memory_mib=3072, page_reporting=True, rate=5, seconds=120, settle=120, clients=4,
                         images=images, rounds=rounds)
                    for system in ("24.04", "26.04", "13")]
-        result = v22_compare.compare(reports)["debian-13"]["load"]
+        comparison = v22_compare.compare(reports)
+        self.assertEqual(comparison["accelerator_evidence"], "reported-kvm")
+        result = comparison["debian-13"]["load"]
+        for bad in ([dict(r, accelerator="tcg") for r in reports],
+                    [{k: v for k, v in r.items() if k != "accelerator"} for r in reports]):
+            with self.assertRaises(ValueError):
+                v22_compare.compare(bad)
+            with self.assertRaises(ValueError):
+                v22_compare.compare([*reports[:2], bad[2]])
         self.assertEqual(result["requests"], 1800)
         self.assertEqual(result["cpu_pct"], 12)
         self.assertEqual(result["cpu_pct_range"], [10, 16])

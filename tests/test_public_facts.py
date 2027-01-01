@@ -178,6 +178,10 @@ class PublicFacts(unittest.TestCase):
         files = (ROOT / "reviews" / "v2.2-resources").glob("*.json")
         rows = [json.loads(p.read_bytes(), object_pairs_hook=unique) for p in files]
         result = compare(rows)
+        self.assertEqual(result["accelerator_evidence"], "original-series")
+        self.assertEqual(result, compare(rows[::-1]))
+        with self.assertRaisesRegex(ValueError, "accelerator"):
+            compare([dict(rows[0], kernel="6.99.0"), *rows[1:]])
         self.assertEqual(benchmark["commit"], result["guest_commit"])
         for dst, src in (("requests_per_second", "rate"), ("seconds_per_window", "seconds"),
                          ("docker", "docker"), ("vcpu", "vcpus"), ("ram_mib", "memory_mib")):
