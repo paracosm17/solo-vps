@@ -1,5 +1,7 @@
 # Your first session as an operator
 
+On a trusted controller with full source, run `bin/solo-vps mcp start --goal setup`. Choose the connections needed for this task in the [Solo MCP guide](mcp.md). After setup, call `solo_start` with `goal=poll` for a polling bot, then `solo_status`. For links behind NAT choose `goal=nat-link`. Keep credentials out of chat. Show the plan to the owner before a change. On a lost response use `solo_operation`. · [Private NAT link](nat-link.md)
+
 You have a terminal on a server you have never seen. Which machine runs Coolify? Who owns the network? What can you check before asking anyone for credentials? Start with an ordinary account and a trusted Solo VPS client.
 
 Use `solo-vps agent --task charts` for the next step with [CPU and RAM history](charts.md). After `LOCAL_CHARTS`, `SENDING`, `RECEIVING` or `CHARTS_VERIFIED` verify the backup separately. The agent response grants no write permission.
@@ -98,7 +100,7 @@ Keep `--result -`. Diagnosis without that argument may contact a server. On an u
 
 ## Operator skill and transition from v2.0.0
 
-Download `solo-vps-operator.zip` and `solo-vps-operator.zip.sha256` from the [v2.2.0 release](https://github.com/smisla-net/solo-vps/releases/tag/v2.2.0) into a new directory. Check the release source and checksum, then list the contents.
+Download `solo-vps-operator.zip` and `solo-vps-operator.zip.sha256` from the [v2.3.0 release](https://github.com/smisla-net/solo-vps/releases/tag/v2.3.0) into a new directory. Check the release source and checksum, then list the contents.
 
 ```bash
 sha256sum -c solo-vps-operator.zip.sha256
@@ -109,7 +111,7 @@ The archive includes the `solo-vps-operator/SKILL.md` guide, the Apache-2.0 `LIC
 
 Finish pending work, including any Mini or worker operation, using its original release. Save the exact commits, both trusted checkouts, the registration, the SSH pin and a tested backup. Decide what needs to change.
 
-1. **Installed client only.** Follow the [GitHub ownership change instructions](command-reference.md#github-owner). Check `~/.local/bin/solo-vps agent`. The launcher preserves the registration. Use v2.2.0 for downloads after the move. Use `diagnose --brief --result -` on 1.9.
-2. **Registered source on an ordinary controller.** Keep the original directory in place. From the full v2.2.0 checkout use [`maintenance plan solo` and `maintenance apply solo`](maintenance.md#select-source). Before rolling back the launcher, restore the v2.0.0, v2.1.0 or v2.1.1 registration with its original Git URL. To do this, use the same v2.2.0 selector with the original directory and a new approval. For a recovered installation follow the [reader procedure](existing.md).
+1. **Installed client only.** Follow the [GitHub ownership change instructions](command-reference.md#github-owner). Check `~/.local/bin/solo-vps agent`. The launcher preserves the registration. Use v2.3.0 for downloads after the move. Use `diagnose --brief --result -` on 1.9.
+2. **Registered source on an ordinary controller.** Keep the original directory in place. From the full v2.3.0 checkout use [`maintenance plan solo` and `maintenance apply solo`](maintenance.md#select-source). Before rolling back the launcher, restore the v2.0.0, v2.1.0 or v2.1.1 registration with its original Git URL. To do this, use the same v2.3.0 selector with the original directory and a new approval. For a recovered installation follow the [reader procedure](existing.md).
 
 With `COMPACT_OR_PARTIAL`, use a verified full checkout for tasks in `full_source_tasks`. Even `SOURCE` confirms file presence only. Both paths preserve application and database changes.

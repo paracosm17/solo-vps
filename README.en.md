@@ -26,7 +26,9 @@ Solo VPS sets up SSH, a firewall, Docker and Coolify on your server. Deploy from
 
 **[Is Solo VPS a good fit?](docs/fit.md)** · [Machine-readable facts](docs/solo-vps.json) · [Apache-2.0 license](LICENSE)
 
-**[Solo VPS v2.2.0](releases/v2.2.0.md)** · [Update the client across the GitHub move](docs/command-reference.md#github-owner) · [CPU and RAM charts](docs/charts.md) · [Show an agent what each server does](docs/orientation.md)
+**[Solo VPS v2.3.0](releases/v2.3.0.md)** · [Update the client across the GitHub move](docs/command-reference.md#github-owner) · [CPU and RAM charts](docs/charts.md) · [Show an agent what each server does](docs/orientation.md)
+
+**“Run my bot.”** [Solo MCP](docs/mcp.md) lets an agent check Coolify, select one project and show exactly which image will run where. The owner signs the plan. After launch the agent checks the job and running container. A polling bot needs no public hostname or inbound port. [Connect across NAT](docs/nat-link.md) · [What we tested](reviews/v2.3-acceptance.md)
 
 New panels sample every 10 seconds and retain 7 days of history. Older samples were a minute apart in our [Debian test](reviews/v2.2-provider.md). For a node without Docker, pin a service in Coolify with a protected page and charts in Logs. For backups, connect your own S3 storage and test a [restore](docs/charts.md#restore).
 
@@ -35,6 +37,7 @@ New panels sample every 10 seconds and retain 7 days of history. Older samples w
 Open the project directory on Linux. You’ll need system Python 3.12 or later and `python3-yaml`. The demo uses sample data and runs without credentials or a VPS.
 
 ```bash
+bin/solo-vps mcp start --goal poll
 bin/solo-vps agent --task worker
 bin/solo-vps nodes demo | bin/solo-vps agent --result -
 ```
@@ -67,7 +70,7 @@ Each request verified 32 bytes over a new TLS connection without a database quer
 
 | Your next step | Where to start |
 | --- | --- |
-| Work on an existing installation | Download the [operator skill](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-operator.zip) and [check its contents](docs/orientation.md). Give the agent one approved response. Keep SSH and Docker access separate. |
+| Work on an existing installation | Download the [operator skill](https://github.com/smisla-net/solo-vps/releases/download/v2.3.0/solo-vps-operator.zip) and [check its contents](docs/orientation.md). Give the agent one approved response. Keep SSH and Docker access separate. |
 | Add capacity | Check the [registry](docs/nodes.md), [prepare a worker](docs/workers.md) and [compare hosts](docs/advisor.md). |
 | Move an application | Review [Portable requirements](docs/portable.md), including the database, files, single writer and downtime. |
 | Authorize maintenance | [Plan one change](docs/maintenance.md), then [sign one eligible security transaction](docs/delegation.md) if an agent will run it. |
@@ -97,11 +100,11 @@ Start with **one application VPS**. Solo VPS configures it and Coolify runs your
 | Workstation | Windows PowerShell or Linux/WSL with SSH and SCP |
 | Domain | Permission to update DNS records |
 
-Choose **one** installation path. [v2.2.0](releases/v2.2.0.md) supports all three methods on the systems listed above.
+Choose **one** installation path. [v2.3.0](releases/v2.3.0.md) supports all three methods on the systems listed above.
 
 - **[Set up the VPS and Coolify](https://docs.solo-vps.smisla.net/quick-start/)** to work through the commands yourself. The guide includes the configuration and administrator-login check between stages.
 - **[Use the wizard](docs/setup.md)** for prompts in two SSH sessions. Keep the provider console available. Register the first owner in your browser.
-- **[Install with an agent](docs/agents.md)** on Linux or WSL. Verify the [v2.2.0 skill ZIP](https://github.com/smisla-net/solo-vps/releases/download/v2.2.0/solo-vps-setup.zip), prepare a private file on your workstation and share only its path.
+- **[Install with an agent](docs/agents.md)** on Linux or WSL. Verify the [v2.3.0 skill ZIP](https://github.com/smisla-net/solo-vps/releases/download/v2.3.0/solo-vps-setup.zip), prepare a private file on your workstation and share only its path.
 
 For agent-managed package updates or server recovery with `rebuild`, choose the wizard or setup skill. Both record the guided history these operations require. The manual Make path does not create that history.
 
@@ -115,7 +118,7 @@ make setup → make apply → make secure → make platform → make verify
 
 ### Maintenance and experimental features
 
-On a registered Linux controller, run `bin/solo-vps next` from a verified v2.2.0 checkout. This reads the current state and last report. For an interrupted operation, preserve the journal and [inspect the reason](docs/agents.md) before retrying.
+On a registered Linux controller, run `bin/solo-vps next` from a verified v2.3.0 checkout. This reads the current state and last report. For an interrupted operation, preserve the journal and [inspect the reason](docs/agents.md) before retrying.
 
 The default **Reviewed** channel installs [Coolify 4.7.10](config/coolify-release.yml). The experimental **setup skill and Coolify Stable are available on all three amd64 systems**. Use Stable only on disposable hosts. [Private VM tests](reviews/v2.2-acceptance.md) covered 4.7.10 → 4.7.11 → 4.7.13 with recovery between upgrades.
 
@@ -132,7 +135,7 @@ For a quick tour, use the [offline demo](experiments/topology/README.md) with sa
 | Back up a database or the server | [PostgreSQL](https://docs.solo-vps.smisla.net/operations/postgresql-backups/) · [Off-site backups](https://docs.solo-vps.smisla.net/operations/offsite-backups/) |
 | Check what would survive a move | [Offline move inventory](docs/move.md) (preview) |
 | Check existing infrastructure | [Observe existing hosts](docs/existing.md) |
-| Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v2.2.0 CLI) |
+| Compare installed, reviewed and upstream versions | [Catch up after missed releases](docs/operations/updates.md) (v2.3.0 CLI) |
 | Add alerts, log history or metrics | [Uptime](https://docs.solo-vps.smisla.net/operations/external-uptime/) · [Logs](https://docs.solo-vps.smisla.net/operations/observability/) · [Metrics](https://docs.solo-vps.smisla.net/operations/metrics/) |
 | Update or recover an installation | [How to update](https://docs.solo-vps.smisla.net/operations/updates/) · [Lost VPS recovery](https://docs.solo-vps.smisla.net/disaster-recovery/) |
 | Look up a command | [Command reference](https://docs.solo-vps.smisla.net/command-reference/) |

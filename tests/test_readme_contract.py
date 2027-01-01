@@ -51,7 +51,7 @@ class ReadmeContractTests(unittest.TestCase):
                         following = following.split(next_anchor)[1]
                     self.assertRegex(following, r"^\s*#{2,3} [^\n]+")
                     if "v200" in section:
-                        self.assertIn("v2.2.0", following.strip().splitlines()[0])
+                        self.assertIn("v2.3.0", following.strip().splitlines()[0])
 
     def documentation_site(self, *, guides=True):
         from scripts import docs_site

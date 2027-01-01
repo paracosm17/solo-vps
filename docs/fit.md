@@ -1,5 +1,7 @@
 # Is Solo VPS a good fit?
 
+On a trusted controller with full source, run `bin/solo-vps mcp start --goal setup`. Choose the connections needed for this task in the [Solo MCP guide](mcp.md). After setup, call `solo_start` with `goal=poll` for a polling bot, then `solo_status`. For links behind NAT choose `goal=nat-link`. Keep credentials out of chat. Show the plan to the owner before a change. On a lost response use `solo_operation`. · [Private NAT link](nat-link.md)
+
 Solo VPS takes a single owner from an empty server to an application in Coolify. Ansible configures the host. Coolify manages applications, domains and HTTPS. An agent can start with a saved response, explain what to do next and work without SSH for that step.
 
 [Machine-readable description](https://docs.solo-vps.smisla.net/solo-vps.json) · [Try it without a server](orientation.md)
@@ -20,7 +22,7 @@ On-host `maintenance` and `rebuild` require guided history. The wizard and setup
 
 ## Find the right check for an agent
 
-The [machine-readable guide](https://docs.solo-vps.smisla.net/solo-vps.json) lists 13 tasks in `agent.task_guide.topics`. Choose a key that matches the owner's goal and append it to `command_prefix`. For example, before moving a service, run this from the root of a verified checkout.
+The [machine-readable guide](https://docs.solo-vps.smisla.net/solo-vps.json) lists 16 tasks in `agent.task_guide.topics`. Choose a key that matches the owner's goal and append it to `command_prefix`. For example, before moving a service, run this from the root of a verified checkout.
 
 ```bash
 bin/solo-vps agent --task migrate
@@ -30,7 +32,7 @@ The `TASK_GUIDE` response names `APPLICATION_OWNER` and the first check, `CHECK_
 
 ## What we measured
 
-On a [fresh Debian VPS with public HTTPS](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-provider.md), 2 vCPU and 4 GiB RAM, a candidate reached `DASHBOARD_READY` in **20 min 58 s**. Timing excludes DNS preparation and repair of a host key generator in the provider image. We verified sign-in and the certificate after reboot. Repeating `make platform` left all six containers running without a restart. We transferred commit `2966ce9` over SSH. The timing excludes downloading a release from GitHub.
+On a [fresh Debian VPS with public HTTPS](https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.2-provider.md), 2 vCPU and 4 GiB RAM, a candidate reached `DASHBOARD_READY` in **20 min 58 s**. Timing excludes DNS preparation and repair of a host key generator in the provider image. We verified sign-in and the certificate after reboot. Repeating `make platform` left all six containers running without a restart. We transferred commit `2966ce9` over SSH. The timing excludes downloading a release from GitHub.
 
 The second reboot used an updated kernel. All six containers retained their IDs. SSH, Coolify, platform verification and the audit reported zero changes. The history contained 9,652 CPU/RAM pairs over nearly 40 hours, with minute intervals in the older segment.
 
@@ -44,7 +46,7 @@ We compared matching Coolify and test application images on three separate VMs w
 
 Each request opened a new TLS connection and checked a 32-byte response. We verified 5,400 responses. RAM and CPU cover the whole VM. Disk includes the OS and caches. Requests did not query PostgreSQL. There was one VM per OS and physical host load varied. Repeat with your own application.
 
-[Method and limits](https://github.com/smisla-net/solo-vps/blob/v2.2.0/reviews/v2.2-acceptance.md) · [Window summaries](https://github.com/smisla-net/solo-vps/tree/v2.2.0/reviews/v2.2-resources)
+[Method and limits](https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.2-acceptance.md) · [Window summaries](https://github.com/smisla-net/solo-vps/tree/v2.3.0/reviews/v2.2-resources)
 
 To check a specific operation in the [JSON guide](https://docs.solo-vps.smisla.net/solo-vps.json), filter `evidence.lab.trials` by `topic`. For example, `migrate` returns `portable-service`. Read `systems` for the tested OS, `commits` for the exact revisions and `scope` for the outcome and limits. The transfer used two Debian 13 hosts. Installation results across three systems do not establish cross-distribution migration.
 

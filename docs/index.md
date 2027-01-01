@@ -10,6 +10,10 @@ A new panel records CPU and RAM history by default. [Check the charts, pair a se
 
 ## Pick your starting point
 
+- **Launch a bot with an agent**<br>
+  [Connect Solo MCP](mcp.md), review the plan and sign the launch. A polling bot needs no domain.
+- **Connect servers at different providers**<br>
+  [Carry one service through NAT](nat-link.md) with key and TLS checks.
 - **Understand an existing host**<br>
   [Read the local guides](orientation.md) and [interpret a saved response](receipts.md) offline.
 - **Add a machine to one Coolify panel**<br>

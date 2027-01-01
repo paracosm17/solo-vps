@@ -575,7 +575,7 @@ class Transaction(unittest.TestCase):
 
 class Registry(unittest.TestCase):
     def test_source_versions(self):
-        allowed = {"v1.%s.0" % n for n in range(2, 10)} | {"v2.0.0", "v2.1.0", "v2.1.1", "v2.2.0"}
+        allowed = {"v1.%s.0" % n for n in range(2, 10)} | {"v2.0.0", "v2.1.0", "v2.1.1", "v2.2.0", "v2.3.0"}
         candidates = {"v%d.%d.%d" % (major, minor, patch) for major in range(4)
                       for minor in range(12) for patch in range(2)}
         self.assertEqual({tag for tag in candidates if source.TAG.fullmatch(tag)}, allowed)

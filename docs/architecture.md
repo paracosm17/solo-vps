@@ -24,7 +24,7 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 <a id="first-installation-in-v210"></a>
 <a id="first-installation-in-v211"></a>
 
-## First installation in v2.2.0
+## First installation in v2.3.0
 
 The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
 
@@ -104,6 +104,7 @@ GitHub Actions ──► GHCR ────────► ├─ Coolify ──�
 | ADR | Status | Proposal |
 | --- | --- | --- |
 | [`ADR-0022`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0022-host-systems.md) | **Accepted** | Check the OS before each operation and retain compatibility with existing Ubuntu records. |
+| [`ADR-0023`](https://github.com/smisla-net/solo-vps/blob/main/docs/adr/0023-owner-mcp.md) | **Accepted** | Separate agent access, owner approval and transport. |
 
 ## Trust and exposure boundaries
 

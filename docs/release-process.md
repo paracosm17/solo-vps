@@ -14,6 +14,7 @@ v1.0.0           first stable supported baseline
 v2.0.0           operator interface and qualified deployment profiles
 v2.1.0           CPU and RAM history on new hosts, optional independent sensor and verified archives
 v2.1.1           verified GitHub repository ownership change for the client and setup skill
+v2.3.0           local Solo MCP, scoped provider checks and private application transport
 v2.2.0           three amd64 operating systems, matched recovery and reproducible host measurements
 ```
 
@@ -56,6 +57,18 @@ printf '%s\n' "$OUT"
 ```
 
 Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt`, `LICENSES/Solo-VPS-grant.md` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
+
+## v2.3.0 verification
+
+**RU** · Сверьте [границы испытаний](../reviews/v2.3-acceptance.ru.md) для каждой панели, фактическое состояние контейнера, ответ приложения и отдельный контроль TLS после обрыва. До тега запустите команду ниже с полным SHA кандидата. После выпуска добавьте `--published` с SHA тега. Проверьте два ZIP навыков, архив документации, лицензии и сайт.
+
+**EN** · Check the [evidence](../reviews/v2.3-acceptance.md) for each panel version, runtime, application reply and TLS after an interruption. Run the command below with the candidate SHA before tagging. Add `--published` with the tag commit after publication. Check both skill ZIPs, the documentation archive, licenses and live site.
+
+**简体中文** · 分别核对[各面板的测试结果](../reviews/v2.3-acceptance.zh.md)、容器状态、应用响应和中断后的 TLS。打标签前用候选提交的完整 SHA 执行下方命令。发布后使用标签的提交并加上 `--published`。检查两个技能包、文档存档、许可证和在线站点。
+
+```bash
+python3 -IB experiments/topology/lab/v23_client.py --new "$COMMIT"
+```
 
 ## v2.2.0 verification
 

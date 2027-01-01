@@ -1,6 +1,7 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2027-01-01
+> **v2.3.0** · [Solo MCP](docs/mcp.md) · [NAT](docs/nat-link.md) · [ADR-0023](docs/adr/0023-owner-mcp.md) · [Evidence](reviews/v2.3-acceptance.md)
 > **v2.2.0** · [Совместимость](docs/fit.ru.md) · [Compatibility](docs/fit.md) · [兼容性](docs/fit.zh.md) · [JSON](docs/solo-vps.json) · [Release notes](releases/v2.2.0.md)
 > **v2.1.1 scope** · [Launcher transition](docs/command-reference.md#github-owner) · [Release notes](releases/v2.1.1.md). The V2 controller exercise covers selection and rollback with a simulated GitHub move and host observation. Server profiles remain as in v2.1.0.
 > **v2.1.0 scope** · [Графики](docs/charts.ru.md) · [Chart history](docs/charts.md) · [图表历史](docs/charts.zh.md) · [Release notes](releases/v2.1.0.md). A fresh panel records host metrics. Independent sensor pairing and the owner’s storage connection each require a separate decision.
@@ -9,9 +10,17 @@
 > **Released baseline** · [Private VM tests](reviews/2026-12-17-solo-vps-test-lab.md) reached V3 on Ubuntu 24.04 and 26.04, including matching-version replacements. In v2.1.1 the [setup skill](skills/solo-vps-setup/SKILL.md) and Stable remain experimental on Ubuntu 24.04 amd64 only.
 > **Current supported user contract:** [README](README.md) · [Owner workflows](docs/command-reference.md)
 > **Architecture north star:** [Project Passport](PROJECT_PASSPORT.md)
-> **Next action:** Keep each 2.2 distribution covered on a clean host. Check the downloadable setup ZIP and client rollback against the published tag. Record any independent operator replay separately.
+> **Next action:** Repeat the Solo MCP flow with an independent operator on a fresh Ubuntu controller and measure time to the first approved delivery. Keep cloud-client transport, delegated unattended deploys and automated public routes out of the signed polling workflow.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
+
+## 2.3 · [Solo MCP](docs/mcp.md)
+
+**Русский** · Один бот с опросом, шесть инструментов, независимая подпись и закрытая связь между провайдерами. [Результаты и ограничения](reviews/v2.3-acceptance.ru.md).
+
+**English** · One polling bot, six tools, independent approval and private cross-provider transport. [Evidence and limits](reviews/v2.3-acceptance.md).
+
+**简体中文** · 单个轮询机器人、六个工具、独立签名及跨服务商私有链路。[结果与限制](reviews/v2.3-acceptance.zh.md)。
 
 ## 2.2 · [ADR-0022](docs/adr/0022-host-systems.md) · [KVM](experiments/topology/lab/PLATFORMS.md)
 

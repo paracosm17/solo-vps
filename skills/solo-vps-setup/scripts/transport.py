@@ -16,7 +16,7 @@ import time
 
 from owner_config import Stop, identity, need
 
-TAG = "v2.2.0"
+TAG = "v2.3.0"
 # The downloadable setup skill runs without a Solo VPS checkout. Keep its
 # repository contract in sync with scripts/operator_release.py.
 REPOSITORY_ID = 1385408074

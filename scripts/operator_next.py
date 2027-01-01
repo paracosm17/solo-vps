@@ -573,7 +573,7 @@ def read_receipt(stream):
 
 # Keep the offline entry point in a file shipped by both generations of
 # the compact installer. No discovery operation grants write authority.
-CLIENT_RELEASE = "v2.2.0"
+CLIENT_RELEASE = "v2.3.0"
 CHART_FILES = (
     "metrics/receiver.py", "metrics/series.py", "metrics/sensor.py", "metrics/service.php",
     "metrics/view/index.html", "metrics/view/charts.js", "metrics/view/charts.css",
@@ -584,6 +584,9 @@ TOPICS = {
     # role, first check, manual, help command, full-source prerequisite
     "single": ("CONTROLLER_OWNER", "CONFIRM_REGISTRATION", "operations/status-and-logs", "status", False),
     "setup": ("HOST_ADMIN", "VERIFY_EMPTY_HOST", "setup", "setup", True),
+    "connections": ("CONTROLLER_OWNER", "CHECK_CONNECTIONS", "mcp", "mcp", True),
+    "deploy": ("APPLICATION_OWNER", "CHECK_DELIVERY_MODE", "mcp", "mcp", True),
+    "nat-link": ("HOST_ADMIN", "CHECK_LINK_PINS", "nat-link", "nat-link", True),
     "mini": ("MINI_OWNER", "VERIFY_MEMBERSHIP", "mini", "mini", False),
     "existing": ("EXTERNAL_OPERATOR", "REFRESH_OWNER_REPORTS", "existing", "fleet", False),
     "nodes": ("PANEL_OWNER", "CHECK_SERVER_ROLES", "nodes", "nodes", True),
@@ -1103,7 +1106,9 @@ def orient(root, args, stream):
             "scripts/operator_nodes.py", "scripts/operator_worker.py", "scripts/operator_maintenance.py",
             "scripts/operator_delegation.py", "scripts/operator_advisor.py", "scripts/operator_rebuild.py",
             "templates/portable/runner.py", "ansible/playbooks/worker.yml", "scripts/worker_target.py",
-            "scripts/maintenance_arguments.py", *CHART_FILES,
+            "scripts/maintenance_arguments.py", *CHART_FILES, "scripts/nat_link.py",
+            "scripts/operator_mcp.py", "scripts/mcp_panel.py", "scripts/mcp_store.py",
+            "scripts/mcp_tools.py", "scripts/mcp_host.py", "scripts/mcp_providers.py",
         ))
         if args.here:
             return local_topic(full)
