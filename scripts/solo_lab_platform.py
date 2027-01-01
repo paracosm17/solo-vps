@@ -116,7 +116,9 @@ class Guest:
     def make(self, *args, source=ROOT, initial=False, interrupt=False, replay=False, **values):
         if args[0] not in ("coolify-evaluation-init", "use-bootstrap", "use-admin"):
             self.stamp(initial=initial)
-        env = proof.make_env(self.config, self.inventory, self.initial if initial else self.admin, self.hosts)
+        tcg = accelerator(self.work) == "tcg"
+        env = proof.make_env(self.config, self.inventory, self.initial if initial else self.admin, self.hosts,
+                             tcg_lab=tcg)
         env.update(SOLO_VPS_DATA_DIR=str(self.data),
                    SOLO_VPS_TOOLCHAIN_DIR=str(Path(controller_env()["SOLO_VPS_DATA_DIR"]) / "toolchain"),
                    COOLIFY_EVALUATION_TARGET_ID=self.token,
@@ -132,9 +134,8 @@ class Guest:
                         "Unexpected lab inventory.")
         print("LAB", *args, flush=True)
         timeout = 1800
-        if accelerator(self.work) == "tcg":
+        if tcg:
             timeout *= proof.TCG_TIMEOUT_SCALE
-            env["ANSIBLE_PIPELINING"] = "true"
         command = ["make", "--no-print-directory", *args, "CONFIG=" + str(self.config),
                    "INVENTORY=" + str(self.inventory)]
         if interrupt:

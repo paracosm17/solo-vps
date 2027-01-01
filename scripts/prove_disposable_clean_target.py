@@ -33,6 +33,7 @@ PROVIDER_RECOVERY_CONFIRMATION = "I_HAVE_VERIFIED_DISPOSABLE_PROVIDER_RECOVERY"
 MARKER_PATH = "/root/.solo-vps-disposable-clean-target"
 LAB_GUEST = "192.168.247.2"
 TCG_TIMEOUT_SCALE = 5
+TCG_ANSIBLE_TIMEOUT = 60
 SUPPORTED_SYSTEMS = {
     ("ubuntu", "24.04", "noble"): "Ubuntu 24.04 LTS",
     ("ubuntu", "26.04", "resolute"): "Ubuntu 26.04 LTS",
@@ -365,7 +366,8 @@ def write_test_config(root: Path, config: Path, inventory: Path, args: argparse.
     inventory.chmod(0o600)
 
 
-def make_env(config: Path, inventory: Path, identity: Path, known_hosts: Path) -> dict[str, str]:
+def make_env(config: Path, inventory: Path, identity: Path, known_hosts: Path, *,
+             tcg_lab: bool = False) -> dict[str, str]:
     # A parent Make invocation can pass its own inventory and private keys via
     # MAKEFLAGS, taking precedence over this proof's environment assignments.
     env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "LANG", "LC_ALL", "XDG_DATA_HOME",
@@ -379,10 +381,14 @@ def make_env(config: Path, inventory: Path, identity: Path, known_hosts: Path) -
             "ANSIBLE_PRIVATE_KEY_FILE": str(identity),
             "ANSIBLE_SSH_COMMON_ARGS": (
                 f"-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "
-                f"-o UserKnownHostsFile={known_hosts} -o ConnectTimeout=15"
+                f"-o UserKnownHostsFile={known_hosts} -o ConnectTimeout={TCG_ANSIBLE_TIMEOUT if tcg_lab else 15}"
             ),
         }
     )
+    if tcg_lab:
+        # Ansible's SSH plugin also uses this option while waiting for sudo.
+        # Never retry a task whose remote outcome is unknown.
+        env.update(ANSIBLE_PIPELINING="true", ANSIBLE_SSH_TIMEOUT=str(TCG_ANSIBLE_TIMEOUT))
     return env
 
 
@@ -506,14 +512,9 @@ def run_proof(args: argparse.Namespace) -> Path:
             facts = remote_clean_preflight(args, known_hosts)
             write_test_config(root, config, inventory, args, automation_public, human_public_line)
 
-            bootstrap_env = make_env(config, inventory, args.bootstrap_identity, known_hosts)
-            admin_env = make_env(config, inventory, automation_private, known_hosts)
-            # Only the outer controller waits longer on a CPU-emulated guest.
-            # Keep per-connection timeouts, pinning and all readiness checks intact.
+            bootstrap_env = make_env(config, inventory, args.bootstrap_identity, known_hosts, tcg_lab=args.tcg_lab)
+            admin_env = make_env(config, inventory, automation_private, known_hosts, tcg_lab=args.tcg_lab)
             scale = TCG_TIMEOUT_SCALE if args.tcg_lab else 1
-            if args.tcg_lab:
-                for env in (bootstrap_env, admin_env):
-                    env["ANSIBLE_PIPELINING"] = "true"
 
             run_capture("pinned controller QA check", ["make", "--no-print-directory", "qa-check"], cwd=root, env=bootstrap_env, timeout=180)
             run_capture(
@@ -577,6 +578,7 @@ def run_proof(args: argparse.Namespace) -> Path:
             },
             "controller": {
                 "playbook_timeout_scale": scale,
+                "ansible_ssh_timeout_override": TCG_ANSIBLE_TIMEOUT if args.tcg_lab else None,
                 "generated_private_keys_retained": False,
                 "raw_command_logs_retained": False,
                 "production_config_reused": False,

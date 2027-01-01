@@ -526,6 +526,7 @@ class LabTests(unittest.TestCase):
         bad = dict(CONFIG="elsewhere", INVENTORY="elsewhere", ANSIBLE_SSH_EXECUTABLE="elsewhere",
                    SSH_AUTH_SOCK="elsewhere", MAKEFLAGS="INVENTORY=elsewhere", MAKEFILES="/other",
                    MFLAGS="bad", MAKEOVERRIDES="bad", ANSIBLE_CONFIG="elsewhere",
+                   ANSIBLE_SSH_TIMEOUT="800", ANSIBLE_TIMEOUT="800", ANSIBLE_PIPELINING="true",
                    ANSIBLE_SSH_ARGS="-o ForwardAgent=yes", ANSIBLE_PRIVATE_KEY_FILE="/other")
         with patch.dict(os.environ, bad):
             env = proof.make_env(self.work, self.root, self.work / "key", self.work / "hosts")
@@ -843,6 +844,9 @@ class LabTests(unittest.TestCase):
                 kw = run.call_args.kwargs
                 self.assertEqual(kw["timeout"], 1800 if enabled else 9000)
                 self.assertEqual(kw["env"].get("ANSIBLE_PIPELINING"), None if enabled else "true")
+                self.assertEqual(kw["env"].get("ANSIBLE_SSH_TIMEOUT"), None if enabled else "60")
+                self.assertIn("ConnectTimeout=" + ("15" if enabled else "60"), kw["env"]["ANSIBLE_SSH_COMMON_ARGS"])
+                self.assertIn("ControlMaster=no", kw["env"]["ANSIBLE_SSH_ARGS"])
                 self.assertIn("StrictHostKeyChecking=yes", kw["env"]["ANSIBLE_SSH_COMMON_ARGS"])
             with (patch.object(lab, "network"), patch.object(lab, "monitor",
                   return_value={"running": True, "enabled": not enabled}),
