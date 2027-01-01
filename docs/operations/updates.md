@@ -30,6 +30,7 @@ A source update alone leaves running containers intact. When both components nee
 
 <a id="compare-versions-in-the-v210-cli"></a>
 <a id="compare-versions-in-the-v211-cli"></a>
+<a id="compare-versions-in-the-v220-cli"></a>
 
 ### Compare versions in the v2.3.0 CLI
 

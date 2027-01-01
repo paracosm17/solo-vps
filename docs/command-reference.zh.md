@@ -39,6 +39,7 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 <a id="v210"></a>
 <a id="v211"></a>
+<a id="v220"></a>
 
 ## v2.3.0 的工作流程
 

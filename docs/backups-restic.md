@@ -8,6 +8,7 @@ The new v2 profile includes [CPU and RAM history](charts.md#backup) as separate 
 
 <a id="guided-setup-in-v210"></a>
 <a id="guided-setup-in-v211"></a>
+<a id="guided-setup-in-v220"></a>
 
 ## Guided setup in v2.3.0
 

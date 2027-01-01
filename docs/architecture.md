@@ -23,6 +23,7 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 
 <a id="first-installation-in-v210"></a>
 <a id="first-installation-in-v211"></a>
+<a id="first-installation-in-v220"></a>
 
 ## First installation in v2.3.0
 
