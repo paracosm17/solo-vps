@@ -31,6 +31,8 @@ import yaml
 CONFIRMATION = "I_HAVE_REVIEWED_THE_DISPOSABLE_CLEAN_TARGET"
 PROVIDER_RECOVERY_CONFIRMATION = "I_HAVE_VERIFIED_DISPOSABLE_PROVIDER_RECOVERY"
 MARKER_PATH = "/root/.solo-vps-disposable-clean-target"
+LAB_GUEST = "192.168.247.2"
+TCG_TIMEOUT_SCALE = 5
 SUPPORTED_SYSTEMS = {
     ("ubuntu", "24.04", "noble"): "Ubuntu 24.04 LTS",
     ("ubuntu", "26.04", "resolute"): "Ubuntu 26.04 LTS",
@@ -71,6 +73,10 @@ def now_utc() -> str:
 
 
 def validate_inputs(args: argparse.Namespace) -> None:
+    if getattr(args, "tcg_lab", False) and (
+        args.target != LAB_GUEST or not re.fullmatch("svlab-[a-f0-9]{16}", args.target_id)
+    ):
+        raise ProofError("The emulation profile is restricted to the private single-guest lab")
     if args.confirm != CONFIRMATION:
         raise ProofError("explicit disposable-target confirmation is required")
     if args.provider_recovery_confirm != PROVIDER_RECOVERY_CONFIRMATION:
@@ -502,6 +508,12 @@ def run_proof(args: argparse.Namespace) -> Path:
 
             bootstrap_env = make_env(config, inventory, args.bootstrap_identity, known_hosts)
             admin_env = make_env(config, inventory, automation_private, known_hosts)
+            # Only the outer controller waits longer on a CPU-emulated guest.
+            # Keep per-connection timeouts, pinning and all readiness checks intact.
+            scale = TCG_TIMEOUT_SCALE if args.tcg_lab else 1
+            if args.tcg_lab:
+                for env in (bootstrap_env, admin_env):
+                    env["ANSIBLE_PIPELINING"] = "true"
 
             run_capture("pinned controller QA check", ["make", "--no-print-directory", "qa-check"], cwd=root, env=bootstrap_env, timeout=180)
             run_capture(
@@ -512,33 +524,33 @@ def run_proof(args: argparse.Namespace) -> Path:
                 timeout=60,
             )
             run_capture("separate-controller access preflight", ["make", "--no-print-directory", "prepare-access"], cwd=root, env=bootstrap_env, timeout=60)
-            run_capture("disposable target doctor", ["make", "--no-print-directory", "doctor"], cwd=root, env=bootstrap_env, timeout=180)
-            first_bootstrap_output = run_capture("first clean-target bootstrap", ["make", "--no-print-directory", "bootstrap"], cwd=root, env=bootstrap_env, timeout=1800)
+            run_capture("disposable target doctor", ["make", "--no-print-directory", "doctor"], cwd=root, env=bootstrap_env, timeout=180 * scale)
+            first_bootstrap_output = run_capture("first clean-target bootstrap", ["make", "--no-print-directory", "bootstrap"], cwd=root, env=bootstrap_env, timeout=1800 * scale)
             first_recap = parse_recap(first_bootstrap_output, "first bootstrap")
             require_recap_clean(first_recap, "first bootstrap")
             if first_recap["changed"] <= 0:
                 raise ProofError("clean target bootstrap unexpectedly reported changed=0")
 
             run_capture("switch disposable inventory to managed admin", ["make", "--no-print-directory", "use-admin"], cwd=root, env=admin_env, timeout=60)
-            run_capture("read-only verify after first bootstrap", ["make", "--no-print-directory", "verify"], cwd=root, env=admin_env, timeout=600)
+            run_capture("read-only verify after first bootstrap", ["make", "--no-print-directory", "verify"], cwd=root, env=admin_env, timeout=600 * scale)
             exact_admin_login(human_private, known_hosts, args.admin_user, args.target, "fresh exact human-key admin login before hardening")
 
             hardened_env = admin_env.copy()
             hardened_env["SSH_HARDENING_CONFIRM"] = "I_HAVE_VERIFIED_PROVIDER_RECOVERY"
             hardened_env["SSH_HARDENING_ADMIN_LOGIN_CONFIRM"] = "I_HAVE_VERIFIED_WORKSTATION_ADMIN_LOGIN"
-            run_capture("proof-gated SSH hardening", ["make", "--no-print-directory", "ssh-harden"], cwd=root, env=hardened_env, timeout=600)
-            run_capture("verify hardened SSH", ["make", "--no-print-directory", "verify-ssh"], cwd=root, env=admin_env, timeout=300)
+            run_capture("proof-gated SSH hardening", ["make", "--no-print-directory", "ssh-harden"], cwd=root, env=hardened_env, timeout=600 * scale)
+            run_capture("verify hardened SSH", ["make", "--no-print-directory", "verify-ssh"], cwd=root, env=admin_env, timeout=300 * scale)
             exact_admin_login(human_private, known_hosts, args.admin_user, args.target, "fresh exact human-key admin login after hardening")
             require_root_login_denied(args.bootstrap_identity, known_hosts, args.target, witness=original_identity)
-            run_capture("security audit after hardening", ["make", "--no-print-directory", "audit"], cwd=root, env=admin_env, timeout=600)
+            run_capture("security audit after hardening", ["make", "--no-print-directory", "audit"], cwd=root, env=admin_env, timeout=600 * scale)
 
-            second_bootstrap_output = run_capture("idempotency bootstrap rerun", ["make", "--no-print-directory", "bootstrap"], cwd=root, env=admin_env, timeout=1800)
+            second_bootstrap_output = run_capture("idempotency bootstrap rerun", ["make", "--no-print-directory", "bootstrap"], cwd=root, env=admin_env, timeout=1800 * scale)
             second_recap = parse_recap(second_bootstrap_output, "second bootstrap")
             require_recap_clean(second_recap, "second bootstrap")
             if second_recap["changed"] != 0:
                 raise ProofError(f"idempotency bootstrap rerun must report changed=0; got {second_recap['changed']}")
-            run_capture("final read-only verify", ["make", "--no-print-directory", "verify"], cwd=root, env=admin_env, timeout=600)
-            run_capture("final security audit", ["make", "--no-print-directory", "audit"], cwd=root, env=admin_env, timeout=600)
+            run_capture("final read-only verify", ["make", "--no-print-directory", "verify"], cwd=root, env=admin_env, timeout=600 * scale)
+            run_capture("final security audit", ["make", "--no-print-directory", "audit"], cwd=root, env=admin_env, timeout=600 * scale)
         except CommandError as exc:
             print(
                 "ERROR disposable clean-target command failed; sanitized tail follows. "
@@ -564,6 +576,7 @@ def run_proof(args: argparse.Namespace) -> Path:
                 "clean_preflight": "PASS",
             },
             "controller": {
+                "playbook_timeout_scale": scale,
                 "generated_private_keys_retained": False,
                 "raw_command_logs_retained": False,
                 "production_config_reused": False,
@@ -616,6 +629,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--confirm", required=True)
     parser.add_argument("--provider-recovery-confirm", required=True)
     parser.add_argument("--evidence-dir", type=Path)
+    parser.add_argument("--tcg-lab", action="store_true", help=argparse.SUPPRESS)
     return parser
 
 

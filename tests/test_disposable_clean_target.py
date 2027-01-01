@@ -10,6 +10,7 @@ from unittest import mock
 
 from scripts.prove_disposable_clean_target import (
     CONFIRMATION,
+    LAB_GUEST,
     PROVIDER_RECOVERY_CONFIRMATION,
     ProofError,
     identity_witness,
@@ -92,6 +93,23 @@ class DisposableCleanTargetUnitTests(unittest.TestCase):
     def test_inputs_accept_explicit_safety_contract(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             validate_inputs(self.args(Path(tmp)))
+
+    def test_extended_wait_only_applies_to_the_private_lab_guest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            args = self.args(Path(tmp))
+            args.tcg_lab = True
+            args.target = LAB_GUEST
+            with self.assertRaisesRegex(ProofError, "emulation"):
+                validate_inputs(args)
+            args.target_id = "svlab-" + "0" * 16
+            validate_inputs(args)
+            args.target = "example.invalid"
+            with self.assertRaisesRegex(ProofError, "emulation"):
+                validate_inputs(args)
+            args.target = LAB_GUEST
+            args.provider_recovery_confirm = ""
+            with self.assertRaisesRegex(ProofError, "recovery confirmation"):
+                validate_inputs(args)
 
     def test_clean_preflight_accepts_supported_ubuntu_lts_releases(self) -> None:
         known_hosts = Path("known_hosts")

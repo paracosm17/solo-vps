@@ -18,7 +18,7 @@ import yaml
 
 from scripts import prove_disposable_clean_target as proof
 from scripts.solo_lab import (
-    GUEST, PLATFORMS, ROOT, controller_env, matches_system, monitor, network,
+    GUEST, PLATFORMS, ROOT, accelerator, controller_env, matches_system, monitor, network,
     output, owned, private, require, run, system_field,
 )
 
@@ -131,16 +131,20 @@ class Guest:
                                                   "ansible_user": "root" if initial else "ops"}],
                         "Unexpected lab inventory.")
         print("LAB", *args, flush=True)
+        timeout = 1800
+        if accelerator(self.work) == "tcg":
+            timeout *= proof.TCG_TIMEOUT_SCALE
+            env["ANSIBLE_PIPELINING"] = "true"
         command = ["make", "--no-print-directory", *args, "CONFIG=" + str(self.config),
                    "INVENTORY=" + str(self.inventory)]
         if interrupt:
-            result = subprocess.run(command, cwd=source, env=env, timeout=1800, stdout=subprocess.PIPE,
+            result = subprocess.run(command, cwd=source, env=env, timeout=timeout, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT)
             if result.returncode != 2 or b"EXPECTED EVALUATION INTERRUPTION" not in result.stdout:
                 (self.work / "interruption.log").write_bytes(result.stdout)
                 raise ValueError("Missing the expected interruption. Review the private log.")
         elif replay:
-            result = subprocess.run(command, cwd=source, env=env, timeout=1800, text=True, stdout=subprocess.PIPE,
+            result = subprocess.run(command, cwd=source, env=env, timeout=timeout, text=True, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT)
             (self.work / "replay.log").write_text(result.stdout)
             recaps = list(proof.RECAP_RE.finditer(result.stdout))
@@ -149,7 +153,7 @@ class Guest:
             ), "Replay failed or changed the guest. Review the private log.")
             print("PASS platform replay with zero changes", flush=True)
         else:
-            run(*command, cwd=source, env=env, timeout=1800)
+            run(*command, cwd=source, env=env, timeout=timeout)
 
     def prepare(self, *, origin=False):
         require(not self.data.exists(), "A platform controller is already bound to this VM.")

@@ -28,7 +28,7 @@ DEBIAN_IMAGE = f"debian-13-generic-amd64-{DEBIAN_BUILD}.qcow2"
 DEBIAN_SHA512 = ("9f1a8c1fbca490070086a4c815400a9e6da6815aabe14cc855f295177feb51b4"
                  "d24eb88beeafcd8979231f7b0571b03cea264aa4a1c4eb8e18fcbcf8fb953c96")
 TAP = "svlab0"
-GUEST = "192.168.247.2"
+GUEST = proof.LAB_GUEST
 KEYRING = "/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg"
 ID = re.compile(r"svlab-[0-9a-f]{16}")
 FINGERPRINT = re.compile(r"SVLAB-READY (svlab-[0-9a-f]{16}) (SHA256:[A-Za-z0-9+/]{43})")
@@ -303,11 +303,12 @@ def core(root):
     network()
     require(monitor(work, "query-status")["running"], "Guest stopped.")
     token = (work / "owner").read_text()
+    options = ["--tcg-lab"] if accelerator(work) == "tcg" else []
     run(sys.executable, "-IB", ROOT / "scripts/prove_disposable_clean_target.py", "--root", ROOT,
         "--target", GUEST, "--target-id", token, "--bootstrap-user", "root", "--admin-user", "ops",
         "--bootstrap-identity", work / "bootstrap", "--host-key-sha256", (work / "fingerprint").read_text(),
         "--confirm", proof.CONFIRMATION, "--provider-recovery-confirm", proof.PROVIDER_RECOVERY_CONFIRMATION,
-        "--evidence-dir", root / "results" / token, cwd=ROOT, env=controller_env())
+        "--evidence-dir", root / "results" / token, *options, cwd=ROOT, env=controller_env())
     evidence(root, "test-install")
 
 

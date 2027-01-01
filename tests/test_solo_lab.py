@@ -763,6 +763,32 @@ class LabTests(unittest.TestCase):
                 platform.Guest.check_app(guest)
         guest.get.assert_not_called()
 
+    def test_only_confirmed_emulation_extends_the_lab_controller_wait(self):
+        (self.work / "fingerprint").write_text("test")
+        for mode, enabled in (("tcg", False), ("kvm", True)):
+            (self.work / "accelerator").write_text(mode)
+            with (self.subTest(mode=mode), patch.object(lab, "network"),
+                  patch.object(lab, "monitor", return_value={"running": True, "enabled": enabled}),
+                  patch.object(lab, "controller_env", return_value={}),
+                  patch.object(lab, "run") as run, patch.object(lab, "evidence") as evidence):
+                lab.core(self.root)
+                self.assertEqual("--tcg-lab" in run.call_args.args, mode == "tcg")
+                evidence.assert_called_once_with(self.root, "test-install")
+            guest = Mock(work=self.work, data=self.root, token=self.token)
+            with (patch.object(lab, "monitor", return_value={"enabled": enabled}),
+                  patch.object(platform, "controller_env", return_value={"SOLO_VPS_DATA_DIR": str(self.root)}),
+                  patch.object(platform, "run") as run):
+                platform.Guest.make(guest, "coolify-evaluation-init")
+                kw = run.call_args.kwargs
+                self.assertEqual(kw["timeout"], 1800 if enabled else 9000)
+                self.assertEqual(kw["env"].get("ANSIBLE_PIPELINING"), None if enabled else "true")
+                self.assertIn("StrictHostKeyChecking=yes", kw["env"]["ANSIBLE_SSH_COMMON_ARGS"])
+            with (patch.object(lab, "network"), patch.object(lab, "monitor",
+                  return_value={"running": True, "enabled": not enabled}),
+                  patch.object(lab, "run") as run, self.assertRaisesRegex(ValueError, "accelerator")):
+                lab.core(self.root)
+            run.assert_not_called()
+
     def test_emulation_is_explicit_and_never_qualifies_for_resource_comparisons(self):
         with patch.object(lab.os, "access", return_value=False), patch.dict(os.environ, SOLO_LAB_TCG="0"):
             with self.assertRaisesRegex(ValueError, "KVM access"):
