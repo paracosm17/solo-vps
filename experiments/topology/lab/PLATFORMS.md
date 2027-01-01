@@ -10,9 +10,9 @@
 
 [Зависимости и TAP · Prerequisites and TAP · 依赖与 TAP](../../../docs/testing.md#solo-vps-test-lab) · [Парный стенд · Pair lab · 双机环境](README.md)
 
-- **RU.** В корне проверенного Git запустите первый блок один раз. Затем выполните только блок создания `svlab0` из руководства по TAP с уже заданным `SOLO_VPS_LAB_ROOT`. Для Chromium нужны системные библиотеки и `certutil`. Пакеты, образы и открытые метаданные GitHub загружаются через интернет.
-- **EN.** Run this first block once at the root of the reviewed Git checkout. Then run only the `svlab0` creation block in the TAP guide using the existing `SOLO_VPS_LAB_ROOT`. Install Chromium's system dependencies and `certutil`. Package downloads, images and public GitHub metadata require internet access.
-- **简体中文。** 在已审核的 Git 仓库根目录执行一次以下命令。然后沿用已设置的 `SOLO_VPS_LAB_ROOT`，仅执行 TAP 指南中创建 `svlab0` 的命令。安装 Chromium 的系统依赖和 `certutil`。下载软件包、镜像及 GitHub 公开元数据需要联网。
+- **RU.** В корне проверенного Git запустите первый блок один раз. Для восстановления в TCG сразу перейдите к «Проверке восстановления без KVM» в разделе 5. TAP там не нужен. Для основного стенда KVM выполните только блок создания `svlab0` из руководства по TAP с уже заданным `SOLO_VPS_LAB_ROOT`. Для Chromium нужны системные библиотеки и `certutil`. Пакеты, образы и открытые метаданные GitHub загружаются через интернет.
+- **EN.** Run this first block once at the root of the reviewed Git checkout. For TCG recovery skip TAP and go directly to “Recovery without KVM” in section 5. For the main KVM lab run only the `svlab0` creation block in the TAP guide using the existing `SOLO_VPS_LAB_ROOT`. Install Chromium's system dependencies and `certutil`. Package downloads, images and public GitHub metadata require internet access.
+- **简体中文。** 在已审核的 Git 仓库根目录执行一次以下命令。使用 TCG 验证恢复时，无需 TAP，直接进入第 5 节的“无 KVM 恢复检查”。使用 KVM 主测试环境时，沿用已设置的 `SOLO_VPS_LAB_ROOT`，仅执行 TAP 指南中创建 `svlab0` 的命令。安装 Chromium 的系统依赖和 `certutil`。下载软件包、镜像及 GitHub 公开元数据需要联网。
 
 ```bash
 set -euo pipefail
@@ -251,11 +251,11 @@ python -Bu v16_copy.py early claim reboot capture external verify
 
 ### Проверка восстановления без KVM · Recovery without KVM · 无 KVM 恢复检查
 
-**RU** · Только для функциональной проверки на отдельном контроллере с закрытой сетью и чистым `$LAB` из раздела 1. В этом режиме работает одна ВМ с ролью `prod`, 4 vCPU и 3072 МиБ RAM. После каждого запуска сверяйте `BOOT prod QEMU/TCG`. Эмулятор не подходит для замеров ресурсов, испытаний нескольких узлов и подтверждения KVM. Ожидание метки загрузки увеличено до 30 минут. При ошибке остановитесь. Команда `lose` ниже удаляет одноразовый диск и каталог операции. До неё проверьте три импорта и обе суммы. Сохраните весь `$LAB/rescue` до завершения испытания.
+**RU** · Только для функциональной проверки на отдельном контроллере с закрытой сетью и чистым `$LAB` из первого блока раздела 1, без `svlab0`. В этом режиме работает одна ВМ с ролью `prod`, 4 vCPU и 3072 МиБ RAM. После каждого запуска сверяйте `BOOT prod QEMU/TCG`. Эмулятор не подходит для замеров ресурсов, испытаний нескольких узлов и подтверждения KVM. Ожидание метки загрузки увеличено до 30 минут. При ошибке остановитесь. Команда `lose` ниже удаляет одноразовый диск и каталог операции. До неё проверьте три импорта и обе суммы. Сохраните весь `$LAB/rescue` до завершения испытания.
 
-**EN** · For functional tests only. Use a separate controller, an isolated network and an empty `$LAB` from section 1. This mode runs one `prod` guest with 4 vCPUs and 3,072 MiB RAM. Check for `BOOT prod QEMU/TCG` after each start. Exclude these runs from resource comparisons, multi-node tests and KVM evidence. The serial boot marker may take up to 30 minutes. Stop on any error. The `lose` command below deletes the disposable disk and operation workspace. Check the three imports and both digests first. Keep the entire `$LAB/rescue` directory until the exercise ends.
+**EN** · For functional tests only. Use a separate controller, an isolated network and an empty `$LAB` from the first block of section 1. Skip `svlab0`. This mode runs one `prod` guest with 4 vCPUs and 3,072 MiB RAM. Check for `BOOT prod QEMU/TCG` after each start. Exclude these runs from resource comparisons, multi-node tests and KVM evidence. The serial boot marker may take up to 30 minutes. Stop on any error. The `lose` command below deletes the disposable disk and operation workspace. Check the three imports and both digests first. Keep the entire `$LAB/rescue` directory until the exercise ends.
 
-**简体中文** · 仅用于功能检查。按第 1 节准备独立控制端、隔离网络和空的 `$LAB`。此模式一次只运行一台 `prod` 虚拟机，配置 4 个 vCPU 和 3072 MiB 内存。每次启动后核对 `BOOT prod QEMU/TCG`。此类结果不用于资源对比、多节点测试或 KVM 验证。串口启动标记最长等待 30 分钟。失败时立即停止。下方的 `lose` 会删除一次性磁盘和操作工作目录，先确认三个数据库的导入结果及两项校验和。保留完整的 `$LAB/rescue` 目录直到试验结束。
+**简体中文** · 仅用于功能检查。只运行第 1 节的第一段命令，准备独立控制端、隔离网络和空的 `$LAB`，不创建 `svlab0`。此模式一次只运行一台 `prod` 虚拟机，配置 4 个 vCPU 和 3072 MiB 内存。每次启动后核对 `BOOT prod QEMU/TCG`。此类结果不用于资源对比、多节点测试或 KVM 验证。串口启动标记最长等待 30 分钟。失败时立即停止。下方的 `lose` 会删除一次性磁盘和操作工作目录，先确认三个数据库的导入结果及两项校验和。保留完整的 `$LAB/rescue` 目录直到试验结束。
 
 ```bash
 set -euo pipefail
