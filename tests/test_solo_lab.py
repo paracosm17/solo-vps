@@ -530,6 +530,10 @@ class LabTests(unittest.TestCase):
                    ANSIBLE_SSH_ARGS="-o ForwardAgent=yes", ANSIBLE_PRIVATE_KEY_FILE="/other")
         with patch.dict(os.environ, bad):
             env = proof.make_env(self.work, self.root, self.work / "key", self.work / "hosts")
+            slow = proof.make_env(self.work, self.root, self.work / "key", self.work / "hosts", tcg_lab=True)
+        self.assertEqual(slow["ANSIBLE_TIMEOUT"], "60")
+        self.assertEqual(slow["ANSIBLE_SSH_TIMEOUT"], slow["ANSIBLE_TIMEOUT"])
+        self.assertIn("-o ConnectTimeout=60", slow["ANSIBLE_SSH_COMMON_ARGS"])
         self.assertEqual(env["INVENTORY"], str(self.root))
         self.assertEqual(env["CONFIG"], str(self.work))
         self.assertEqual(env["ANSIBLE_PRIVATE_KEY_FILE"], str(self.work / "key"))
@@ -845,6 +849,7 @@ class LabTests(unittest.TestCase):
                 self.assertEqual(kw["timeout"], 1800 if enabled else 9000)
                 self.assertEqual(kw["env"].get("ANSIBLE_PIPELINING"), None if enabled else "true")
                 self.assertEqual(kw["env"].get("ANSIBLE_SSH_TIMEOUT"), None if enabled else "60")
+                self.assertEqual(kw["env"].get("ANSIBLE_TIMEOUT"), None if enabled else "60")
                 self.assertIn("ConnectTimeout=" + ("15" if enabled else "60"), kw["env"]["ANSIBLE_SSH_COMMON_ARGS"])
                 self.assertIn("ControlMaster=no", kw["env"]["ANSIBLE_SSH_ARGS"])
                 self.assertIn("StrictHostKeyChecking=yes", kw["env"]["ANSIBLE_SSH_COMMON_ARGS"])

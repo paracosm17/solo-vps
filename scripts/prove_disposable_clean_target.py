@@ -386,9 +386,10 @@ def make_env(config: Path, inventory: Path, identity: Path, known_hosts: Path, *
         }
     )
     if tcg_lab:
-        # Ansible's SSH plugin also uses this option while waiting for sudo.
-        # Never retry a task whose remote outcome is unknown.
-        env.update(ANSIBLE_PIPELINING="true", ANSIBLE_SSH_TIMEOUT=str(TCG_ANSIBLE_TIMEOUT))
+        # The CLI's connection timeout can override the SSH plugin's value.
+        # Keep both in sync for sudo as well. Never retry an uncertain task.
+        wait = str(TCG_ANSIBLE_TIMEOUT)
+        env.update(ANSIBLE_PIPELINING="true", ANSIBLE_TIMEOUT=wait, ANSIBLE_SSH_TIMEOUT=wait)
     return env
 
 
