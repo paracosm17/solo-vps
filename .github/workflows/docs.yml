@@ -70,7 +70,7 @@ jobs:
         run: python -m pip install -r requirements-docs.txt
       - name: Strict documentation build
         run: mkdocs build --strict
-      - name: Include both license texts and the UI notice
+      - name: Include Apache-2.0, the additional grant and the UI notice
         run: python -IB scripts/release_assets.py docs site --revision "$GITHUB_SHA"
       - name: Verify canonical pages and record the site revision
         run: python scripts/docs_site.py site --revision "$GITHUB_SHA"

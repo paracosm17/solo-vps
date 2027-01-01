@@ -10,7 +10,7 @@ Solo VPS 采用 [Apache License 2.0](https://github.com/smisla-net/solo-vps/blob
 
 ## 如何核对版本
 
-项目所有者于 2026-08-11 选择了 Apache-2.0。截至提交 `946328835aa679201f3e7e78720eb9c066c86303`（v1.6.0），已经按照 Apache-2.0 发布的材料仍然适用原有许可。
+项目所有者于 2026-08-11 选择了 Apache-2.0。截至 [v1.6.0](https://github.com/smisla-net/solo-vps/blob/946328835aa679201f3e7e78720eb9c066c86303/LICENSE)，已经按照 Apache-2.0 发布的材料仍然适用原有许可。
 
 从 `v1.7.0` 至 `v2.1.1` 的存档保留了原有文本。自 2027-01-01 起，根据[作者的补充授权](https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSES/Solo-VPS-grant.md)，在作者拥有许可权的范围内，您也可以为这些版本中作者本人的原创修改选择 Apache-2.0。请将授权和[许可证文本](https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSES/Apache-2.0.txt)与存档一同保存。先前的授权继续有效。从 2.2.0 起，根目录的 `LICENSE` 文件恢复为 Apache-2.0。
 

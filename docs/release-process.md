@@ -27,7 +27,13 @@ The v1.0.0 verification section records the original baseline. A later major rel
 
 Reference: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
-## Release archives from v1.7.0
+<a id="release-archives-from-v170"></a>
+
+## Release archives from v2.2.0
+
+- **RU** · С выпуска 2.2.0 пакет включает Apache-2.0 и дополнительное разрешение автора. Для прежних версий берите исходные архивы и контрольные суммы из их выпусков. Условия для изменений автора в 1.7.0–2.1.1 описаны в [справке о лицензии](license-choice.ru.md).
+- **EN** · Starting with 2.2.0, packages include Apache-2.0 and the author's additional grant. Use each earlier release's original downloads and checksums. See the [license guide](license-choice.md) for the author's changes in 1.7.0–2.1.1.
+- **简体中文** · 从 2.2.0 起，发行包包含 Apache-2.0 许可证和作者的补充授权。对于旧版本，请使用对应发行版的原始文件和校验和。作者在 1.7.0 至 2.1.1 期间所做修改的许可条件见[许可说明](license-choice.zh.md)。
 
 Use a clean checkout at the selected commit. Keep the source notices and the comparison with the v1.6.0 baseline inside the extracted directory. The documentation workflow adds them and the UI notice before computing the site digest. Publish that complete artifact. Use a new private output directory outside the checkout. From v2.0.0 package both skills separately. Earlier releases with a setup archive use only `solo-vps-setup`.
 

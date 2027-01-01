@@ -105,7 +105,7 @@ sha256sum -c solo-vps-operator.zip.sha256
 unzip -Z1 solo-vps-operator.zip
 ```
 
-The archive includes the `solo-vps-operator/SKILL.md` guide, both license texts and `RELEASE.txt`. Review it and follow your client's instructions for importing skills. Preserve any existing installation. First installation on an empty VPS has a [separate skill](agents.md). An administrator can [delegate a narrow signed job](delegation.md) separately. Installing a skill grants no permissions.
+The archive includes the `solo-vps-operator/SKILL.md` guide, the Apache-2.0 `LICENSE`, `LICENSES/Apache-2.0.txt`, the additional grant in `LICENSES/Solo-VPS-grant.md` and `RELEASE.txt`. Review it and follow your client's instructions for importing skills. Preserve any existing installation. First installation on an empty VPS has a [separate skill](agents.md). An administrator can [delegate a narrow signed job](delegation.md) separately. Installing a skill grants no permissions.
 
 Finish pending work, including any Mini or worker operation, using its original release. Save the exact commits, both trusted checkouts, the registration, the SSH pin and a tested backup. Decide what needs to change.
 

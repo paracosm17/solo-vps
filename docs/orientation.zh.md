@@ -105,7 +105,7 @@ sha256sum -c solo-vps-operator.zip.sha256
 unzip -Z1 solo-vps-operator.zip
 ```
 
-压缩包中含有指南 `solo-vps-operator/SKILL.md`、两份许可证和 `RELEASE.txt`。阅读后按客户端说明导入，保留已安装的版本。空白 VPS 的首次安装使用[单独的技能](agents.md)。管理员可以另行[授予一个签名任务](delegation.md)。安装技能本身不授予权限。
+压缩包中含有指南 `solo-vps-operator/SKILL.md`、Apache-2.0 许可证 `LICENSE`、`LICENSES/Apache-2.0.txt`、补充授权 `LICENSES/Solo-VPS-grant.md`和 `RELEASE.txt`。阅读后按客户端说明导入，保留已安装的版本。空白 VPS 的首次安装使用[单独的技能](agents.md)。管理员可以另行[授予一个签名任务](delegation.md)。安装技能本身不授予权限。
 
 使用原版本完成所有进行中的操作，包括 Mini 和工作节点的任务。保留准确的提交、两份已核实的源码、注册记录、SSH 主机密钥指纹和经过恢复测试的备份。请先确定要更新的对象。
 

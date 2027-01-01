@@ -10,7 +10,7 @@ Solo VPS uses the [Apache License 2.0](https://github.com/smisla-net/solo-vps/bl
 
 ## Which version do you have?
 
-The owner chose Apache-2.0 on 2026-08-11. Existing Apache-2.0 rights remain intact for material distributed under those terms through commit `946328835aa679201f3e7e78720eb9c066c86303` (v1.6.0).
+The owner chose Apache-2.0 on 2026-08-11. Existing Apache-2.0 rights remain intact for material distributed under those terms through [v1.6.0](https://github.com/smisla-net/solo-vps/blob/946328835aa679201f3e7e78720eb9c066c86303/LICENSE).
 
 Archives from `v1.7.0` through `v2.1.1` retain their original text. From 2027-01-01, [the author’s additional grant](https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSES/Solo-VPS-grant.md) lets you choose Apache-2.0 for the author’s original changes in those releases to the extent the author holds the necessary rights. Keep the grant and [license text](https://github.com/smisla-net/solo-vps/blob/v2.2.0/LICENSES/Apache-2.0.txt) with the archive. Earlier grants continue to apply. Starting with 2.2.0, the root `LICENSE` again contains Apache-2.0.
 
