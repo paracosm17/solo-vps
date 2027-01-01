@@ -29,6 +29,8 @@ try {
     $e=App\Models\Environment::where('uuid',$q['environment'])->sole();
     $s=App\Models\Server::whereKey(0)->where('team_id',$team->id)
         ->where('ip','host.docker.internal')->where('uuid',$q['server'])->sole();
+    if (!$s->settings->is_reachable || !$s->settings->is_usable ||
+        !App\Models\PrivateKey::whereKey($s->private_key_id)->where('team_id',$team->id)->exists()) exit(2);
     $d=$s->destinations()->where('uuid',$q['destination'])->sole();
     if ($e->project->team_id!=$team->id || $e->project->uuid!==$q['project']) exit(2);
     $apps=$e->applications()->where('name',$q['name'])->get();

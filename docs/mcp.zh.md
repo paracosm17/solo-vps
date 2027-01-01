@@ -34,6 +34,8 @@ bin/solo-vps mcp config
 
 绑定前以及每次恢复、修改地址或路由后，请确认 HTTPS 与 SSH 指向同一面板实例。操作期间保持单一路径，禁止负载均衡和故障切换。恢复的数据库可能沿用相同的 UUID 和令牌，自动检查无法区分此类实例。如有疑问，请在签名前停止。
 
+Coolify 必须将本地服务器标记为可达且可用。写入前 Solo 检查同一团队中是否存在该服务器的 SSH 密钥记录。该检查不执行面板的 SSH 登录。签名前请在 Coolify 验证连接。如果任务状态为 `failed`，先解决原因并检查队列，再生成新计划。
+
 ```bash
 bin/solo-vps mcp connect --panel https://panel.example.com
 bin/solo-vps mcp inventory --server "$SERVER" --project "$PROJECT"

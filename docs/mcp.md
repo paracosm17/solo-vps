@@ -34,6 +34,8 @@ Run owner commands in a trusted controller terminal. `~/.local/share/solo-vps/mc
 
 Before binding and after any restore or routing change, verify that HTTPS and SSH reach the same panel instance. Keep a single route with no balancing or failover throughout the operation. A restored database can share UUIDs and the token. Automated checks cannot distinguish such instances. Stop before signing if uncertain.
 
+Coolify must mark the local server reachable and usable. Before a write Solo checks for the server’s SSH key record in the same team. That check does not exercise the panel’s SSH login. Verify connectivity in Coolify before signing. If a job ends in `failed`, correct the cause and review the queue before creating another plan.
+
 ```bash
 bin/solo-vps mcp connect --panel https://panel.example.com
 bin/solo-vps mcp inventory --server "$SERVER" --project "$PROJECT"

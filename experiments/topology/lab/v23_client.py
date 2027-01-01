@@ -6,6 +6,8 @@ from pathlib import Path
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from client_history import BINARY, PIN, checkout, need, register, run, verify_layout, witness
 from v20_client import brief
 from v211_client import DRIVER, ORG, offline, setup_lookup
