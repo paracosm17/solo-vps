@@ -303,6 +303,44 @@
             "zh-CN": "使用 ZIP 安装，关闭 root 直接登录，核验管理员登录并重启。实验室提供了本地发行文件与 DNS。"
           }
         },
+        "clean-host-replay": {
+          "topic": "setup",
+          "systems": [
+            "ubuntu-26.04"
+          ],
+          "commits": [
+            "c7307ac2c9ed79526c24ac7314378dee12ad43ec"
+          ],
+          "checks": 13,
+          "elapsed_seconds": 832,
+          "panel_included": false,
+          "direct_root_ssh": "DENIED",
+          "second_bootstrap_changed": 0,
+          "second_bootstrap_failed": 0,
+          "scope": {
+            "ru": "Базовая установка, отдельный вход администратора, защита SSH, повтор без изменений и итоговый аудит. Время установки панели в замер не входит.",
+            "en": "Host setup, independent administrator login, SSH hardening, replay with zero changes and final audit. Timing excludes panel installation.",
+            "zh-CN": "基础安装、独立管理员登录、SSH 加固、零变更重跑和最终审计。计时不含面板安装。"
+          }
+        },
+        "reviewed-update": {
+          "topic": "maintenance",
+          "systems": [
+            "ubuntu-26.04"
+          ],
+          "commits": [
+            "c7307ac2c9ed79526c24ac7314378dee12ad43ec"
+          ],
+          "from": "4.7.8",
+          "to": "4.7.10",
+          "resumed": true,
+          "post_reboot_platform_changes": 0,
+          "scope": {
+            "ru": "Сверили расшифрованную копию. Продолжили прерванное обновление. После перезагрузки проверили HTTPS, отчёт Sentinel, файл и данные PostgreSQL.",
+            "en": "Verified decrypted backup bytes and resumed an interrupted update. HTTPS, a Sentinel report, an uploaded file and PostgreSQL data passed checks after reboot.",
+            "zh-CN": "逐字节核对解密备份后继续中断的升级。重启后验证了 HTTPS、Sentinel 报告、上传文件和 PostgreSQL 数据。"
+          }
+        },
         "panel-update": {
           "topic": "maintenance",
           "systems": [

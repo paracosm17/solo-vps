@@ -148,6 +148,17 @@ class PublicFacts(unittest.TestCase):
         trials = lab["trials"]
         for key in ("guided-single", "panel-update", "same-os-restore"):
             self.assertEqual(trials[key]["systems"], systems)
+        replay, update = trials["clean-host-replay"], trials["reviewed-update"]
+        for trial in (replay, update):
+            self.assertEqual(trial["systems"], ["ubuntu-26.04"])
+        self.assertIs(replay["panel_included"], False)
+        self.assertEqual(replay["direct_root_ssh"], "DENIED")
+        self.assertEqual((replay["checks"], replay["elapsed_seconds"]), (13, 13 * 60 + 52))
+        self.assertEqual((replay["second_bootstrap_changed"], replay["second_bootstrap_failed"]), (0, 0))
+        self.assertEqual(update["to"], self.facts["first_install"]["reviewed_coolify"])
+        self.assertEqual(update["from"], "4.7.8")
+        self.assertIs(update["resumed"], True)
+        self.assertEqual(update["post_reboot_platform_changes"], 0)
         self.assertEqual(trials["portable-service"]["systems"], ["debian-13"])
         self.assertEqual(trials["portable-service"]["topic"], "migrate")
         recovery = trials["rebuild-source"]
