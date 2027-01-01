@@ -35,15 +35,29 @@ def port(node, tls=False):
     return (28440 if tls else 28220) + NODES.index(node)
 
 
+def machine(node, routing, expansion):
+    """Emulation is for one disposable guest at a time, never a topology or benchmark."""
+    accel, cpu, _ = lab.acceleration_options()
+    if accel == "tcg":
+        lab.require(node == "prod" and not routing and not expansion
+                    and os.environ.get("SOLO_LAB_SMALL_PAIR") == "1"
+                    and os.environ.get("SOLO_LAB_SMALL_MINI") != "1"
+                    and not any(os.path.lexists(HOME / role) for role in ("edge", "extra", "probe")),
+                    "TCG requires one small, isolated prod guest")
+    return accel, cpu
+
+
 def start(node, base, *, routing=False, expansion=False):
     lab.require(not expansion or (node in ("prod", "extra") and not routing), "worker lab network")
     lab.require(node != "extra" or expansion, "extra worker needs a dedicated link")
+    accel, _ = machine(node, routing, expansion)
     root = work(node)
     root.mkdir(mode=0o700)
     w = root / "current"
     w.mkdir()
     name = "svlab-" + secrets.token_hex(8)
     (w / "owner").write_text(name)
+    (w / "accelerator").write_text(accel)
     (root / ".guest").write_text(f"{w.stat().st_dev}:{w.stat().st_ino}:{name}")
     lab.seed(w, name)
     lab.proof.generate_key(w / "admin", "disposable-admin")
@@ -70,6 +84,9 @@ def launch(node, *, routing=False, before_start=None, expansion=False):
     lab.require(not expansion or (node in ("prod", "extra") and not routing), "unexpected links")
     lab.require(node != "extra" or expansion, "missing extra link")
     w = lab.owned(work(node))
+    accel, cpu = machine(node, routing, expansion)
+    expected = (w / "accelerator").read_text() if (w / "accelerator").exists() else "kvm"
+    lab.require(accel == expected, "The original lab accelerator is required")
     name = token(node)
     edge = node == "edge"
     lab.require(lab.stopped(w), "guest already running")
@@ -102,7 +119,7 @@ def launch(node, *, routing=False, before_start=None, expansion=False):
         memory = {"prod": "2816", "edge": "896", "probe": "896"}
     if before_start is not None:
         before_start()
-    lab.run("qemu-system-x86_64", "-name", name, "-machine", "q35,accel=kvm", "-cpu", "host",
+    lab.run("qemu-system-x86_64", "-name", name, "-machine", "q35,accel=" + accel, "-cpu", cpu,
             "-smp", "4" if node == "prod" else "2", "-m", memory[node],
             # Debian's generic image can loop in GRUB without a video device.
             # Keep the emulated adapter, with no display server or GUI.
@@ -118,12 +135,12 @@ def launch(node, *, routing=False, before_start=None, expansion=False):
             "-serial", "chardev:console", "-qmp", "unix:qmp,server=on,wait=off",
             "-pidfile", "qemu.pid", "-daemonize", cwd=w)
     lab.require(lab.monitor(w, "query-status")["running"], "not running")
-    print("BOOT", node)
+    print("BOOT", node, "QEMU/" + lab.accelerator(w).upper())
 
 
 def pin(node):
     w = lab.owned(work(node))
-    for _ in range(180):
+    for _ in range(1800 if lab.accelerator(w) == "tcg" else 180):
         match = lab.FINGERPRINT.search((w / "serial.log").read_text(errors="replace"))
         if match:
             lab.require(match[1] == token(node), "serial owner")

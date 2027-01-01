@@ -763,6 +763,56 @@ class LabTests(unittest.TestCase):
                 platform.Guest.check_app(guest)
         guest.get.assert_not_called()
 
+    def test_single_guest_recovery_checks_qmp_on_every_boot(self):
+        home = self.root / "solo-p2.test"
+        home.mkdir(mode=0o700)
+        (home / ".own-lab").touch()
+        env = dict(LAB=str(home), SOLO_LAB_SMALL_PAIR="1", SOLO_LAB_SMALL_MINI="0", SOLO_LAB_TCG="1")
+        path = Path(v22_agent.__file__).with_name("pair.py")
+        with (patch.dict(os.environ, env), patch.object(sys, "path", [str(path.parent), *sys.path]),
+              patch.object(lab, "seed"), patch.object(proof, "generate_key"),
+              patch.object(lab, "monitor") as monitor, patch.object(lab, "stopped", return_value=True),
+              patch.object(lab, "run") as run, patch("builtins.print")):
+            scope = runpy.run_path(str(path))
+            launch, start = scope["launch"], scope["start"]
+            for role, extra in (("prod", dict(routing=True)), ("prod", dict(expansion=True)), ("edge", {})):
+                with self.assertRaisesRegex(ValueError, "one small"):
+                    start(role, home / "disk", **extra)
+            for field, value in (("SOLO_LAB_SMALL_PAIR", "0"), ("SOLO_LAB_SMALL_MINI", "1")):
+                with patch.dict(os.environ, {field: value}), self.assertRaisesRegex(ValueError, "one small"):
+                    start("prod", home / "disk")
+            (home / "edge").symlink_to(home / "absent")
+            with self.assertRaisesRegex(ValueError, "one small"):
+                start("prod", home / "disk")
+            (home / "edge").unlink()
+            self.assertFalse((home / "prod").exists())
+            run.assert_not_called()
+            monitor.side_effect = lambda _w, q: {"running": True} if q == "query-status" else {"enabled": False}
+            start("prod", home / "disk")
+            machine = run.call_args.args
+            self.assertIn("q35,accel=tcg", machine)
+            self.assertEqual(machine[machine.index("-cpu") + 1], "max")
+            self.assertEqual(machine[machine.index("-m") + 1], "3072")
+            self.assertEqual(monitor.call_args.args[-1], "query-kvm")
+            before = Mock()
+            run.reset_mock()
+            with (patch.object(lab.os, "access", return_value=True), patch.dict(os.environ, SOLO_LAB_TCG="0"),
+                  self.assertRaisesRegex(ValueError, "original lab accelerator")):
+                launch("prod", before_start=before)
+            before.assert_not_called()
+            run.assert_not_called()
+            monitor.side_effect = None
+            monitor.return_value = {"running": True, "enabled": True}
+            with self.assertRaisesRegex(ValueError, "live accelerator"):
+                launch("prod")
+            with self.assertRaisesRegex(ValueError, "live accelerator"):
+                scope["pin"]("prod")
+            (home / "prod" / "current" / "accelerator").unlink()
+            with patch.object(lab.os, "access", return_value=True), patch.dict(os.environ, SOLO_LAB_TCG="0"):
+                launch("prod")
+            self.assertIn("q35,accel=kvm", run.call_args.args)
+            self.assertIn("host", run.call_args.args)
+
     def test_only_confirmed_emulation_extends_the_lab_controller_wait(self):
         (self.work / "fingerprint").write_text("test")
         for mode, enabled in (("tcg", False), ("kvm", True)):

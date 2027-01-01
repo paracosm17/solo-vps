@@ -249,6 +249,39 @@ python -Bu v16_copy.py early claim reboot capture external verify
 
 **简体中文** · 使用两组独立虚拟机验证两个 Sentinel 镜像。第一台源机运行 `v16_pair.py code sensor build retire admin seed configure before preview`，确认版本为 1.1.5。空白目标机执行 `new-current preload branch code` 后运行 `observed mismatch`，确认 1.1.10 被拒绝。换用新覆盖层，从 `blank code retag isolate uncertain` 开始常规检查。第二台源机在 `code` 后、`build` 前插入 `observed`。第二台目标机执行 `new-current preload code mismatch observed branch code`，先确认拒绝 1.1.5，再核对 1.1.10 一致。继续执行 `retag isolate uncertain`。两次都要按说明丢弃中断的覆盖层并完成 `finish`。若 Coolify 已替换容器，请停止并检查 `sensor`。跳过的负面测试不能算作通过。
 
+### Проверка восстановления без KVM · Recovery without KVM · 无 KVM 恢复检查
+
+**RU** · Только для функциональной проверки на отдельном контроллере с закрытой сетью и чистым `$LAB` из раздела 1. В этом режиме работает одна ВМ с ролью `prod`, 4 vCPU и 3072 МиБ RAM. После каждого запуска сверяйте `BOOT prod QEMU/TCG`. Эмулятор не подходит для замеров ресурсов, испытаний нескольких узлов и подтверждения KVM. Ожидание метки загрузки увеличено до 30 минут. При ошибке остановитесь. Команда `lose` ниже удаляет одноразовый диск и каталог операции. До неё проверьте три импорта и обе суммы. Сохраните весь `$LAB/rescue` до завершения испытания.
+
+**EN** · For functional tests only. Use a separate controller, an isolated network and an empty `$LAB` from section 1. This mode runs one `prod` guest with 4 vCPUs and 3,072 MiB RAM. Check for `BOOT prod QEMU/TCG` after each start. Exclude these runs from resource comparisons, multi-node tests and KVM evidence. The serial boot marker may take up to 30 minutes. Stop on any error. The `lose` command below deletes the disposable disk and operation workspace. Check the three imports and both digests first. Keep the entire `$LAB/rescue` directory until the exercise ends.
+
+**简体中文** · 仅用于功能检查。按第 1 节准备独立控制端、隔离网络和空的 `$LAB`。此模式一次只运行一台 `prod` 虚拟机，配置 4 个 vCPU 和 3072 MiB 内存。每次启动后核对 `BOOT prod QEMU/TCG`。此类结果不用于资源对比、多节点测试或 KVM 验证。串口启动标记最长等待 30 分钟。失败时立即停止。下方的 `lose` 会删除一次性磁盘和操作工作目录，先确认三个数据库的导入结果及两项校验和。保留完整的 `$LAB/rescue` 目录直到试验结束。
+
+```bash
+set -euo pipefail
+cd "$LAB/src/experiments/topology/lab"
+export SOLO_LAB_SMALL_PAIR=1 SOLO_LAB_TCG=1
+df -h "$LAB"
+free -h
+python -Bu v22_policy.py initial
+python -Bu v16_pair.py code sensor build retire admin seed configure before preview
+python -Bu v16_copy.py capture external verify
+```
+
+**RU** · Только после успешной сверки. Готовьте замену с тем же профилем Sentinel. Проверяйте изоляцию и обе записи. При потере ответа до повтора посмотрите статус и данные каждого сервиса. Для испытания обрывов используйте [отдельный порядок](REBUILD.md).
+
+**EN** · Proceed only after verification. Use the same Sentinel profile on the replacement. Check isolation and both writes. If a reply is lost, inspect status and both services' data before retrying. Follow the [separate procedure](REBUILD.md) for interruption tests.
+
+**简体中文** · 核验成功后才能继续。替换机使用相同的 Sentinel 配置。检查隔离状态和两次写入。如果响应丢失，先查看状态和两个服务的数据，再决定是否重试。中断测试按[独立流程](REBUILD.md)进行。
+
+```bash
+python -Bu v16_copy.py lose
+python -Bu v16_target.py new-current preload code
+python -Bu v16_pair.py sensor
+python -Bu v16_target.py isolate
+python -Bu v16_target.py finish
+```
+
 ## 6. Уборка · Cleanup · 清理
 
 - **RU.** Сверьте `results/*/lab.jsonl`, `resources.json` и контрольные суммы копий. Закройте свою ВМ через `platform_step destroy`. Для отдельного стенда worker используйте его [порядок удаления](README.md). После остановки всех гостей сверьте индекс и имя TAP по [инструкции](../../../docs/testing.md#solo-vps-test-lab), удалите только свой интерфейс. Сохраните обезличенные итоги, удалите собственные временные файлы и тестовые ключи. Проверьте место повторно.
