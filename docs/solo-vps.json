@@ -434,6 +434,28 @@
             "zh-CN": "独立入口、应用服务器和备用节点。在隔离环境中验证就绪状态，未切换公网流量。"
           }
         },
+        "rebuild-replacement": {
+          "topic": "rebuild",
+          "systems": [
+            "debian-13"
+          ],
+          "commits": [
+            "c7307ac2c9ed79526c24ac7314378dee12ad43ec"
+          ],
+          "application_databases": 2,
+          "panel_database": true,
+          "restic_full_read": true,
+          "archive_retrieved_after_source_loss": true,
+          "replacement_private_verified": true,
+          "recheck_changes": 0,
+          "new_writes_verified_after_reboot": true,
+          "traffic_switched": false,
+          "scope": {
+            "ru": "После потери диска восстановили панель и два сервиса на заранее подготовленной пустой замене. Проверили прежние и новые данные после перезагрузки. PRIVATE_VERIFIED сохраняет изоляцию.",
+            "en": "After source disk loss, restored the panel and two services on a prepared empty replacement. Verified old and new data after reboot. PRIVATE_VERIFIED retains isolation.",
+            "zh-CN": "丢失源磁盘后，在预先准备的空白替换机上恢复面板和两个服务。重启后验证原有和新增的数据。PRIVATE_VERIFIED 保持隔离。"
+          }
+        },
         "rebuild-source": {
           "topic": "rebuild",
           "application_databases": 2,

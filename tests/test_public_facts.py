@@ -169,8 +169,17 @@ class PublicFacts(unittest.TestCase):
             self.assertIs(recovery[field], True)
         for field in ("replacement_private_verified", "traffic_switched"):
             self.assertIs(recovery[field], False)
-        for scope in recovery["scope"].values():
-            self.assertIn("PRIVATE_VERIFIED", scope)
+        replacement = trials["rebuild-replacement"]
+        for field in ("topic", "systems", "application_databases", "panel_database",
+                      "restic_full_read", "archive_retrieved_after_source_loss"):
+            self.assertEqual(replacement[field], recovery[field])
+        self.assertIs(replacement["replacement_private_verified"], True)
+        self.assertIs(replacement["new_writes_verified_after_reboot"], True)
+        self.assertEqual(replacement["recheck_changes"], 0)
+        self.assertIs(replacement["traffic_switched"], False)
+        for trial in (recovery, replacement):
+            for scope in trial["scope"].values():
+                self.assertIn("PRIVATE_VERIFIED", scope)
         for lang, (_, suffix, _) in LANGUAGES.items():
             path = "reviews/v2.2-acceptance" + suffix + ".md"
             self.assertEqual(lab["reports"][lang], self.facts["repository"] + "/blob/v2.2.0/" + path)
