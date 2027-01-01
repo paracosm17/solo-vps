@@ -29,6 +29,10 @@ class GuideLinks(HTMLParser):
             raise ValueError(f"AGENT_BASE_URL {self.url}")
         if tag != "link":
             return
+        # Browsers keep the first occurrence, dict(attrs) would keep the last.
+        fields = [key for key, _ in attrs if key in {"href", "type", "rel"}]
+        if len(set(fields)) != len(fields):
+            raise ValueError(f"AGENT_LINK_AMBIGUOUS {self.url}")
         values = dict(attrs)
         for rel in (values.get("rel") or "").lower().split():
             if rel not in GUIDES:

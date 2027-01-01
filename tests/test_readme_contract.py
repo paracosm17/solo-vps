@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import tempfile
@@ -52,75 +53,118 @@ class ReadmeContractTests(unittest.TestCase):
                     if "v200" in section:
                         self.assertIn("v2.2.0", following.strip().splitlines()[0])
 
+    def documentation_site(self, *, guides=True):
+        from scripts import docs_site
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        site = Path(folder.name) / "site"
+        metadata = ""
+        if guides:
+            site.mkdir()
+            for name in ("llms.txt", "solo-vps.json"):
+                shutil.copyfile(ROOT / "docs" / name, site / name)
+            metadata = ('<link rel="describedby" type="application/json" href="/solo-vps.json">'
+                        '<link rel="help" type="text/plain" href="../llms.txt">')
+        routes = {"": "ru", "en/": "en", "ru/": "ru", "zh/": "zh", "quick-start/": "en"}
+        urls = []
+        for route, lang in routes.items():
+            url = docs_site.ROOT + route
+            urls.append(f"<url><loc>{url}</loc></url>")
+            page = site / route / "index.html"
+            page.parent.mkdir(parents=True, exist_ok=True)
+            page.write_text(
+                f'<html lang="{lang}"><head><link rel="canonical" href="{url}">'
+                f'{metadata}</head>'
+                '<a href="https://smisla.net/">Studio</a></html>', encoding="utf-8",
+            )
+        (site / "sitemap.xml").write_text("<urlset>" + "".join(urls) + "</urlset>", encoding="utf-8")
+        (site / "search").mkdir()
+        (site / "search/search_index.json").write_bytes(b"{}")
+        for path in ("assets/ui/main.css", "assets/ui/docs.js", "assets/ui/icons.svg",
+                     "assets/brand/solo-vps-mark.svg", "javascripts/operator-values.js",
+                     "javascripts/planners.js", "404.html"):
+            file = site / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b"test")
+        return site
+
+    def test_agent_metadata_requires_the_original_files(self):
+        from scripts import docs_site
+
+        site = self.documentation_site()
+        (site / "solo-vps.json").write_text("{}")
+        with self.assertRaisesRegex(ValueError, "AGENT_FILE_CHANGED"):
+            docs_site.build(site)
+        (site / "solo-vps.json").unlink()
+        with self.assertRaisesRegex(ValueError, "AGENT_FILE_MISSING"):
+            docs_site.build(site)
+
+    def test_agent_links_must_be_unambiguous_and_reach_the_root_from_nested_pages(self):
+        from scripts import docs_site
+
+        site = self.documentation_site()
+        article = site / "quick-start/index.html"
+        original = article.read_text()
+        for change in ("llms.txt", "https://example.org/llms.txt", "/llms.txt?token=x"):
+            with self.subTest(href=change):
+                article.write_text(original.replace("../llms.txt", change))
+                with self.assertRaisesRegex(ValueError, "AGENT_LINK_INVALID"):
+                    docs_site.build(site)
+        article.write_text(original.replace("describedby", "alternate"))
+        with self.assertRaisesRegex(ValueError, "AGENT_LINK_MISSING"):
+            docs_site.build(site)
+        for injected, error in (('<base href="https://example.org/">', "AGENT_BASE_URL"),
+                                ('<link rel="help" type="text/plain" href="/llms.txt">', "AGENT_LINK_INVALID")):
+            article.write_text(original.replace("<head>", "<head>" + injected))
+            with self.assertRaisesRegex(ValueError, error):
+                docs_site.build(site)
+        for duplicate in ('href="/ru/llms.txt"', 'rel="alternate"', 'type="image/png"'):
+            with self.subTest(duplicate=duplicate):
+                article.write_text(original.replace('rel="help"', f'{duplicate} rel="help"'))
+                with self.assertRaisesRegex(ValueError, "AGENT_LINK_AMBIGUOUS"):
+                    docs_site.build(site)
+
     def test_documentation_is_single_origin_and_preserves_revision_verification(self):
         from scripts import docs_site
 
-        routes = {"": "ru", "en/": "en", "ru/": "ru", "zh/": "zh", "quick-start/": "en"}
-        with tempfile.TemporaryDirectory() as folder:
-            site = Path(folder) / "site"
-            urls = []
-            for route, lang in routes.items():
-                url = docs_site.ROOT + route
-                urls.append(f"<url><loc>{url}</loc></url>")
-                page = site / route / "index.html"
-                page.parent.mkdir(parents=True, exist_ok=True)
-                page.write_text(
-                    f'<html lang="{lang}"><head><link rel="canonical" href="{url}">'
-                    '<link rel="describedby" type="application/json" href="/solo-vps.json">'
-                    '<link rel="help" type="text/plain" href="../llms.txt"></head>'
-                    '<a href="https://smisla.net/">Studio</a></html>', encoding="utf-8",
-                )
-            (site / "sitemap.xml").write_text("<urlset>" + "".join(urls) + "</urlset>", encoding="utf-8")
-            (site / "search").mkdir()
-            (site / "search/search_index.json").write_bytes(b"{}")
-            for path in ("assets/ui/main.css", "assets/ui/docs.js", "assets/ui/icons.svg",
-                         "assets/brand/solo-vps-mark.svg", "javascripts/operator-values.js",
-                         "javascripts/planners.js", "404.html"):
-                file = site / path
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_bytes(b"test")
-            with self.assertRaisesRegex(ValueError, "AGENT_FILE_MISSING"):
-                docs_site.build(site)
+        site = self.documentation_site()
+        shutil.copyfile(ROOT / "docs/solo-vps.json", site / "solo-vps.json")
+        before = {f: f.read_bytes() for f in site.rglob("*") if f.is_file()}
+        docs_site.build(site, revision="b"*40)
+        self.assertEqual(list(site.parent.iterdir()), [site])
+        self.assertEqual(set(before) | {site / "revision.txt"}, {f for f in site.rglob("*") if f.is_file()})
+        self.assertTrue(all(f.read_bytes() == data for f, data in before.items()))
+        self.assertRegex((site / "revision.txt").read_text(), r"^b{40}\n[0-9a-f]{64}\n$")
+        with unittest.mock.patch.object(docs_site, "verify") as verify:
+            docs_site.build(site, revision="b"*40, live=True)
+            verify.assert_called_once()
             for name in ("llms.txt", "solo-vps.json"):
-                shutil.copyfile(ROOT / "docs" / name, site / name)
-            article = site / "quick-start/index.html"
-            original = article.read_text()
-            for change in ("llms.txt", "https://example.org/llms.txt", "/llms.txt?token=x"):
-                with self.subTest(href=change):
-                    article.write_text(original.replace("../llms.txt", change))
-                    with self.assertRaisesRegex(ValueError, "AGENT_LINK_INVALID"):
-                        docs_site.build(site)
-            article.write_text(original.replace("describedby", "alternate"))
-            with self.assertRaisesRegex(ValueError, "AGENT_LINK_MISSING"):
-                docs_site.build(site)
-            for injected, error in (('<base href="https://example.org/">', "AGENT_BASE_URL"),
-                                    ('<link rel="help" type="text/plain" href="/llms.txt">', "AGENT_LINK_INVALID")):
-                article.write_text(original.replace("<head>", "<head>" + injected))
-                with self.assertRaisesRegex(ValueError, error):
-                    docs_site.build(site)
-            article.write_text(original)
-            (site / "solo-vps.json").write_text("{}")
-            with self.assertRaisesRegex(ValueError, "AGENT_FILE_CHANGED"):
-                docs_site.build(site)
-            shutil.copyfile(ROOT / "docs/solo-vps.json", site / "solo-vps.json")
-            before = {f: f.read_bytes() for f in site.rglob("*") if f.is_file()}
-            docs_site.build(site, revision="b"*40)
-            self.assertEqual(list(Path(folder).iterdir()), [site])
-            self.assertEqual(set(before) | {site / "revision.txt"}, {f for f in site.rglob("*") if f.is_file()})
-            self.assertTrue(all(f.read_bytes() == data for f, data in before.items()))
-            self.assertRegex((site / "revision.txt").read_text(), r"^b{40}\n[0-9a-f]{64}\n$")
-            with unittest.mock.patch.object(docs_site, "verify") as verify:
+                self.assertIn(name, verify.call_args.args[1])
+            (site / "404.html").write_bytes(b"other")
+            with self.assertRaisesRegex(ValueError, "changed"):
                 docs_site.build(site, revision="b"*40, live=True)
-                verify.assert_called_once()
-                for name in ("llms.txt", "solo-vps.json"):
-                    self.assertIn(name, verify.call_args.args[1])
-                (site / "404.html").write_bytes(b"other")
-                with self.assertRaisesRegex(ValueError, "changed"):
-                    docs_site.build(site, revision="b"*40, live=True)
-                verify.assert_called_once()
-            (site / "en/index.html").write_text("wrong address")
-            with self.assertRaisesRegex(ValueError, "Wrong public origin"):
-                docs_site.build(site)
+            verify.assert_called_once()
+        (site / "en/index.html").write_text("wrong address")
+        with self.assertRaisesRegex(ValueError, "Wrong public origin"):
+            docs_site.build(site)
+
+    def test_legacy_site_still_checks_the_marker_and_public_files(self):
+        from scripts import docs_site
+
+        site = self.documentation_site(guides=False)
+        legacy = {f.relative_to(site).as_posix(): f.read_bytes() for f in site.rglob("*") if f.is_file()}
+        digest = hashlib.sha256()
+        for name, data in sorted(legacy.items()):
+            digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+        (site / "revision.txt").write_text("a"*40 + "\n" + digest.hexdigest() + "\n")
+        with unittest.mock.patch.object(docs_site, "verify") as verify:
+            docs_site.build(site, revision="a"*40, live=True)
+            verify.assert_called_once_with(site, set(legacy) - {"404.html"})
+            (site / "404.html").write_bytes(b"other")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                docs_site.build(site, revision="a"*40, live=True)
+            verify.assert_called_once()
 
     def test_documentation_workflow_is_artifact_only(self):
         workflow = (ROOT / ".github/workflows/docs.yml").read_text()
