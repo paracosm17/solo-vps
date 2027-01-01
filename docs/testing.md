@@ -81,7 +81,9 @@ make ci-fast
 
 The target for this hosted gate is a fast public regression signal, not host integration. A green `fast-source` run proves the checked revision passes the selected Python/YAML/contracts plus pinned yamllint, Ansible syntax and ansible-lint layers. It does not prove firewall, SSH reconnect, Docker/Coolify runtime, backup or restore behavior.
 
-CRIT-004 is not closed by adding this YAML alone. The `fast-source` job is a **self-repository** check for Solo VPS and cannot receive V3 hosted evidence until Solo VPS itself has an upstream GitHub repository. A standalone consumer application repository proves M10/M11 delivery, not Solo VPS repository CI. Do not add `fast-source` to a consumer repository's required checks: if that repository never emits the job, GitHub will keep it `Expected`/waiting rather than proving anything. The actionable CRIT-004 half now is controlled disposable/clean Ubuntu target automation with sanitized retained evidence; self-repository PR/main/manual + required-check proof returns when the upstream Solo VPS repository exists.
+- **RU** · В репозитории Solo VPS защита `main` требует успешной проверки `fast-source`. Сверяйте результат для точного коммита выпуска в [Repository CI](https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml). Проверка отдельного приложения не заменяет проверку Solo VPS.
+- **EN** · The Solo VPS repository requires `fast-source` on `main`. Check the exact release commit in [Repository CI](https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml). Do not add `fast-source` to a consumer repository's required checks. A repository that never runs the job would wait for it indefinitely.
+- **简体中文** · Solo VPS 的 `main` 分支要求 `fast-source` 通过。请在 [Repository CI](https://github.com/smisla-net/solo-vps/actions/workflows/repository-ci.yml) 中核对发布提交。不要把此任务设为应用仓库的必需检查，否则未配置此任务的仓库会一直等待。
 
 ## Disposable clean-target core proof (CRIT-004)
 
@@ -89,7 +91,9 @@ CRIT-004 is not closed by adding this YAML alone. The `fast-source` job is a **s
 
 The retained artifact is sanitized evidence JSON outside the source checkout. Target address, target marker value, host-key fingerprint, generated private keys and raw command logs are not retained. The VPS is deliberately left intact on failure for diagnosis and must be destroyed manually in the provider control plane after the evidence is reviewed.
 
-This proof is V3 host-core evidence only. Coolify, application delivery, backup/restore and observability credential flows remain separate evidence layers, and it **does not satisfy the deferred self-repository `fast-source` proof**. The full maintainer procedure is in `docs/disposable-clean-target.md`.
+- **RU** · Чистая установка подтверждает настройку ОС и SSH на уровне V3. Для Coolify, доставки приложений, восстановления и оповещений нужны отдельные испытания. [Порядок проверки](disposable-clean-target.md).
+- **EN** · Core V3 evidence does not replace the required self-repository `fast-source` check. Test Coolify, application delivery, recovery and alerts separately. [Test procedure](disposable-clean-target.md).
+- **简体中文** · V3 级的干净主机检查覆盖系统和 SSH 配置。仍需通过仓库自身的 `fast-source` 检查，并分别验证 Coolify、应用交付、恢复和告警。[检查步骤](disposable-clean-target.md)。
 
 ## Solo VPS Test Lab
 
@@ -276,7 +280,9 @@ Build pull request image
 
 A negative application proof should intentionally fail `Application tests`, keep publish/verify/deploy skipped, and verify that merge is blocked by the real required application check. If the build job depends on tests, remember that a dependency-skipped GitHub Actions job can be reported as a successful/skipped conclusion; `Application tests` therefore needs to be required independently rather than relying on the downstream build job to carry test failure.
 
-Keep this evidence separate from CRIT-004. Solo VPS still needs its own `fast-source` required-check proof once its upstream repository exists.
+- **RU** · Храните результаты проверки приложения отдельно от проверки Solo VPS по CRIT-004.
+- **EN** · Keep application results separate from the Solo VPS CRIT-004 checks.
+- **简体中文** · 请将应用检查结果与 Solo VPS 的 CRIT-004 检查分开保存。
 
 ## Real M3–M9 clean-target progression
 
@@ -534,7 +540,9 @@ make audit-observability-confidentiality
 
 The audit first re-runs the normal read-only runtime verifier, then compares Unix-socket reachability for the intended `solo-vps-alloy` identity and an unrelated host-local `nobody` identity. It retains **HTTP status codes only**. It must not read or print container inspect JSON, environment values, or container log response bodies. The required post-migration result is: Alloy ping `200`; unrelated directory traversal denied; unrelated ping/inspect/log probes `-1` (no HTTP response); Alloy direct access to `/var/run/docker.sock` denied; and explicitly disabled `/info`, `/images`, `/volumes`, `/secrets`, and `/exec` sections still `403` when probed through the allowed Alloy identity.
 
-CRIT-005, M22, CRIT-002, and CRIT-003 are now V3 PASS on their maintained integration paths. The standalone consumer app also has positive PR/main delivery evidence plus an intentional failing-PR CI proof, but that does not satisfy Solo VPS self-repository CI. The actionable CRIT-004 evidence gap is controlled disposable/clean Ubuntu target automation; `fast-source` hosted/required-check proof remains pending until Solo VPS has its own upstream repository. Raw owner-specific logs stay outside upstream source.
+- **RU** · Для CRIT-005, M22, CRIT-002 и CRIT-003 есть результаты V3. У приложения проверены успешная доставка и отказ на намеренно сломанном PR. Частные журналы остаются у оператора.
+- **EN** · CRIT-005, M22, CRIT-002 and CRIT-003 have V3 evidence. The sample application also passed PR and main delivery checks and rejected a deliberately failing PR. Keep raw operator logs private.
+- **简体中文** · CRIT-005、M22、CRIT-002 和 CRIT-003 具备 V3 级验证记录。示例应用还通过了 PR 与主分支的交付检查，并拒绝了故意设置失败的 PR。原始操作日志由操作员私下保管。
 ## M15 database backup/restore source checks
 
 The M15 source gate is fully offline. It does not contact Coolify, S3, or PostgreSQL:

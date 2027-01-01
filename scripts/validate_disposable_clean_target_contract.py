@@ -134,7 +134,7 @@ def validate(root: Path) -> None:
     for needle in (
         "disposable clean-target core proof",
         "sanitized evidence",
-        "does not satisfy the deferred self-repository `fast-source` proof",
+        "does not replace the required self-repository `fast-source` check",
     ):
         require(testing, needle, str(TESTING))
 
