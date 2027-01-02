@@ -1,13 +1,15 @@
 # Launch a bot with Solo MCP
 
-Ask your agent to check what the bot needs and show a plan for a single instance if it uses long polling. Start with a verified full Solo VPS v2.3.0 checkout on Linux or WSL, system Python 3.12+ and a client that can launch a local MCP server over stdio.
+**[One Coolify panel, separate ingress and multiple application servers](regional.md)** · Call `solo_cluster` for CPU, RAM and disk readings. Give `solo_plan` a region or node. The profile checks the destination, Docker network and declared backup region. A private SSH link reaches servers behind NAT. A single VPS remains the default.
+
+Ask your agent to check what the bot needs and show a plan for a single instance if it uses long polling. Start with a verified full Solo VPS v2.4.0 checkout on Linux or WSL, system Python 3.12+ and a client that can launch a local MCP server over stdio.
 
 ```bash
 bin/solo-vps mcp start --goal poll
 bin/solo-vps mcp config
 ```
 
-With no profile the first command returns `CONNECT_COOLIFY` and `authority=NONE`. The second prints a secret-free `mcpServers` entry with absolute paths. Add it to a trusted client, restart the client, call `solo_start` and check for six tools. Clients with separate fields need `command` and the `args` array. Use the controller CLI for HTTP-only clients. Keep stdio private.
+With no profile the first command returns `CONNECT_COOLIFY` and `authority=NONE`. The second prints a secret-free `mcpServers` entry with absolute paths. Add it to a trusted client, restart the client, call `solo_start` and check for seven tools. Clients with separate fields need `command` and the `args` array. Use the controller CLI for HTTP-only clients. Keep stdio private.
 
 ## Choose connections by task
 
@@ -21,7 +23,7 @@ Call `solo_connections` with a `goal`. An agent can use a plugin already authori
 | `website` / `webhook` | Manual or provider DNS, HTTPS and a [site check](operations/first-app.md). Verify webhook signatures. |
 | `backup` / `nat-link` | Follow the separate [restore](backups-restic.md) or [private link](nat-link.md) procedure. |
 
-Only `poll` supports mutations through Solo MCP. Other goals offer guidance and available checks. Start each chat with `solo_start` for local context. Use `solo_status` for fresh observations.
+The default profile supports writes for `poll`. A regional profile adds `site` for a private application on port 8080. Check DNS and public HTTPS separately. Start with `solo_start` and use `solo_status` for a fresh observation.
 
 ## Connect the panel and select the target
 

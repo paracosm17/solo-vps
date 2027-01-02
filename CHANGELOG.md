@@ -6,6 +6,23 @@ Published versions are listed in [GitHub Releases](https://github.com/smisla-net
 
 ## [Unreleased]
 
+## [2.4.0] - 2027-01-02
+
+### Русский
+
+- [Один Coolify, отдельный вход и несколько серверов приложений](docs/regional.ru.md). Вызовите `solo_cluster` для обзора CPU, RAM и диска. Для планирования передайте `solo_plan` регион или имя узла. Профиль проверяет назначение, сеть Docker и заданный регион копий. Для сервера за NAT есть закрытый SSH-канал. Обычная установка на один VPS остаётся доступной.
+- В обычном профиле запись доступна для `poll`. Региональный профиль добавляет `site` для закрытого приложения на порту 8080. Домен и публичный HTTPS проверяйте отдельно. Начинайте с `solo_start`, для свежих данных вызовите `solo_status`. [Проверки и ограничения](reviews/v2.4-acceptance.ru.md).
+
+### English
+
+- [One Coolify panel, separate ingress and multiple application servers](docs/regional.md). Call `solo_cluster` for CPU, RAM and disk readings. Give `solo_plan` a region or node. The profile checks the destination, Docker network and declared backup region. A private SSH link reaches servers behind NAT. A single VPS remains the default.
+- The default profile supports writes for `poll`. A regional profile adds `site` for a private application on port 8080. Check DNS and public HTTPS separately. Start with `solo_start` and use `solo_status` for a fresh observation. [Checks and limits](reviews/v2.4-acceptance.md).
+
+### 简体中文
+
+- [一个 Coolify 控制面板、独立入口与多台应用服务器](docs/regional.zh.md). 调用 `solo_cluster` 查看 CPU、内存和磁盘情况。向 `solo_plan` 指定区域或节点。配置会检查部署目标、Docker 网络和声明的备份区域。通过专用 SSH 通道可连接 NAT 后的服务器。默认仍为单机部署。
+- 默认配置允许为 `poll` 写入。区域配置增加 `site`，可管理端口 8080 上的私有应用。域名和公网 HTTPS 须单独验证。先调用 `solo_start`，再用 `solo_status` 获取实时信息。 [验证范围与限制](reviews/v2.4-acceptance.zh.md).
+
 ## [2.3.0] - 2027-01-01
 
 ### Русский

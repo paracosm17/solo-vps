@@ -1,5 +1,7 @@
 # Solo VPS architecture
 
+**[One Coolify panel, separate ingress and multiple application servers](regional.md)** · Call `solo_cluster` for CPU, RAM and disk readings. Give `solo_plan` a region or node. The profile checks the destination, Docker network and declared backup region. A private SSH link reaches servers behind NAT. A single VPS remains the default.
+
 For externally operated ingress, [inspect the supplied owner snapshot](existing.md) first. Keep both controller registrations.
 
 One VPS running Ubuntu 24.04, Ubuntu 26.04 or Debian 13 (amd64) runs Docker, Coolify and the applications. A controller runs the management commands. It can be the VPS itself during setup. The owner keeps an independent way to log in and recover data from a workstation.
@@ -24,8 +26,9 @@ Use **[Mini](mini.md)** for one application VPS and a separate HTTPS ingress on 
 <a id="first-installation-in-v210"></a>
 <a id="first-installation-in-v211"></a>
 <a id="first-installation-in-v220"></a>
+<a id="first-installation-in-v230"></a>
 
-## First installation in v2.3.0
+## First installation in v2.4.0
 
 The [workstation skill](agents.md) reads the private file locally. The server handoff accepts only public setup fields and checks the same installation history. Reconciliation on an empty host binds the running proxy image by digest and reserves the shared slot until completion. An interruption requires review. This path cannot upgrade an existing deployment.
 

@@ -63,3 +63,33 @@ class PrivateLink(unittest.TestCase):
         key.symlink_to(self.root/"host.pub")
         with self.assertRaises(ValueError):
             link.profile(self.root)
+
+    def peer(self):
+        subprocess.run(["ssh-keygen", "-q", "-N", "", "-t", "ed25519", "-f", self.root/"worker"], check=True)
+        data = dict(self.data, bind="172.21.1.1", panel_ip="172.21.1.5", interface="br-control",
+                    login="solo-peer-east", target=22)
+        del data["tls_name"]
+        self.config.write_text(json.dumps(data))
+        return data
+
+    def test_control_connector(self):
+        self.peer()
+        p, pin, client, _, _ = link.profile(self.root)
+        options, key = link.policy(p, client)
+        self.assertIn("GatewayPorts no", options)
+        self.assertIn("PermitListen 127.0.0.1:12003", options)
+        self.assertIn('permitlisten="127.0.0.1:12003"', key)
+        self.assertIn("127.0.0.1:12003:127.0.0.1:22", link.command(self.root, p))
+        self.assertIn('iifname "br-control" ip saddr 172.21.1.5 accept', link.firewall(p))
+        self.assertIn("tcp dport 12003 drop", link.firewall(p))
+        self.assertIn("nat-link relay ", link.unit(Path("/etc/solo-vps/peer"), p, pin, True))
+        self.assertIn(pin, link.unit(Path("/etc/solo-vps/peer"), p, pin))
+
+    def test_control_wrong_scope(self):
+        d = self.peer()
+        for change in (dict(target=80), dict(interface="lo;bad"), dict(bind="0.0.0.0"),
+                       dict(panel_ip=d["bind"]), dict(panel_ip="192.0.2.1"),
+                       dict(login="solo-link-demo"), dict(target=True)):
+            self.config.write_text(json.dumps(d | change))
+            with self.assertRaises(ValueError):
+                link.profile(self.root)

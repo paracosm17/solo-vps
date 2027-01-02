@@ -100,7 +100,7 @@ solo-vps diagnose --brief --result - < response.json
 
 ## 运维技能与从 v2.0.0 过渡
 
-从 [v2.3.0 发布页](https://github.com/smisla-net/solo-vps/releases/tag/v2.3.0) 下载 `solo-vps-operator.zip` 和 `solo-vps-operator.zip.sha256` 到新目录。核对发布来源和校验和，然后列出压缩包内容。
+从 [v2.4.0 发布页](https://github.com/smisla-net/solo-vps/releases/tag/v2.4.0) 下载 `solo-vps-operator.zip` 和 `solo-vps-operator.zip.sha256` 到新目录。核对发布来源和校验和，然后列出压缩包内容。
 
 ```bash
 sha256sum -c solo-vps-operator.zip.sha256
@@ -111,7 +111,7 @@ unzip -Z1 solo-vps-operator.zip
 
 使用原版本完成所有进行中的操作，包括 Mini 和工作节点的任务。保留准确的提交、两份已核实的源码、注册记录、SSH 主机密钥指纹和经过恢复测试的备份。请先确定要更新的对象。
 
-1. **仅更新已安装的客户端。** 按照 [GitHub 仓库迁移说明](command-reference.md#github-owner)操作。运行 `~/.local/bin/solo-vps agent` 检查。启动器保留原注册记录。迁移后请使用 v2.3.0 下载。1.9 版本使用 `diagnose --brief --result -`。
-2. **更新普通控制端注册指向的源码。** 旧目录保留在原处。从完整的 v2.3.0 源码运行 [`maintenance plan solo` 和 `maintenance apply solo`](maintenance.md#select-source)。回退启动器前，请先恢复使用原 Git 地址的 v2.0.0、v2.1.0 或 v2.1.1 注册记录。为此，仍用 v2.3.0 工具指定原路径，重新制定并批准计划。对于已恢复的安装，按[读取器选择流程](existing.md)操作。
+1. **仅更新已安装的客户端。** 按照 [GitHub 仓库迁移说明](command-reference.md#github-owner)操作。运行 `~/.local/bin/solo-vps agent` 检查。启动器保留原注册记录。迁移后请使用 v2.4.0 下载。1.9 版本使用 `diagnose --brief --result -`。
+2. **更新普通控制端注册指向的源码。** 旧目录保留在原处。从完整的 v2.4.0 源码运行 [`maintenance plan solo` 和 `maintenance apply solo`](maintenance.md#select-source)。回退启动器前，请先恢复使用原 Git 地址的 v2.0.0、v2.1.0 或 v2.1.1 注册记录。为此，仍用 v2.4.0 工具指定原路径，重新制定并批准计划。对于已恢复的安装，按[读取器选择流程](existing.md)操作。
 
 若显示 `COMPACT_OR_PARTIAL`，执行 `full_source_tasks` 中的任务需要完整且已验证的源码。`SOURCE` 也只表明文件存在。两种操作都会保留应用和数据库的更改。

@@ -1,4 +1,5 @@
 """Narrow Streamable HTTP client. No redirect, proxy, cookies, or provider text in output."""
+import base64
 import http.client
 import re
 import ssl
@@ -54,10 +55,52 @@ def request(origin, path, headers, body=None, ca=None):
         client.close()
 
 
+def container_request(client, headers, body):
+    from scripts import mcp_host, regional
+    alias = regional.controller(client.cluster)
+    host_key = client.cluster["nodes"][alias]["host_key"]
+    need(all(isinstance(v, str) and "\n" not in v and "\r" not in v for v in headers.values()))
+    q = dict(instance=client.instance, window=getattr(client, "window", None), headers=[k+": "+v for k, v in headers.items()], body=body.decode())
+    result = mcp_host.probe(alias, client.ssh_options, "local_rpc", q, host_key)
+    need(match("[a-f0-9]{64}", result["instance"]) and client.instance in (None, result["instance"]),
+         "PANEL_CHANGED")
+    client.instance = result["instance"]
+    code, meta, payload = result["response"]
+    need(code in (200, 202), "ACCESS_DENIED" if code in (401, 403) else "CHECK_PANEL_CONNECTION")
+    response = {}
+    if "mcp-session-id" in meta:
+        response["Mcp-Session-Id"] = meta["mcp-session-id"]
+    raw = base64.b64decode(payload, validate=True)
+    typ = meta.get("content-type", "").split(";", 1)[0].strip()
+    if code == 202 and not raw:
+        return response, None
+    if typ == "text/event-stream":
+        events = raw.replace(b"\r\n", b"\n").split(b"\n\n")
+        need(not events[-1].strip(), "CHECK_PROTOCOL")
+        chunks = [b"\n".join(line[5:].lstrip() for line in event.splitlines()
+                             if line.startswith(b"data:")) for event in events[:-1]]
+        raw, = [chunk for chunk in chunks if chunk]
+    else:
+        need(typ == "application/json", "CHECK_PROTOCOL")
+    return response, decode(raw)
+
+
 class Panel:
     def __init__(self, store):
+        from scripts import regional
+        self.instance = None
+        self.cluster = store.get("cluster.json")
+        profile = store.get("profile.json") or {}
         self.panel = store.get("panel.json")
         need(self.panel, "CONNECT_COOLIFY")
+        self.ssh_options = self.panel
+        if self.cluster is not None:
+            regional.validate(self.cluster)
+            from scripts.mcp_store import digest
+            need(self.panel.get("catalog") == digest(self.cluster)
+                 and (not profile or profile.get("catalog") == digest(self.cluster)), "CATALOG_CHANGED")
+        else:
+            need(not profile.get("catalog") and "catalog" not in self.panel, "BIND_CLUSTER")
         self.token = store.read("coolify.token").decode("ascii").strip()
         need(match(r"[1-9][0-9]{0,18}\|[A-Za-z0-9_-]{16,220}", self.token), "CHECK_TOKEN")
         self.ca = store.read("ca.pem").decode("ascii") if store.exists("ca.pem") else None
@@ -66,7 +109,7 @@ class Panel:
         self.seq = 0
         self.tools = {}
         result = self.rpc("initialize", dict(protocolVersion=PROTOCOLS[0], capabilities={},
-                                             clientInfo=dict(name="solo-vps", version="2.3.0")))
+                                             clientInfo=dict(name="solo-vps", version="2.4.0")))
         need(result["serverInfo"]["name"] == "Coolify" and result["protocolVersion"] in PROTOCOLS[:3]
              and "tools" in result["capabilities"], "CHECK_PROTOCOL")
         self.headers["MCP-Protocol-Version"] = result["protocolVersion"]
@@ -94,7 +137,10 @@ class Panel:
         doc = dict(jsonrpc="2.0", method=method, params=params)
         if not notify:
             doc["id"] = self.seq
-        headers, response = request(self.panel["origin"], "/mcp", self.headers, encode(doc), self.ca)
+        if self.cluster is not None:
+            headers, response = container_request(self, self.headers, encode(doc))
+        else:
+            headers, response = request(self.panel["origin"], "/mcp", self.headers, encode(doc), self.ca)
         sid = headers.get("Mcp-Session-Id")
         if sid is not None:
             need(match(r"[!-~]{1,256}", sid) and self.headers.get("Mcp-Session-Id", sid) == sid, "CHECK_PROTOCOL")

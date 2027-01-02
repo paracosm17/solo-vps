@@ -573,7 +573,7 @@ def read_receipt(stream):
 
 # Keep the offline entry point in a file shipped by both generations of
 # the compact installer. No discovery operation grants write authority.
-CLIENT_RELEASE = "v2.3.0"
+CLIENT_RELEASE = "v2.4.0"
 CHART_FILES = (
     "metrics/receiver.py", "metrics/series.py", "metrics/sensor.py", "metrics/service.php",
     "metrics/view/index.html", "metrics/view/charts.js", "metrics/view/charts.css",
@@ -1108,7 +1108,7 @@ def orient(root, args, stream):
             "templates/portable/runner.py", "ansible/playbooks/worker.yml", "scripts/worker_target.py",
             "scripts/maintenance_arguments.py", *CHART_FILES, "scripts/nat_link.py",
             "scripts/operator_mcp.py", "scripts/mcp_panel.py", "scripts/mcp_store.py",
-            "scripts/mcp_tools.py", "scripts/mcp_host.py", "scripts/mcp_providers.py",
+            "scripts/mcp_tools.py", "scripts/mcp_host.py", "scripts/mcp_providers.py", "scripts/regional.py", "scripts/regional_handoff.py",
         ))
         if args.here:
             return local_topic(full)

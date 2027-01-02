@@ -1,5 +1,7 @@
 # Solo VPS 适合你吗？
 
+**[一个 Coolify 控制面板、独立入口与多台应用服务器](regional.md)** · 调用 `solo_cluster` 查看 CPU、内存和磁盘情况。向 `solo_plan` 指定区域或节点。配置会检查部署目标、Docker 网络和声明的备份区域。通过专用 SSH 通道可连接 NAT 后的服务器。默认仍为单机部署。
+
 在有完整源码的可信控制端运行 `bin/solo-vps mcp start --goal setup`。请参阅 [Solo MCP 指南](mcp.md)，仅选择所需的连接。安装后若要部署轮询机器人，先以 `goal=poll` 调用 `solo_start`，再调用 `solo_status`。如需跨 NAT 连接，请选择 `goal=nat-link`。不要在聊天中索取凭据。更改之前将计划交给所有者审核。响应丢失时请使用 `solo_operation`。 · [NAT 私有链路](nat-link.md)
 
 Solo VPS 帮助个人用户从一台空服务器开始，在 Coolify 中运行应用。Ansible 配置主机，Coolify 管理应用、域名与 HTTPS。智能体可以先离线分析已保存的响应，向所有者说明下一步，此时无需 SSH 权限。
@@ -32,7 +34,7 @@ bin/solo-vps agent --task migrate
 
 ## 实测结果
 
-在配有 2 个虚拟 CPU 和 4 GiB 内存的[全新 Debian 公网 VPS](https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.2-provider.zh.md) 上，候选版本用 **20 分 58 秒**达到 `DASHBOARD_READY`。计时不包括准备 DNS 和修复供应商镜像中的 SSH 主机密钥生成服务。重启后再次验证了 HTTPS 证书和登录。重复执行 `make platform`，六个容器均未重启。测试通过 SSH 传输了提交 `2966ce9`，计时不包括从 GitHub 下载发布包。
+在配有 2 个虚拟 CPU 和 4 GiB 内存的[全新 Debian 公网 VPS](https://github.com/smisla-net/solo-vps/blob/v2.4.0/reviews/v2.2-provider.zh.md) 上，候选版本用 **20 分 58 秒**达到 `DASHBOARD_READY`。计时不包括准备 DNS 和修复供应商镜像中的 SSH 主机密钥生成服务。重启后再次验证了 HTTPS 证书和登录。重复执行 `make platform`，六个容器均未重启。测试通过 SSH 传输了提交 `2966ce9`，计时不包括从 GitHub 下载发布包。
 
 第二次重启使用了更新的内核。所有 6 个容器均保留原 ID。SSH、Coolify、平台验证与审计均报告零变更。近 40 小时的历史保留了 9,652 对 CPU 和内存数据，较早记录的间隔为一分钟。
 
@@ -46,7 +48,7 @@ bin/solo-vps agent --task migrate
 
 每个请求新建 TLS 连接并校验 32 字节的响应，共验证 5,400 次响应。内存和 CPU 覆盖整台虚拟机，磁盘包括系统与缓存。请求不查询 PostgreSQL。每个系统只有一台虚拟机，物理主机的负载也会变化。请选择自己的应用复测。
 
-[方法与限制](https://github.com/smisla-net/solo-vps/blob/v2.3.0/reviews/v2.2-acceptance.zh.md) · [各窗口的汇总数据](https://github.com/smisla-net/solo-vps/tree/v2.3.0/reviews/v2.2-resources)
+[方法与限制](https://github.com/smisla-net/solo-vps/blob/v2.4.0/reviews/v2.2-acceptance.zh.md) · [各窗口的汇总数据](https://github.com/smisla-net/solo-vps/tree/v2.4.0/reviews/v2.2-resources)
 
 在 [JSON 指南](https://docs.solo-vps.smisla.net/solo-vps.json) 中按 `topic` 筛选 `evidence.lab.trials`，可核对具体操作的验证情况。例如，`migrate` 对应 `portable-service`。`systems` 列出本次实验的系统，`commits` 列出确切的代码版本，`scope` 说明结果与边界。迁移实验使用两台 Debian 13 主机。三种系统均安装成功，不代表已验证跨发行版迁移。
 

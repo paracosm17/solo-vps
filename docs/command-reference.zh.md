@@ -1,5 +1,7 @@
 # 命令参考
 
+**[一个 Coolify 控制面板、独立入口与多台应用服务器](regional.md)** · 调用 `solo_cluster` 查看 CPU、内存和磁盘情况。向 `solo_plan` 指定区域或节点。配置会检查部署目标、Docker 网络和声明的备份区域。通过专用 SSH 通道可连接 NAT 后的服务器。默认仍为单机部署。
+
 在有完整源码的可信控制端运行 `bin/solo-vps mcp start --goal setup`。请参阅 [Solo MCP 指南](mcp.md)，仅选择所需的连接。安装后若要部署轮询机器人，先以 `goal=poll` 调用 `solo_start`，再调用 `solo_status`。如需跨 NAT 连接，请选择 `goal=nat-link`。不要在聊天中索取凭据。更改之前将计划交给所有者审核。响应丢失时请使用 `solo_operation`。 · [NAT 私有链路](nat-link.md)
 
 先用 [`solo-vps agent`](orientation.md) 查看客户端版本和指南。`--here` 检查本机说明文件。`--result -` 从标准输入读取一份受支持的 JSON 结果。三种方式都无需 SSH。
@@ -18,7 +20,7 @@
 
 在可信控制端使用专用配置[管理部署节点](workers.md)。`bin/solo-vps worker status --state "$w"` 通过 SSH 检查该主机。使用 `nodes status` 单独检查面板记录。
 
-在 Linux 上从 **v2.3.0 完整源码**运行 `bin/solo-vps nodes demo`，了解[服务器清单](nodes.md)。`nodes list` 读取所有者提供的清单。`nodes status` 通过本地 Docker 访问 Coolify。令牌、Docker 权限和审批权由受信任的操作员保管。`FULL_SOURCE` 表示安装版 CLI 未包含这项实验功能。
+在 Linux 上从 **v2.4.0 完整源码**运行 `bin/solo-vps nodes demo`，了解[服务器清单](nodes.md)。`nodes list` 读取所有者提供的清单。`nodes status` 通过本地 Docker 访问 Coolify。令牌、Docker 权限和审批权由受信任的操作员保管。`FULL_SOURCE` 表示安装版 CLI 未包含这项实验功能。
 
 对于由外部团队管理的入口，请[先查看各方提供的快照](existing.md)，保留两份控制器注册记录。
 
@@ -40,10 +42,11 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 <a id="v210"></a>
 <a id="v211"></a>
 <a id="v220"></a>
+<a id="v230"></a>
 
-## v2.3.0 的工作流程
+## v2.4.0 的工作流程
 
-请在经审核的 v2.3.0 源码目录中运行这些命令。
+请在经审核的 v2.4.0 源码目录中运行这些命令。
 
 | 任务 | 首条命令 | 结果 |
 | --- | --- | --- |
@@ -56,7 +59,7 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 ### 更新启动器 {#refresh-launcher}
 
-从完整可信的 v2.3.0 源码运行 `bin/solo-vps install --fetch`。命令会找到最新发布的稳定版，将其下载到临时存储。要限定发布版本，加入 `--tag "$CLI_TAG"`，也可指定 `--commit "$COMMIT"`。省略 `--fetch` 时，直接使用该标签对应的已验证源码安装。如果发行版不含兼容的 CLI 文件，会在切换启动器前停止。安装后运行 `~/.local/bin/solo-vps --help` 进行检查。注册信息和服务器版本独立于启动器。
+从完整可信的 v2.4.0 源码运行 `bin/solo-vps install --fetch`。命令会找到最新发布的稳定版，将其下载到临时存储。要限定发布版本，加入 `--tag "$CLI_TAG"`，也可指定 `--commit "$COMMIT"`。省略 `--fetch` 时，直接使用该标签对应的已验证源码安装。如果发行版不含兼容的 CLI 文件，会在切换启动器前停止。安装后运行 `~/.local/bin/solo-vps --help` 进行检查。注册信息和服务器版本独立于启动器。
 
 <a id="github-owner"></a>
 
@@ -64,39 +67,39 @@ bin/solo-vps autopilot --profile "$HOME/.config/solo-vps/mini.json"
 
 官方仓库为 [smisla-net/solo-vps](https://github.com/smisla-net/solo-vps)，ID 为 `1385408074`。本分支的新下载仅接受 ID 为 `375163361` 的组织 `smisla-net`。旧注册记录和指南可以保留原名称。请保留这些记录和已安装工作副本的 `origin` 地址，用原版本完成未结束的操作。
 
-v2.1.0 客户端可能会拒绝新地址。要切换至已发布的 v2.3.0 客户端，请将 `COMMIT` 设为通过可信发布记录核实的完整 40 位提交 SHA。附注标签有独立的 SHA。在装有 Git、Python 和 PyYAML 的 Linux 控制端，在 Git 之外的私有目录运行以下命令。新路径必须未被占用。出错时请停止。
+v2.1.0 客户端可能会拒绝新地址。要切换至已发布的 v2.4.0 客户端，请将 `COMMIT` 设为通过可信发布记录核实的完整 40 位提交 SHA。附注标签有独立的 SHA。在装有 Git、Python 和 PyYAML 的 Linux 控制端，在 Git 之外的私有目录运行以下命令。新路径必须未被占用。出错时请停止。
 
 ```bash
 (
   set -eu
   umask 077
-  test ! -e solo-vps-2.3.0 && test ! -L solo-vps-2.3.0 || exit 1
-  git -c http.followRedirects=false clone --branch v2.3.0 --depth 1 \
-    "https://github.com/smisla-net/solo-vps.git" solo-vps-2.3.0
-  cd solo-vps-2.3.0
+  test ! -e solo-vps-2.4.0 && test ! -L solo-vps-2.4.0 || exit 1
+  git -c http.followRedirects=false clone --branch v2.4.0 --depth 1 \
+    "https://github.com/smisla-net/solo-vps.git" solo-vps-2.4.0
+  cd solo-vps-2.4.0
   head=$(git rev-parse HEAD)
   test "$head" = "${COMMIT:?}"
   dirty=$(git status --porcelain --untracked-files=all)
   test -z "$dirty"
-  bin/solo-vps install --tag v2.3.0 --commit "$COMMIT"
+  bin/solo-vps install --tag v2.4.0 --commit "$COMMIT"
 )
 ```
 
 检查 `~/.local/bin/solo-vps agent` 返回的 `release`。在已注册的客户端上，`~/.local/bin/solo-vps versions --offline --json` 应返回 `LOCAL_ONLY` 和原注册版本。
 
-**回退顺序。** 如果已经切换注册记录，请先从完整的 v2.3.0 工作副本选择保留原地址 `origin` 的 v2.1.0 同级目录。单独批准计划并检查 `maintenance status solo`、`status --json`、`next --json` 和 `diagnose --brief`。即使离线，v2.1.0 启动器也会拒绝新的 `origin`。迁移后请使用 v2.3.0 在线查询和下载版本。
+**回退顺序。** 如果已经切换注册记录，请先从完整的 v2.4.0 工作副本选择保留原地址 `origin` 的 v2.1.0 同级目录。单独批准计划并检查 `maintenance status solo`、`status --json`、`next --json` 和 `diagnose --brief`。即使离线，v2.1.0 启动器也会拒绝新的 `origin`。迁移后请使用 v2.4.0 在线查询和下载版本。
 
-如需恢复 v2.1.0 启动器，请在保留的 v2.3.0 工作副本中使用已核实的上一版 SHA 运行 `bin/solo-vps install --fetch --tag v2.1.0 --commit "${PREVIOUS:?}"`。
+如需恢复 v2.1.0 启动器，请在保留的 v2.4.0 工作副本中使用已核实的上一版 SHA 运行 `bin/solo-vps install --fetch --tag v2.1.0 --commit "${PREVIOUS:?}"`。
 
-如果上一版是 **v2.1.1**，请在开始前保留它的目录和完整 SHA。回退时先[选择该目录](maintenance.md#select-source)，核对注册记录，再从完整的 v2.3.0 源码运行 `bin/solo-vps install --fetch --tag v2.1.1 --commit "${PREVIOUS:?}"` 恢复启动器。检查 `versions --offline`。回退客户端不会撤销服务器变更。
+如果上一版是 **v2.1.1**，请在开始前保留它的目录和完整 SHA。回退时先[选择该目录](maintenance.md#select-source)，核对注册记录，再从完整的 v2.4.0 源码运行 `bin/solo-vps install --fetch --tag v2.1.1 --commit "${PREVIOUS:?}"` 恢复启动器。检查 `versions --offline`。回退客户端不会撤销服务器变更。
 
-保留原工作副本的 `origin` 和注册记录。双向[切换已注册的源码](maintenance.md#select-source)都需要在完整的 v2.3.0 工作副本中单独制定计划。对于[观察模式](existing.md)，请保留旧配置并单独验证读取程序的选择。更新启动器不会更改服务器、备份或智能体权限。
+保留原工作副本的 `origin` 和注册记录。双向[切换已注册的源码](maintenance.md#select-source)都需要在完整的 v2.4.0 工作副本中单独制定计划。对于[观察模式](existing.md)，请保留旧配置并单独验证读取程序的选择。更新启动器不会更改服务器、备份或智能体权限。
 
 ## 运维 CLI
 
-在 v2.3.0 源码目录中，可在 `setup`、`move`、`next`、`status`、`logs`、`versions` 或 `update --plan` 后添加 `--issue`，生成[本地 Markdown 草稿](agents.md)。该选项进入只读模式，并保留查询的网络要求和退出码。每次只能选择一种输出格式。不能将它与 `--json`、创建清单或批准更新结合使用。
+在 v2.4.0 源码目录中，可在 `setup`、`move`、`next`、`status`、`logs`、`versions` 或 `update --plan` 后添加 `--issue`，生成[本地 Markdown 草稿](agents.md)。该选项进入只读模式，并保留查询的网络要求和退出码。每次只能选择一种输出格式。不能将它与 `--json`、创建清单或批准更新结合使用。
 
-在新 VPS 上，[安装向导](setup.md)从服务器上的完整 v2.3.0 源码运行。`bin/solo-vps setup` 是交互式命令。`setup --check` 和 `setup --json` 只检查本地依赖和交接状态，不会触发更改。`install` 只安装启动器。
+在新 VPS 上，[安装向导](setup.md)从服务器上的完整 v2.4.0 源码运行。`bin/solo-vps setup` 是交互式命令。`setup --check` 和 `setup --json` 只检查本地依赖和交接状态，不会触发更改。`install` 只安装启动器。
 
 对于现有服务器，从已注册的 Linux 控制端运行 `bin/solo-vps next` 开始。它根据当前状态和最后一份报告给出建议，不会修改服务器或联系 GitHub。使用 `status` 和 `logs` 查看详情。退出码为 2 时暂停，并与所有者一起复核原因。
 
@@ -110,10 +113,10 @@ v2.1.0 客户端可能会拒绝新地址。要切换至已发布的 v2.3.0 客�
 
 使用已有的 Linux 控制端及可用的配置和 Ansible 清单。以安装所有者身份打开**管理这台 VPS 的发行版**的干净源码副本。注册时会对照 GitHub 发布信息检查仓库、标签和提交。通过 ZIP 解压且没有 Git 元数据的副本无法注册。
 
-本例假定安装使用的是官方仓库中已验证的 v2.3.0。确认 `make paths` 显示的是预期配置。如果已注册，请直接使用 `next`。
+本例假定安装使用的是官方仓库中已验证的 v2.4.0。确认 `make paths` 显示的是预期配置。如果已注册，请直接使用 `next`。
 
 ```bash
-bin/solo-vps register --source "$PWD" --tag v2.3.0
+bin/solo-vps register --source "$PWD" --tag v2.4.0
 ```
 
 看到 `Registered installation` 后，查询一项建议。
@@ -122,7 +125,7 @@ bin/solo-vps register --source "$PWD" --tag v2.3.0
 bin/solo-vps next
 ```
 
-如果退出码为 2，请先检查原因。使用 `bin/solo-vps status` 查看实时检查，或使用 `bin/solo-vps logs` 查看历史。启动器可以比注册版本更新。例如，如果在由 v0.2.9 管理的服务器上单独安装了 v2.3.0 启动器，在从已安装的 CLI 调用 `solo-vps register` 时，仍要使用 **v0.2.9 的源码路径和标签**。
+如果退出码为 2，请先检查原因。使用 `bin/solo-vps status` 查看实时检查，或使用 `bin/solo-vps logs` 查看历史。启动器可以比注册版本更新。例如，如果在由 v0.2.9 管理的服务器上单独安装了 v2.4.0 启动器，在从已安装的 CLI 调用 `solo-vps register` 时，仍要使用 **v0.2.9 的源码路径和标签**。
 
 对于自定义安装，可在注册时传入 `--config`、`--inventory`、`--playbook`（ansible-playbook 可执行文件）和 `--collections`，或导出对应的 Make 覆盖参数。使用 `SOLO_VPS_STATE_DIR` 选择其他安装，后续调用需要保持相同设置。如果发生冲突，确认所需的源码和状态目录。详见[持久化文件目录结构](state-layout.md)。
 
@@ -136,10 +139,10 @@ CLI 接受静态 YAML 清单，且 `all.hosts` 下只能包含一个主机。`an
 
 ### 固定 SSH 主机密钥
 
-要将实时观测和计划批准绑定到指定主机密钥，请获取服务器的 OpenSSH Ed25519 主机公钥，并通过可信、独立的渠道核实它的 `SHA256:` 指纹，例如服务商的恢复控制台。在控制端，将 `ACTIVE_SOURCE` 设为当前使用的 v2.3.0 源码目录，将 `HOST_KEY_FILE` 设为公钥文件，将 `HOST_KEY_FINGERPRINT` 设为独立核验后的指纹。对于已有注册，请使用原有的源码和控制端参数。
+要将实时观测和计划批准绑定到指定主机密钥，请获取服务器的 OpenSSH Ed25519 主机公钥，并通过可信、独立的渠道核实它的 `SHA256:` 指纹，例如服务商的恢复控制台。在控制端，将 `ACTIVE_SOURCE` 设为当前使用的 v2.4.0 源码目录，将 `HOST_KEY_FILE` 设为公钥文件，将 `HOST_KEY_FINGERPRINT` 设为独立核验后的指纹。对于已有注册，请使用原有的源码和控制端参数。
 
 ```bash
-bin/solo-vps register --source "$ACTIVE_SOURCE" --tag v2.3.0 \
+bin/solo-vps register --source "$ACTIVE_SOURCE" --tag v2.4.0 \
   --host-public-key "$HOST_KEY_FILE" --confirm-host-key "$HOST_KEY_FINGERPRINT"
 ```
 
@@ -155,14 +158,14 @@ bin/solo-vps register --source "$ACTIVE_SOURCE" --tag v2.3.0 \
 
 只在一次性测试服务器上应用补丁。
 
-在 v2.3.0 中，可在通过向导安装的 [受支持的 amd64](setup.md#systems-22) VPS 上运行 `sudo bin/solo-vps update --channel stable --plan`。追加 `--json` 获取只读报告。应用更新需要确认。如果已有未完成的计划，可将 `--plan` 替换为 `--resume PLAN_ID` 以继续，或者用 `--cancel-plan PLAN_ID` 在切换前放弃尚未执行的计划。请先[检查所处阶段和恢复要求](operations/updates.md)。
+在 v2.4.0 中，可在通过向导安装的 [受支持的 amd64](setup.md#systems-22) VPS 上运行 `sudo bin/solo-vps update --channel stable --plan`。追加 `--json` 获取只读报告。应用更新需要确认。如果已有未完成的计划，可将 `--plan` 替换为 `--resume PLAN_ID` 以继续，或者用 `--cancel-plan PLAN_ID` 在切换前放弃尚未执行的计划。请先[检查所处阶段和恢复要求](operations/updates.md)。
 
-**从 0.x 或 1.0.x 更新启动器。** 在控制端使用经验证的完整 v2.3.0 源码安装。旧版启动器可能仅下载部分文件。如果 status、inspect、fleet, Mini、Autopilot 或 Stable 返回 `INCOMPLETE_CONTROLLER`，使用同一标签和提交执行下列命令。安装器保留旧目录，并切换到完整的 v4 目录。保留原向导目录。
+**从 0.x 或 1.0.x 更新启动器。** 在控制端使用经验证的完整 v2.4.0 源码安装。旧版启动器可能仅下载部分文件。如果 status、inspect、fleet, Mini、Autopilot 或 Stable 返回 `INCOMPLETE_CONTROLLER`，使用同一标签和提交执行下列命令。安装器保留旧目录，并切换到完整的 v4 目录。保留原向导目录。
 
 `fleet` 需要 v4。请从完整且已验证的源码运行 `custody collect` 和联网的 `reader` 操作（`FULL_SOURCE`）。使用原始代码完成待处理的 Stable 操作。回退时请用新安装器指定已验证的旧标签和提交。
 
 ```bash
-bin/solo-vps install --fetch --tag v2.3.0 --commit "$COMMIT"
+bin/solo-vps install --fetch --tag v2.4.0 --commit "$COMMIT"
 ~/.local/bin/solo-vps fleet demo
 ~/.local/bin/solo-vps custody check --help
 ```

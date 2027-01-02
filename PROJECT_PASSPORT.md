@@ -1,5 +1,6 @@
 # PROJECT PASSPORT — Solo VPS
 
+[RU](docs/regional.ru.md) · С версии 2.4 один владелец может явно выбрать региональный профиль с одним Coolify, отдельным входом и узлами приложений. Приёмка миграции и запись требуют отдельных проверок. · [EN](docs/regional.md) · Since 2.4 an owner may opt into one Coolify controller, separate ingress and application hosts. Handoff and writes require separate checks. · [简体中文](docs/regional.zh.md) · 从 2.4 起，所有者可选择一个 Coolify 控制面板、独立入口和多台应用主机。迁移与写入需分别验证。
 > **Role:** concise north-star product and architecture contract.  
 > **Status:** TARGET / DESIGN BOUNDARY — this file is **not** the current implementation-status ledger.  
 > **Current supported contract:** [`README.md`](README.md).  

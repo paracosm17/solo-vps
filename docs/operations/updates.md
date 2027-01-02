@@ -6,7 +6,7 @@ When a new version appears, start with the channel that matches your installatio
 
 ## Choose the channel
 
-**Reviewed** installs Coolify 4.7.10 by default. In v2.3.0 you can opt into the experimental **Stable** channel for compatible patches within the same minor version. Updating the Solo VPS CLI leaves Coolify unchanged.
+**Reviewed** installs Coolify 4.7.10 by default. In v2.4.0 you can opt into the experimental **Stable** channel for compatible patches within the same minor version. Updating the Solo VPS CLI leaves Coolify unchanged.
 
 ### Reviewed workflow
 
@@ -31,10 +31,11 @@ A source update alone leaves running containers intact. When both components nee
 <a id="compare-versions-in-the-v210-cli"></a>
 <a id="compare-versions-in-the-v211-cli"></a>
 <a id="compare-versions-in-the-v220-cli"></a>
+<a id="compare-versions-in-the-v230-cli"></a>
 
-### Compare versions in the v2.3.0 CLI
+### Compare versions in the v2.4.0 CLI
 
-Choose one command from a reviewed v2.3.0 checkout on Linux or WSL. Leave the registered source unchanged.
+Choose one command from a reviewed v2.4.0 checkout on Linux or WSL. Leave the registered source unchanged.
 
 | Question | Command | Reads |
 | --- | --- | --- |
@@ -90,7 +91,7 @@ In the **old** project directory, retain the `make paths` output, then enter the
 
 ```bash
 make paths
-printf '%s' 'Solo VPS tag from GitHub Releases (v2.3.0): '; read -r RELEASE_VERSION
+printf '%s' 'Solo VPS tag from GitHub Releases (v2.4.0): '; read -r RELEASE_VERSION
 make source-update-prepare RELEASE_VERSION="$RELEASE_VERSION" && cd "../solo-vps-$RELEASE_VERSION"
 ```
 
@@ -205,13 +206,13 @@ If verification fails, keep deployments paused. Record which component changed, 
 
 The 4.7.10 → 4.7.11 update applied four database migrations on a guided Ubuntu 24.04 amd64 host without applications. In a separate private VM, the worker stopped after the switch. Solo VPS refused cancellation and resumed the same plan. The sample application's HTTPS file and PostgreSQL rows matched their original values. The VM used a private address adapter and a test CA. The lab restored the pre-update and migrated backups on separate guests running the corresponding Coolify versions. The 4.7.11 drill called the restore helper directly. Public routing and a full provider recovery remain unverified for this patch.
 
-Stable in v2.3.0 supports guided Ubuntu 24.04, Ubuntu 26.04 and Debian 13 installations on amd64. The executor [matches the recorded system to the live OS](../setup.md#systems-22). If they differ, stop and check the host. Finish pending work with the original code.
+Stable in v2.4.0 supports guided Ubuntu 24.04, Ubuntu 26.04 and Debian 13 installations on amd64. The executor [matches the recorded system to the live OS](../setup.md#systems-22). If they differ, stop and check the host. Finish pending work with the original code.
 
 If the plan returns `DEPLOYMENTS_ACTIVE`, let queued and running jobs finish. Pause new deployments and request a fresh plan. In a private Ubuntu 24.04 test, Stable stopped during a Coolify deployment. After it finished, the deployed Nginx container kept the same ID, image and HTTP response across the patch, reboot and platform replay.
 
 ### Try Stable on the VPS
 
-Use a trusted, independently verified v2.3.0 checkout on the **guided amd64 VPS itself**. Keep the original wizard directory. Run as its administrator. Stable reads the protected installation history directly and needs no workstation registration. The wizard must have reached Dashboard ready with the 4.7.10 integration.
+Use a trusted, independently verified v2.4.0 checkout on the **guided amd64 VPS itself**. Keep the original wizard directory. Run as its administrator. Stable reads the protected installation history directly and needs no workstation registration. The wizard must have reached Dashboard ready with the 4.7.10 integration.
 
 ```bash
 sudo bin/solo-vps update --channel stable --plan
@@ -247,7 +248,7 @@ Cancellation is available only in `reserved`, `pulled` or `checkpoint` while the
 
 If the dashboard survived a cold move and Stable returns `RECOVERY_REQUIRED`, follow the [management recovery guide](../move.md#recover-management-after-a-cold-move). A verified recovered installation uses the same planner and worker. Stable accepts the matching Docker Hub Traefik 3.8.3 image for status and separately approved Stable patches on guided amd64 hosts. This does not authorize a proxy upgrade or change first-install pins.
 
-In v2.3.0 [`solo-vps status --json`](status-and-logs.md) on a registered controller returns `"channel":"stable"` for a verified patch on a healthy host. For example, Coolify 4.7.11 can run with the known Traefik 3.8.2 and Sentinel 1.1.10 images. The default `versions` command compares the host with Reviewed and can still report `VERSION_DRIFT`. To check for another patch, run `sudo bin/solo-vps update --channel stable --plan` on the VPS. Keep the original registration and wizard directory.
+In v2.4.0 [`solo-vps status --json`](status-and-logs.md) on a registered controller returns `"channel":"stable"` for a verified patch on a healthy host. For example, Coolify 4.7.11 can run with the known Traefik 3.8.2 and Sentinel 1.1.10 images. The default `versions` command compares the host with Reviewed and can still report `VERSION_DRIFT`. To check for another patch, run `sudo bin/solo-vps update --channel stable --plan` on the VPS. Keep the original registration and wizard directory.
 
 ## Traefik 3.8.2 or 3.8.3 on a new host
 
@@ -261,7 +262,7 @@ A healthy Sentinel 1.1.10 appeared on the assisted installation after it passed 
 
 Run `bin/solo-vps versions --watch --json` once per poll on a workstation. No registration is needed. It compares the qualified pins from the latest published Solo VPS manifest with the published Coolify, Traefik and Sentinel releases. `MAJOR`, `MINOR` and `PATCH` describe version numbers only. Keep the pins until qualification. Incomplete or older upstream information returns 2. The command never installs a timer.
 
-The v2.3.0 CLI can prepare **one source checkout** after owner review. From the registered controller with live access, first run `bin/solo-vps versions`. Only when it offers a step, set `TAG` to the first proposed tag. Stop on warnings and check the recovery path. Review the following commands separately.
+The v2.4.0 CLI can prepare **one source checkout** after owner review. From the registered controller with live access, first run `bin/solo-vps versions`. Only when it offers a step, set `TAG` to the first proposed tag. Stop on warnings and check the recovery path. Review the following commands separately.
 
 ```bash
 read -r -p 'First tag from the reviewed route: ' TAG

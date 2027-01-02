@@ -1,5 +1,7 @@
 # Connect across providers behind NAT
 
+**[One Coolify panel, separate ingress and multiple application servers](regional.md)** · Call `solo_cluster` for CPU, RAM and disk readings. Give `solo_plan` a region or node. The profile checks the destination, Docker network and declared backup region. A private SSH link reaches servers behind NAT. A single VPS remains the default.
+
 Suppose the application behind NAT already accepts TLS on `127.0.0.1:12443`. The reachable SSH gateway needs it on `127.0.0.1:12444`. The application node initiates the connection. Only the gateway needs a reachable address. The application node needs no dedicated public IPv4.
 
 `bin/solo-vps mcp start --goal nat-link` shows prerequisites. The link grants no panel access, registers no [worker](workers.md) and changes neither DNS nor ingress. Workers require a separate private network. [Guided setup](setup.md) still requires a public address. The operator owns application authentication and public routing.
