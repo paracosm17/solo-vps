@@ -107,3 +107,29 @@ before.json 与 after.json 按项目、环境、类别和名称标识资源。�
 ```
 
 超过 15 分钟或修正目标后，使用 `--round retry` 重做 after 和 verify，并提供新的 after-retry.json、handoff-retry.json 与 restore-manifest-retry.json。比较包含清单、部分版本字段及部署目标，拒绝在同一节点合并或拆分网络。INVENTORIES_MATCH 不授权也不切换路由。新端写入前，先停止新端再恢复原端。写入后须先核对数据库、文件和队列。重复恢复、入口及外部响应检查。
+
+### 移交控制器时保留一个试点站点
+
+在 `before` 之前，在工作站上采集目标面板的完整清单。此时只有本地服务器、一台远程应用主机 (`east`) 和该主机上的一个站点。请单独保存返回的 SHA-256。也可使用此前同样检查所得的原始 `inventory` 文件和独立保存的校验值。
+
+```sh
+bin/solo-vps mcp --state "$S" handoff pilot
+```
+
+在最终验证时，将 `inventory-pilot.json` 原样放入完整配置的私有目录，文件权限为 0600。在目录中为原主机添加第二台远程应用服务器，例如 `west`。按上述顺序执行 `before --source west` 和 `after`。两个面板各自保留本地服务器。目标面板实例发生变化时验证会停止。
+
+在 `preserve.json` 中保留 `handoff.json` 的所有字段，将 schema 设为 `solo-vps.handoff.v2` 并添加以下顶层字段。请替换为单独保存的文件校验值、`resources` 中的唯一键、节点名及其允许的 `site` 策略。`placements` 和两份清单仅包含待迁移资源。
+
+```json
+{"pilot":{"sha256":"PILOT_SHA256","key":"SITE_KEY","node":"east","policy":"demo-site"}}
+```
+
+将保存的校验值赋给 `PIN`。使用 `--round retry` 重试时，准备 `preserve-retry.json` 和本轮的新文件。保留原始清单和相同的校验值。
+
+```sh
+bin/solo-vps mcp --state "$S" handoff verify --pilot-sha256 "$PIN"
+```
+
+`INVENTORIES_MATCH_WITH_PILOT` 报告待迁移数 (`count`)、保留的一个资源 (`preserved`) 和总数 (`after_total`)。检查站点键、UUID、`shape` 版本指纹、服务器、目标和网络名。其他新增项会使验证停止。另行核对数据、设置、站点可用性和写入隔离。此结果不授权切换。省略该选项时仍要求资源集合完全相同。
+
+校验值仅覆盖一个预先记录的资源。站点策略由操作员声明。请独立确认应用类型、策略绑定、主机 SSH 密钥和原始 Docker network ID。存在试点文件时必须提供 PIN 才能验证。

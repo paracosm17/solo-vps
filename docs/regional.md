@@ -107,3 +107,29 @@ Snapshots before.json and after.json identify resources by project, environment,
 ```
 
 After 15 minutes or a target correction repeat after and verify with `--round retry` and fresh after-retry.json, handoff-retry.json and restore-manifest-retry.json. The comparison covers inventory, selected version fields and placement, and rejects network merges or splits on a single target. INVENTORIES_MATCH grants no authority and changes no route. Before new writes, fence the target before returning to the source. After writes first reconcile databases, files and queues. Repeat restore, ingress and public response checks.
+
+### Keep one pilot site during handoff
+
+Before `before`, capture the complete target panel inventory on the workstation. Expect only the local server, one remote application host (`east`) and one site on that host. Save the returned SHA-256 separately. A prior raw `inventory` capture from that check with an independently saved checksum also works.
+
+```sh
+bin/solo-vps mcp --state "$S" handoff pilot
+```
+
+For final verification place the exact bytes of `inventory-pilot.json` in the private full profile directory (0600). Add a second remote application server, for example `west`, for the former host in the catalog. Run `before --source west` and `after` in the sequence above. Each panel keeps its own local server. A changed target panel instance stops verification.
+
+Use every field from `handoff.json` in `preserve.json`, set the schema to `solo-vps.handoff.v2` and add the following top-level field. Substitute the separate file checksum, the sole key from `resources`, the node and its permitted `site` policy. Limit `placements` and both manifests to the resources being moved.
+
+```json
+{"pilot":{"sha256":"PILOT_SHA256","key":"SITE_KEY","node":"east","policy":"demo-site"}}
+```
+
+Set `PIN` to the saved checksum. For `--round retry` use `preserve-retry.json` and fresh round files. Keep the original inventories and the same checksum.
+
+```sh
+bin/solo-vps mcp --state "$S" handoff verify --pilot-sha256 "$PIN"
+```
+
+`INVENTORIES_MATCH_WITH_PILOT` reports resources being moved (`count`), one retained resource (`preserved`) and the total (`after_total`). It checks the site key, UUID, version fingerprint in `shape`, server, destination and network name. Any other addition stops verification. Check data, settings, site availability and write fences separately. The result grants no cutover authority. Verification without the flag still requires identical resource sets.
+
+The pin covers one prior resource. The operator declares the site policy. Independently confirm the application class, its policy binding, the host SSH key and the original Docker network ID. A pilot file blocks verification without the PIN.

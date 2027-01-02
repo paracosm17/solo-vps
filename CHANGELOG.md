@@ -6,6 +6,10 @@ Published versions are listed in [GitHub Releases](https://github.com/smisla-net
 
 ## [Unreleased]
 
+- **Русский** · При [передаче контроллера](docs/regional.ru.md) можно сверить один заранее зафиксированный пилотный сайт вместе с полной описью переноса.
+- **English** · [Controller handoff](docs/regional.md) can verify one previously recorded pilot site alongside the full migration inventory.
+- **简体中文** · [移交控制器](docs/regional.zh.md)时可在完整迁移清单之外核对一个预先记录的试点站点。
+
 ## [2.4.0] - 2027-01-02
 
 ### Русский
