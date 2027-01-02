@@ -6,7 +6,7 @@ Start with a disposable application without data. The owner chooses regions and 
 
 ## 1. Prepare the hosts
 
-Use a verified full Solo VPS v2.4.0 checkout on a trusted Linux computer. The default single VPS, [private workers](workers.md) and [TLS link](nat-link.md) retain their requirements. A regional profile connects prepared servers. Keep the standalone installer off existing hosts.
+Use a verified full Solo VPS v2.4.1 checkout on a trusted Linux computer. The default single VPS, [private workers](workers.md) and [TLS link](nat-link.md) retain their requirements. A regional profile connects prepared servers. Keep the standalone installer off existing hosts.
 
 - One ingress owns public names and TLS. It has no Docker destination. Keep the panel and SSH outside public website routes. Test SNI, Host, certificate validity and rejection of other names before switching.
 
@@ -16,7 +16,7 @@ Use a verified full Solo VPS v2.4.0 checkout on a trusted Linux computer. The de
 
 Solo MCP requires `deployment` by default. For an existing host that also builds other projects from Git, explicitly save `both` in Coolify and set `"server_role":"both"` on the `application` node in the catalog. Coolify may infer `both` from an unset field. That fallback and the `build` role fail verification.
 
-Finish open operations with the original version before changing the catalog. Create a separate profile and bind again. Check `observation.server_role` and `source_build=false` in the new plan before signing. Solo MCP runs a prepared image pinned by digest. Verify isolation, source trust and capacity separately for Git builds. Keep other builds out of the operation window. Dedicated worker registration keeps the `deployment` role.
+Finish open operations with the original version before changing the catalog. Create a separate profile and bind again. Check `observation.server_role` and `source_build=false` in the new plan before signing. Solo MCP runs a prepared image pinned by digest. Verify isolation, source trust and capacity separately for Git builds. Keep other builds out of the operation window. Dedicated worker registration keeps the `deployment` role. Keep the role and host settings stable throughout the operation, including the interval between the last check and the panel request.
 
 ## 2. Reach a server behind NAT
 

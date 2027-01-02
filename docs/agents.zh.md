@@ -2,13 +2,13 @@
 
 在有完整源码的可信控制端运行 `bin/solo-vps mcp start --goal setup`。请参阅 [Solo MCP 指南](mcp.md)，仅选择所需的连接。安装后若要部署轮询机器人，先以 `goal=poll` 调用 `solo_start`，再调用 `solo_status`。如需跨 NAT 连接，请选择 `goal=nat-link`。不要在聊天中索取凭据。更改之前将计划交给所有者审核。响应丢失时请使用 `solo_operation`。 · [NAT 私有链路](nat-link.md)
 
-在 Linux 上从 **v2.4.0 完整源码**运行 `bin/solo-vps nodes demo`，了解[服务器清单](nodes.md)。`nodes list` 读取所有者提供的清单。`nodes status` 通过本地 Docker 访问 Coolify。令牌、Docker 权限和审批权由受信任的操作员保管。`FULL_SOURCE` 表示安装版 CLI 未包含这项实验功能。
+在 Linux 上从 **v2.4.1 完整源码**运行 `bin/solo-vps nodes demo`，了解[服务器清单](nodes.md)。`nodes list` 读取所有者提供的清单。`nodes status` 通过本地 Docker 访问 Coolify。令牌、Docker 权限和审批权由受信任的操作员保管。`FULL_SOURCE` 表示安装版 CLI 未包含这项实验功能。
 
 对于由外部团队管理的入口，请[先查看各方提供的快照](existing.md)，保留两份控制器注册记录。
 
 根据主机当前状态选择流程。使用只读查询检查正在运行的安装。在空 VPS 上使用安装技能。迁移后的管理恢复是独立流程。密码、密钥和完整报告由所有者保管。
 
-无需租用 VPS 即可试用[离线拓扑规划器](https://github.com/smisla-net/solo-vps/tree/v2.4.0/experiments/topology)。示例使用模拟数据。安装技能仍然只管理一台服务器。
+无需租用 VPS 即可试用[离线拓扑规划器](https://github.com/smisla-net/solo-vps/tree/v2.4.1/experiments/topology)。示例使用模拟数据。安装技能仍然只管理一台服务器。
 
 **[Mini](mini.md)** 在 [支持的 amd64 系统](setup.md#systems-22) 上为一台应用服务器增加一个独立 HTTPS 入口。可信执行器可以运行已签署的计划。默认仍为单机安装。
 
@@ -26,20 +26,20 @@
 
 ## 从私有文件安装
 
-通过 [solo-vps-setup 技能](https://github.com/smisla-net/solo-vps/releases/download/v2.4.0/solo-vps-setup.zip) 在**一台全新的 amd64 VPS** 上安装。支持 Debian 13、Ubuntu 26.04 LTS 和 Ubuntu 24.04 LTS。请保持服务商恢复控制台打开。
+通过 [solo-vps-setup 技能](https://github.com/smisla-net/solo-vps/releases/download/v2.4.1/solo-vps-setup.zip) 在**一台全新的 amd64 VPS** 上安装。支持 Debian 13、Ubuntu 26.04 LTS 和 Ubuntu 24.04 LTS。请保持服务商恢复控制台打开。
 
 三个系统均需满足[系统要求](setup.md#systems-22)。旧版 v2.1.1 ZIP 仅支持 Ubuntu 24.04 amd64。
 
 **何时停止。** 遇到 `HOST_KEY` 时，请通过服务商的控制台核验指纹。如果所有者账号已存在，请验证已有的登录方式，避免重复注册。
 
-**验证记录。** [全新 Debian 13 VPS](https://github.com/smisla-net/solo-vps/blob/v2.4.0/reviews/v2.2-provider.zh.md) 已通过安装、公网 DNS、HTTPS 和 Chromium 登录 Coolify 4.7.10 的验证。测试使用发布前的完整候选提交 SHA，计时不包括从 GitHub 下载发布包。三个系统版本也都通过了使用测试 CA 的私网安装验证。
+**验证记录。** [全新 Debian 13 VPS](https://github.com/smisla-net/solo-vps/blob/v2.4.1/reviews/v2.2-provider.zh.md) 已通过安装、公网 DNS、HTTPS 和 Chromium 登录 Coolify 4.7.10 的验证。测试使用发布前的完整候选提交 SHA，计时不包括从 GitHub 下载发布包。三个系统版本也都通过了使用测试 CA 的私网安装验证。
 
 ### 准备本地电脑
 
 使用可信的 Linux 电脑，或者 WSL 中的 Linux 主目录。请确保其他用户无法访问注册隧道，并保证本地端口 18000、6001 和 6002 可用。
 
-1. 将 ZIP 及其[校验文件](https://github.com/smisla-net/solo-vps/releases/download/v2.4.0/solo-vps-setup.zip.sha256)保存在同一个目录。在该目录中运行 `sha256sum -c solo-vps-setup.zip.sha256`。如果结果不是 `OK`，请停止。
-2. 解压归档，阅读[技能说明](https://github.com/smisla-net/solo-vps/tree/v2.4.0/skills/solo-vps-setup)，然后将解压的技能接入智能体。
+1. 将 ZIP 及其[校验文件](https://github.com/smisla-net/solo-vps/releases/download/v2.4.1/solo-vps-setup.zip.sha256)保存在同一个目录。在该目录中运行 `sha256sum -c solo-vps-setup.zip.sha256`。如果结果不是 `OK`，请停止。
+2. 解压归档，阅读[技能说明](https://github.com/smisla-net/solo-vps/tree/v2.4.1/skills/solo-vps-setup)，然后将解压的技能接入智能体。
 3. 将 `.env.example` 复制到 Git 和同步目录之外的 `~/.config/solo-vps/owner.env`。填写前，将权限设为 `0600`。每行只写一个普通的 `KEY=value`，不要添加引号、命令或行末注释。
 
 ### 填写私有文件
@@ -50,7 +50,7 @@
 | `VPS_USER`、`VPS_PASSWORD` 或 `VPS_KEY_FILE` | 使用 root，且只选择一种认证方式 |
 | `ADMIN_USER`、`ADMIN_KEY_FILE` | 选择新的管理员用户名和本地专用的 Ed25519 密钥。使用绝对路径，限制为仅文件所有者可访问 |
 | `RECOVERY_CONSOLE` | 只有在无需 SSH 即可打开恢复控制台后，才设为 `confirmed` |
-| `DASHBOARD_DOMAIN` | 使用小写子域名，配置一条未代理的 A 记录，且没有 AAAA 记录。如果尚无记录，可查看[可选的限权 Cloudflare 凭据](https://github.com/smisla-net/solo-vps/blob/v2.4.0/skills/solo-vps-setup/references/inputs.md) |
+| `DASHBOARD_DOMAIN` | 使用小写子域名，配置一条未代理的 A 记录，且没有 AAAA 记录。如果尚无记录，可查看[可选的限权 Cloudflare 凭据](https://github.com/smisla-net/solo-vps/blob/v2.4.1/skills/solo-vps-setup/references/inputs.md) |
 | `COOLIFY_EMAIL`、`COOLIFY_PASSWORD` | 第一个所有者的电子邮件地址和唯一密码，保存在密码管理器中 |
 
 ### 只向智能体提供路径
@@ -79,9 +79,9 @@
 
 ## 按需读取一个答案
 
-此流程适用于**一个现有的 Solo VPS 安装**。v2.4.0 的 `install` 子命令只安装启动器。新服务器应使用上面的安装方式。
+此流程适用于**一个现有的 Solo VPS 安装**。v2.4.1 的 `install` 子命令只安装启动器。新服务器应使用上面的安装方式。
 
-在负责该安装的 Linux 控制端，从经审核的 v2.4.0 源码目录中，按问题选择运行**一条**命令。也可以使用绝对路径调用。使用现有的注册和状态目录。尚未注册的安装请参阅[注册和主机身份](command-reference.md#register)。注册会写入本地状态，需要明确选择源码和目标。
+在负责该安装的 Linux 控制端，从经审核的 v2.4.1 源码目录中，按问题选择运行**一条**命令。也可以使用绝对路径调用。使用现有的注册和状态目录。尚未注册的安装请参阅[注册和主机身份](command-reference.md#register)。注册会写入本地状态，需要明确选择源码和目标。
 
 | 问题 | 命令 | 响应架构 |
 | --- | --- | --- |

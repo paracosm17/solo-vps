@@ -2,7 +2,7 @@
 
 **[一个 Coolify 控制面板、独立入口与多台应用服务器](regional.md)** · 调用 `solo_cluster` 查看 CPU、内存和磁盘情况。向 `solo_plan` 指定区域或节点。配置会检查部署目标、Docker 网络和声明的备份区域。通过专用 SSH 通道可连接 NAT 后的服务器。默认仍为单机部署。
 
-请智能体先检查机器人需要什么。如果它使用长轮询，请给出单实例部署计划。准备 Linux 或 WSL 上经过核验的 Solo VPS v2.4.0 完整源码、系统 Python 3.12+ 和支持 stdio 的本地 MCP 客户端。
+请智能体先检查机器人需要什么。如果它使用长轮询，请给出单实例部署计划。准备 Linux 或 WSL 上经过核验的 Solo VPS v2.4.1 完整源码、系统 Python 3.12+ 和支持 stdio 的本地 MCP 客户端。
 
 ```bash
 bin/solo-vps mcp start --goal poll

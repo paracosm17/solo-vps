@@ -34,7 +34,7 @@ The `TASK_GUIDE` response names `APPLICATION_OWNER` and the first check, `CHECK_
 
 ## What we measured
 
-On a [fresh Debian VPS with public HTTPS](https://github.com/smisla-net/solo-vps/blob/v2.4.0/reviews/v2.2-provider.md), 2 vCPU and 4 GiB RAM, a candidate reached `DASHBOARD_READY` in **20 min 58 s**. Timing excludes DNS preparation and repair of a host key generator in the provider image. We verified sign-in and the certificate after reboot. Repeating `make platform` left all six containers running without a restart. We transferred commit `2966ce9` over SSH. The timing excludes downloading a release from GitHub.
+On a [fresh Debian VPS with public HTTPS](https://github.com/smisla-net/solo-vps/blob/v2.4.1/reviews/v2.2-provider.md), 2 vCPU and 4 GiB RAM, a candidate reached `DASHBOARD_READY` in **20 min 58 s**. Timing excludes DNS preparation and repair of a host key generator in the provider image. We verified sign-in and the certificate after reboot. Repeating `make platform` left all six containers running without a restart. We transferred commit `2966ce9` over SSH. The timing excludes downloading a release from GitHub.
 
 The second reboot used an updated kernel. All six containers retained their IDs. SSH, Coolify, platform verification and the audit reported zero changes. The history contained 9,652 CPU/RAM pairs over nearly 40 hours, with minute intervals in the older segment.
 
@@ -48,7 +48,7 @@ We compared matching Coolify and test application images on three separate VMs w
 
 Each request opened a new TLS connection and checked a 32-byte response. We verified 5,400 responses. RAM and CPU cover the whole VM. Disk includes the OS and caches. Requests did not query PostgreSQL. There was one VM per OS and physical host load varied. Repeat with your own application.
 
-[Method and limits](https://github.com/smisla-net/solo-vps/blob/v2.4.0/reviews/v2.2-acceptance.md) · [Window summaries](https://github.com/smisla-net/solo-vps/tree/v2.4.0/reviews/v2.2-resources)
+[Method and limits](https://github.com/smisla-net/solo-vps/blob/v2.4.1/reviews/v2.2-acceptance.md) · [Window summaries](https://github.com/smisla-net/solo-vps/tree/v2.4.1/reviews/v2.2-resources)
 
 To check a specific operation in the [JSON guide](https://docs.solo-vps.smisla.net/solo-vps.json), filter `evidence.lab.trials` by `topic`. For example, `migrate` returns `portable-service`. Read `systems` for the tested OS, `commits` for the exact revisions and `scope` for the outcome and limits. The transfer used two Debian 13 hosts. Installation results across three systems do not establish cross-distribution migration.
 

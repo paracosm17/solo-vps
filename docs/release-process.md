@@ -14,6 +14,7 @@ v1.0.0           first stable supported baseline
 v2.0.0           operator interface and qualified deployment profiles
 v2.1.0           CPU and RAM history on new hosts, optional independent sensor and verified archives
 v2.1.1           verified GitHub repository ownership change for the client and setup skill
+v2.4.1           explicit dual-role host and one retained pilot during handoff
 v2.4.0           regional placement, control link and controller inventory comparison
 v2.3.0           local Solo MCP, scoped provider checks and private application transport
 v2.2.0           three amd64 operating systems, matched recovery and reproducible host measurements
@@ -58,6 +59,16 @@ printf '%s\n' "$OUT"
 ```
 
 Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt`, `LICENSES/Solo-VPS-grant.md` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
+
+## v2.4.1 verification
+
+- **RU** · Проверьте переход 2.4.0 → 2.4.1 → 2.4.0 с сохранением регистрации. До тега укажите полный SHA кандидата. После публикации повторите с SHA коммита тега и флагом `--published`. Проверьте отказ при смене роли, несовпадении пилота или появлении лишнего ресурса. [Инструкция](regional.ru.md).
+- **EN** · Test the 2.4.0 → 2.4.1 → 2.4.0 round trip with unchanged registration. Use the full candidate SHA before tagging. After publication repeat with the tag commit SHA and `--published`. Verify refusal on role drift, a pilot mismatch or an additional resource. [Guide](regional.md).
+- **简体中文** · 验证 2.4.0 → 2.4.1 → 2.4.0 往返升级并保留注册信息。标记前使用候选提交的完整 SHA，发布后使用标签对应的提交 SHA 和 `--published` 重试。确认角色变更、试点不匹配或出现额外资源时会拒绝操作。[指南](regional.zh.md)。
+
+```bash
+python3 -IB experiments/topology/lab/v24_client.py --patch --new "$revision"
+```
 
 ## v2.4.0 verification
 

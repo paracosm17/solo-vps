@@ -6,6 +6,8 @@ Published versions are listed in [GitHub Releases](https://github.com/smisla-net
 
 ## [Unreleased]
 
+## [2.4.1] - 2027-01-02
+
 - **Русский** · Для сервера приложений с отдельными сборками Git можно явно закрепить роль Coolify `both`. Solo MCP запускает готовые образы по digest.
 - **English** · Pin the Coolify `both` role explicitly on application hosts with separate Git builds. Solo MCP runs digest-pinned images.
 - **简体中文** · 可为另有 Git 构建任务的应用主机显式锁定 Coolify 的 `both` 角色。Solo MCP 运行按摘要锁定的镜像。

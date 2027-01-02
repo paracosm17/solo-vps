@@ -143,7 +143,7 @@ if ($s->settings->getRawOriginal('server_role')!==$role) exit(3);
         headers = ["Content-Type: application/json", "Accept: application/json, text/event-stream"]
         for i, method in enumerate(("initialize", "tools/list"), 1):
             params = (dict(protocolVersion="2025-11-25", capabilities={},
-                           clientInfo=dict(name="solo-vps", version="2.4.0")) if i == 1 else {})
+                           clientInfo=dict(name="solo-vps", version="2.4.1")) if i == 1 else {})
             message = json.dumps(dict(id=i, jsonrpc="2.0", method=method, params=params))
             response = inside("php", "-r", rpc, data=json.dumps([headers, message, None]).encode())
             code, meta, body = json.loads(response.stdout)

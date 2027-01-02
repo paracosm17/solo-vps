@@ -56,7 +56,7 @@ class Protocol:
             self.stage = "initializing"
             result = dict(protocolVersion=version if version in PROTOCOLS else PROTOCOLS[0],
                           capabilities=dict(tools={"listChanged": False}),
-                          serverInfo=dict(name="solo-vps", version="2.4.0"), instructions=INFO)
+                          serverInfo=dict(name="solo-vps", version="2.4.1"), instructions=INFO)
         elif method == "ping":
             result = {}
         elif self.stage != "ready":

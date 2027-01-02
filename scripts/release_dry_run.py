@@ -275,6 +275,24 @@ V24_CONTRACT = {
     "experiments/topology/lab/v24_link.py": ("nat_link.py",),
     "experiments/topology/lab/v24_panel.py": ("INVENTORY",),
 }
+V241_CONTRACT = {
+    **V24_CONTRACT,
+    **{key: tuple(value.replace("2.4.0", "2.4.1") for value in V24_CONTRACT[key])
+       for key in ("scripts/operator_next.py", "scripts/operator_mcp.py",
+                   "skills/solo-vps-setup/scripts/transport.py",
+                   "skills/solo-vps-setup/SKILL.md", "skills/solo-vps-operator/SKILL.md",
+                   "docs/command-reference.md", "docs/command-reference.ru.md", "docs/command-reference.zh.md",
+                   "docs/solo-vps.json", "docs/llms.txt")},
+    "releases/v2.4.1.md": ("server_role", "handoff", "solo-vps-setup", "solo-vps-operator"),
+    **{"docs/regional" + suffix + ".md": (*V24_CONTRACT["docs/regional" + suffix + ".md"],
+                                            "server_role", "--pilot-sha256", "solo-vps.handoff.v2")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/regional.py": (*V24_CONTRACT["scripts/regional.py"], "CHECK_SERVER_ROLE"),
+    "scripts/regional_handoff.py": (*V24_CONTRACT["scripts/regional_handoff.py"], "INVENTORIES_MATCH_WITH_PILOT"),
+    "experiments/topology/lab/v24_client.py": (*V24_CONTRACT["experiments/topology/lab/v24_client.py"],
+                                                 "v2.4.1", "--patch"),
+    "experiments/topology/lab/v24_panel.py": ("INVENTORY", "explicit dual role"),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
@@ -292,6 +310,7 @@ CONTRACTS = {
     "v2.2.0": V22_CONTRACT,
     "v2.3.0": V23_CONTRACT,
     "v2.4.0": V24_CONTRACT,
+    "v2.4.1": V241_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"
