@@ -56,6 +56,9 @@ def validate(c):
             need(all(match(UID, n[k]) for k in ("server", "destination")), "CHECK_BINDING")
         if role == "application":
             keys += " ip port login key key_sha256 transport"
+            if "server_role" in n:
+                keys += " server_role"
+                need(n["server_role"] in ("deployment", "both"), "CHECK_SERVER_ROLE")
             if n["transport"] == "nat":
                 keys += " relay"
                 relay = n["relay"]

@@ -6,6 +6,10 @@ Published versions are listed in [GitHub Releases](https://github.com/smisla-net
 
 ## [Unreleased]
 
+- **Русский** · Для сервера приложений с отдельными сборками Git можно явно закрепить роль Coolify `both`. Solo MCP запускает готовые образы по digest.
+- **English** · Pin the Coolify `both` role explicitly on application hosts with separate Git builds. Solo MCP runs digest-pinned images.
+- **简体中文** · 可为另有 Git 构建任务的应用主机显式锁定 Coolify 的 `both` 角色。Solo MCP 运行按摘要锁定的镜像。
+
 - **Русский** · При [передаче контроллера](docs/regional.ru.md) можно сверить один заранее зафиксированный пилотный сайт вместе с полной описью переноса.
 - **English** · [Controller handoff](docs/regional.md) can verify one previously recorded pilot site alongside the full migration inventory.
 - **简体中文** · [移交控制器](docs/regional.zh.md)时可在完整迁移清单之外核对一个预先记录的试点站点。

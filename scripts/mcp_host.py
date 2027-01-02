@@ -40,6 +40,11 @@ try {
             $w=$r['remote'];
             $s=App\Models\Server::where('team_id',$team->id)->where('uuid',$q['server'])->sole();
             $settings=$s->settings;
+            // Coolify may infer BOTH on unconfigured legacy servers. Require explicit agreement.
+            $role=array_key_exists('server_role',$w) ? $w['server_role'] : 'deployment';
+            if (!in_array($role,['deployment','both'],true)
+                || $settings->effectiveServerRole()->value !== $role
+                || ($role==='both' && $settings->getRawOriginal('server_role')!=='both')) exit(2);
             $file=$s->privateKey->getKeyLocation();
             $meta=lstat($file);
             if ($file !== '/var/www/html/storage/app/ssh/keys/ssh_key@'.$w['key']
@@ -58,7 +63,6 @@ try {
                 || $s->private_key_id === $local->private_key_id
                 || $settings->is_ssh_host_key_check_disabled || $settings->ssh_host_key_pending
                 || trim((string)$settings->ssh_host_key) !== $w['host_key']
-                || $settings->effectiveServerRole()->value !== 'deployment'
                 || !$s->isFunctional()) exit(2);
         }
     }

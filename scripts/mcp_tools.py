@@ -162,6 +162,9 @@ def snapshot(store, p=None):
     if p.get("catalog"):
         facts.update(node=p["node"], mode=p["mode"], backup_region=p["backup_region"],
                      backup_store=p["backup_store"], backup_verified=False)
+        node = p["cluster"]["nodes"][p["node"]]
+        if node["role"] == "application":
+            facts.update(server_role=node.get("server_role", "deployment"), source_build=False)
         need(p["mode"] == "poll" or not f["secret"], "CHECK_APPLICATION")
     if f["latest"]:
         need(match(UID, f["latest"]), "CHECK_JOB")
