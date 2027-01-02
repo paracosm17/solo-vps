@@ -192,6 +192,156 @@ class Handoff(TestCase):
         return check(self.catalog, self.before, self.after, self.plan, self.files,
                      restored if restored is not None else self.files)
 
+    def with_pilot(self):
+        from scripts.mcp_store import digest
+        from scripts.regional_handoff import PILOT_SCHEMA
+        self.catalog["policies"]["demo-site"] = dict(self.catalog["policies"]["test-bot"], mode="site", nodes=["east"])
+        key = "c"*64
+        self.prior = {k: self.after[k] for k in ("instance", "version", "local", "team", "time")}
+        row = dict(self.after["resources"]["e"*64], uuid="pilot001")
+        self.prior.update(resources={key: row}, servers=["server01", "server03"])
+        self.after["resources"][key] = dict(row)
+        self.plan.update(schema=PILOT_SCHEMA, pilot=dict(key=key, node="east", policy="demo-site", sha256=digest(self.prior)))
+        return key
+
+    def retained(self, **kw):
+        from scripts.mcp_store import digest, encode
+        from scripts.regional_handoff import check
+        self.plan.update(before=digest(self.before), after=digest(self.after), catalog=digest(self.catalog))
+        kw.setdefault("pilot", encode(self.prior))
+        kw.setdefault("pilot_sha256", digest(self.prior))
+        return check(self.catalog, self.before, self.after, self.plan, self.files, self.files, **kw)
+
+    def test_retained_site_requires_separate_initial_capture_and_exact_pin(self):
+        from scripts.mcp_store import digest, encode
+        from scripts.regional_handoff import SCHEMA
+        self.with_pilot()
+        self.plan["new_writes"] = True
+        result = self.retained()
+        self.assertEqual((result["authority"], result["next"], result["return_authorized"],
+                          result["route_change"]), ("NONE", "RECONCILE_WRITES", False, False))
+        self.assertEqual(result["plan_sha256"], digest(self.plan))
+        with self.assertRaisesRegex(Refused, "CHECK_PILOT_PIN"):
+            self.retained(pilot=encode(self.prior) + b" ")
+        with self.assertRaisesRegex(Refused, "CHECK_PILOT_PIN"):
+            self.retained(pilot_sha256="b"*64)
+        self.plan["pilot"]["sha256"] = "b"*64
+        with self.assertRaisesRegex(Refused, "CHECK_PILOT_PIN"):
+            self.retained()
+        with self.assertRaises(Refused):
+            self.verify()
+        del self.plan["pilot"]
+        self.plan.update(schema=SCHEMA)
+        with self.assertRaisesRegex(Refused, "RESOURCE_DRIFT"):
+            self.verify()
+
+    def test_retained_reject_even_with_recomputed_pins(self):
+        from scripts.mcp_store import digest
+        key = self.with_pilot()
+        for attr, value in (("team", False), ("local", "server09"), ("time", True),
+                            ("time", self.before["time"] + 1), ("version", "4.7.12"),
+                            ("instance", "f"*64), ("servers", self.after["servers"]),
+                            ("servers", ["server02", "server03"]), ("resources", self.after["resources"])):
+            with self.subTest(attr=attr), patch.dict(self.prior, {attr: value}):
+                with patch.dict(self.plan["pilot"], sha256=digest(self.prior)), self.assertRaises(Refused):
+                    self.retained()
+        for attr, value in (("server", "server02"), ("shape", "9"*64), ("network", "other"),
+                            ("destination", "target02"), ("uuid", "pilot002"), ("extra", True)):
+            with self.subTest(attr=attr), patch.dict(self.after["resources"][key], {attr: value}), self.assertRaises(Refused):
+                self.retained()
+        for mapping, changes in (
+            (self.plan["pilot"], dict(key="d"*64)), (self.plan["pilot"], dict(node="west")),
+            (self.plan["pilot"], dict(policy="test-bot")), (self.plan, dict(old_fenced=False)),
+            (self.before["resources"]["e"*64], dict(uuid="pilot001")),
+            (self.after["resources"]["e"*64], dict(uuid="pilot001")),
+            (self.before["resources"], {key: self.before["resources"]["e"*64]}),
+            (self.after["resources"], {"a"*64: self.after["resources"][key]}),
+            (self.plan["placements"], {key: self.plan["placements"]["e"*64]}),
+            (self.after, dict(servers=self.prior["servers"])),
+            (self.before, dict(local="server02", servers=["server02"]))):
+            with self.subTest(fields=list(changes)), patch.dict(mapping, changes), self.assertRaises(Refused):
+                self.retained()
+        with patch.dict(self.files, {key: "9"*64}), patch.dict(self.plan, files=digest(self.files)), self.assertRaises(Refused):
+            self.retained()
+        with patch("scripts.regional_handoff.now", return_value=self.after["time"]+901), self.assertRaisesRegex(Refused, "REFRESH_OBSERVATION"):
+            self.retained()
+        del self.after["resources"][key]
+        with self.assertRaisesRegex(Refused, "PILOT_DRIFT"):
+            self.retained()
+
+    def test_retained_cli_all_resources_and_retry_are_read_only(self):
+        import io
+        import tempfile
+        from contextlib import redirect_stdout
+        from pathlib import Path
+        from scripts.mcp_store import Store, digest, encode
+        from scripts.regional_handoff import PILOT_FILE
+
+        self.with_pilot()
+        for i in range(20):
+            k = f"{i:064x}"
+            self.files[k] = "d"*64
+            self.before["resources"][k] = dict(self.before["resources"]["e"*64], uuid=f"prior{i:03}")
+            self.after["resources"][k] = dict(self.after["resources"]["e"*64], uuid=f"moved{i:03}")
+            self.plan["placements"][k] = self.plan["placements"]["e"*64]
+        self.plan.update(before=digest(self.before), after=digest(self.after),
+                         catalog=digest(self.catalog), files=digest(self.files))
+
+        def cli(*args, status=0):
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = operator_mcp.main(["--state", d, "handoff", *args])
+            self.assertEqual(code, status, output.getvalue())
+            return json.loads(output.getvalue())
+
+        with tempfile.TemporaryDirectory() as d:
+            store = Store(Path(d))
+            with store.lock():
+                store.put("cluster.json", self.catalog)
+            with patch.object(mcp_host, "probe", return_value=self.prior) as probe:
+                pin = cli("pilot")["sha256"]
+                probe.assert_called_once_with("hub", {}, "inventory", dict(team=0), key(2))
+                self.assertEqual(pin, digest(self.prior))
+                self.assertEqual(store.read(PILOT_FILE), encode(self.prior))
+                self.assertEqual(cli("pilot", status=2)["reason_code"], "SNAPSHOT_EXISTS")
+                for args in (("before", "--pilot-sha256", pin), ("pilot", "--source", "west"), ("pilot", "--round", "x")):
+                    cli(*args, status=2)
+                with store.lock():
+                    for name, row in (("before", self.before), ("after", self.after), ("after-retry", self.after),
+                                      ("source-manifest", self.files), ("restore-manifest-retry", self.files),
+                                      ("preserve-retry", self.plan)):
+                        store.put(name+".json", row)
+                def contents():
+                    return {p.name: (p.stat().st_ino, p.read_bytes()) for p in Path(d).iterdir()}
+                saved = contents()
+                cli("verify", "--round", "retry", status=2)
+                cli("verify", "--pilot-sha256", pin, status=2)
+                res = cli("verify", "--round", "retry", "--pilot-sha256", pin)
+                self.assertEqual(res["reason_code"], "INVENTORIES_MATCH_WITH_PILOT")
+                self.assertEqual((res["count"], res["preserved"], res["after_total"]), (21, 1, 22))
+                self.assertEqual(res["pilot_sha256"], pin)
+                self.assertEqual(contents(), saved)
+                self.assertEqual(probe.call_count, 1)
+
+    def test_pilot_record_blocks_downgrade_even_when_v1_looks_complete(self):
+        import tempfile
+        from pathlib import Path
+        from scripts.mcp_store import Store
+        from scripts.regional_handoff import PILOT_FILE, action
+        self.assertEqual(self.verify()["reason_code"], "INVENTORIES_MATCH")
+        with tempfile.TemporaryDirectory() as d:
+            store = Store(Path(d))
+            with store.lock():
+                for name, row in (("cluster", self.catalog), ("before", self.before), ("after", self.after),
+                                  ("source-manifest", self.files), ("restore-manifest", self.files),
+                                  ("handoff", self.plan)):
+                    store.put(name+".json", row)
+                self.assertEqual(action(store, "verify")["reason_code"], "INVENTORIES_MATCH")
+                self.with_pilot()
+                store.put(PILOT_FILE, self.prior)
+                with self.assertRaisesRegex(Refused, "CHECK_PILOT_PIN"):
+                    action(store, "verify")
+
     def test_explicit_network_per_resource(self):
         from scripts.mcp_store import digest
         c = self.catalog

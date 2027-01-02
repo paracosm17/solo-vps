@@ -200,7 +200,7 @@ def cmd(store, args):
     if a == "handoff":
         from scripts import regional_handoff
         with store.lock():
-            return regional_handoff.action(store, args.stage, args.source, args.round)
+            return regional_handoff.action(store, args.stage, args.source, args.round, args.pilot_sha256)
     if a == "cluster":
         with store.lock(create=bool(args.file)):
             if args.file:
@@ -291,9 +291,10 @@ def main(argv=None, parser_class=argparse.ArgumentParser):
     for name in ("config", "serve", "secret"):
         sub.add_parser(name)
     handoff = sub.add_parser("handoff", allow_abbrev=False)
-    handoff.add_argument("stage", choices=("before", "after", "verify"))
+    handoff.add_argument("stage", choices=("pilot", "before", "after", "verify"))
     handoff.add_argument("--source")
     handoff.add_argument("--round")
+    handoff.add_argument("--pilot-sha256")
     cluster = sub.add_parser("cluster", allow_abbrev=False)
     cluster.add_argument("--file", type=Path)
     cluster.add_argument("--workload")
