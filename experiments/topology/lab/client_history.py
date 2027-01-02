@@ -38,7 +38,8 @@ def run(home, *argv, data=b"", timeout=180, status=0):
 
 
 def checkout(home, tag, pin, *, moved=False):
-    need(PIN.fullmatch(pin) and (re.fullmatch(r"v[12]\.\d\.0", tag) or tag == "v2.1.1"), "unverified pin")
+    need(PIN.fullmatch(pin) and (re.fullmatch(r"v[12]\.\d\.0", tag)
+                                or tag in {"v2.1.1", "v2.4.1"}), "unverified pin")
     tree = home / (tag + "-org" if moved else tag)
     upstream = archive.UPSTREAM if moved else archive.HISTORICAL
     run(home, "git", "init", "-q", tree)

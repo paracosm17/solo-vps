@@ -284,6 +284,7 @@ V241_CONTRACT = {
                    "docs/command-reference.md", "docs/command-reference.ru.md", "docs/command-reference.zh.md",
                    "docs/solo-vps.json", "docs/llms.txt")},
     "releases/v2.4.1.md": ("server_role", "handoff", "solo-vps-setup", "solo-vps-operator"),
+    "experiments/topology/lab/client_history.py": ("v2.4.1", "PIN.fullmatch"),
     **{"docs/regional" + suffix + ".md": (*V24_CONTRACT["docs/regional" + suffix + ".md"],
                                             "server_role", "--pilot-sha256", "solo-vps.handoff.v2")
        for suffix in ("", ".ru", ".zh")},
