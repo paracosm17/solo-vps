@@ -29,6 +29,20 @@ def sample():
 
 
 class Catalog(TestCase):
+    def test_explicit_coolify_role(self):
+        from scripts.mcp_store import digest
+        c = sample()
+        original = digest(c)
+        self.assertEqual(digest(regional.validate(c)), original)
+        for role in ("deployment", "both"):
+            with patch.dict(c["nodes"]["west"], server_role=role):
+                self.assertNotEqual(digest(regional.validate(c)), original)
+        for name, role in (("hub", "both"), ("edge", "deployment"), ("west", "build"),
+                           ("east", None), ("east", "BOTH"), ("west", True), ("west", [])):
+            with self.subTest(name=name, role=role), patch.dict(c["nodes"][name], server_role=role), self.assertRaises(Refused):
+                regional.validate(c)
+        self.assertEqual(digest(c), original)
+
     def test_denials(self):
         for path, value in [
                 ("nodes.east.host_key", key(2)), ("nodes.west.role", "ingress"),
@@ -107,8 +121,10 @@ class RegionalWorkflow(TestCase):
     sign = base.Workflow.sign
     do = base.Workflow.do
 
-    def install(self, mode="poll"):
+    def install(self, mode="poll", server_role=None):
         c = sample()
+        if server_role:
+            c["nodes"]["west"]["server_role"] = server_role
         c["policies"]["test-bot"]["mode"] = mode
         p = dict(base.PROFILE, **regional.selection(c, "test-bot", "hub"))
         if mode == "site":
@@ -128,6 +144,7 @@ class RegionalWorkflow(TestCase):
         self.assertEqual(card["binding"]["destination"], "target02")
         self.assertEqual(card["binding"]["server"], "server02")
         self.assertEqual(card["binding"]["backup_region"], "AA")
+        self.assertEqual(card["observation"]["server_role"], "deployment")
         self.assertNotIn("host_key", json.dumps(card))
         self.assertFalse(self.call("apply", operation=card["operation"], node="hub")["ok"])
         self.assertFalse(self.panel.calls)
@@ -157,6 +174,22 @@ class RegionalWorkflow(TestCase):
         with self.store.lock():
             self.store.put("cluster.json", c)
         self.assertEqual(self.call("apply", operation=op)["reason_code"], "CATALOG_CHANGED")
+        self.assertFalse(self.panel.calls)
+
+    def test_both_is_a_catalog_pin_and_never_a_build_request(self):
+        c = self.install("site", "both")
+        card = self.call("plan", node="west")
+        self.assertEqual(card["observation"]["server_role"], "both")
+        self.assertIs(card["observation"]["source_build"], False)
+        self.assertEqual(card["steps"], ["CREATE", "DEPLOY"])
+        self.sign(card["operation"])
+        with patch.object(mcp_host, "observe", side_effect=Refused("CHECK_HOST_PROBE")):
+            self.assertEqual(self.call("apply", operation=card["operation"])["reason_code"], "CHECK_HOST_PROBE")
+        self.assertFalse(self.panel.calls)
+        c["nodes"]["west"]["server_role"] = "deployment"
+        with self.store.lock():
+            self.store.put("cluster.json", c)
+        self.assertEqual(self.call("apply", operation=card["operation"])["reason_code"], "CATALOG_CHANGED")
         self.assertFalse(self.panel.calls)
 
     def test_refuse_overwrite(self):

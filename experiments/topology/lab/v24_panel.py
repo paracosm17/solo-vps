@@ -102,6 +102,29 @@ cut -d' ' -f1-2 /tmp/host.pub > /tmp/pub; mv /tmp/pub /tmp/host.pub""")
         need(reply.returncode == 0)
         data = json.loads(reply.stdout)
         need(data["version"] == "4.7.13" and data["uuid"] is None and data["control"] and data["create"])
+        def explicit(role):
+            return dict(q, regional=dict(q["regional"], remote=q["regional"]["remote"] | {"server_role":role}))
+        def set_role(role):
+            need(role in ("deployment", "both", "build", None))
+            code = BOOT + rb"""
+$s=App\Models\Server::where('name','east')->where('id','>',0)->sole();
+$role=json_decode('__ROLE__',true,flags:JSON_THROW_ON_ERROR);
+DB::table('server_settings')->where('server_id',$s->id)->update(['server_role'=>$role,'is_build_server'=>false]);
+if ($s->settings->getRawOriginal('server_role')!==$role) exit(3);
+"""
+            inside("php", data=code.replace(b"__ROLE__", json.dumps(role).encode()))
+        need(query(explicit("deployment")).returncode == 0)
+        need(query(explicit("both")).returncode != 0)
+        for role in ("both", "build", None):
+            set_role(role)
+            need(query(q).returncode != 0)
+            need(query(explicit("deployment")).returncode != 0)
+            need((query(explicit("both")).returncode == 0) == (role == "both"))
+            need(query(explicit(role if role != "both" else "build")).returncode != 0)
+        set_role("both")
+        q = explicit("both")
+        need(query(q).returncode == 0)
+        print("PASS explicit dual role, deployment compatibility, build and fallback refusals")
         for attr, value in (("port", 22), ("key_sha256","0"*64), ("key", "changed"), ("ip", "10.19.0.2"), ("host_key", "")):
             changed = dict(q, regional=dict(q["regional"], remote=q["regional"]["remote"] | {attr:value}))
             need(query(changed).returncode != 0)

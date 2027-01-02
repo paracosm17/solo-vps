@@ -12,7 +12,11 @@ Use a verified full Solo VPS v2.4.0 checkout on a trusted Linux computer. The de
 
 - One controller with Coolify 4.7.13 and local server 0. Restrict panel access, enable MCP and set SSH host key checking to `enforce`. Omit the controller from application policies to dedicate it to management, or explicitly allow a light workload.
 
-- On each application host prepare Docker, the deployment role in Coolify and a unique management SSH key. Use a private IPv4 address for direct, or prepare the nat link below first. Keep panel and peer credentials off application hosts. Verify host keys independently, validate the server in Coolify itself and check Docker, capacity limits and recovery.
+- On each application host prepare Docker, the deployment or explicitly selected both role in Coolify and a unique management SSH key. Use a private IPv4 address for direct, or prepare the nat link below first. Keep panel and peer credentials off application hosts. Verify host keys independently, validate the server in Coolify itself and check Docker, capacity limits and recovery.
+
+Solo MCP requires `deployment` by default. For an existing host that also builds other projects from Git, explicitly save `both` in Coolify and set `"server_role":"both"` on the `application` node in the catalog. Coolify may infer `both` from an unset field. That fallback and the `build` role fail verification.
+
+Finish open operations with the original version before changing the catalog. Create a separate profile and bind again. Check `observation.server_role` and `source_build=false` in the new plan before signing. Solo MCP runs a prepared image pinned by digest. Verify isolation, source trust and capacity separately for Git builds. Keep other builds out of the operation window. Dedicated worker registration keeps the `deployment` role.
 
 ## 2. Reach a server behind NAT
 

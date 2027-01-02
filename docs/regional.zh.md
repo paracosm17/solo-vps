@@ -12,7 +12,11 @@
 
 - 一个 controller 运行 Coolify 4.7.13，保留本机服务器 0。限制面板访问，启用 MCP 并将 SSH 主机密钥校验设为 `enforce`。将控制节点排除在应用策略之外可实现专用管理，也可显式允许轻量应用。
 
-- 每台 application 主机需准备 Docker、Coolify 的 deployment 角色和独立 SSH 管理密钥。direct 使用私有 IPv4，nat 先配置下述链路。应用节点不得持有面板或其他节点的管理凭据。独立核对主机密钥，在 Coolify 中验证连接，检查 Docker、容量限制和恢复。
+- 每台 application 主机需准备 Docker、Coolify 的 deployment 或显式指定的 both 角色和独立 SSH 管理密钥。direct 使用私有 IPv4，nat 先配置下述链路。应用节点不得持有面板或其他节点的管理凭据。独立核对主机密钥，在 Coolify 中验证连接，检查 Docker、容量限制和恢复。
+
+Solo MCP 默认要求 `deployment`。如果已有主机还负责从 Git 构建其他项目，请在 Coolify 中显式保存 `both`，并在目录的 `application` 节点对象中设置 `"server_role":"both"`。当字段为空时，Coolify 可能默认显示 `both`。此默认值和 `build` 角色均无法通过验证。
+
+更改目录前，请先用原版本完成未结束的操作。创建独立配置并重新绑定。签名前检查新计划中的 `observation.server_role` 和 `source_build=false`。Solo MCP 运行按摘要锁定的现成镜像。请另行检查 Git 构建的隔离、源代码可信度和容量。操作期间暂停其他构建。专用 worker 注册仍使用 `deployment` 角色。
 
 ## 2. 连接 NAT 后的节点
 
