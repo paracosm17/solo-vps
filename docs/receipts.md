@@ -4,7 +4,7 @@ A session closed during an update. You already have one status response on a tru
 
 ## Read one status
 
-Use the installed v2.4.0 controller or replace `solo-vps` below with `bin/solo-vps` in the verified source tree. Keep the file private. Supply only a supported status document. Do not send logs, application secrets, request files, signatures or a recovery archive.
+Use the installed v2.4.1 controller or replace `solo-vps` below with `bin/solo-vps` in the verified source tree. Keep the file private. Supply only a supported status document. Do not send logs, application secrets, request files, signatures or a recovery archive.
 
 ```bash
 solo-vps diagnose --brief --result - < status.json

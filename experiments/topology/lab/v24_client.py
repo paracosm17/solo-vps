@@ -1,4 +1,4 @@
-"""Exercise the 2.3.0 -> 2.4.0 -> 2.3.0 client transition without credentials or a VPS."""
+"""Exercise a 2.4 client upgrade and rollback without credentials or a VPS."""
 import argparse
 import json
 import os
@@ -76,7 +76,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--new", required=True)
     parser.add_argument("--published", action="store_true")
+    parser.add_argument("--patch", action="store_true", help="Exercise the 2.4.0 to 2.4.1 transition and return")
     args = parser.parse_args()
+    if args.patch:
+        PREVIOUS, BASE, RELEASE = RELEASE, "17579198c76a2b77c7531448129fa0404f7261ad", "v2.4.1"
     need(os.geteuid() == os.getuid() != 0 and not sys.flags.optimize and PIN.fullmatch(args.new),
          "unprivileged controller, assertions and full candidate pin required")
     os.umask(0o077)

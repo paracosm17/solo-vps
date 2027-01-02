@@ -6,7 +6,7 @@
 
 ## 1. 准备主机
 
-在可信 Linux 电脑上使用完整且已验证的 Solo VPS v2.4.0 源码。默认单机、[私有工作节点](workers.md)与 [TLS 链路](nat-link.md) 保留既有要求。区域配置连接已准备就绪的服务器。不要在现有主机上运行单机安装程序。
+在可信 Linux 电脑上使用完整且已验证的 Solo VPS v2.4.1 源码。默认单机、[私有工作节点](workers.md)与 [TLS 链路](nat-link.md) 保留既有要求。区域配置连接已准备就绪的服务器。不要在现有主机上运行单机安装程序。
 
 - 一个 ingress 负责公网域名和 TLS，不设置 Docker 目标。面板和 SSH 与公开站点路由分开。切换前验证 SNI、Host、证书以及陌生域名被拒绝。
 
@@ -16,7 +16,7 @@
 
 Solo MCP 默认要求 `deployment`。如果已有主机还负责从 Git 构建其他项目，请在 Coolify 中显式保存 `both`，并在目录的 `application` 节点对象中设置 `"server_role":"both"`。当字段为空时，Coolify 可能默认显示 `both`。此默认值和 `build` 角色均无法通过验证。
 
-更改目录前，请先用原版本完成未结束的操作。创建独立配置并重新绑定。签名前检查新计划中的 `observation.server_role` 和 `source_build=false`。Solo MCP 运行按摘要锁定的现成镜像。请另行检查 Git 构建的隔离、源代码可信度和容量。操作期间暂停其他构建。专用 worker 注册仍使用 `deployment` 角色。
+更改目录前，请先用原版本完成未结束的操作。创建独立配置并重新绑定。签名前检查新计划中的 `observation.server_role` 和 `source_build=false`。Solo MCP 运行按摘要锁定的现成镜像。请另行检查 Git 构建的隔离、源代码可信度和容量。操作期间暂停其他构建。专用 worker 注册仍使用 `deployment` 角色。在整个操作期间保持角色和主机设置不变，包括最后一次检查到向面板发送请求之间的时间。
 
 ## 2. 连接 NAT 后的节点
 

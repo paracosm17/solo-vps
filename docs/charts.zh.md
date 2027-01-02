@@ -1,8 +1,8 @@
 # 在 Coolify 中查看 CPU 与内存
 
-在新安装 Solo VPS v2.4.0 的主机上，打开 **Servers → 目标服务器 → Metrics**。配置 HTTPS 后，请等待几分钟，让 Sentinel 收集首批数据。默认每 10 秒采样一次，保留 7 天历史。对于未安装 Docker 的服务器，可以在 Coolify 首页添加一张[独立的图表卡片](#sensor)。
+在新安装 Solo VPS v2.4.1 的主机上，打开 **Servers → 目标服务器 → Metrics**。配置 HTTPS 后，请等待几分钟，让 Sentinel 收集首批数据。默认每 10 秒采样一次，保留 7 天历史。对于未安装 Docker 的服务器，可以在 Coolify 首页添加一张[独立的图表卡片](#sensor)。
 
-[公网测试 VPS](https://github.com/smisla-net/solo-vps/blob/v2.4.0/reviews/v2.2-provider.zh.md) 运行 39 小时后，较早的 923 对数据间隔约为一分钟，近期的 8,729 对数据间隔约为 10 秒。导出文件保留实际数据点。如需分析短时 CPU 或内存峰值，请在时间间隔增大前保存近期数据。
+[公网测试 VPS](https://github.com/smisla-net/solo-vps/blob/v2.4.1/reviews/v2.2-provider.zh.md) 运行 39 小时后，较早的 923 对数据间隔约为一分钟，近期的 8,729 对数据间隔约为 10 秒。导出文件保留实际数据点。如需分析短时 CPU 或内存峰值，请在时间间隔增大前保存近期数据。
 
 | 想检查的内容 | 查看位置 |
 | --- | --- |
@@ -34,7 +34,7 @@ sudo bin/solo-vps charts local
 
 ### 1. 在所有者的工作站上配对
 
-在 Linux 上使用已验证的 v2.4.0 源码，将 `edge` 换成节点短名，将 `charts.example.org` 换成自己的域名。每一对都要在 Git 目录之外创建新目录。
+在 Linux 上使用已验证的 v2.4.1 源码，将 `edge` 换成节点短名，将 `charts.example.org` 换成自己的域名。每一对都要在 Git 目录之外创建新目录。
 
 ```bash
 umask 077

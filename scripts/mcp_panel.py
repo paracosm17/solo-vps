@@ -109,7 +109,7 @@ class Panel:
         self.seq = 0
         self.tools = {}
         result = self.rpc("initialize", dict(protocolVersion=PROTOCOLS[0], capabilities={},
-                                             clientInfo=dict(name="solo-vps", version="2.4.0")))
+                                             clientInfo=dict(name="solo-vps", version="2.4.1")))
         need(result["serverInfo"]["name"] == "Coolify" and result["protocolVersion"] in PROTOCOLS[:3]
              and "tools" in result["capabilities"], "CHECK_PROTOCOL")
         self.headers["MCP-Protocol-Version"] = result["protocolVersion"]

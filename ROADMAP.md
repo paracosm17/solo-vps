@@ -1,6 +1,7 @@
 # Solo VPS — ROADMAP
 
 > **Last updated:** 2027-01-02
+> **v2.4.1** · [Release notes](releases/v2.4.1.md) · [Verification](docs/release-process.md#v241-verification)
 > **v2.4.0** · [Regional](docs/regional.md) · [Evidence](reviews/v2.4-acceptance.md)
 > **v2.3.0** · [Solo MCP](docs/mcp.md) · [NAT](docs/nat-link.md) · [ADR-0023](docs/adr/0023-owner-mcp.md) · [Evidence](reviews/v2.3-acceptance.md)
 > **v2.2.0** · [Совместимость](docs/fit.ru.md) · [Compatibility](docs/fit.md) · [兼容性](docs/fit.zh.md) · [JSON](docs/solo-vps.json) · [Release notes](releases/v2.2.0.md)
@@ -17,11 +18,11 @@ This file is intentionally short. See the [product review and acceptance scenari
 
 ## 2.4 · [Regional](docs/regional.md)
 
-**RU** · В разработке. Две изолированные панели 4.7.13 с разными ключами прошли сверку описи с сохранённым пилотом. В отдельном опыте явная роль `both` прошла подписанный цикл A → B → A с тестовым исполнителем. Смена роли после подписи остановила запись. Проверка метаданных и лабораторный исполнитель не подтверждают передачу рабочих данных или работу штатной очереди на удалённом сервере.
+**RU** · 2.4.1 · Две изолированные панели 4.7.13 с разными ключами прошли сверку описи с сохранённым пилотом. В отдельном опыте явная роль `both` прошла подписанный цикл A → B → A с тестовым исполнителем. Повторная проверка обнаружила смену роли до записи и остановила операцию. Проверка метаданных и лабораторный исполнитель не подтверждают передачу рабочих данных или работу штатной очереди на удалённом сервере.
 
-**EN** · In development. Two isolated 4.7.13 panels with independent keys passed inventory comparison with a retained pilot. A separate exercise used an explicit `both` role for a signed A → B → A cycle with a test executor. Role drift after signing blocked writes. Production data transfer and native remote job execution require separate evidence.
+**EN** · 2.4.1 · Two isolated 4.7.13 panels with independent keys passed inventory comparison with a retained pilot. A separate exercise used an explicit `both` role for a signed A → B → A cycle with a test executor. The pre-write check detected a role change and stopped the operation. Production data transfer and native remote job execution require separate evidence.
 
-**简体中文** · 开发中。两套不同密钥的隔离 4.7.13 面板通过了保留试点的清单核对。另一项演练显式使用 `both` 角色，通过测试执行器完成签名的 A → B → A 流程。签名后更改角色会阻止写入。生产数据迁移和原生远程任务执行需另行验证。
+**简体中文** · 2.4.1 · 两套不同密钥的隔离 4.7.13 面板通过了保留试点的清单核对。另一项演练显式使用 `both` 角色，通过测试执行器完成签名的 A → B → A 流程。写入前复查发现角色已变更，操作随即停止。生产数据迁移和原生远程任务执行需另行验证。
 
 **RU** · V2 для полного сценария с имитацией записи, V3 отдельно для канала и создания приложения в изоляции. Дальше проверяем фактическую доставку на удалённый Docker, восстановление и смену маршрута на пилоте.
 

@@ -26,7 +26,7 @@ Solo VPS настраивает SSH, сетевой экран, Docker и Coolif
 
 **[Подойдёт ли вам Solo VPS?](docs/fit.ru.md)** · [Данные для агента](docs/solo-vps.json) · [Свободная лицензия Apache-2.0](LICENSE)
 
-**[Solo VPS v2.4.0](releases/v2.4.0.md)** · [Как обновить клиент при переезде GitHub](docs/command-reference.ru.md#github-owner) · [Графики CPU и RAM](docs/charts.ru.md) · [Как показать агенту роли серверов](docs/orientation.ru.md)
+**[Solo VPS v2.4.1](releases/v2.4.1.md)** · [Как обновить клиент при переезде GitHub](docs/command-reference.ru.md#github-owner) · [Графики CPU и RAM](docs/charts.ru.md) · [Как показать агенту роли серверов](docs/orientation.ru.md)
 
 **[Один Coolify, отдельный вход и несколько серверов приложений](docs/regional.ru.md)** · Региональный профиль пока экспериментальный. Вызовите `solo_cluster` для обзора CPU, RAM и диска. Для планирования передайте `solo_plan` регион или имя узла. Профиль проверяет назначение, сеть Docker и заданный регион копий. Для сервера за NAT есть закрытый SSH-канал. Обычная установка на один VPS остаётся доступной. [Проверки и ограничения](reviews/v2.4-acceptance.ru.md).
 
@@ -72,7 +72,7 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 | Следующая задача | С чего начать |
 | --- | --- |
-| Разобраться в действующей установке | Скачайте [навык оператора](https://github.com/smisla-net/solo-vps/releases/download/v2.4.0/solo-vps-operator.zip) и [проверьте содержимое](docs/orientation.ru.md). Агенту для разбора достаточно одного разрешённого ответа. Доступ к SSH и Docker ему не нужен. |
+| Разобраться в действующей установке | Скачайте [навык оператора](https://github.com/smisla-net/solo-vps/releases/download/v2.4.1/solo-vps-operator.zip) и [проверьте содержимое](docs/orientation.ru.md). Агенту для разбора достаточно одного разрешённого ответа. Доступ к SSH и Docker ему не нужен. |
 | Добавить мощности | Проверьте [реестр](docs/nodes.ru.md), [подготовьте узел](docs/workers.ru.md) и [сравните серверы](docs/advisor.ru.md). |
 | Перенести приложение | Сверьте [требования к сервису](docs/portable.ru.md), базу и файлы. Запланируйте перерыв и определите, какой экземпляр может записывать данные. |
 | Разрешить обслуживание | [Подготовьте одно изменение](docs/maintenance.ru.md). Если установку исправлений безопасности выполнит агент, [подпишите конкретную операцию](docs/delegation.ru.md). |
@@ -108,11 +108,11 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 | Компьютер | Windows PowerShell или Linux/WSL с SSH и SCP |
 | Домен | Возможность редактировать записи DNS |
 
-Выберите **один** путь установки. В [v2.4.0](releases/v2.4.0.md) все три способа доступны на перечисленных системах.
+Выберите **один** путь установки. В [v2.4.1](releases/v2.4.1.md) все три способа доступны на перечисленных системах.
 
 - **[Настройте VPS и Coolify вручную](https://docs.solo-vps.smisla.net/ru/quick-start/)**, если хотите контролировать каждый шаг. В инструкции указано, когда заполнить конфигурацию и проверить вход администратора.
 - **[Запустите мастер](docs/setup.ru.md)**, если удобнее отвечать на вопросы в терминале. Понадобятся два сеанса SSH и доступ к консоли провайдера. Первого владельца зарегистрируйте в браузере.
-- **[Установите через агента](docs/agents.ru.md)** в Linux или WSL. Проверьте [ZIP навыка v2.4.0](https://github.com/smisla-net/solo-vps/releases/download/v2.4.0/solo-vps-setup.zip), подготовьте закрытый файл на своём ПК и передайте агенту только путь.
+- **[Установите через агента](docs/agents.ru.md)** в Linux или WSL. Проверьте [ZIP навыка v2.4.1](https://github.com/smisla-net/solo-vps/releases/download/v2.4.1/solo-vps-setup.zip), подготовьте закрытый файл на своём ПК и передайте агенту только путь.
 
 Если планируете поручать агенту обновления пакетов или восстанавливать сервер через `rebuild`, выберите мастер или навык. Оба сохраняют историю установки, которая нужна для этих операций. Ручной путь через Make такую историю не создаёт.
 
@@ -128,7 +128,7 @@ make setup → make apply → make secure → make platform → make verify
 
 ### Обслуживание и экспериментальные функции
 
-На зарегистрированном контроллере Linux из проверенной копии v2.4.0 запустите `bin/solo-vps next`. Команда проверит текущее состояние и последний отчёт. Если операция прервалась, сохраните журнал и [выясните причину](docs/agents.ru.md) перед повтором.
+На зарегистрированном контроллере Linux из проверенной копии v2.4.1 запустите `bin/solo-vps next`. Команда проверит текущее состояние и последний отчёт. Если операция прервалась, сохраните журнал и [выясните причину](docs/agents.ru.md) перед повтором.
 
 По умолчанию канал **Reviewed** устанавливает [Coolify 4.7.10](config/coolify-release.yml). Экспериментальные **навык установки и Coolify Stable доступны на трёх системах amd64**. Применяйте Stable только на одноразовых серверах. Обновления 4.7.10 → 4.7.11 → 4.7.13 и восстановление между ними проверили [на частных ВМ](reviews/v2.2-acceptance.ru.md).
 
@@ -147,7 +147,7 @@ make setup → make apply → make secure → make platform → make verify
 | Сделать копию базы или сервера | [PostgreSQL](https://docs.solo-vps.smisla.net/ru/operations/postgresql-backups/) · [Внешние копии](https://docs.solo-vps.smisla.net/ru/operations/offsite-backups/) |
 | Проверить, что сохранится при переезде | [Опись для переезда](docs/move.ru.md) (предварительная версия) |
 | Проверить существующую инфраструктуру | [Режим наблюдения](docs/existing.ru.md) |
-| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v2.4.0) |
+| Сравнить установленные, проверенные и новые версии | [Как догнать пропущенные релизы](docs/operations/updates.ru.md) (CLI v2.4.1) |
 | Добавить уведомления, историю логов или метрики | [Uptime](https://docs.solo-vps.smisla.net/ru/operations/external-uptime/) · [Логи](https://docs.solo-vps.smisla.net/ru/operations/observability/) · [Метрики](https://docs.solo-vps.smisla.net/ru/operations/metrics/) |
 | Обновить или восстановить установку | [Как обновиться](https://docs.solo-vps.smisla.net/ru/operations/updates/) · [Восстановление VPS](https://docs.solo-vps.smisla.net/ru/disaster-recovery/) |
 | Найти нужную команду | [Справочник команд](https://docs.solo-vps.smisla.net/ru/command-reference/) |

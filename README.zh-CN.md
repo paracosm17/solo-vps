@@ -26,7 +26,7 @@ Solo VPS 在你的服务器上配置 SSH、防火墙、Docker 和 Coolify。你�
 
 **[Solo VPS 适合你吗？](docs/fit.zh.md)** · [智能体可读数据](docs/solo-vps.json) · [Apache-2.0 许可证](LICENSE)
 
-**[Solo VPS v2.4.0](releases/v2.4.0.md)** · [迁移 GitHub 仓库时更新客户端](docs/command-reference.zh.md#github-owner) · [CPU 和内存图表](docs/charts.zh.md) · [让智能体了解各台服务器的职责](docs/orientation.zh.md)
+**[Solo VPS v2.4.1](releases/v2.4.1.md)** · [迁移 GitHub 仓库时更新客户端](docs/command-reference.zh.md#github-owner) · [CPU 和内存图表](docs/charts.zh.md) · [让智能体了解各台服务器的职责](docs/orientation.zh.md)
 
 **[一个 Coolify 控制面板、独立入口与多台应用服务器](docs/regional.zh.md)** · 区域部署目前为实验功能。调用 `solo_cluster` 查看 CPU、内存和磁盘情况。向 `solo_plan` 指定区域或节点。配置会检查部署目标、Docker 网络和声明的备份区域。通过专用 SSH 通道可连接 NAT 后的服务器。默认仍为单机部署。 [验证范围与限制](reviews/v2.4-acceptance.zh.md).
 
@@ -72,7 +72,7 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 
 | 下一步 | 从这里开始 |
 | --- | --- |
-| 了解现有环境 | 下载[运维技能](https://github.com/smisla-net/solo-vps/releases/download/v2.4.0/solo-vps-operator.zip)，[核对内容](docs/orientation.zh.md)。代理只需一份获准查看的结果，无需 SSH 或 Docker 访问权限。 |
+| 了解现有环境 | 下载[运维技能](https://github.com/smisla-net/solo-vps/releases/download/v2.4.1/solo-vps-operator.zip)，[核对内容](docs/orientation.zh.md)。代理只需一份获准查看的结果，无需 SSH 或 Docker 访问权限。 |
 | 增加容量 | 查看[节点清单](docs/nodes.zh.md)、[准备工作节点](docs/workers.zh.md)并[比较主机](docs/advisor.zh.md)。 |
 | 迁移应用 | 核对[服务要求](docs/portable.zh.md)、数据库、文件和唯一写入者，预留停机时间。 |
 | 授权维护 | [规划单项变更](docs/maintenance.zh.md)。若由代理安装安全更新，请为[具体事务签名](docs/delegation.zh.md)。 |
@@ -102,11 +102,11 @@ bin/solo-vps nodes demo | bin/solo-vps agent --result -
 | 工作站 | 支持 SSH 和 SCP 的 Windows PowerShell 或 Linux/WSL |
 | 域名 | 可修改 DNS 记录 |
 
-请只选择**一种**安装方式。[v2.4.0](releases/v2.4.0.md) 在以上三个系统上都支持这三种方式。
+请只选择**一种**安装方式。[v2.4.1](releases/v2.4.1.md) 在以上三个系统上都支持这三种方式。
 
 - **[手动配置 VPS 和 Coolify](https://docs.solo-vps.smisla.net/zh/quick-start/)**。逐条执行命令，按步骤完成配置并验证管理员登录。
 - **[使用安装向导](docs/setup.zh.md)**。按提示在两个 SSH 会话中操作。保持服务商控制台可用，在浏览器中注册首个所有者账户。
-- **[使用智能体安装](docs/agents.zh.md)**。在 Linux 或 WSL 工作站上验证 [v2.4.0 技能 ZIP](https://github.com/smisla-net/solo-vps/releases/download/v2.4.0/solo-vps-setup.zip)，准备私有配置文件，只向智能体提供路径。
+- **[使用智能体安装](docs/agents.zh.md)**。在 Linux 或 WSL 工作站上验证 [v2.4.1 技能 ZIP](https://github.com/smisla-net/solo-vps/releases/download/v2.4.1/solo-vps-setup.zip)，准备私有配置文件，只向智能体提供路径。
 
 若计划让智能体更新软件包或使用 `rebuild` 恢复服务器，请选择安装向导或安装技能。两者都会保存这些操作所需的向导记录。手动执行 Make 命令不会生成此记录。
 
@@ -120,7 +120,7 @@ make setup → make apply → make secure → make platform → make verify
 
 ### 维护与实验性功能
 
-在已注册的 Linux 控制端上，进入已验证的 v2.4.0 源码目录，运行 `bin/solo-vps next` 查看当前状态和上次报告。若操作中断，请保留操作日志，先[检查原因](docs/agents.zh.md)再重试。
+在已注册的 Linux 控制端上，进入已验证的 v2.4.1 源码目录，运行 `bin/solo-vps next` 查看当前状态和上次报告。若操作中断，请保留操作日志，先[检查原因](docs/agents.zh.md)再重试。
 
 默认 **Reviewed** 通道安装 [Coolify 4.7.10](config/coolify-release.yml)。实验性的**智能体安装技能和 Coolify Stable 通道适用于三种 amd64 系统**。Stable 仅用于可随时重建的测试主机。[私有虚拟机测试](reviews/v2.2-acceptance.zh.md)覆盖了 4.7.10 → 4.7.11 → 4.7.13 两次升级及中间的恢复流程。
 
@@ -137,7 +137,7 @@ make setup → make apply → make secure → make platform → make verify
 | 备份数据库或服务器 | [PostgreSQL](https://docs.solo-vps.smisla.net/zh/operations/postgresql-backups/) · [异地备份](https://docs.solo-vps.smisla.net/zh/operations/offsite-backups/) |
 | 确认迁移后能保留哪些数据 | [离线迁移清单](docs/move.zh.md)（预览） |
 | 检查现有基础设施 | [观察现有主机](docs/existing.zh.md) |
-| 比较当前版本、已审核版本和上游版本 | [跨版本更新](docs/operations/updates.zh.md)（v2.4.0 CLI） |
+| 比较当前版本、已审核版本和上游版本 | [跨版本更新](docs/operations/updates.zh.md)（v2.4.1 CLI） |
 | 设置告警、历史日志或主机指标 | [可用性](https://docs.solo-vps.smisla.net/zh/operations/external-uptime/) · [日志](https://docs.solo-vps.smisla.net/zh/operations/observability/) · [指标](https://docs.solo-vps.smisla.net/zh/operations/metrics/) |
 | 更新或恢复已有安装 | [更新步骤](https://docs.solo-vps.smisla.net/zh/operations/updates/) · [原主机丢失后的恢复](https://docs.solo-vps.smisla.net/zh/disaster-recovery/) |
 | 查找命令 | [命令参考](https://docs.solo-vps.smisla.net/zh/command-reference/) |

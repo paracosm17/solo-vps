@@ -2,7 +2,7 @@
 
 **[One Coolify panel, separate ingress and multiple application servers](regional.md)** · Call `solo_cluster` for CPU, RAM and disk readings. Give `solo_plan` a region or node. The profile checks the destination, Docker network and declared backup region. A private SSH link reaches servers behind NAT. A single VPS remains the default.
 
-Ask your agent to check what the bot needs and show a plan for a single instance if it uses long polling. Start with a verified full Solo VPS v2.4.0 checkout on Linux or WSL, system Python 3.12+ and a client that can launch a local MCP server over stdio.
+Ask your agent to check what the bot needs and show a plan for a single instance if it uses long polling. Start with a verified full Solo VPS v2.4.1 checkout on Linux or WSL, system Python 3.12+ and a client that can launch a local MCP server over stdio.
 
 ```bash
 bin/solo-vps mcp start --goal poll
