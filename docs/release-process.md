@@ -14,6 +14,7 @@ v1.0.0           first stable supported baseline
 v2.0.0           operator interface and qualified deployment profiles
 v2.1.0           CPU and RAM history on new hosts, optional independent sensor and verified archives
 v2.1.1           verified GitHub repository ownership change for the client and setup skill
+v2.4.0           regional placement, control link and controller inventory comparison
 v2.3.0           local Solo MCP, scoped provider checks and private application transport
 v2.2.0           three amd64 operating systems, matched recovery and reproducible host measurements
 ```
@@ -57,6 +58,12 @@ printf '%s\n' "$OUT"
 ```
 
 Check the tracked skill files, `LICENSE`, `LICENSES/Apache-2.0.txt`, `LICENSES/Solo-VPS-grant.md` and `RELEASE.txt` against that commit. The site also includes `docs-ui/COSS-LICENSE`. Compare the complete download with the archive used for the checksum. When installing a compact client, keep the corresponding source notices.
+
+## v2.4.0 verification
+
+- **RU** · Проверьте обновление клиента 2.3 → 2.4 → 2.3, разделение сетей, просрочку подписи, смену региона, прекращение и восстановление связи. Перед переносом отдельно подтвердите восстановление данных и единственного писателя. [Условия](regional.md).
+- **EN** · Check the 2.3 → 2.4 → 2.3 client path, network isolation, expiry, regional policy, link interruption and recovery. Confirm data restoration and writer exclusivity independently before a move. [Conditions](regional.md).
+- **简体中文** · 验证 2.3 → 2.4 → 2.3 客户端升级回退、网络隔离、签名过期、区域策略、断线与恢复。迁移前单独确认数据恢复及唯一写入方。[条件](regional.md)。
 
 ## v2.3.0 verification
 

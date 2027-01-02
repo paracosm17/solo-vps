@@ -246,7 +246,7 @@ validation:
     anchors: warn
 
 extra:
-  version: v2.3.0
+  version: v2.4.0
   icons:
     index: BookOpen
     quick-start: Rocket
@@ -342,6 +342,7 @@ nav:
       - Commands: command-reference.md
       - AI agents: agents.md
       - Solo MCP: mcp.md
+      - Regional deployment: regional.md
       - Private NAT link: nat-link.md
       - Existing infrastructure: existing.md
       - Server inventory: nodes.md

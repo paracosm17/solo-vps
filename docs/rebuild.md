@@ -6,7 +6,7 @@ The rebuild profile excludes the separate [sensor](charts.md#sensor) project. To
 
 ## Check the scope first
 
-The installed launcher reports `FULL_SOURCE`. Use the full **v2.3.0** checkout on a trusted Linux controller and a separate root-owned copy at `/root/solo-rebuild` on each host. Use `umask 077` before checkout. The controller needs Python, OpenSSH, age and PyYAML available to `/usr/bin/python3 -I` (package `python3-yaml`). Both hosts need the same reviewed images, Docker Compose, PyYAML and a guided Ubuntu 26.04, Ubuntu 24.04 or Debian 13 on amd64 installation with `ops` and guest SSH port 22. Install `age` on the source.
+The installed launcher reports `FULL_SOURCE`. Use the full **v2.4.0** checkout on a trusted Linux controller and a separate root-owned copy at `/root/solo-rebuild` on each host. Use `umask 077` before checkout. The controller needs Python, OpenSSH, age and PyYAML available to `/usr/bin/python3 -I` (package `python3-yaml`). Both hosts need the same reviewed images, Docker Compose, PyYAML and a guided Ubuntu 26.04, Ubuntu 24.04 or Debian 13 on amd64 installation with `ops` and guest SSH port 22. Install `age` on the source.
 
 Match the distribution, release and architecture on the source and replacement. Legacy `solo-vps.rebuild.generation.v1` generations mean Ubuntu 24.04 amd64. A `solo-vps.rebuild.generation.v2` generation includes `source.system`. Do not edit the generation format or the `solo-vps.rebuild.v1` input schema. The controller rejects an OS mismatch before isolation. Complete maintenance and check final receipts before starting.
 
@@ -68,7 +68,7 @@ bin/solo-vps rebuild inspect "${copy_args[@]}" --json
 
 ## 3. Isolate an empty replacement
 
-**A specially prepared empty host is an external prerequisite.** The normal [setup walkthrough](setup.md) asks you to register an owner. That path produces an occupied panel. Stop before registration. Never delete accounts, edit setup records or expose an unclaimed panel to satisfy a check. This release provides no automatic preparation of an ownerless replacement. The tested procedure is the [isolated KVM rehearsal](https://github.com/smisla-net/solo-vps/blob/v2.3.0/experiments/topology/lab/REBUILD.md).
+**A specially prepared empty host is an external prerequisite.** The normal [setup walkthrough](setup.md) asks you to register an owner. That path produces an occupied panel. Stop before registration. Never delete accounts, edit setup records or expose an unclaimed panel to satisfy a check. This release provides no automatic preparation of an ownerless replacement. The tested procedure is the [isolated KVM rehearsal](https://github.com/smisla-net/solo-vps/blob/v2.4.0/experiments/topology/lab/REBUILD.md).
 
 Before platform setup, isolate the replacement at the provider or lab boundary. Keep independent console access and a second verified SSH session with sudo. The replacement needs its own machine ID, host and administrator keys, panel SSH key, and guided Solo VPS registration with the platform step complete and a successful verification. The ordinary host checks require the registered public IPv4 address on a local interface. The panel must have zero users, projects, deployments and services. Use the same panel name, private resolution to this machine, an independent TLS key, the pinned proxy and a certificate chain trusted by the host and every new Sentinel. Do not move public traffic. Supply the same platform images and preload the exact application and PostgreSQL images. Set `TARGET` to the separate workspace from step 1.
 

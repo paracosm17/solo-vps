@@ -255,6 +255,26 @@ V23_CONTRACT = {
     "experiments/topology/lab/v23_client.py": ("v2.2.0", "v2.3.0", "SIMULATED_IDENTITY", "PUBLISHED_FETCH"),
     "experiments/topology/lab/v23_link.py": ("TLS_VERIFIED",),
 }
+V24_CONTRACT = {
+    **V23_CONTRACT,
+    **{key: tuple(value.replace("2.3.0", "2.4.0") for value in V23_CONTRACT[key])
+       for key in ("scripts/operator_next.py", "scripts/operator_mcp.py",
+                   "skills/solo-vps-setup/scripts/transport.py",
+                   "skills/solo-vps-setup/SKILL.md", "skills/solo-vps-operator/SKILL.md",
+                   "docs/command-reference.md", "docs/command-reference.ru.md", "docs/command-reference.zh.md",
+                   "docs/solo-vps.json", "docs/llms.txt")},
+    "releases/v2.4.0.md": ("solo_cluster", "handoff", "nat-link", "solo-vps-setup", "solo-vps-operator"),
+    **{"docs/regional" + suffix + ".md": ("solo_cluster", "handoff", "PermitListen", "destination")
+       for suffix in ("", ".ru", ".zh")},
+    **{"reviews/v2.4-acceptance" + suffix + ".md": ("V2", "V3", "4.7.13", "NAT")
+       for suffix in ("", ".ru", ".zh")},
+    "scripts/regional.py": ("solo-vps.regional.v1", "BLOCK_BACKUP_REGION"),
+    "scripts/regional_handoff.py": ("FENCE_OLD_WRITER", "NETWORK_DRIFT"),
+    "tests/test_regional.py": ("test_explicit_network_per_resource", "test_remote_roundtrip"),
+    "experiments/topology/lab/v24_client.py": ("v2.3.0", "v2.4.0", "SIMULATED_IDENTITY", "PUBLISHED_FETCH"),
+    "experiments/topology/lab/v24_link.py": ("nat_link.py",),
+    "experiments/topology/lab/v24_panel.py": ("INVENTORY",),
+}
 CONTRACTS = {
     "v1.0.0": V1_CONTRACT,
     "v1.1.0": V11_CONTRACT,
@@ -271,6 +291,7 @@ CONTRACTS = {
     "v2.1.1": V211_CONTRACT,
     "v2.2.0": V22_CONTRACT,
     "v2.3.0": V23_CONTRACT,
+    "v2.4.0": V24_CONTRACT,
 }
 VERSION_RE = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 CHANGELOG_RELEASE_RE_TEMPLATE = r"(?m)^## \[{version}\] - \d{{4}}-\d{{2}}-\d{{2}}\s*$"

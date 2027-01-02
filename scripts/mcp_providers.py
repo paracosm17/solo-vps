@@ -27,7 +27,7 @@ def validate(config):
 
 def verify(store, config):
     provider = validate(config)["provider"]
-    headers = {"Accept": "application/json", "User-Agent": "solo-vps/2.3.0"}
+    headers = {"Accept": "application/json", "User-Agent": "solo-vps/2.4.0"}
     secret = provider+".token"
     if store.exists(secret):
         token = store.read(secret).decode("ascii").strip()

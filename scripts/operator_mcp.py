@@ -7,9 +7,9 @@ from pathlib import Path
 import sys
 import warnings
 
-from scripts import mcp_tools as tools
+from scripts import mcp_tools as tools, regional
 from scripts.mcp_panel import Panel, PROTOCOLS, endpoint
-from scripts.mcp_store import UID, Refused, Store, decode, encode, match, need, public
+from scripts.mcp_store import UID, Refused, Store, decode, digest, encode, match, need, public
 
 DEFAULT = Path.home() / ".local/share/solo-vps/mcp"
 LIMIT = 65536
@@ -56,7 +56,7 @@ class Protocol:
             self.stage = "initializing"
             result = dict(protocolVersion=version if version in PROTOCOLS else PROTOCOLS[0],
                           capabilities=dict(tools={"listChanged": False}),
-                          serverInfo=dict(name="solo-vps", version="2.3.0"), instructions=INFO)
+                          serverInfo=dict(name="solo-vps", version="2.4.0"), instructions=INFO)
         elif method == "ping":
             result = {}
         elif self.stage != "ready":
@@ -109,28 +109,47 @@ def bind(store, args):
     need(not store.exists("profile.json"), "PROFILE_EXISTS")
     panel = Panel(store)
     project = select(panel.overview["projects"], args.project, "CHOOSE_PROJECT")
+    c = store.get("cluster.json")
+    extra = {}
+    if c:
+        name = regional.choose(c, args.name, args.region, args.node)
+        extra = regional.selection(c, args.name, name)
+        need(args.ssh == extra["ssh"] and args.server in (None, extra["server"])
+             and args.destination in (None, extra["destination"]), "CHECK_BINDING")
+        args.server, args.destination = extra["server"], extra["destination"]
+        if extra["mode"] == "site":
+            need(not args.variable, "CHECK_MODE")
+    else:
+        need(not getattr(args, "node", None), "BIND_CLUSTER")
     server = select(panel.overview["servers"], args.server, "CHOOSE_SERVER")
     envs = panel.call("get_project", uuid=project)["environments"]
     environment = select(envs, args.environment, "CHOOSE_ENVIRONMENT")
     destination = args.destination
     if not destination:
         destination = select(panel.call("list_destinations", server_uuid=server), None, "CHOOSE_DESTINATION")
-    p = tools.validate(dict(project=project, server=server, destination=destination, environment=environment,
+    p = dict(project=project, server=server, destination=destination, environment=environment,
                             region=args.region, regions=[args.region], role="application", mode="poll",
-                            name=args.name, image=args.image, ssh=args.ssh, variable=args.variable,
-                            exclusive=args.exclusive, triggers=1, migration=False))
+                            name=args.name, image=args.image, ssh=args.ssh, variable=args.variable or ("" if extra.get("mode") == "site" else "BOT_TOKEN"),
+                            exclusive=args.exclusive, triggers=1, migration=False)
+    p.update(extra)
+    tools.validate(p)
     if args.ssh_config:
         config = args.ssh_config.resolve(strict=True)
         p.update(ssh_config=str(config), ssh_config_sha256=hashlib.sha256(config.read_bytes()).hexdigest())
+    if c:
+        config = {k: v for k, v in panel.panel.items() if k.startswith("ssh_")}
+        need(not args.ssh_config or all(p.get(k) == config.get(k) for k in ("ssh_config", "ssh_config_sha256")),
+             "CHECK_SSH_PIN")
+        p.update(config)
     app = panel.environment(p)
     need((app["uuid"] if app else None) == args.app, "BIND_EXISTING_APPLICATION")
     signer = public(args.owner_key.read_bytes())
-    facts = tools.mcp_host.observe(panel, p)
+    facts = tools.mcp_host.observe(panel, regional.resolve(store, p))
     need(facts["uuid"] == args.app and facts["control"] is True, "CHECK_BINDING")
     if app:
         need(app["image"] == p["image"], "PIN_IMAGE")
         # A configured image has no verified deployment in this profile yet.
-        store.put("binding", dict(uuid=args.app))
+        store.put("binding", regional.binding(p, args.app))
     store.put("owner.pub", (signer+"\n").encode())
     store.put("profile.json", p)
     return dict(reason_code="BOUND", **p)
@@ -178,8 +197,22 @@ def cmd(store, args):
     if a == "config":
         executable = str(Path(__file__).resolve().parents[1] / "bin/solo-vps")
         return dict(mcpServers={"solo-vps": dict(command=executable, args=["mcp", "--state", str(store.path), "serve"])})
+    if a == "handoff":
+        from scripts import regional_handoff
+        with store.lock():
+            return regional_handoff.action(store, args.stage, args.source, args.round)
+    if a == "cluster":
+        with store.lock(create=bool(args.file)):
+            if args.file:
+                from scripts.mcp_store import private
+                need(not any(store.exists(k) for k in ("panel.json", "profile.json", "cluster.json")), "PROFILE_EXISTS")
+                need(private(args.file).st_size <= 65536, "CHECK_CATALOG")
+                catalog = regional.validate(decode(args.file.read_bytes()))
+                store.put("cluster.json", catalog)
+            need(store.exists("cluster.json"), "BIND_CLUSTER")
+            return regional.report(store.get("cluster.json"), args.live, args.workload, store.get("panel.json"))
     if a in ("start", "connections", "status", "plan", "apply", "operation"):
-        kwargs = {k: v for k, v in vars(args).items() if k in ("goal", "action", "image", "operation") and v is not None}
+        kwargs = {k: v for k, v in vars(args).items() if k in ("goal", "action", "image", "operation", "region", "node") and v is not None}
         return safe(store, "solo_"+a, kwargs)
     with store.lock(create=a in ("connect", "provider")):
         if a == "connect":
@@ -188,7 +221,17 @@ def cmd(store, args):
                  "NEW_PROFILE_REQUIRED")
             token = ask("Coolify · токен / token / 令牌 > ")
             need(match(r"[1-9][0-9]{0,18}\|[A-Za-z0-9_-]{16,220}", token.decode()), "CHECK_TOKEN")
-            pending = Pending(store, **{"panel.json": dict(origin=args.panel), "coolify.token": token})
+            connection = dict(origin=args.panel)
+            if store.exists("cluster.json"):
+                need(not args.ca, "USE_PINNED_SSH")
+                connection.update(catalog=digest(regional.validate(store.get("cluster.json"))))
+                if args.ssh_config:
+                    config = args.ssh_config.resolve(strict=True)
+                    connection.update(ssh_config=str(config), ssh_config_sha256=hashlib.sha256(config.read_bytes()).hexdigest())
+                need(not store.exists("panel.json") or connection == store.get("panel.json"), "NEW_PROFILE_REQUIRED")
+            else:
+                need(not getattr(args, "ssh_config", None), "BIND_CLUSTER")
+            pending = Pending(store, **{"panel.json": connection, "coolify.token": token})
             if args.ca:
                 ca = args.ca.read_bytes()
                 need(len(ca) <= 65536 and b"PRIVATE KEY" not in ca, "CHECK_CA")
@@ -214,6 +257,7 @@ def cmd(store, args):
             return data
         if a == "secret":
             need(store.exists("profile.json"), "BIND_APPLICATION")
+            need(store.get("profile.json")["mode"] == "poll", "CHECK_MODE")
             secret = ask("Бот / Bot / 机器人 > ")
             need(match(r"[A-Za-z0-9_.:+/=-]{8,512}", secret.decode()), "CHECK_SECRET")
             store.put("variable", secret)
@@ -244,13 +288,23 @@ def main(argv=None, parser_class=argparse.ArgumentParser):
     parser = Parser(prog="solo-vps mcp", allow_abbrev=False, description=INFO)
     parser.add_argument("--state", type=Path, default=DEFAULT)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("config", "serve", "status", "secret"):
+    for name in ("config", "serve", "secret"):
         sub.add_parser(name)
+    handoff = sub.add_parser("handoff", allow_abbrev=False)
+    handoff.add_argument("stage", choices=("before", "after", "verify"))
+    handoff.add_argument("--source")
+    handoff.add_argument("--round")
+    cluster = sub.add_parser("cluster", allow_abbrev=False)
+    cluster.add_argument("--file", type=Path)
+    cluster.add_argument("--workload")
+    cluster.add_argument("--live", action="store_true")
+    status = sub.add_parser("status", allow_abbrev=False)
     for name in ("start", "connections"):
         sub.add_parser(name).add_argument("--goal", choices=tools.GOALS)
     connect = sub.add_parser("connect", allow_abbrev=False)
     connect.add_argument("--panel", required=True)
     connect.add_argument("--ca", type=Path)
+    connect.add_argument("--ssh-config", type=Path)
     providers = sub.add_parser("provider", allow_abbrev=False)
     providers.add_argument("provider", choices=("github", "cloudflare", "dns"))
     for name in ("repo", "repo-id", "workflow", "run", "commit", "branch", "hostname", "expected", "zone"):
@@ -268,11 +322,15 @@ def main(argv=None, parser_class=argparse.ArgumentParser):
         bind_args.add_argument("--"+key, required=True)
     bind_args.add_argument("--ssh-config", type=Path)
     bind_args.add_argument("--owner-key", type=Path, required=True)
-    bind_args.add_argument("--variable", default="BOT_TOKEN")
+    bind_args.add_argument("--variable")
+    bind_args.add_argument("--node")
     bind_args.add_argument("--exclusive", required=True, action="store_true")
     plan = sub.add_parser("plan", allow_abbrev=False)
     plan.add_argument("--action", choices=tools.ACTIONS)
     plan.add_argument("--image")
+    for action in (plan, status):
+        action.add_argument("--node")
+        action.add_argument("--region")
     close = sub.add_parser("close")
     close.add_argument("operation")
     close.add_argument("--signature", type=Path)

@@ -1,13 +1,15 @@
 # 使用 Solo MCP 部署机器人
 
-请智能体先检查机器人需要什么。如果它使用长轮询，请给出单实例部署计划。准备 Linux 或 WSL 上经过核验的 Solo VPS v2.3.0 完整源码、系统 Python 3.12+ 和支持 stdio 的本地 MCP 客户端。
+**[一个 Coolify 控制面板、独立入口与多台应用服务器](regional.md)** · 调用 `solo_cluster` 查看 CPU、内存和磁盘情况。向 `solo_plan` 指定区域或节点。配置会检查部署目标、Docker 网络和声明的备份区域。通过专用 SSH 通道可连接 NAT 后的服务器。默认仍为单机部署。
+
+请智能体先检查机器人需要什么。如果它使用长轮询，请给出单实例部署计划。准备 Linux 或 WSL 上经过核验的 Solo VPS v2.4.0 完整源码、系统 Python 3.12+ 和支持 stdio 的本地 MCP 客户端。
 
 ```bash
 bin/solo-vps mcp start --goal poll
 bin/solo-vps mcp config
 ```
 
-没有配置时首条命令返回 `CONNECT_COOLIFY` 和 `authority=NONE`。第二条输出使用绝对路径、不含密钥的 `mcpServers` 配置。将其加入可信客户端，重启后调用 `solo_start`，确认有六个工具。分栏配置时复制 `command` 和 `args` 数组。仅支持 HTTP 时请使用控制端 CLI，不要将 stdio 发布到公网。
+没有配置时首条命令返回 `CONNECT_COOLIFY` 和 `authority=NONE`。第二条输出使用绝对路径、不含密钥的 `mcpServers` 配置。将其加入可信客户端，重启后调用 `solo_start`，确认有七个工具。分栏配置时复制 `command` 和 `args` 数组。仅支持 HTTP 时请使用控制端 CLI，不要将 stdio 发布到公网。
 
 ## 按任务选择连接
 
@@ -21,7 +23,7 @@ bin/solo-vps mcp config
 | `website` / `webhook` | 手动或通过服务商设置 DNS，检查 HTTPS 和[网站](operations/first-app.md)。验证 Webhook 签名。 |
 | `backup` / `nat-link` | 按单独说明[恢复](backups-restic.md)或配置[私有链路](nat-link.md)。 |
 
-只有 `poll` 支持通过 Solo MCP 修改资源。其他目标提供步骤和可用检查。新会话先用 `solo_start` 读取本地配置，再用 `solo_status` 获取实时状态。
+默认配置允许为 `poll` 写入。区域配置增加 `site`，可管理端口 8080 上的私有应用。域名和公网 HTTPS 须单独验证。先调用 `solo_start`，再用 `solo_status` 获取实时信息。
 
 ## 连接面板并选择目标
 

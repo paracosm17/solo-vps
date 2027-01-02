@@ -1,6 +1,7 @@
 # Solo VPS — ROADMAP
 
-> **Last updated:** 2027-01-01
+> **Last updated:** 2027-01-02
+> **v2.4.0** · [Regional](docs/regional.md) · [Evidence](reviews/v2.4-acceptance.md)
 > **v2.3.0** · [Solo MCP](docs/mcp.md) · [NAT](docs/nat-link.md) · [ADR-0023](docs/adr/0023-owner-mcp.md) · [Evidence](reviews/v2.3-acceptance.md)
 > **v2.2.0** · [Совместимость](docs/fit.ru.md) · [Compatibility](docs/fit.md) · [兼容性](docs/fit.zh.md) · [JSON](docs/solo-vps.json) · [Release notes](releases/v2.2.0.md)
 > **v2.1.1 scope** · [Launcher transition](docs/command-reference.md#github-owner) · [Release notes](releases/v2.1.1.md). The V2 controller exercise covers selection and rollback with a simulated GitHub move and host observation. Server profiles remain as in v2.1.0.
@@ -13,6 +14,14 @@
 > **Next action:** Repeat the Solo MCP flow with an independent operator on a fresh Ubuntu controller and measure time to the first approved delivery. Keep cloud-client transport, delegated unattended deploys and automated public routes out of the signed polling workflow.
 
 This file is intentionally short. See the [product review and acceptance scenarios](reviews/2026-12-15-product-review.ru.md) and the [owner backlog](BACKLOG.md). Release history lives in [CHANGELOG](CHANGELOG.md) and dated reviews.
+
+## 2.4 · [Regional](docs/regional.md)
+
+**RU** · V2 для полного сценария с имитацией записи, V3 отдельно для канала и создания приложения в изоляции. Дальше проверяем фактическую доставку на удалённый Docker, восстановление и смену маршрута на пилоте.
+
+**EN** · V2 for the simulated lifecycle, V3 separately for transport and isolated application creation. Next verify actual remote Docker delivery, recovery and route cutover on a pilot.
+
+**简体中文** · 模拟生命周期为 V2，通道与隔离环境中的应用创建分别达到 V3。下一步在试点中验证远程 Docker 交付、恢复及路由切换。
 
 ## 2.3 · [Solo MCP](docs/mcp.md)
 

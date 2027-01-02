@@ -37,7 +37,7 @@ def example():
 
 class ConfigTests(unittest.TestCase):
     def test_apply_help_uses_the_release_platforms(self):
-        for tag, newer in (("v2.1.1", False), ("v2.2.0", True), ("v2.3.0", True)):
+        for tag, newer in (("v2.1.1", False), ("v2.2.0", True), ("v2.3.0", True), ("v2.4.0", True)):
             output = io.StringIO()
             with patch.object(transport, "TAG", tag), patch.object(install.os, "umask"), \
                     redirect_stdout(output), self.assertRaises(SystemExit) as complete:
@@ -332,6 +332,18 @@ class FlowTests(unittest.TestCase):
             ("v2.3.0", "ubuntu", "26.04", "resolute", "aarch64", False),
             ("v2.3.0", "debian", "26.04", "resolute", "x86_64", False),
             ("v2.3.0", "ubuntu", "25.10", "questing", "x86_64", False),
+            ("v2.4.0", "debian", "13", "trixie", "x86_64", True),
+            ("v2.4.0", "debian", "13", "trixie", "aarch64", False),
+            ("v2.4.0", "debian", "13", "bookworm", "x86_64", False),
+            ("v2.4.0", "debian", "12", "trixie", "x86_64", False),
+            ("v2.4.0", "ubuntu", "13", "trixie", "x86_64", False),
+            ("v2.4.0", "ubuntu", "26.04", "resolute", "x86_64", True),
+            ("v2.4.0", "ubuntu", "24.04", "noble", "x86_64", True),
+            ("v2.4.0", "ubuntu", "24.04", "resolute", "x86_64", False),
+            ("v2.4.0", "ubuntu", "26.04", "noble", "x86_64", False),
+            ("v2.4.0", "ubuntu", "26.04", "resolute", "aarch64", False),
+            ("v2.4.0", "debian", "26.04", "resolute", "x86_64", False),
+            ("v2.4.0", "ubuntu", "25.10", "questing", "x86_64", False),
         ):
             with self.subTest(release=release, version=version, machine=machine, codename=codename):
                 with patch.object(transport, "TAG", release), patch.object(conn, "command", return_value=b"") as probe:

@@ -349,7 +349,7 @@ class Discovery(unittest.TestCase):
             self.assertIn("error", rpc("tools/list"))
             rpc("initialize", protocolVersion="2025-11-25")
             stream.handle(dict(method="notifications/initialized", jsonrpc="2.0"))
-            self.assertEqual(len(rpc("tools/list")["result"]["tools"]), 6)
+            self.assertEqual(len(rpc("tools/list")["result"]["tools"]), 7)
             for goal in app.GOALS:
                 out = rpc("tools/call", name="solo_start", arguments=dict(goal=goal))
                 result = out["result"]["structuredContent"]
